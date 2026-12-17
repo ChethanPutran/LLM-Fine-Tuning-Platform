@@ -213,6 +213,59 @@ async def test_node_runs_on_worker_and_returns_result(redis_db, monkeypatch):
         await _stop_worker(worker, worker_task)
 
 
+class ChartingHandler(BaseHandler):
+    """Reports training-style metrics from a blocking thread, then waits until told to finish."""
+
+    def __init__(self):
+        self.release = threading.Event()
+
+    async def execute(self, job):
+        def work(report):
+            for step in (1, 2, 3):
+                report(10 * step, f"Step {step}", {"step": step, "loss": 1.0 / step})
+            self.release.wait(10)
+            return {"output_path": "/data/x"}
+
+        return await self._run_with_progress(job, work, min_interval=0.0)
+
+
+@pytest.mark.asyncio
+async def test_live_progress_and_chart_series_reach_the_api_job_while_the_step_runs(redis_db, monkeypatch):
+    """ISS-0040: in shared_memory mode the API's job sees progress and the series before the step ends."""
+    publisher = RedisProgressPublisher(redis_db)
+    monkeypatch.setattr(base_handler, "manager", publisher)
+    monkeypatch.setattr(base_handler, "stage_reporter", publisher.stage_report)  # as build_pipeline_worker does
+    from backend.api import websocket
+
+    forwarded = AsyncMock()
+    monkeypatch.setattr(websocket.manager, "notify_job_update", forwarded)
+
+    handler = ChartingHandler()
+    worker, worker_task = await _start_worker({"model_training": handler}, "w-live")
+    dispatcher = SharedMemoryNodeDispatcher(redis_url=redis_db, poll_interval_seconds=0.1)
+    await dispatcher.start()
+    try:
+        await asyncio.sleep(0.2)
+        job = TrainingJob()
+        job.node_id = "train-live"
+        job.execution_id = uuid4()
+        running = asyncio.create_task(dispatcher.dispatch("model_training", job))
+        for _ in range(100):
+            if len(job.metadata.get("metric_series") or []) == 3:
+                break
+            await asyncio.sleep(0.1)
+        assert not running.done()
+        assert [p["step"] for p in job.metadata["metric_series"]] == [1, 2, 3]
+        assert job.progress == 30 and job.metadata["stage_status"]["message"] == "Step 3"
+        forwarded.assert_awaited()  # and the UI got the update
+        handler.release.set()
+        assert await asyncio.wait_for(running, 15) == {"output_path": "/data/x"}
+    finally:
+        handler.release.set()
+        await dispatcher.stop()
+        await _stop_worker(worker, worker_task)
+
+
 @pytest.mark.asyncio
 async def test_handler_failure_becomes_remote_node_error(redis_db, monkeypatch):
     monkeypatch.setattr(base_handler, "manager", RedisProgressPublisher(redis_db))
