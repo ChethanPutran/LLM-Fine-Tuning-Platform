@@ -5,6 +5,7 @@ Deploy a model as a Docker container serving HTTP:
     GET  /info        model details (architecture, parameters, optimization)
     POST /generate    {"prompt", "max_new_tokens", "temperature", "top_p"} (causal models)
     POST /fill-mask   {"text"} with the tokenizer's mask token (masked models)
+    POST /predict     {"inputs": [rows]} or {"images": [base64]} (models trained from a Model Studio graph)
 
 The image pins the same torch/transformers versions as this backend, so models
 saved here (including pickled quantized modules) load identically inside it.
@@ -22,6 +23,8 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from backend.core.model_studio import graph_runtime
 
 LABEL = "llm-platform.deployment"
 CONTAINER_PORT = 8000
@@ -138,6 +141,87 @@ CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
 """
 
 
+# Server for a Model Studio graph model; graph_runtime.py is copied next to it (same preprocessing as evaluation).
+GRAPH_SERVER_PY = r"""
+import base64, binascii, io, os, time
+from pathlib import Path
+from typing import Any
+
+import torch
+from fastapi import FastAPI, HTTPException
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
+
+import graph_runtime
+
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", "/app/model"))
+MAX_ROWS = int(os.environ.get("MAX_ROWS", "1024"))
+MAX_IMAGES = int(os.environ.get("MAX_IMAGES", "64"))
+torch.set_num_threads(int(os.environ.get("NUM_THREADS", "2")))
+
+gm = graph_runtime.load(MODEL_DIR)
+TRAINED = graph_runtime.training_metrics(MODEL_DIR)
+STARTED = time.time()
+app = FastAPI(title="LLM Platform graph model server")
+
+
+class PredictRequest(BaseModel):
+    inputs: list[Any] = Field(default_factory=list, description="table rows: objects keyed by feature, or lists")
+    images: list[str] = Field(default_factory=list, description="base64-encoded image files")
+    top_k: int = Field(3, ge=1, le=20)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "uptime_seconds": round(time.time() - STARTED, 1)}
+
+
+@app.get("/info")
+def model_info():
+    return {
+        "model_format": graph_runtime.FORMAT,
+        "task": gm.task,
+        "input": gm.kind,
+        "features": gm.spec.get("features") or None,
+        "image_size": gm.spec.get("image_size") or None,
+        "classes": gm.classes or None,
+        "parameters": gm.parameters(),
+        "optimization": gm.info or None,
+        "metrics": TRAINED.get("metrics"),
+        "endpoints": ["/predict"],
+    }
+
+
+@app.post("/predict")
+def predict(req: PredictRequest):
+    try:
+        if gm.kind == "image_folder":
+            if not req.images or len(req.images) > MAX_IMAGES:
+                raise HTTPException(400, f"Send 1 to {MAX_IMAGES} base64 images in 'images'")
+            images = [Image.open(io.BytesIO(base64.b64decode(b, validate=True))) for b in req.images]
+            preds = gm.predict_images(images, req.top_k)
+        else:
+            if not req.inputs or len(req.inputs) > MAX_ROWS:
+                raise HTTPException(400, f"Send 1 to {MAX_ROWS} rows in 'inputs'")
+            preds = gm.predict_rows(req.inputs, req.top_k)
+    except (graph_runtime.GraphInputError, binascii.Error, UnidentifiedImageError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"predictions": preds}
+"""
+
+GRAPH_DOCKERFILE = """FROM python:3.12-slim
+ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu \\
+ && pip install numpy safetensors pillow fastapi==0.* "uvicorn[standard]"==0.*
+WORKDIR /app
+COPY graph_runtime.py server.py /app/
+COPY model /app/model
+EXPOSE {port}
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{port}/health')"
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
+"""
+
+
 class DeploymentError(RuntimeError):
     pass
 
@@ -179,14 +263,20 @@ def build_context(model_path: str, context_dir: Path) -> Path:
     src = Path(model_path)
     if not src.is_dir():
         raise DeploymentError(f"Model directory not found: {model_path}")
-    if not any((src / f).exists() for f in ("config.json", "optimization.json")):
-        raise DeploymentError(f"{model_path} is not a saved model (no config.json)")
+    graph = graph_runtime.is_graph_model(src)
+    if not graph and not any((src / f).exists() for f in ("config.json", "optimization.json")):
+        raise DeploymentError(f"{model_path} is not a saved model (no config.json or spec.json)")
     if context_dir.exists():
         shutil.rmtree(context_dir)
     context_dir.mkdir(parents=True)
     shutil.copytree(src, context_dir / "model", ignore=shutil.ignore_patterns("checkpoints", "lora_adapter", "*.part"))
-    (context_dir / "server.py").write_text(SERVER_PY.lstrip(), encoding="utf-8")
-    (context_dir / "Dockerfile").write_text(DOCKERFILE.format(port=CONTAINER_PORT, **_versions()), encoding="utf-8")
+    if graph:
+        shutil.copy(graph_runtime.__file__, context_dir / "graph_runtime.py")
+        server, dockerfile = GRAPH_SERVER_PY, GRAPH_DOCKERFILE
+    else:
+        server, dockerfile = SERVER_PY, DOCKERFILE
+    (context_dir / "server.py").write_text(server.lstrip(), encoding="utf-8")
+    (context_dir / "Dockerfile").write_text(dockerfile.format(port=CONTAINER_PORT, **_versions()), encoding="utf-8")
     (context_dir / ".dockerignore").write_text("**/__pycache__\n", encoding="utf-8")
     return context_dir
 
@@ -291,13 +381,29 @@ def deploy_model(
         "image_size_mb": round(image.attrs.get("Size", 0) / 1e6, 1),
         "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports)],
         "model_info": info,
-        "usage": {
-            "generate": f"curl -X POST {endpoints[0]}/generate -H 'Content-Type: application/json' "
-            f'-d \'{{"prompt": "Hello", "max_new_tokens": 40}}\'',
-            "health": f"curl {endpoints[0]}/health",
-        },
+        "routes": ", ".join(f"POST {e}" for e in info.get("endpoints") or []),
+        "usage": usage(endpoints[0], model_path),
         "build_context": str(ctx),
     }
+
+
+def usage(endpoint: str, model_path: str) -> dict[str, str]:
+    """Example requests for the deployment summary."""
+    post = f"curl -X POST {endpoint}/{{path}} -H 'Content-Type: application/json' -d '{{body}}'"
+    out = {"health": f"curl {endpoint}/health", "info": f"curl {endpoint}/info"}
+    if not graph_runtime.is_graph_model(model_path):
+        out["generate"] = post.format(path="generate", body=json.dumps({"prompt": "Hello", "max_new_tokens": 40}))
+        return out
+    spec = graph_runtime.read_json(Path(model_path) / graph_runtime.SPEC_FILE)
+    if spec.get("kind") == "image_folder":
+        out["predict"] = (
+            f"curl -X POST {endpoint}/predict -H 'Content-Type: application/json' "
+            f'-d "{{\\"images\\": [\\"$(base64 -w0 image.png)\\"]}}"'
+        )
+    else:
+        row = {f: 0 for f in spec.get("features") or []}
+        out["predict"] = post.format(path="predict", body=json.dumps({"inputs": [row]}))
+    return out
 
 
 def list_deployments() -> list[dict[str, Any]]:

@@ -71,7 +71,7 @@ Rules:
   builder pre-filled, and a supervised trainer for tabular and image-folder data (d13 status). Branch `feat/train-graph`.
 - [ ] A `model_graph` artifact kind, so the graph can come from an upstream step through `ArtifactSelect` (d10 §14
   item 2; today the training stage picks a saved graph).
-- [ ] Evaluation, optimization and deployment of trained graph models (ISS-0037).
+- [x] Evaluation, optimization and deployment of trained graph models (ISS-0037). Branch `feat/graph-model-stages`.
 - [ ] Live loss chart for training runs from the per-epoch history the trainer already reports (d13 §10).
 - [x] Subgraphs: create from selection, expand, edit in their own view, validation and codegen of definition instances
   (d09 §4, d10 §7). Branch `feat/model-studio-subgraphs`.

@@ -9,6 +9,8 @@ from typing import Any, Dict
 from backend.common.job_models import EvaluationJob
 from backend.core.config import settings
 from backend.core.lm.evaluate import evaluate_language_model
+from backend.core.model_studio.evaluate import evaluate_graph_model, headline
+from backend.core.model_studio.graph_runtime import is_graph_model
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -22,18 +24,25 @@ class EvaluationHandler(BaseHandler):
         try:
             if not c.model_path or not c.dataset_path:
                 raise ValueError("Evaluation needs a model and a dataset: connect upstream steps or set them")
-            result = await self._run_with_progress(
-                job, lambda report: evaluate_language_model(
-                    c.model_path, c.dataset_path, max_length=int(p.get("max_length", 128)),
-                    batch_size=int(p.get("batch_size", 8)), max_batches=int(p.get("max_batches", 50)),
-                    prompts=p.get("prompts") or None, report=lambda pr, m: report(pr, m)))
+            graph = is_graph_model(c.model_path)
+            if graph:
+                result = await self._run_with_progress(
+                    job, lambda report: evaluate_graph_model(c.model_path, c.dataset_path,
+                                                             report=lambda pr, m: report(pr, m)))
+            else:
+                result = await self._run_with_progress(
+                    job, lambda report: evaluate_language_model(
+                        c.model_path, c.dataset_path, max_length=int(p.get("max_length", 128)),
+                        batch_size=int(p.get("batch_size", 8)), max_batches=int(p.get("max_batches", 50)),
+                        prompts=p.get("prompts") or None, report=lambda pr, m: report(pr, m)))
             report_dir = Path(settings.DATA_STORAGE_PATH) / "evaluations"
             report_dir.mkdir(parents=True, exist_ok=True)
             report_path = (report_dir / f"{job.job_id}.json").resolve()
             report_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
             mt = result["metrics"]
             result.update({"success": True, "report_path": str(report_path),
-                           "summary": f"perplexity {mt['perplexity']}, token accuracy {mt['token_accuracy']}"})
+                           "summary": headline(result) if graph
+                           else f"perplexity {mt['perplexity']}, token accuracy {mt['token_accuracy']}"})
             c.evaluation_results = mt
             job.result = result
             await self._mark_completed(job, result)

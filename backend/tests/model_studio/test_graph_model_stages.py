@@ -1,0 +1,309 @@
+"""Evaluation, optimization and serving of models trained from Model Studio graphs (ISS-0037). CPU, no Docker."""
+
+from __future__ import annotations
+
+import base64
+import copy
+import importlib
+import io
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+from fastapi.testclient import TestClient
+from PIL import Image
+from safetensors.torch import load_file
+
+from backend.core.model_studio import graph_runtime
+from backend.core.model_studio.evaluate import evaluate_graph_model
+from backend.core.model_studio.optimize import optimize_graph_model
+from backend.core.model_studio.templates import get_template
+from backend.core.model_studio.trainer import GraphTrainingError, GraphTrainingParams, train_graph
+
+ROWS = 300
+FEATURES = 16
+
+
+def _package(template_id: str, out_features: int) -> dict[str, Any]:
+    template = get_template(template_id)
+    assert template is not None
+    package = copy.deepcopy(template["package"])
+    head = next(n for n in package["definitions"]["Model"]["nodes"] if n["id"] == "head")
+    head["params"]["out_features"] = out_features
+    return package
+
+
+def _classification_frame(rows: int, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(rows, FEATURES)).astype(np.float32)
+    frame = pd.DataFrame(x, columns=[f"f{i}" for i in range(FEATURES)])
+    frame["label"] = np.where(x[:, 0] + x[:, 1] > 0, "yes", "no")
+    return frame
+
+
+def _regression_frame(rows: int, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(rows, FEATURES)).astype(np.float32)
+    frame = pd.DataFrame(x, columns=[f"f{i}" for i in range(FEATURES)])
+    frame["price"] = x[:, 0] * 3.0 - x[:, 1] * 2.0 + rng.normal(scale=0.05, size=rows)
+    return frame
+
+
+@pytest.fixture(scope="module")
+def classifier(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    root = tmp_path_factory.mktemp("clf")
+    data = root / "train.csv"
+    _classification_frame(ROWS, 1).to_csv(data, index=False)
+    train_graph(
+        GraphTrainingParams(
+            package=_package("mlp_regressor", 2),
+            dataset_path=str(data),
+            output_dir=str(root / "model"),
+            learning_rate=3e-3,
+            num_epochs=10,
+        )
+    )
+    return root / "model", data
+
+
+@pytest.fixture(scope="module")
+def image_model(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    root = tmp_path_factory.mktemp("img")
+    rng = np.random.default_rng(2)
+    for name, channel in (("red", 0), ("blue", 2)):
+        (root / "imgs" / name).mkdir(parents=True)
+        for i in range(10):
+            arr = rng.integers(0, 60, size=(20, 20, 3), dtype=np.uint8)
+            arr[..., channel] = 220
+            Image.fromarray(arr).save(root / "imgs" / name / f"{i}.png")
+    train_graph(
+        GraphTrainingParams(
+            package=_package("small_resnet_cnn", 2),
+            dataset_path=str(root / "imgs"),
+            output_dir=str(root / "model"),
+            batch_size=8,
+            num_epochs=4,
+            learning_rate=3e-3,
+        )
+    )
+    return root / "model", root / "imgs"
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Evaluation
+# ------------------------------------------------------------------------------------------------------------------
+
+
+def test_evaluating_on_the_training_data_scores_only_the_held_out_rows(classifier: tuple[Path, Path]) -> None:
+    model, data = classifier
+    result = evaluate_graph_model(str(model), str(data))
+    m = result["metrics"]
+    assert result["split"] == "validation" and m["evaluated_samples"] == int(ROWS * 0.2)
+    trained = json.loads((model / "metrics.json").read_text())
+    assert m["accuracy"] == pytest.approx(trained["metrics"]["val_accuracy"], abs=1e-4)  # same rows as training
+    matrix = result["confusion_matrix"]
+    assert matrix["labels"] == ["no", "yes"] and sum(map(sum, matrix["matrix"])) == m["evaluated_samples"]
+    assert set(result["per_class"]) == {"no", "yes"} and 0 < m["macro_f1"] <= 1
+    assert result["samples"][0]["target"] in ("no", "yes") and result["samples"][0]["label"] in ("no", "yes")
+
+
+def test_evaluating_on_new_data_scores_every_row(classifier: tuple[Path, Path], tmp_path: Path) -> None:
+    model, _ = classifier
+    fresh = tmp_path / "test.jsonl"
+    _classification_frame(120, 9).to_json(fresh, orient="records", lines=True)
+    result = evaluate_graph_model(str(model), str(fresh))
+    assert result["split"] == "all" and result["metrics"]["evaluated_samples"] == 120
+    assert result["metrics"]["accuracy"] > 0.8
+
+
+def test_evaluation_explains_missing_columns_and_unknown_labels(classifier: tuple[Path, Path], tmp_path: Path) -> None:
+    model, _ = classifier
+    frame = _classification_frame(20, 3)
+    frame.drop(columns=["f3"]).to_csv(tmp_path / "a.csv", index=False)
+    with pytest.raises(GraphTrainingError, match="f3"):
+        evaluate_graph_model(str(model), str(tmp_path / "a.csv"))
+    frame.assign(label="maybe").to_csv(tmp_path / "b.csv", index=False)
+    with pytest.raises(GraphTrainingError, match="maybe"):
+        evaluate_graph_model(str(model), str(tmp_path / "b.csv"))
+
+
+def test_regression_evaluation(tmp_path: Path) -> None:
+    data = tmp_path / "r.csv"
+    _regression_frame(400, 0).to_csv(data, index=False)
+    train_graph(
+        GraphTrainingParams(
+            package=_package("mlp_regressor", 1),
+            dataset_path=str(data),
+            output_dir=str(tmp_path / "model"),
+            learning_rate=3e-3,
+            num_epochs=15,
+            early_stopping_patience=0,
+        )
+    )
+    _regression_frame(100, 5).to_csv(tmp_path / "test.csv", index=False)
+    result = evaluate_graph_model(str(tmp_path / "model"), str(tmp_path / "test.csv"))
+    assert result["task"] == "regression" and result["metrics"]["r2"] > 0.9
+    assert {"mse", "rmse", "mae"} <= set(result["metrics"]) and "value" in result["samples"][0]
+
+
+def test_image_folder_evaluation(image_model: tuple[Path, Path]) -> None:
+    model, imgs = image_model
+    result = evaluate_graph_model(str(model), str(imgs))
+    assert result["split"] == "validation" and result["classes"] == ["blue", "red"]
+    assert result["metrics"]["evaluated_samples"] == 4  # 20 images, 20% held out
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Optimization
+# ------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["quantization", "pruning", "bf16"])
+def test_optimized_graph_models_load_and_keep_accuracy(
+    classifier: tuple[Path, Path], tmp_path: Path, kind: str
+) -> None:
+    model, data = classifier
+    result = optimize_graph_model(str(model), tmp_path / "opt", kind, target_sparsity=0.3, dataset_path=str(data))
+    m = result["metrics"]
+    assert result["model_format"] == graph_runtime.FORMAT
+    assert m["accuracy_after"] >= m["accuracy_before"] - 0.1
+    gm = graph_runtime.load(tmp_path / "opt")
+    assert gm.info["format"] == result["format"]
+    assert (tmp_path / "opt" / "source_metrics.json").exists() and graph_runtime.training_metrics(tmp_path / "opt")
+    if kind == "quantization":
+        assert m["quantized_layers"] == len(graph_runtime.linear_layer_names(graph_runtime.load(model).model))
+        torch.load(tmp_path / "opt" / graph_runtime.QUANTIZED_FILE, weights_only=True)  # no pickled classes
+        assert not (tmp_path / "opt" / graph_runtime.WEIGHTS_FILE).exists()
+    elif kind == "pruning":
+        assert m["sparsity"] == pytest.approx(0.3, abs=0.02)
+    else:
+        weights = load_file(str(tmp_path / "opt" / graph_runtime.WEIGHTS_FILE))
+        assert all(v.dtype == torch.bfloat16 for v in weights.values() if v.is_floating_point())
+    with pytest.raises(ValueError, match="already optimized"):
+        optimize_graph_model(str(tmp_path / "opt"), tmp_path / "again", "pruning")
+
+
+def test_quantization_needs_linear_layers(tmp_path: Path, classifier: tuple[Path, Path]) -> None:
+    model, _ = classifier
+    no_linear = tmp_path / "m"
+    no_linear.mkdir()
+    for name in ("spec.json", "metrics.json"):
+        (no_linear / name).write_text((model / name).read_text())
+    (no_linear / "model.py").write_text(
+        "import torch\nfrom torch import nn\n\ndef build_model():\n    return nn.Sequential(nn.Identity())\n"
+    )
+    from safetensors.torch import save_file
+
+    save_file({}, str(no_linear / graph_runtime.WEIGHTS_FILE))
+    with pytest.raises(ValueError, match="has none; use pruning"):
+        optimize_graph_model(str(no_linear), tmp_path / "out", "quantization")
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Serving (the generated server, run in-process)
+# ------------------------------------------------------------------------------------------------------------------
+
+
+def _server(ctx: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("MODEL_DIR", str(ctx / "model"))
+    monkeypatch.syspath_prepend(str(ctx))
+    for name in ("server", "graph_runtime"):
+        sys.modules.pop(name, None)
+    module = importlib.import_module("server")
+    monkeypatch.setitem(sys.modules, "server", module)
+    return TestClient(module.app)
+
+
+def test_graph_server_predicts_table_rows(
+    classifier: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.core.lm.serving import build_context, usage
+
+    model, data = classifier
+    optimized = optimize_graph_model(str(model), tmp_path / "q", "quantization")["model_path"]
+    ctx = build_context(optimized, tmp_path / "ctx")
+    dockerfile = (ctx / "Dockerfile").read_text()
+    assert "COPY graph_runtime.py server.py /app/" in dockerfile and "transformers" not in dockerfile
+    client = _server(ctx, monkeypatch)
+
+    info = client.get("/info").json()
+    assert info["task"] == "classification" and info["classes"] == ["no", "yes"]
+    assert info["endpoints"] == ["/predict"] and info["optimization"]["format"] == "quantized_state_dict"
+
+    frame = pd.read_csv(data).head(4)
+    rows = frame.drop(columns=["label"]).to_dict(orient="records")
+    by_name = client.post("/predict", json={"inputs": rows, "top_k": 2}).json()["predictions"]
+    by_order = client.post("/predict", json={"inputs": [list(r.values()) for r in rows]}).json()["predictions"]
+    assert [p["label"] for p in by_name] == [p["label"] for p in by_order]
+    expected = graph_runtime.load(optimized).predict_rows(rows)
+    assert [p["label"] for p in by_name] == [p["label"] for p in expected]
+    assert len(by_name[0]["top"]) == 2
+
+    bad = client.post("/predict", json={"inputs": [{"f0": 1.0}]})
+    assert bad.status_code == 400 and "missing feature" in bad.json()["detail"]
+    assert client.post("/predict", json={"inputs": []}).status_code == 400
+    assert '"inputs"' in usage("http://localhost:1", optimized)["predict"]
+
+
+def test_graph_server_predicts_images(
+    image_model: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.core.lm.serving import build_context
+
+    model, imgs = image_model
+    client = _server(build_context(str(model), tmp_path / "ctx"), monkeypatch)
+    blobs = []
+    for name in ("red", "blue"):
+        buf = io.BytesIO()
+        Image.open(next((imgs / name).iterdir())).save(buf, format="PNG")
+        blobs.append(base64.b64encode(buf.getvalue()).decode())
+    preds = client.post("/predict", json={"images": blobs}).json()["predictions"]
+    assert [p["label"] for p in preds] == ["red", "blue"]
+    assert client.post("/predict", json={"images": ["not base64!"]}).status_code == 400
+    assert client.post("/predict", json={"inputs": [[1, 2]]}).status_code == 400  # rows sent to an image model
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Pipeline handlers and wiring
+# ------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_evaluation_and_optimization_handlers_accept_graph_models(
+    classifier: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.common.job_models import EvaluationJob, OptimizationJob
+    from backend.core.config import settings
+    from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
+    from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
+
+    monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path / "data")
+    monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")
+    model, data = classifier
+
+    ev = EvaluationJob()
+    ev.config.model_path, ev.config.dataset_path = str(model), str(data)
+    result = await EvaluationHandler().execute(ev)
+    assert result["summary"].startswith("accuracy") and "validation samples" in result["summary"]
+    assert Path(result["report_path"]).exists() and ev.config.evaluation_results["accuracy"] > 0.8
+
+    opt = OptimizationJob()
+    opt.config.input_model_path, opt.config.dataset_path = str(model), str(data)
+    opt.config.optimization_type = "quantization"
+    result = await OptimizationHandler().execute(opt)
+    assert "accuracy" in result["summary"] and graph_runtime.is_graph_model(opt.config.output_model_path)
+
+
+def test_a_training_step_supplies_its_dataset_downstream() -> None:
+    from backend.core.pipeline_engine.artifact_resolver import _output_of
+
+    class Node:
+        type = "model_training"
+        metadata = {"output": {"model_path": "/m", "dataset_path": "/d.csv"}}
+
+    assert _output_of(Node(), "data") == "/d.csv" and _output_of(Node(), "model") == "/m"

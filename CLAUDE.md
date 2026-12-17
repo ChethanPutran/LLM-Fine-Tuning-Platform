@@ -124,6 +124,7 @@ backend/
     core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
     core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)
+                                graph_runtime (standalone loader, copied into the server image), evaluate, optimize
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
     (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
@@ -154,7 +155,7 @@ var/                            runtime output (git-ignored), see Configuration
 | `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
 | `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
 | Model graph (MGIR) | `core/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
-| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
+| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
 
 ---
 

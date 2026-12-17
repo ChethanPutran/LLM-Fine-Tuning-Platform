@@ -8,6 +8,8 @@ from typing import Any, Dict
 from backend.common.job_models import OptimizationJob
 from backend.core.config import settings
 from backend.core.lm.optimize import optimize_model
+from backend.core.model_studio.graph_runtime import is_graph_model
+from backend.core.model_studio.optimize import optimize_graph_model, quality_change
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -22,8 +24,10 @@ class OptimizationHandler(BaseHandler):
                 raise ValueError("No model to optimize: connect a training/fine-tuning step or set the model")
             out_dir = (Path(c.output_model_path) if c.output_model_path
                        else Path(settings.MODEL_STORAGE_PATH) / "optimized" / str(job.job_id)).resolve()
+            graph = is_graph_model(c.input_model_path)
+            optimize = optimize_graph_model if graph else optimize_model
             result = await self._run_with_progress(
-                job, lambda report: optimize_model(
+                job, lambda report: optimize(
                     c.input_model_path, out_dir, c.optimization_type, c.target_sparsity,
                     dataset_path=c.dataset_path or None, report=lambda p, m: report(p, m)))
             mt = result["metrics"]
@@ -31,7 +35,8 @@ class OptimizationHandler(BaseHandler):
                            "summary": f"{result['optimization_type']}: {mt['size_before_mb']} → {mt['size_after_mb']} MB, "
                                       f"{mt['speedup']}x speed"
                                       + (f", perplexity {mt['perplexity_before']} → {mt['perplexity_after']}"
-                                         if 'perplexity_after' in mt else "")})
+                                         if 'perplexity_after' in mt else "")
+                                      + quality_change(mt)})
             c.output_model_path = result["model_path"]
             c.metrics = mt
             c.original_size = int(mt["size_before_mb"] * 1e6)

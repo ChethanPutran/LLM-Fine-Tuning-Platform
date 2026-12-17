@@ -298,7 +298,7 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
       {step.outputs?.endpoint && (
         <Typography variant="caption" display="block">
           Endpoint: <a href={`${step.outputs.endpoint}/docs`} target="_blank" rel="noreferrer">{step.outputs.endpoint}</a>
-          {' '}(POST /generate)
+          {step.outputs.routes && ` (${step.outputs.routes})`}
         </Typography>
       )}
       {(step.outputs?.model_path || step.outputs?.output_path) && !step.outputs?.endpoint && (
