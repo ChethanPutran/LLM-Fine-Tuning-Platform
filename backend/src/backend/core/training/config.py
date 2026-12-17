@@ -1,7 +1,7 @@
 # backend/src/backend/core/training/config.py
 
 from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Literal, Optional, List
 from dataclasses import dataclass, field        # ← added `field`
 from enum import Enum
 
@@ -130,7 +130,7 @@ class TrainingConfig(BaseModel):
         default="cross_entropy",
         description="Loss function for training",
     )
-    optimizer: str = Field(default="adamw", description="Optimizer for training")
+    optimizer: Literal["adamw", "sgd", "adafactor"] = Field(default="adamw", description="adamw | sgd (momentum 0.9) | adafactor (LM only)")
     batch_size: int = Field(default=8, ge=1, le=128, description="Batch size for training")
     learning_rate: float = Field(
         default=5e-5, ge=1e-6, le=1.0, description="Learning rate for training"
@@ -157,9 +157,14 @@ class TrainingConfig(BaseModel):
     graph_task: str = Field(default="auto", description="auto | classification | regression")
     target_column: str = Field(default="", description="Label column for CSV/Parquet data (empty = last column)")
     weight_decay: float = Field(default=0.01, ge=0, le=1, description="AdamW weight decay")
-    scheduler: str = Field(default="cosine", description="cosine | constant")
+    scheduler: Literal["cosine", "linear", "constant"] = Field(default="cosine", description="Learning-rate schedule after warmup")
+    warmup_ratio: float = Field(default=0.05, ge=0, le=0.5, description="Share of steps spent warming the learning rate up (LM)")
     grad_clip: float = Field(default=1.0, ge=0, le=100, description="Gradient norm clip (0 = off)")
-    early_stopping_patience: int = Field(default=3, ge=0, le=100, description="Epochs without validation improvement before stopping (0 = off)")
+    early_stopping_patience: int = Field(default=3, ge=0, le=100, description="Validations without improvement before stopping: epochs for graphs, evaluations for LMs (0 = off)")
+    mixed_precision: Literal["no", "fp16", "bf16"] = Field(default="no", description="LM mixed precision; fp16 needs a GPU, bf16 works on CPU too")
+    checkpoint_steps: int = Field(default=0, ge=0, description="LM: save a checkpoint every N steps (0 = only when the step is stopped); graphs checkpoint every epoch")
+    save_total_limit: int = Field(default=2, ge=1, le=50, description="Checkpoints kept (LM)")
+    resume_from: str = Field(default="", description="Output folder of a stopped training step: continue from its last checkpoint")
     additional_params: TrainingParameters = Field(
         default_factory=TrainingParameters,
         description="Additional parameters for training",

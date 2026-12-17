@@ -40,11 +40,11 @@ Rules:
   (`core/lm/*`: missing annotations and docstrings).
 
 ## Training (d13)
-- [ ] Wire optimizer, scheduler, gradient clipping, mixed precision, checkpointing and early stopping into
-  `core/lm/trainer.py` (ISS-0002).
+- [x] Wire optimizer, scheduler, gradient clipping, mixed precision, checkpointing and early stopping into
+  `core/lm/trainer.py` (ISS-0002). Branch `feat/training-controls`.
 - [x] Live loss and metric charts in the Pipeline Runs tab (the stage reporter already sends metrics). Branch
   `feat/live-loss-charts`.
-- [ ] Resume a stopped training step from its last checkpoint.
+- [x] Resume a stopped training step from its last checkpoint. Branch `feat/training-controls`.
 
 ## Data (d11)
 - [x] Test split in preprocessing (ISS-0013). Branch `feat/data-stages`.

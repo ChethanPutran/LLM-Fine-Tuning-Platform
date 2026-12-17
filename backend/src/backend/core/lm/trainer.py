@@ -41,7 +41,7 @@ class TrainingStopped(Exception):
 class RunHooks:
     """Callbacks from the training loop (all optional, called from the training thread)."""
 
-    report: Callable[[float, str, dict[str, Any]], None] = lambda p, m, metrics: None
+    report: Callable[[float | None, str, dict[str, Any]], None] = lambda p, m, metrics: None  # None = keep progress
     control: Callable[[], str | None] = lambda: None  # "paused" | "stopped" | None
 
 
@@ -68,6 +68,14 @@ class LMTrainingParams:
     weight_decay: float = 0.0
     warmup_ratio: float = 0.05
     seed: int = 42
+    optimizer: str = "adamw"  # adamw | sgd | adafactor
+    scheduler: str = "linear"  # linear | cosine | constant (after warmup)
+    grad_clip: float = 1.0  # 0 = off
+    mixed_precision: str = "no"  # no | fp16 (GPU only) | bf16
+    early_stopping_patience: int = 0  # evaluations without a lower eval loss (0 = off)
+    checkpoint_steps: int = 0  # 0 = checkpoint only when stopped
+    save_total_limit: int = 2
+    resume_from: str | None = None  # an earlier output_dir: continue from its last checkpoint
     # lora
     lora_r: int = 8
     lora_alpha: int = 16
@@ -209,17 +217,48 @@ def generate_samples(model, tok, prompts: list[str], max_new_tokens: int = 40) -
     return out
 
 
+OPTIMIZERS = {"adamw": "adamw_torch", "sgd": "sgd", "adafactor": "adafactor"}
+SCHEDULERS = {"linear": "linear", "cosine": "cosine", "constant": "constant_with_warmup"}
+
+
+def latest_checkpoint(output_dir: str | Path | None) -> Path | None:
+    """The newest ``checkpoints/checkpoint-<step>`` folder of a training output, if any."""
+    if not output_dir:
+        return None
+    found = [p for p in (Path(output_dir) / "checkpoints").glob("checkpoint-*") if p.name.split("-")[-1].isdigit()]
+    return max(found, key=lambda p: int(p.name.split("-")[-1])) if found else None
+
+
+def _precision(mode: str, use_cpu: bool) -> tuple[dict[str, Any], str | None]:
+    """TrainingArguments flags for ``mode``, and a note when the device cannot use it."""
+    if mode == "fp16":
+        if use_cpu:
+            return {}, "fp16 needs a GPU; trained in fp32"
+        return {"fp16": True}, None
+    if mode == "bf16":
+        import torch
+
+        if not use_cpu and not torch.cuda.is_bf16_supported():
+            return {}, "this GPU does not support bf16; trained in fp32"
+        return {"bf16": True}, None
+    return {}, None
+
+
 def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None) -> dict[str, Any]:
     import torch
     from transformers import DataCollatorForLanguageModeling, Trainer, TrainerCallback, TrainingArguments, set_seed
 
-    hooks = hooks or RunHooks()
+    run_hooks = hooks or RunHooks()
+    for name, value, allowed in (("optimizer", params.optimizer, OPTIMIZERS), ("scheduler", params.scheduler, SCHEDULERS),
+                                 ("mixed_precision", params.mixed_precision, ("no", "fp16", "bf16"))):
+        if value not in allowed:
+            raise ValueError(f"Unknown {name} {value!r}; use one of {', '.join(allowed)}")
     set_seed(params.seed)
     out_dir = Path(params.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     use_cpu = params.device == "cpu" or (params.device == "auto" and not torch.cuda.is_available())
 
-    hooks.report(2, "Loading dataset", {})
+    run_hooks.report(2, "Loading dataset", {})
     train_texts = load_texts(params.dataset_path, split="train", field=params.text_field, min_chars=20)
     val_texts: list[str] = []
     if resolve_split(params.dataset_path, "validation"):
@@ -230,7 +269,7 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         n_val = max(1, int(len(train_texts) * params.validation_split))
         val_texts, train_texts = train_texts[:n_val], train_texts[n_val:]
 
-    hooks.report(5, "Loading tokenizer and model", {})
+    run_hooks.report(5, "Loading tokenizer and model", {})
     tok, tok_source = _load_tokenizer(params)
     model, model_source = _build_model(params, tok)
 
@@ -252,7 +291,7 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         lora_info = {"target_modules": targets, "r": params.lora_r, "alpha": params.lora_alpha}
     counts = _param_count(model)
 
-    hooks.report(8, f"Tokenizing {len(train_texts)} train / {len(val_texts)} validation texts", {})
+    run_hooks.report(8, f"Tokenizing {len(train_texts)} train / {len(val_texts)} validation texts", {})
     train_ds, train_tokens = _tokenized_dataset(train_texts, tok, params.max_length, params.objective)
     val_ds, _ = _tokenized_dataset(val_texts, tok, params.max_length, params.objective) if val_texts else (None, 0)
     collator = DataCollatorForLanguageModeling(tok, mlm=params.objective == "masked", mlm_probability=0.15)
@@ -263,44 +302,64 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
     eval_every = max(1, max_steps // 5)
 
     history: list[dict[str, Any]] = []
-    state = {"stopped": False, "paused_seconds": 0.0}
+    run_state: dict[str, Any] = {"stopped": False, "paused_seconds": 0.0, "early_stopped": False}
+    best_eval: dict[str, float] = {"loss": math.inf, "since": 0}
+    resume_checkpoint = latest_checkpoint(params.resume_from) if params.resume_from else None
+    if params.resume_from and resume_checkpoint is None:
+        raise ValueError(f"No checkpoint to resume from in {params.resume_from} (it keeps one only when stopped)")
+    precision, precision_note = _precision(params.mixed_precision, use_cpu)
 
     class Live(TrainerCallback):
-        def _wait_if_paused(self, control):
-            signal = hooks.control()
+        def _wait_if_paused(self, control: Any) -> None:
+            signal = run_hooks.control()
             if signal == "stopped":
-                state["stopped"] = True
+                run_state["stopped"] = True
                 control.should_training_stop = True
+                control.should_save = True  # a checkpoint to resume from
                 return
             if signal == "paused":
                 t0 = time.time()
-                hooks.report(None, "Training paused", {})
+                run_hooks.report(None, "Training paused", {})
                 while signal == "paused":
                     time.sleep(0.5)
-                    signal = hooks.control()
-                state["paused_seconds"] += time.time() - t0
+                    signal = run_hooks.control()
+                run_state["paused_seconds"] += time.time() - t0
                 if signal == "stopped":
-                    state["stopped"] = True
+                    run_state["stopped"] = True
                     control.should_training_stop = True
+                    control.should_save = True
                 else:
-                    hooks.report(None, "Training resumed", {})
+                    run_hooks.report(None, "Training resumed", {})
 
-        def on_step_end(self, args, st, control, **kw):
+        def on_step_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
             self._wait_if_paused(control)
 
-        def on_log(self, args, st, control, logs=None, **kw):
-            logs = dict(logs or {})
-            entry = {"step": st.global_step, **{k: round(v, 4) if isinstance(v, float) else v for k, v in logs.items()}}
+        def on_evaluate(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+            loss = (kwargs.get("metrics") or {}).get("eval_loss")
+            if loss is None or not params.early_stopping_patience:
+                return
+            if loss < best_eval["loss"]:
+                best_eval.update(loss=loss, since=0)
+                return
+            best_eval["since"] += 1
+            if best_eval["since"] >= params.early_stopping_patience:
+                run_state["early_stopped"] = True
+                control.should_training_stop = True
+                run_hooks.report(None, f"Early stopping: eval loss has not improved for {best_eval['since']} evaluations", {})
+
+        def on_log(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+            logs = dict(kwargs.get("logs") or {})
+            entry = {"step": state.global_step, **{k: round(v, 4) if isinstance(v, float) else v for k, v in logs.items()}}
             if "eval_loss" in logs:
                 entry["eval_perplexity"] = round(math.exp(min(20, logs["eval_loss"])), 2)
             history.append(entry)
-            pct = 10 + 80 * st.global_step / max(1, st.max_steps)
-            msg = f"Step {st.global_step}/{st.max_steps}"
+            pct = 10 + 80 * state.global_step / max(1, state.max_steps)
+            msg = f"Step {state.global_step}/{state.max_steps}"
             if "loss" in logs:
                 msg += f" · loss {logs['loss']:.3f}"
             if "eval_loss" in logs:
                 msg += f" · eval loss {logs['eval_loss']:.3f} (ppl {entry['eval_perplexity']})"
-            hooks.report(pct, msg, {"step": st.global_step, "max_steps": st.max_steps, "last": entry})
+            run_hooks.report(pct, msg, {"step": state.global_step, "max_steps": state.max_steps, "last": entry})
 
     args = TrainingArguments(
         output_dir=str(out_dir / "checkpoints"),
@@ -309,13 +368,19 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         gradient_accumulation_steps=params.gradient_accumulation_steps,
         learning_rate=params.learning_rate,
         weight_decay=params.weight_decay,
+        optim=OPTIMIZERS[params.optimizer],
+        lr_scheduler_type=SCHEDULERS[params.scheduler],
+        max_grad_norm=params.grad_clip,
         warmup_steps=int(max_steps * params.warmup_ratio),
         num_train_epochs=params.num_epochs,
         max_steps=max_steps,
         logging_steps=max(1, min(10, max_steps // 20 or 1)),
         eval_strategy="steps" if val_ds is not None else "no",
         eval_steps=eval_every,
-        save_strategy="no",
+        save_strategy="steps",
+        save_steps=params.checkpoint_steps or max_steps + 1,  # otherwise only on stop (should_save)
+        save_total_limit=params.save_total_limit,
+        **precision,
         report_to=[],
         use_cpu=use_cpu,
         seed=params.seed,
@@ -326,15 +391,15 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds, data_collator=collator, callbacks=[Live()]
     )
 
-    hooks.report(
+    run_hooks.report(
         10,
         f"Training {model_source} ({counts['trainable']:,} trainable of {counts['total']:,} "
         f"params) for {max_steps} steps on {'CPU' if use_cpu else 'GPU'}",
         {},
     )
     started = time.time()
-    train_out = trainer.train()
-    train_seconds = time.time() - started - state["paused_seconds"]
+    train_out = trainer.train(resume_from_checkpoint=str(resume_checkpoint) if resume_checkpoint else None)
+    train_seconds = time.time() - started - run_state["paused_seconds"]
 
     metrics: dict[str, Any] = {
         "train_loss": round(train_out.training_loss, 4),
@@ -343,12 +408,12 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         "train_tokens": train_tokens,
     }
     if val_ds is not None:
-        hooks.report(92, "Evaluating on the validation split", {})
+        run_hooks.report(92, "Evaluating on the validation split", {})
         ev = trainer.evaluate()
         metrics["eval_loss"] = round(ev["eval_loss"], 4)
         metrics["eval_perplexity"] = round(math.exp(min(20, ev["eval_loss"])), 2)
 
-    hooks.report(95, "Saving model", {})
+    run_hooks.report(95, "Saving model", {})
     model = trainer.model
     if lora_info is not None:
         adapter_dir = out_dir / "lora_adapter"
@@ -377,7 +442,12 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         "lora": lora_info,
         "parameters": counts,
         "metrics": metrics,
-        "stopped_early": state["stopped"],
+        "stopped_early": run_state["stopped"],
+        "early_stopped": run_state["early_stopped"],
+        "resumed_from": str(resume_checkpoint) if resume_checkpoint else None,
+        "checkpoint": str(latest_checkpoint(out_dir)) if run_state["stopped"] and latest_checkpoint(out_dir) else None,
+        "precision": params.mixed_precision if not precision_note else "no",
+        **({"precision_note": precision_note} if precision_note else {}),
         "history": history[-200:],
         "samples": samples,
         "params": {k: v for k, v in asdict(params).items() if k not in ("sample_prompts",)},
@@ -385,5 +455,6 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
     (out_dir / "training_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     import shutil
 
-    shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
+    if not run_state["stopped"]:  # a stopped run keeps its checkpoint so it can be resumed
+        shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
     return summary

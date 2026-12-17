@@ -45,6 +45,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePipelineRuns } from '../../hooks/usePipelineRuns';
 import { apiService } from '../../services/api';
 import { STAGE_DEFINITIONS } from '../../constants/pipelineStages';
+import { setBuilderPrefill } from '../../utils/builderPrefill';
 
 const TABS = [
   { label: 'Pipeline Builder', icon: <TimelineIcon /> },
@@ -267,6 +268,17 @@ const Dashboard = () => {
     [runStages, notify, setPipeline, setCurrentTab]
   );
 
+  // A stopped training step left a checkpoint: start a training step from it in the builder.
+  const handleResumeStep = useCallback(
+    (step) => {
+      const type = NODE_TO_STAGE[step.type] || step.type;
+      setBuilderPrefill(type, { ...(step.settings || {}), resume_from: step.outputs.model_path, output_model_path: '' });
+      setCurrentTab(0);
+      notify('Resume settings are in the builder: add the step and run it', 'info');
+    },
+    [notify, setCurrentTab]
+  );
+
   // After a refresh (or backend restart) make sure every stage's job still
   // exists on the backend; re-create the ones that don't and sync statuses.
   const reconciled = React.useRef(false);
@@ -377,6 +389,7 @@ const Dashboard = () => {
             error={runs.error}
             refresh={runs.refresh}
             onOpenInBuilder={handleOpenRunInBuilder}
+            onResumeStep={handleResumeStep}
             notify={notify}
             collectionByJob={collection.byJob}
             onScraperControl={handleScraperControl}

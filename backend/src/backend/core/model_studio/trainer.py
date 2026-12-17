@@ -58,18 +58,22 @@ class GraphTrainingParams:
     output_dir: str
     task: str = "auto"  # auto | classification | regression
     target_column: str = ""
-    optimizer: str = "adamw"  # adamw | sgd
+    optimizer: str = "adamw"  # adamw | sgd (adafactor is LM-only)
     learning_rate: float = 1e-3
     weight_decay: float = 0.01
     batch_size: int = 32
     num_epochs: int = 10
     max_steps: int = 0  # 0 = epochs decide
-    scheduler: str = "cosine"  # cosine | constant
+    scheduler: str = "cosine"  # cosine | linear | constant
     grad_clip: float = 1.0
     early_stopping_patience: int = 3
     validation_split: float = 0.2
     seed: int = 42
     device: str = "auto"
+    resume_from: str = ""  # a checkpoint.pt (or its folder) left by a stopped run
+
+
+CHECKPOINT_FILE = "checkpoint.pt"
 
 
 @dataclass
@@ -354,6 +358,10 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
     if params.max_steps:
         total_steps = min(total_steps, params.max_steps)
 
+    if params.optimizer not in ("adamw", "sgd"):
+        raise GraphTrainingError(f"Optimizer {params.optimizer!r} is not supported for graph models; use adamw or sgd")
+    if params.scheduler not in ("cosine", "linear", "constant"):
+        raise GraphTrainingError(f"Unknown scheduler {params.scheduler!r}; use cosine, linear or constant")
     optimizer: torch.optim.Optimizer
     if params.optimizer == "sgd":
         optimizer = torch.optim.SGD(
@@ -361,11 +369,13 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         )
     else:
         optimizer = torch.optim.AdamW(model.parameters(), lr=params.learning_rate, weight_decay=params.weight_decay)
-    scheduler = (
-        torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps)
-        if params.scheduler == "cosine"
-        else None
-    )
+    scheduler: Any = None
+    if params.scheduler == "cosine":
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps)
+    elif params.scheduler == "linear":
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer, lambda s: max(0.0, 1.0 - s / max(1, total_steps))
+        )
     loss_fn = torch.nn.CrossEntropyLoss() if spec.task == "classification" else torch.nn.MSELoss()
     objective = _load_objective(package, spec.task)
     objective_fn: Any = None
@@ -417,10 +427,60 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
     best: dict[str, Any] = {"loss": math.inf, "epoch": 0, "state": None}
     since_best = 0
     step = 0
+    start_epoch = 1
+    early_stopped = False
+    revision = content_hash(package)
+    out_dir = Path(params.output_dir)
+    checkpoint_path = out_dir / CHECKPOINT_FILE
+
+    def save_checkpoint(epoch_done: int, records: list[dict[str, Any]]) -> None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "graph_revision": revision,
+                "epoch": epoch_done,
+                "step": step,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict() if scheduler else None,
+                "best_loss": best["loss"],
+                "best_epoch": best["epoch"],
+                "best_state": best["state"],
+                "since_best": since_best,
+                "history": json.dumps(records),
+            },
+            checkpoint_path,
+        )
+
+    resumed_from = ""
+    if params.resume_from:
+        ckpt_file = Path(params.resume_from)
+        if ckpt_file.is_dir():
+            ckpt_file = ckpt_file / CHECKPOINT_FILE
+        if not ckpt_file.is_file():
+            raise GraphTrainingError(f"No checkpoint to resume from at {ckpt_file}")
+        ckpt = torch.load(ckpt_file, map_location=device, weights_only=True)
+        if ckpt.get("graph_revision") != revision:
+            raise GraphTrainingError(
+                "The checkpoint was made from a different revision of this graph; train from scratch instead"
+            )
+        model.load_state_dict(ckpt["model"])
+        optimizer.load_state_dict(ckpt["optimizer"])
+        if scheduler and ckpt.get("scheduler"):
+            scheduler.load_state_dict(ckpt["scheduler"])
+        step = int(ckpt["step"])
+        start_epoch = int(ckpt["epoch"]) + 1
+        since_best = int(ckpt["since_best"])
+        history = json.loads(ckpt["history"])
+        best = {"loss": float(ckpt["best_loss"]), "epoch": int(ckpt["best_epoch"]), "state": ckpt["best_state"]}
+        resumed_from = str(ckpt_file)
+        hooks.report(5, f"Resumed from epoch {start_epoch - 1}, step {step}", {})
     model.train()
     hooks.report(5, f"Training {n_params:,} parameters on {len(train_idx)} samples ({device.type})", {})
-    for epoch in range(1, params.num_epochs + 1):
-        running, seen = 0.0, 0
+    for epoch in range(start_epoch, params.num_epochs + 1):
+        if step >= total_steps:
+            break
+        running, seen, batches = 0.0, 0, 0
         for bx, by in loader:
             if check_control():
                 stopped = True
@@ -437,6 +497,7 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
             if scheduler:
                 scheduler.step()
             step += 1
+            batches += 1
             running += loss.item() * len(by)
             seen += len(by)
             if step % max(1, steps_per_epoch // 4) == 0:
@@ -467,9 +528,16 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
             _epoch_message(record),
             {"step": step, **{k: round(v, 5) if isinstance(v, float) else v for k, v in record.items()}},
         )
-        if stopped or step >= total_steps:
+        if stopped:
+            # An interrupted epoch counts as not done: a resume repeats it from the current weights.
+            partial = batches < steps_per_epoch
+            save_checkpoint(epoch - 1 if partial else epoch, history[:-1] if partial else history)
+            break
+        save_checkpoint(epoch, history)
+        if step >= total_steps:
             break
         if params.early_stopping_patience and since_best >= params.early_stopping_patience:
+            early_stopped = True
             hooks.report(
                 5 + 90 * step / total_steps, f"Early stopping: no validation improvement for {since_best} epochs", {}
             )
@@ -478,7 +546,8 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
     if best["state"] is not None:
         model.load_state_dict(best["state"])
     final = evaluate(val_idx) if n_val else {"loss": history[-1]["train_loss"] if history else math.nan}
-    out_dir = Path(params.output_dir)
+    if not stopped:
+        checkpoint_path.unlink(missing_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     save_file({k: v.contiguous() for k, v in model.state_dict().items()}, str(out_dir / "weights.safetensors"))
     (out_dir / "model.py").write_text(source)
@@ -495,7 +564,9 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         "dataset_rows": len(x),
         "validation_split": params.validation_split,
         "seed": params.seed,
-        "graph_revision": content_hash(package),
+        "graph_revision": revision,
+        "resumed_from": resumed_from,
+        "checkpoint": str(checkpoint_path) if stopped and checkpoint_path.exists() else "",
         "task": spec.task,
         "objective": objective.name if objective else ("cross_entropy" if spec.task == "classification" else "mse"),
         "data_kind": spec.kind,
@@ -507,6 +578,7 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         "steps": step,
         "history": history,
         "stopped_early": stopped,
+        "early_stopped": early_stopped,
         "train_samples": len(train_idx),
         "validation_samples": int(n_val),
         "seconds": round(time.time() - started - paused_seconds, 2),
