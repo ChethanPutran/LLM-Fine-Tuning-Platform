@@ -63,9 +63,9 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 
 | Item | Status | Notes |
 |---|---|---|
-| Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, simple layered layout. No ELK layout, no subgraph collapse yet |
-| Component library | Partial | 35 core components: Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud, losses (objective graphs) |
-| Branching, merging and residual connections; reusable subgraphs | Partial | Branching, merging and residuals work; definitions-as-subgraphs are in the schema but not yet editable or validated |
+| Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, multi-select, ELK layered layout in a Web Worker. Subgraphs open in their own view; no in-place collapse yet |
+| Component library | Partial | 40 core components (35 layers and ops, 5 losses): Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Losses: cross-entropy, MSE, L1, Huber, BCE-with-logits, used through an objective graph. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud |
+| Branching, merging and residual connections; reusable subgraphs | Done | Branching, merging and residuals work. Definitions are reusable subgraphs: group a selection, edit, reuse from the palette, expand; validated with the instance's arguments and incoming types; generated as their own `nn.Module` classes |
 | Tensor shape inspection and intermediate outputs | Partial | Every edge shows its inferred shape (symbolic and at example sizes); intermediate values are not captured |
 | Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
 | Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |

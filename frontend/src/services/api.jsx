@@ -618,10 +618,10 @@ class APIService {
     return this.request('/model-studio/templates');
   }
 
-  validateModelGraph(pkg, { dryRun = false } = {}) {
+  validateModelGraph(pkg, { dryRun = false, definition = null } = {}) {
     return this.request('/model-studio/validate', {
       method: 'POST',
-      data: { package: pkg, dry_run: dryRun },
+      data: { package: pkg, dry_run: dryRun, definition },
     });
   }
 

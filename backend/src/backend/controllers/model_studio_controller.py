@@ -40,10 +40,10 @@ class ModelStudioController:
         return ModelPackage.model_json_schema()
 
     @staticmethod
-    def _validate_sync(package: ModelPackage, run_dry: bool) -> dict[str, Any]:
-        analysis = analyze(package)
+    def _validate_sync(package: ModelPackage, run_dry: bool, definition: str | None = None) -> dict[str, Any]:
+        analysis = analyze(package, definition=definition)
         result = report(analysis)
-        if run_dry and result["valid"]:
+        if run_dry and result["valid"] and definition is None:
             dry = dry_run(analysis)
             result["dry_run"] = dry
             if not dry.get("ok"):
@@ -58,8 +58,10 @@ class ModelStudioController:
                 result["valid"] = result["valid"] and severity != "error"
         return result
 
-    async def validate(self, package: ModelPackage, run_dry: bool = False) -> dict[str, Any]:
-        return await asyncio.to_thread(self._validate_sync, package, run_dry)
+    async def validate(
+        self, package: ModelPackage, run_dry: bool = False, definition: str | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self._validate_sync, package, run_dry, definition)
 
     async def generate_code(self, package: ModelPackage) -> dict[str, Any]:
         def work() -> dict[str, Any]:

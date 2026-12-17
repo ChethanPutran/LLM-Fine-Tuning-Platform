@@ -32,10 +32,13 @@ import numpy as np
 from backend.core.lm.trainer import RunHooks
 from backend.core.model_studio.codegen import generate
 from backend.core.model_studio.mgir import ModelPackage, content_hash
+from backend.core.model_studio.shapes import INTEGRAL
 from backend.core.model_studio.validator import GRAPH_IN, Analysis, analyze
 
 logger = logging.getLogger(__name__)
 
+OBJECTIVE_SUBMODEL = "objective"  # package.submodels key of an optional loss graph (inputs: prediction, target)
+OBJECTIVE_INPUTS = 2
 TABULAR_SUFFIXES = {".csv", ".parquet", ".jsonl", ".json"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
 MAX_AUTO_CLASSES = 20  # an integer target with at most this many values is treated as classes
@@ -233,6 +236,38 @@ def build_module(a: Analysis) -> tuple[Any, str]:
     return module, source
 
 
+@dataclass
+class Objective:
+    name: str
+    source: str
+    target_rank: int
+
+
+def _load_objective(package: ModelPackage, task: str) -> Objective | None:
+    """The package's objective graph, checked against the task; None means the default loss."""
+    sub = package.submodels.get(OBJECTIVE_SUBMODEL)
+    if sub is None:
+        return None
+    a = analyze(package, definition=sub.definition)
+    if a.errors or a.definition is None:
+        first = a.errors[0].message if a.errors else "it is missing"
+        raise GraphTrainingError(f"The objective graph '{sub.definition}' has errors: {first}")
+    d = a.definition
+    if len(d.inputs) != OBJECTIVE_INPUTS or len(d.outputs) != 1:
+        raise GraphTrainingError("An objective graph needs two inputs (prediction, target) and one output (the loss)")
+    if a.types[a.output_sources[d.outputs[0].name].key].rank != 0:
+        raise GraphTrainingError("The objective must output a scalar: set the loss reduction to mean or sum")
+    target = a.types[(GRAPH_IN, d.inputs[1].name)]
+    classification = task == "classification"
+    if (target.dtype in INTEGRAL) != classification:
+        wanted = "int64 class indices" if classification else "float32 values"
+        raise GraphTrainingError(
+            f"The objective's target input is {target.dtype}, but {task} data gives {wanted}; change its type"
+        )
+    source = generate(a, factory="build_objective")["files"]["model.py"]
+    return Objective(sub.definition, source, target.rank)
+
+
 def _metrics(task: str, logits: Any, targets: Any) -> dict[str, float]:
     import torch
 
@@ -323,8 +358,19 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         else None
     )
     loss_fn = torch.nn.CrossEntropyLoss() if spec.task == "classification" else torch.nn.MSELoss()
+    objective = _load_objective(package, spec.task)
+    objective_fn: Any = None
+    if objective is not None:
+        objective_module = types.ModuleType("mgir_objective")
+        exec(compile(objective.source, "<mgir:objective.py>", "exec"), objective_module.__dict__)  # generated code
+        objective_fn = objective_module.build_objective().to(device)
 
     def compute_loss(logits: Any, target: Any) -> Any:
+        if objective is not None:
+            t = target if spec.task == "classification" else target.float()
+            if t.dim() < objective.target_rank:
+                t = t.unsqueeze(-1)
+            return objective_fn(logits, t)
         if spec.task == "regression":
             return loss_fn(logits.reshape(-1), target.float())
         return loss_fn(logits, target)
@@ -429,6 +475,8 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
     (out_dir / "model.py").write_text(source)
     (out_dir / "graph.json").write_text(json.dumps(package.model_dump(mode="json"), indent=2))
     (out_dir / "spec.json").write_text(json.dumps(asdict(spec), indent=2))
+    if objective is not None:
+        (out_dir / "objective.py").write_text(objective.source)
     metrics = {f"val_{k}": v for k, v in final.items()} if n_val else {"train_loss": final["loss"]}
     metrics["train_loss"] = history[-1]["train_loss"] if history else math.nan
     result = {
@@ -436,6 +484,7 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         "model_format": "mgir-pytorch",
         "graph_revision": content_hash(package),
         "task": spec.task,
+        "objective": objective.name if objective else ("cross_entropy" if spec.task == "classification" else "mse"),
         "data_kind": spec.kind,
         "classes": spec.classes,
         "parameters": {"total": n_params},
