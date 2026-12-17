@@ -33,6 +33,7 @@ from typing import Any
 from uuid import UUID
 
 from backend.core.config import settings
+from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 
 from .coordinator import DistributedOrchestrationCoordinator
 from .models import OrchestrationTask, TaskState
@@ -127,6 +128,11 @@ def _sync_job(local_job: Any, remote_payload: dict[str, Any] | None) -> None:
                 setattr(local_job, field, getattr(remote_job, field))
             except Exception:
                 pass
+    # The live chart series only arrives when the step ends in this mode (ISS-0040).
+    series = (getattr(remote_job, "metadata", None) or {}).get(METRIC_SERIES_KEY)
+    local_meta = getattr(local_job, "metadata", None)
+    if series and isinstance(local_meta, dict):
+        local_meta[METRIC_SERIES_KEY] = series
 
 
 # ---------------------------------------------------------------------------
