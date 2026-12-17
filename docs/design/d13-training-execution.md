@@ -1,0 +1,439 @@
+# D13: Training execution architecture
+
+Purpose: define how a model graph, a training recipe and a run spec become a running training job, on one CPU up to many GPUs, with standard and custom training loops.
+
+Status: draft
+
+Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (generated `nn.Module`), [d14-distributed-orchestration.md](d14-distributed-orchestration.md) (where jobs run), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md) (placement, checkpoint restart), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (metrics, checkpoints, reproducibility record), [d17-security-and-isolation.md](d17-security-and-isolation.md) (user code sandbox).
+
+---
+
+## 1. Starting point
+
+What exists today (see [01-audit.md](01-audit.md)):
+
+- `backend/src/backend/core/lm/trainer.py` trains GPT-2-style or BERT-style language models with the Hugging Face `Trainer`. It handles causal and masked objectives, scratch and pretrained initialisation, and full and LoRA (PEFT) strategies.
+- Architecture, optimisation and device settings all sit in one dataclass, `LMTrainingParams`. It holds `n_layer`/`n_head`/`n_embd` next to `learning_rate`, `batch_size` and `device`. Spec constraint 6 (architecture separate from training configuration) is therefore not met.
+- `RunHooks` is the only interface between the training loop and the platform. It has two callables:
+  - `report(progress_pct, message, metrics)`
+  - `control() -> "paused" | "stopped" | None`
+
+  A `TrainerCallback` (`Live`) calls `control()` in `on_step_end`. On "paused" it blocks in a sleep loop; on "stopped" it sets `control.should_training_stop`. It calls `report()` from `on_log`. The pipeline handlers (`training_handler.py`, `finetuning_handler.py`) build `RunHooks` from the run controls in `core/pipeline_engine/control.py`. When the shared-memory backend is active, those controls are mirrored to the Redis hash `pipeline:controls`.
+- The trainer always runs with `save_strategy="no"` and deletes its `checkpoints/` directory at the end. No checkpoint survives a run, so a crashed run cannot be resumed.
+- `core/training/config.py` declares fields the live path ignores: `optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_patience`, `save_total_limit`, `use_mlflow`, `distributed`, `n_gpu`.
+- Training is single-process. The device is CPU, or one CUDA device if `torch.cuda.is_available()`; the GPU path has not been tested on a GPU. The loss history (`history`, capped at 200 entries) is returned in the final summary only. Live progress reaches the UI as text messages, not as a time series.
+
+The design below keeps `RunHooks` as the seed of a wider interface, keeps the HF `Trainer` path as one built-in program, and moves everything else behind three separate documents (graph, recipe, run spec) and one loop abstraction (`TrainingProgram`).
+
+---
+
+## 2. Three separate inputs: graph, recipe, run spec
+
+```mermaid
+flowchart LR
+  G["Model graph version<br/>(MGIR, hash)"] --> R[Run]
+  T["Training recipe version<br/>(what to optimise, how)"] --> R
+  S["Run spec<br/>(where and on what compute)"] --> R
+  D["Dataset version(s)<br/>(manifest hash)"] --> R
+  R --> J["Job(s) on the scheduler"]
+```
+
+| Document | Owns | Must not contain | Versioned? |
+|---|---|---|---|
+| **Model graph** (MGIR, [d09](d09-graph-ir.md)) | Modules, parameters, wiring, named inputs and outputs, named **sub-models** (for example `generator`, `discriminator`, `denoiser`, `ema_teacher`) | Optimiser, learning rate, device, batch size | Yes, content-hashed |
+| **Training recipe** | Training program and its arguments, optimiser(s), parameter groups, LR schedule(s), loss terms and weights, batch size (global), epochs/steps, gradient accumulation, precision policy, clipping, checkpoint policy, early stopping, evaluation schedule, metrics, seeds, data bindings (which dataset split feeds which graph input) | Hostnames, GPU counts, parallelism degrees | Yes, content-hashed |
+| **Run spec** | Compute target or pool, number of nodes and devices, accelerator type, parallelism strategy (DDP/FSDP/TP/PP degrees), container image, priority, budget, max wall time, retry policy | Hyperparameters | Stored per run, hash recorded |
+
+Decision: **where does the global batch size live?**
+
+- *Alternative A: in the recipe as the global batch.* The platform derives `per_device_batch × devices × accumulation`. Changing the hardware then leaves the optimisation semantics unchanged.
+- *Alternative B: per-device batch in the run spec.* This is simpler for users who think in GPU terms, but moving a run to more GPUs silently changes the learning dynamics.
+- *Recommendation: A.* The recipe stores `global_batch_size`. It may also store `micro_batch_size` as a hint. The launcher solves for accumulation steps from the devices it gets, and records the resolved values in the run's reproducibility record ([d16](d16-storage-and-experiments.md)). If the global batch cannot be divided evenly, validation fails before scheduling.
+
+The precision policy belongs in the recipe because it changes numerics. Whether the hardware supports it (bf16 needs Ampere-class or newer NVIDIA GPUs, or recent CPUs) is checked against the run spec at validation time ([d09](d09-graph-ir.md) device checks).
+
+### 2.1 Recipe schema sketch
+
+```yaml
+recipe_version: 1
+program: builtin.supervised            # or builtin.gan, builtin.diffusion, builtin.hf_causal_lm, custom:<component-id>@<version>
+program_args: {}
+data:
+  train: {dataset: ds_abc@v7, split: train, inputs: {x: image, y: label}}
+  eval:  {dataset: ds_abc@v7, split: validation}
+  loader: {num_workers: 4, shuffle: true, drop_last: true}
+objective:                               # used by programs that support declarative losses
+  losses:
+    - {name: ce, fn: cross_entropy, inputs: {logits: model.out, target: batch.y}, weight: 1.0}
+optimizers:
+  main:
+    params: {submodel: model, groups: [{match: "*.bias|*norm*", weight_decay: 0.0}]}
+    type: adamw
+    lr: 3.0e-4
+    betas: [0.9, 0.95]
+    weight_decay: 0.1
+    schedule: {type: cosine, warmup_steps: 500, min_lr_ratio: 0.1}
+batching: {global_batch_size: 256, micro_batch_size: 32}
+duration: {max_steps: 20000}            # or {epochs: 10}
+precision: {param_dtype: float32, compute_dtype: bfloat16, grad_scaler: auto}
+clipping: {max_norm: 1.0}
+checkpoint: {every_steps: 1000, keep_last: 3, keep_best: {metric: val/loss, mode: min}, async: true}
+early_stopping: {metric: val/loss, mode: min, patience_evals: 5, min_delta: 0.001}
+eval: {every_steps: 500, metrics: [accuracy, loss]}
+seeds: {global: 1234, data_order: 1234, deterministic: false}
+logging: {every_steps: 10, log_grad_norm: true, log_lr: true}
+```
+
+All of these fields already exist in some form in `core/training/config.py` (`optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_*`, `save_total_limit`). The recipe replaces that file as the source of truth. The existing pipeline training stage becomes a thin adapter that builds a recipe from its current fields, so saved pipelines keep working.
+
+---
+
+## 3. The training loop abstraction: `TrainingProgram`
+
+### 3.1 Why one fixed loop fails
+
+The spec requires training that is not plain supervised learning. These regimes break a single `forward → loss → backward → step` loop:
+
+| Regime | What breaks the standard loop |
+|---|---|
+| GAN | Two optimisers and alternating updates (n_critic steps). Some parameters are frozen per phase. Gradient penalties need double backward. |
+| Diffusion / flow matching | The loss is computed on noised inputs at sampled timesteps or interpolants. Needs an EMA copy of weights. Evaluation is sampling (many forward passes), not a loss. |
+| Contrastive (SimCLR, CLIP) | Augmented pairs, large effective batch, all-gather of embeddings across ranks for negatives. |
+| Multi-task | Several heads and data sources, loss weighting (static, uncertainty-based, GradNorm), per-task sampling ratios. |
+| RL-style (policy gradient, RLHF-like) | Data is generated by the model in the loop (rollouts). Has reward models and several networks (policy, value, reference). |
+| Knowledge distillation | A frozen teacher sub-model in `eval()` mode, a temperature-scaled loss. |
+| Meta-learning | Inner and outer loops, higher-order gradients. |
+
+### 3.2 Interface
+
+A **TrainingProgram** owns the *step semantics*. The **Runner** owns everything around the step: device placement and wrapping (DDP/FSDP), precision context, gradient accumulation bookkeeping, clipping, checkpoint save/restore, the eval schedule, early stopping, metrics transport and control polling.
+
+```python
+class TrainingProgram(Protocol):
+    """Step semantics for one kind of training. Stateless across processes except via state_dict()."""
+
+    def setup(self, ctx: "RunContext") -> None:
+        """Build sub-models from the graph, optimisers/schedulers from the recipe, losses, EMA, etc.
+        Must call ctx.prepare(...) on modules and optimisers so the Runner can wrap them (DDP/FSDP, precision)."""
+
+    def train_step(self, batch: Any, step: "StepInfo") -> "StepOutput":
+        """One optimisation step (may contain several forward/backward passes and optimiser steps).
+        Returns scalar metrics; heavy outputs go through ctx.log_artifact."""
+
+    def eval_step(self, batch: Any, step: "StepInfo") -> "StepOutput":
+        """Evaluation on one batch; aggregated by the Runner across batches and ranks."""
+
+    def on_eval_end(self, aggregated: dict) -> dict:            # optional
+        """E.g. compute FID from accumulated features, or generate samples."""
+
+    def state_dict(self) -> dict:
+        """Everything not owned by ctx-prepared objects: EMA weights, GAN phase counters, replay buffers, RNG streams."""
+
+    def load_state_dict(self, state: dict) -> None: ...
+```
+
+```python
+class RunContext:
+    # wiring
+    graph: "GeneratedModelPackage"     # codegen output for the MGIR version (d12): build("generator") etc.
+    recipe: "TrainingRecipe"
+    dist: "DistInfo"                   # rank, world_size, local_rank, device, mesh
+    # wrapping
+    def prepare(self, *objs): ...      # DDP/FSDP wrap, move to device, register for checkpointing
+    def backward(self, loss, optimizer=None): ...   # handles grad scaler, accumulation no_sync
+    def optimizer_step(self, optimizer, scheduler=None, clip: bool = True): ...
+    def autocast(self): ...            # precision context from the recipe
+    def all_gather(self, tensor): ...
+    # telemetry and control (generalised RunHooks)
+    def log_metrics(self, metrics: dict, step: int, scope: str = "train"): ...
+    def log_artifact(self, name: str, obj_or_path, kind: str): ...   # sample images, audio, tables
+    def report_progress(self, fraction: float, message: str): ...
+    def check_control(self) -> "ControlSignal": ...  # NONE | PAUSE | STOP | CHECKPOINT_NOW | PREEMPT
+```
+
+Design rules:
+
+1. **Explicit optimiser calls.** `train_step` calls `ctx.backward` and `ctx.optimizer_step` itself. This is the Lightning "manual optimisation" style and Fabric's model. GAN and RL programs need this, and supervised programs pay only two lines. The Runner still owns accumulation: `ctx.backward` disables gradient synchronisation (`no_sync`) on non-boundary micro-steps, and `ctx.optimizer_step` is a no-op until the boundary.
+2. **Sub-models come from the graph.** The MGIR declares named sub-models ([d09](d09-graph-ir.md)). A GAN graph exposes `generator` and `discriminator`; the program asks for them by name. This keeps "architecture" in the graph and "how to train it" in the program.
+3. **Everything checkpointable goes through `prepare` or `state_dict`.** The Runner can then write a complete checkpoint without knowing the program.
+4. **Programs never touch processes, devices or networks.** They see `ctx.dist` for rank-aware logic (for example contrastive all-gather), but launching, rendezvous and parallel wrapping belong to the Runner and launcher ([d14](d14-distributed-orchestration.md)).
+
+### 3.3 Built-in and custom programs
+
+| Program | Notes | Difficulty |
+|---|---|---|
+| `builtin.supervised` | Declarative losses from the recipe (`objective.losses`). Covers classification, regression, segmentation, seq2seq and multi-task with static weights. | Straightforward |
+| `builtin.hf_causal_lm`, `builtin.hf_masked_lm` | Ports the current `core/lm/trainer.py` behaviour (section 4) | Straightforward |
+| `builtin.gan` | Args: `n_critic`, loss variant (non-saturating, hinge, WGAN-GP), EMA of the generator | Substantial engineering (stability defaults, GP double-backward under FSDP) |
+| `builtin.diffusion` | DDPM/v-prediction/epsilon objectives; noise schedule as program args; EMA; sampling-based eval hook. Could wrap the `diffusers` schedulers. | Substantial engineering |
+| `builtin.flow_matching` | Rectified flow / conditional flow matching objective; ODE sampler for eval | Substantial engineering |
+| `builtin.contrastive` | InfoNCE/CLIP loss with cross-rank gather | Straightforward to Substantial (gather semantics under FSDP) |
+| `builtin.distillation` | Teacher sub-model frozen; KL + task loss | Straightforward |
+| `custom:<component>` | A user-written class implementing `TrainingProgram`, registered as a component ([d18](d18-api-and-plugins.md)), run only inside the job sandbox ([d17](d17-security-and-isolation.md)) | Straightforward interface; sandboxing is Substantial engineering |
+| RL-style (PPO, GRPO-like) | Rollout generation inside the step; may need separate inference workers | Substantial engineering. Large-scale RLHF with separate actor and learner fleets is out of scope for the MVP. |
+
+**Visual authoring of training logic.** A custom program can be written in code, or in a restricted "training graph" built from nodes such as `sample_noise`, `forward(submodel)`, `loss`, `backward`, `step(optimizer)` and `ema_update`. The training graph is a **Research** item. Representing control flow (alternating phases, conditionals on step counters) visually without rebuilding a programming language is open. Recommendation: ship code-based custom programs plus parameterised built-ins first. Revisit visual loops after user feedback ([d20](d20-risks-and-research.md)).
+
+### 3.4 Runner loop (simplified)
+
+```python
+def run(program, ctx, loaders, recipe):
+    restore_if_any(ctx, program)                       # latest committed checkpoint (d15)
+    for step in ctx.steps(start=ctx.resume_step):
+        sig = ctx.check_control()
+        if sig is STOP:
+            break
+        if sig in (PAUSE, PREEMPT, CHECKPOINT_NOW):
+            save_checkpoint(ctx, program)
+            if sig is PREEMPT:
+                return Exit.PREEMPTED
+            if sig is PAUSE:
+                wait_until_resumed(ctx)                # see 4.2: GPU-holding vs releasing pause
+        out = program.train_step(next(loaders.train), ctx.step_info(step))
+        ctx.log_metrics(out.metrics, step)
+        if recipe.eval.due(step):
+            agg = evaluate(program, ctx, loaders.eval)
+            ctx.log_metrics(agg, step, scope="val")
+            if early_stopper.update(agg):
+                break
+        if recipe.checkpoint.due(step):
+            save_checkpoint(ctx, program)
+    save_checkpoint(ctx, program, final=True)
+```
+
+---
+
+## 4. Generalising the existing trainer and `RunHooks`
+
+### 4.1 Mapping
+
+| Today | Becomes |
+|---|---|
+| `RunHooks.report(pct, msg, metrics)` | Split into `ctx.report_progress` (coarse progress for the pipeline UI) and `ctx.log_metrics` (time-series points). A compatibility shim keeps `RunHooks` working for the current handlers. |
+| `RunHooks.control()` → `"paused"/"stopped"` | `ctx.check_control()` returning a typed signal. Adds `CHECKPOINT_NOW` and `PREEMPT`. Backed by the same `RunControls` (in-process, or Redis hash `pipeline:controls`), with a new `run:{run_id}` scope next to `execution:`/`node:`. |
+| `Live(TrainerCallback)` | `HFTrainerBridge(TrainerCallback)`, which translates HF callbacks into `RunContext` calls. Used by `builtin.hf_*` programs. |
+| `save_strategy="no"`, checkpoints deleted | Checkpoint policy from the recipe. HF `save_steps`/`save_total_limit` for the HF programs; Runner-managed checkpoints for the others. The checkpoint is committed to object storage ([d16](d16-storage-and-experiments.md)). |
+| `LMTrainingParams.n_layer/n_head/n_embd` | Become an MGIR graph template ("GPT-2 small-config") or a `pretrained_import` graph node ([d09](d09-graph-ir.md)). Removed from the recipe. |
+| `LMTrainingParams.device` | Moves to the run spec |
+| `history[-200:]` in the summary | Full metric stream to the tracker. The summary keeps final values only. |
+| `core/training/config.py` dead fields | Folded into the recipe schema and actually wired (fp16/bf16 → precision policy, `max_grad_norm` → clipping, early stopping → `EarlyStoppingCallback` for HF programs or Runner logic otherwise, `use_mlflow` → tracker interface) |
+
+### 4.2 Pause semantics
+
+Today "pause" sleeps inside the training thread and keeps the model in memory and on the GPU. That is fine on a laptop. On a shared cluster it holds GPUs idle. Two pause modes:
+
+- **Soft pause** (default on dedicated or local resources): the current behaviour. Resume is instant.
+- **Release pause** (default on shared pools): checkpoint, exit with `PAUSED`, release the allocation. Resume re-queues the job, and it restores from the checkpoint. Preemption ([d15](d15-scheduling-and-recovery.md)) uses this path.
+
+Difficulty: soft pause is Straightforward. Release pause depends on complete checkpoints (program `state_dict`, data loader position, RNG), which is Substantial engineering.
+
+### 4.3 Multi-process control
+
+Under DDP every rank must make the same control decision on the same step, or ranks deadlock in collectives. Rank 0 reads `check_control()`. It broadcasts a small integer tensor to all ranks every N steps, the "control sync interval", default the logging interval. Every rank acts on the broadcast value. Metrics are reduced to rank 0 before logging, except per-rank system metrics.
+
+---
+
+## 5. Execution backends
+
+Decision: **what drives the inner loop?**
+
+| Option | Strengths | Weaknesses |
+|---|---|---|
+| **Plain PyTorch loop (own Runner)** | Full control and transparent. Maps directly onto generated code, which matters for the export-as-standalone-project requirement ([d12](d12-codegen-and-sync.md)). No framework lock-in. | We implement precision, accumulation, wrapping and checkpointing ourselves, which is the most code. |
+| **HF `Trainer`** | Already used and working. Best for HF models, PEFT and LoRA. Rich features (FSDP/DeepSpeed via Accelerate). | Built around supervised `compute_loss`. Custom loops mean subclassing and overriding internals. Opinionated about datasets and collators. A poor fit for GANs and diffusion. |
+| **Lightning Fabric** | Thin layer: `setup`, `backward`, precision, strategies (DDP, FSDP, DeepSpeed). The user owns the loop, which matches `TrainingProgram`. | Extra dependency and abstraction. Its FSDP and tensor-parallel support follows upstream PyTorch with some lag. Not all PyTorch-native parallel APIs are exposed. |
+| **HF Accelerate** | Similar thin layer, widely used. FSDP/DeepSpeed configs. HF Trainer uses it internally. | Configuration-file-centric launch model. Overlaps with Fabric. |
+| **PyTorch Lightning (full Trainer)** | Batteries included | Imposes `LightningModule` structure on generated code; that structure is heavy for exported projects. |
+
+**Recommendation:**
+
+- Build the platform **Runner on plain PyTorch**, with a small internal "strategy" layer: `SingleDevice`, `DDP`, `FSDP2` and later `TP/PP` via DeviceMesh. It uses PyTorch-native APIs (`torch.amp`, `DistributedDataParallel`, `torch.distributed.fsdp.fully_shard`, `torch.distributed.checkpoint`). The `RunContext` methods look like Fabric's on purpose, so swapping in Fabric as the strategy layer stays possible if maintaining our own becomes a burden.
+- Keep **HF Trainer as an adapter** behind `builtin.hf_*` programs. The current LM path keeps working and HF/PEFT users get its ecosystem. The bridge maps HF callbacks onto `RunContext`.
+- Do not adopt the full PyTorch Lightning Trainer.
+
+Why not Fabric outright: generated code must run without the platform ([d12](d12-codegen-and-sync.md)). The exported project ships a ~500-line `runner.py` that depends only on PyTorch. Exporting Fabric code would also be acceptable, so this is a soft preference. Revisit if the strategy layer grows past what one engineer can maintain.
+
+---
+
+## 6. Hardware and parallelism
+
+### 6.1 Strategy matrix
+
+| Setting | Mechanism | Library | When to choose | Difficulty |
+|---|---|---|---|---|
+| Single CPU | Plain loop, `torch.set_num_threads` | PyTorch | Small models, tests, today's default | Straightforward |
+| Single GPU (CUDA, ROCm, Apple MPS) | `.to(device)`, autocast | PyTorch | Most users. MPS has op coverage gaps and no bf16 autocast on older macOS versions, so the platform must test per op. | Straightforward (MPS caveats) |
+| Multi-GPU, one node: data parallel | `DistributedDataParallel`, one process per GPU | `torch.distributed` (NCCL) | Model + optimiser state fits on one GPU | Straightforward |
+| Fully sharded | FSDP2 `fully_shard` (per-parameter DTensor sharding) or DeepSpeed ZeRO-2/3 | PyTorch FSDP2 / DeepSpeed | Model + optimiser state does not fit in one GPU, roughly above 1–2B parameters on 24–80 GB cards | Substantial engineering (wrapping policy derived from the graph, sharded checkpoints, mixed precision interplay) |
+| Tensor parallel | DTensor + `torch.distributed.tensor.parallel.parallelize_module` with column/row-wise plans | PyTorch (torchtitan as reference) / Megatron-Core | Very wide layers. Needs fast intra-node interconnect (NVLink). Mainly >10B-parameter transformers. | Substantial engineering for transformer blocks with known plans. **Research** for automatic plans on arbitrary graphs. |
+| Pipeline parallel | `torch.distributed.pipelining` (PiPPy upstreamed; GPipe/1F1B/interleaved schedules) or DeepSpeed pipeline | PyTorch / DeepSpeed | Models too deep for one node's memory, or cross-node when TP is too chatty | Substantial engineering. Automatic stage splitting with balanced cost on arbitrary graphs is **Research**-grade. |
+| 2D/3D (FSDP × TP × PP) | DeviceMesh with named dims | PyTorch | Frontier-scale only | Substantial engineering; few platform users need it |
+| Multi-node | Any of the above across hosts via `torchrun` rendezvous or Ray Train ([d14](d14-distributed-orchestration.md)) | torchrun / Ray Train | Beyond one machine | Substantial engineering (networking, failure handling) |
+| Federated | Separate module (Flower), not a strategy of this Runner ([d14](d14-distributed-orchestration.md) §7) | Flower | Data cannot leave devices | Substantial engineering + Research |
+
+### 6.2 How the graph helps
+
+Because the model is an MGIR graph rather than opaque code, the platform knows things code-first tools must guess:
+
+- **FSDP wrapping units.** Repeated subgraphs, such as "transformer block ×24", are the natural `fully_shard` units. The codegen emits them as distinct module classes so a wrap policy by class works ([d12](d12-codegen-and-sync.md)).
+- **TP plans.** For known block types (attention, MLP) the component library can ship a TP plan per component: which `Linear` is column-wise and which row-wise. Arbitrary custom components get no TP; the validator says so.
+- **PP split points.** The graph's topological order and per-node cost estimates ([d15](d15-scheduling-and-recovery.md) §2) give candidate split points. Graphs with long skip connections across a split, such as U-Nets, are poor PP candidates; the validator warns.
+
+Recommendation for the MVP: single device, DDP and FSDP2 only. TP and PP stay behind an "advanced" flag, limited to transformer-family graphs built from library blocks with shipped plans. DeepSpeed is offered only through the HF adapter (HF Trainer + Accelerate config), to avoid a second strategy implementation in the Runner.
+
+### 6.3 Data loading under distribution
+
+- A `DistributedSampler`-equivalent shards indices by rank. For streaming or iterable datasets ([d11](d11-data-pipeline-architecture.md)), shard by (rank, worker id) at the shard-file level.
+- The loader position (epoch, sample offset, sampler seed) goes into the checkpoint, so a resumed run does not repeat or skip data. This is Straightforward for map-style datasets. For streaming datasets it is Substantial engineering, and needs resumable readers. `torchdata`'s `StatefulDataLoader` targets this; check its maturity at implementation time.
+- Data must be close to compute. Workers read from object storage through a local cache ([d16](d16-storage-and-experiments.md)), not from the API's `data/` mount as today.
+
+---
+
+## 7. Mixed precision
+
+| Mode | Mechanism | Caveats |
+|---|---|---|
+| fp32 | none | Baseline |
+| bf16 autocast | `torch.autocast(device_type, dtype=torch.bfloat16)` | No loss scaling needed. Needs Ampere+ (NVIDIA), recent AMD, or a CPU with bf16 support. On MPS, support depends on OS and PyTorch version. |
+| fp16 autocast | autocast + `torch.amp.GradScaler` | Needs loss scaling. With several optimisers (GAN), use one scaler per loss/optimiser pair or a shared scaler with care. `ctx.backward(loss, optimizer)` handles this. |
+| Pure bf16 params (no fp32 master) | Cast the model | Memory-saving. Hurts convergence for small updates; offer only with Kahan-summation or stochastic-rounding optimisers, if at all. |
+| FSDP mixed precision | `MixedPrecisionPolicy(param_dtype, reduce_dtype)` in FSDP2 | `reduce_dtype=float32` is safer for gradient reduction |
+| FP8 | TransformerEngine or `torchao` float8 training | Hopper/Blackwell only. Per-layer applicability. Treat as experimental. |
+
+The precision policy in the recipe is `{param_dtype, compute_dtype, reduce_dtype, grad_scaler: auto|on|off}`. `auto` enables the scaler only for fp16. The validator rejects policies the target hardware cannot run.
+
+Difficulty: bf16/fp16 autocast is Straightforward. FP8 is Substantial engineering. Precision-aware custom components (ops that must stay fp32, such as softmax in custom attention or the logsumexp in losses) need a component-level `precision: keep_fp32` flag that codegen honours: Straightforward.
+
+---
+
+## 8. Determinism and reproducibility
+
+What the platform can guarantee, and what it cannot:
+
+| Level | How | Guarantee |
+|---|---|---|
+| **Recorded** (always) | Store graph hash, recipe hash, dataset manifest hash, container image digest, lockfile hash, seeds, resolved batch/accumulation, hardware (GPU model, driver, CUDA, NCCL versions), world size ([d16](d16-storage-and-experiments.md) §8) | The run can be *re-run* in the same configuration |
+| **Seeded** (default) | `torch.manual_seed`, `numpy`/`random` seeds per rank (`global_seed + rank` for augmentation, shared seed for init); `DataLoader(generator=...)` and `worker_init_fn` seeding; sampler seed per epoch | Statistically equivalent runs; same data order |
+| **Deterministic** (opt-in, `seeds.deterministic: true`) | `torch.use_deterministic_algorithms(True)`, `torch.backends.cudnn.benchmark=False`, `CUBLAS_WORKSPACE_CONFIG=:4096:8` | Bitwise repeatable **on the same hardware, software stack and world size**. Slower, sometimes 10–30%, workload dependent. Some ops raise errors in deterministic mode; the validator should surface which graph nodes are affected. |
+
+Caveats to show users plainly:
+
+- Bitwise equality does not survive a change in GPU model, CUDA/cuDNN version, world size, or the number of micro-batches (floating-point reduction order changes). Elastic resizing ([d15](d15-scheduling-and-recovery.md)) therefore breaks bitwise reproducibility by design.
+- NCCL all-reduce is not guaranteed bitwise deterministic across topologies.
+- Atomics in scatter/index ops, and some fused attention kernels, are non-deterministic on GPU.
+- Resuming from a checkpoint reproduces the uninterrupted run only if RNG states (CPU, CUDA per device, sampler, data-loader workers) are checkpointed. The Runner does this; custom programs must put their own RNG streams in `state_dict`.
+
+Difficulty: Recorded and Seeded are Straightforward. Bitwise-deterministic resume across failures is Substantial engineering. Cross-hardware bitwise equality is not a goal (no known solution at reasonable cost).
+
+---
+
+## 9. Checkpointing and early stopping
+
+- **Contents:** model state (sharded with `torch.distributed.checkpoint` under FSDP, a plain `state_dict` otherwise), optimiser(s), scheduler(s), grad scaler(s), program `state_dict` (EMA, counters), data loader state, RNG states, step/epoch, and metric state for early stopping and best-k.
+- **Write path:** write to local disk on each rank, then upload to object storage under `checkpoints/<run_id>/<step>/`, then commit with a manifest written last. That manifest is the "exactly-once artifact commit" in [d15](d15-scheduling-and-recovery.md) §6. Async checkpointing (snapshot to CPU memory, upload in background) reduces the stall. PyTorch DCP has an async save API; its maturity for our use should be confirmed.
+- **Retention:** `keep_last`, `keep_best` and `keep_every_n` from the recipe, enforced by the tracker service, not by the training process ([d16](d16-storage-and-experiments.md) §7).
+- **Early stopping:** the Runner tracks `{metric, mode, patience, min_delta}` on eval results. On trigger it saves a final checkpoint and marks the run `completed(early_stopped)`. The best checkpoint is tagged so the registry can pick it.
+- **Format for export:** at the end, the best or final checkpoint is consolidated into a single `safetensors` file plus the MGIR version. This is what the registry stores ([d16](d16-storage-and-experiments.md) §9).
+
+Difficulty: single-process checkpointing is Straightforward. Sharded and async checkpointing with exact data-loader resume is Substantial engineering.
+
+---
+
+## 10. Metrics streaming to the UI (live loss graphs)
+
+Today progress travels as text: handler `report()` → Redis pub/sub channel `shared-memory:progress` (remote workers) or in-process → orchestrator → WebSocket. It is not stored as a series.
+
+Target path:
+
+```mermaid
+sequenceDiagram
+  participant P as Training rank 0
+  participant A as Node agent (sidecar)
+  participant R as Redis stream run:{id}:metrics
+  participant I as Metrics ingester (control plane)
+  participant T as Tracker (MLflow behind interface)
+  participant DB as Postgres (downsampled)
+  participant W as WebSocket hub
+  participant UI as Browser chart
+  P->>P: ctx.log_metrics() buffers in memory
+  P->>A: flush every 1–2 s (local socket or file)
+  A->>R: XADD batch (bounded MAXLEN)
+  I->>R: XREADGROUP
+  I->>W: push to subscribers of run {id}
+  W->>UI: incremental points
+  I->>T: log_batch (async, retried)
+  I->>DB: store downsampled series (d16)
+```
+
+- **Batching.** Training never blocks on the network. `log_metrics` appends to an in-memory ring buffer. A background thread flushes it, and if the transport is down, points are dropped with a counter rather than stalling the step. The final summary values are always written.
+- **Why a sidecar or agent hop:** the training process runs in a sandbox with restricted networking ([d17](d17-security-and-isolation.md)). The node agent ([d14](d14-distributed-orchestration.md) §3) is the only component that talks to the control plane.
+- **UI.** The chart subscribes to `run:{id}` over the existing WebSocket manager (`backend/api/websocket`). On open, it loads history from the tracker or Postgres at a resolution matched to the chart width, then appends live points. Several runs can be overlaid for comparison ([d16](d16-storage-and-experiments.md) §6).
+- **System metrics** (GPU util, VRAM, power, CPU, RAM, network) are sampled by the node agent, not by the training process, and tagged with run, rank and device.
+- **Rich artifacts** (sample images, generated audio, confusion matrices) go through `ctx.log_artifact`, stored in object storage. The UI receives only a reference.
+
+Difficulty: Straightforward for scalars at modest rates. Substantial engineering for high-cardinality metrics (per-layer gradient norms on large models, many ranks) where downsampling and retention matter ([d16](d16-storage-and-experiments.md) §6.2).
+
+---
+
+## 11. Job lifecycle from the training perspective
+
+```mermaid
+stateDiagram-v2
+  [*] --> Validating: submit (graph+recipe+run spec)
+  Validating --> Rejected: shape/device/memory errors (d09, d15)
+  Validating --> Queued
+  Queued --> Provisioning: scheduler grants resources (d15)
+  Provisioning --> Running: containers up, rendezvous complete
+  Running --> Checkpointing: due / control / preempt
+  Checkpointing --> Running
+  Running --> Paused: release-pause
+  Paused --> Queued: resume
+  Running --> Recovering: worker lost / NCCL timeout
+  Recovering --> Provisioning: restart from last committed checkpoint
+  Running --> Succeeded
+  Running --> Stopped: user stop
+  Running --> Failed: retries exhausted / non-retryable error
+```
+
+This diagram is the training view. The canonical run states are the ones in [d07](d07-module-architecture.md)
+(`runs/state.py`), and the training view maps onto them as follows:
+- `Validating` happens while a run is a `draft`, and `Rejected` leaves it a draft that has validation errors;
+- `Checkpointing` is a sub-state of `running`, recorded as a `run.checkpoint_saved` event;
+- `Stopped` is `cancelled`.
+
+The Runner process inside the container is started by a launcher entry point:
+
+```
+python -m platform_runtime.launch --run-id R --attempt N --manifest s3://.../runs/R/attempt-N/launch.json
+```
+
+The manifest contains resolved graph code package digest, recipe, dataset bindings, and dist config. Under multi-process strategies the launcher is invoked by `torchrun` or by a Ray Train worker ([d14](d14-distributed-orchestration.md) §5). The same entry point works on a laptop without any cluster, which is how the existing in-process worker pool will run it in the MVP.
+
+---
+
+## 12. Capability classification summary
+
+| Capability | Class |
+|---|---|
+| Recipe / graph / run-spec separation with schema and validation | Straightforward |
+| Wiring dead config fields (optimiser, scheduler, clipping, fp16/bf16, early stopping, checkpoints) | Straightforward |
+| `TrainingProgram` interface, Runner, built-in supervised and HF adapters | Substantial engineering (moderate) |
+| GAN, diffusion and flow-matching built-ins with sane defaults | Substantial engineering |
+| User custom programs in a sandbox | Substantial engineering ([d17](d17-security-and-isolation.md)) |
+| Visual (graph-based) authoring of custom training loops | Research |
+| Single CPU / single GPU / DDP | Straightforward |
+| FSDP2 with graph-derived wrapping, sharded checkpoints | Substantial engineering |
+| Tensor/pipeline parallel for library transformer blocks | Substantial engineering |
+| Automatic TP/PP plans for arbitrary graphs | Research |
+| Exact resume (data position, RNG) under FSDP and streaming data | Substantial engineering |
+| Cross-hardware bitwise reproducibility | Not pursued |
+| Live metric streaming to UI | Straightforward (scalars); Substantial engineering (high volume) |
+
+## 13. Migration steps
+
+1. Introduce the `TrainingRecipe` and `RunSpec` schemas. Write an adapter from the current `TrainingConfig`/`LMTrainingParams` so existing pipelines run unchanged.
+2. Wrap `train_language_model` as `builtin.hf_causal_lm`/`hf_masked_lm`. Replace `Live` with `HFTrainerBridge`. Enable `save_strategy="steps"` and stop deleting checkpoints; commit them to the artifact store.
+3. Add the plain-PyTorch Runner with the `SingleDevice` strategy and `builtin.supervised`, driven by codegen output from MGIR ([d12](d12-codegen-and-sync.md)).
+4. Add the metrics stream (`run:{id}:metrics`) and the live chart.
+5. Add the DDP strategy (single node, then multi-node via [d14](d14-distributed-orchestration.md)), then FSDP2.
+6. Add GAN/diffusion/flow built-ins and custom programs once sandboxed execution exists.

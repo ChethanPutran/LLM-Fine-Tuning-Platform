@@ -1,0 +1,253 @@
+# CLAUDE.md: LLM Fine-Tuning Platform
+
+## Project overview
+
+A web platform for building language models end to end:
+
+data collection (parallel scrapers) → preprocessing → tokenizer training → training / fine-tuning (full or LoRA)
+→ evaluation → optimization (int8 quantization, pruning, bf16) → deployment as a Docker model server.
+
+The user composes stages into a pipeline in the React builder. The FastAPI backend runs it as a dependency graph, wires
+each step's inputs from upstream outputs, and streams progress. Runs, steps and individual scrapers can be paused, resumed
+or stopped.
+
+The long-term goal is the Universal Visual ML Development Platform (`docs/design/00-spec.md`). What exists today and what
+is missing is in `docs/design/01-audit.md`. Read it before assuming a feature exists.
+
+---
+
+## Commands
+
+```bash
+# Backend (FastAPI with reload, http://localhost:8000, docs at /docs)
+scripts/start_backend.sh
+#   or: cd backend && uv run uvicorn backend.main:app --reload --port 8000
+
+# Frontend (Vite, http://localhost:3000)
+scripts/start_frontend.sh
+#   or: cd frontend && npm run dev
+
+# Backend tests (always use the venv python)
+cd backend && .venv/bin/python -m pytest tests -q
+cd backend && .venv/bin/python -m pytest tests/pipeline_engine -q          # one area
+
+# Frontend checks (lint ratchet: no new ESLint errors)
+python3 scripts/eslint_ratchet.py && (cd frontend && npm run build)
+
+# Python lint / types / format (ratchets: no new findings; baselines in scripts/lint_baseline/)
+backend/.venv/bin/python scripts/lint_ratchet.py ruff
+backend/.venv/bin/python scripts/lint_ratchet.py mypy
+backend/.venv/bin/python scripts/lint_ratchet.py format-new --staged
+
+# PR description check (same as CI)
+python3 scripts/check_pr_body.py --file body.md
+
+# Install / update backend dependencies (uv; the lock file is backend/uv.lock)
+cd backend && uv sync
+cd backend && uv add <package>          # never pip install into the venv
+
+# Multi-worker mode: Redis + coordinator + workers + API
+cd backend && docker compose -f docker-compose.shared-memory.yml up --scale worker=2
+
+# Commit message check (also runs as the commit-msg hook)
+python3 scripts/check_commit_msg.py --title "feat(training): add early stopping"
+```
+
+> `python` may not point at the project environment. Use `backend/.venv/bin/python`.
+
+---
+
+## Coding standards (read `AGENTS.md` first)
+
+`AGENTS.md` (repo root) is the mandatory rule set for every coding agent, Claude Code included. Follow it as if it were
+written here. In short, for new and changed code:
+
+- Pydantic models for data crossing a boundary; stage configs in `core/<stage>/config.py` are the single source of
+  defaults and limits.
+- Type annotations everywhere (`X | None`, `list[str]` in new code); stdlib `logging` via `logging.getLogger(__name__)`; no
+  `print()` in `src/`; specific exceptions; no silent `except`.
+- **Backend-driven UI:** stage fields, options and defaults come from `GET /api/v1/pipelines/stages`. Never hardcode them in
+  the frontend.
+- Long-running work runs off the event loop, reports progress and honours pause and stop.
+- The smallest change that solves the task. Existing code is not cleaned up as a side effect.
+
+---
+
+## Architecture
+
+```
+React (frontend/src)                      FastAPI (backend/src/backend)
+  Builder ──POST /pipelines/execute──▶  api/routes ─▶ controllers ─▶ PipelineOrchestrator
+  Runs tab ◀─GET /pipelines/executions─                                   │
+  Logs, monitors ◀─ WebSocket + polling                      PipelineExecutor (dependency order,
+                                                              pause gate, step tasks)
+                                                                         │ per step
+                                                 resolve_job_inputs ─▶ handler (handlers/*.py)
+                                                                         │ thread
+                                                             core/lm/* or core/data_collection/*
+                                                                         │
+                                                             files under var/ (data, models, deployments)
+```
+
+- **Execution:** the orchestrator is a singleton (`dependencies/controller.get_orchestrator()`), started in `main.py`'s
+  lifespan.
+  - With `ORCHESTRATION_BACKEND=local`, steps run in the API process on a worker pool.
+  - With `shared_memory`, they run on Redis-backed workers: `backend.core.shared_memory_orchestration.runner pipeline-worker`.
+- **Scheduler:** `core/pipeline_engine/scheduler.py` admits a step only when its memory reservation (`DEFAULT_MEMORY_GB`
+  per job type) fits.
+- **Run controls:** `core/pipeline_engine/control.py` holds the `controls` registry, mirrored to the Redis hash
+  `pipeline:controls` in `shared_memory` mode.
+  - Scopes: `execution:{id}`, `node:{id}:{node}`, `node:{id}:{node}:scraper:{scraper}`.
+  - Stop is final; pause is inherited by child scopes.
+- **Artifact wiring:** `core/pipeline_engine/artifact_resolver.py` maps each job type's input fields (`INPUT_FIELDS`) to
+  the outputs of upstream steps (`NODE_OUTPUTS`, from `node.metadata["output"]`). It accepts explicit `@stage:<id>:<name>`
+  references and raises `ArtifactResolutionError` with a readable message otherwise.
+- **Progress:** handlers call `BaseHandler._report(job, progress, message, metrics=...)`. The orchestrator's
+  `stage_reporter` turns that into execution updates for the UI. Heavy work goes through `_run_with_progress`.
+
+---
+
+## Project layout
+
+```
+backend/
+  src/backend/
+    main.py                     app + lifespan; routes mounted under /api/v1
+    api/routes/                 pipeline, data_collection, preprocessing, tokenization, training, finetuning,
+                                evaluation, optimization, deployment, general (/jobs, /system/*), settings
+    controllers/                request → job objects → orchestrator
+    common/enums.py             NodeStatus, ExecutionEvent, JobType, ...
+    core/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
+    core/pipeline_engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
+                                handlers/ (one per stage, registry.py)
+    core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
+    core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
+    core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
+    core/<stage>/config.py      stage config models
+    (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks, old/)
+  config/                       shipped defaults (default_settings.json, pipeline_config.yaml)
+  tests/                        data_collection, pipeline_engine, shared_memory, execution
+frontend/src/
+  main.jsx                      StageCatalogGate (loads the stage catalog before the app renders)
+  services/api.jsx              every backend call
+  constants/pipelineStages.js   stage id → start/status API; STAGE_DEFINITIONS filled from the backend
+  pages/Dashboard/              Builder, Pipeline Runs, History, Active Jobs, Execution Logs
+  hooks/                        usePersistentState, useJobs, usePipelineRuns, usePipelineExecution
+docs/
+  design/                       spec, audit, D01–D20 design documents, ISSUES.md
+  USER_GUIDE.md, DEPLOYMENT.md
+var/                            runtime output (git-ignored), see Configuration
+```
+
+---
+
+## Key abstractions
+
+| Abstraction | Where | Notes |
+|---|---|---|
+| Stage catalog | `core/pipeline_engine/stage_catalog.py` | UI schema per stage: `fields`, `advancedFields`, options, defaults from the config models, disabled "coming soon" options |
+| Handler | `core/pipeline_engine/handlers/*_handler.py` | Turns a job into work; resolves defaults and output paths; reports progress |
+| `RunHooks(report, control)` | `core/lm/trainer.py` | How `core/lm` reports progress and sees pause/stop without importing the engine |
+| `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
+| `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
+| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
+
+---
+
+## Tech stack
+
+- **Backend:** Python 3.12, FastAPI, pydantic v2 + pydantic-settings, asyncio, Redis, uv.
+- **ML:** PyTorch, transformers, peft (LoRA), tokenizers, datasets, accelerate; docker SDK for deployment.
+- **Frontend:** React 19, Vite, MUI v6, reactflow (the pipeline visualizer), ESLint with the React compiler rules.
+
+---
+
+## Configuration
+
+- **Settings:** `core/config.py` (`Settings`), read from `backend/.env`. That path is absolute, so the server can start
+  from any directory.
+- **Runtime output:** everything a run writes goes under `RUNTIME_PATH`, which defaults to `<repo>/var` (`/app/var` in
+  Docker): `data/`, `models/`, `logs/app.log`, `mlruns/`, `temp/`, and `config/settings.json` (edited from the UI).
+  Relative `DATA_STORAGE_PATH`, `MODEL_STORAGE_PATH`, `TEMP_PATH`, `LOG_PATH` and `MLFLOW_TRACKING_URI` values are resolved
+  under it. `var/` is git-ignored; never commit anything from it.
+- **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
+  `SHARED_MEMORY_LEASE_SECONDS`.
+- **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
+  `.env` values.
+
+---
+
+## Adding things
+
+- **A stage option** (e.g. a new optimization type): add it to the implementation's `SUPPORTED` list or config model. The
+  catalog picks it up and the frontend needs no change.
+- **A scraper:** subclass `SourceScraper` in `core/data_collection/sources.py`, register it in `SCRAPER_CLASSES`, call
+  `checkpoint()` in loops, and add a test with a fake HTTP client.
+- **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →
+  artifact resolver → stage catalog → frontend API map → tests).
+- **A deployment target:** until implemented, list it in `PLANNED_TARGETS` (it shows as "coming soon" and fails clearly
+  if forced).
+
+---
+
+## Tests
+
+- `backend/tests/pipeline_engine/test_lm_stages.py`: preprocessing, tokenizers, tiny scratch training with stop, eval,
+  quantization, Docker build context, and input wiring. It uses tiny models built from config, with no downloads.
+- `test_run_controls.py`: pause/resume/stop and the cancelled-step scheduling rules.
+- `tests/data_collection/`: multi-scraper collection, quota redistribution, scraper pause/stop (no network).
+- `tests/shared_memory/`: Redis orchestration against a fake or local Redis.
+- **UI checks:** with the servers running, use a headless Playwright run
+  (`uv run --with playwright python <script>`, `executable_path="/usr/bin/google-chrome"`). Playwright's page-level
+  request hooks do not see the cross-origin calls to `:8000`; use `context.route` or `performance` entries instead.
+
+---
+
+## Security notes
+
+- The API has no authentication (ISS-0001). The platform is for local, trusted use. Do not expose port 8000.
+- Quantized models are pickles; load only files the platform produced (ISS-0003).
+- The deployment stage drives the local Docker daemon. Clean up test containers (`DELETE /api/v1/deployment/containers/{id}`).
+- Scrapers must keep their rate limits and timeouts.
+
+---
+
+## Design documentation, issues and TODO
+
+- `docs/design/` is the design record. Before changing a module, read the matching D-document. After changing
+  architecture or an interface, update it in the same branch, and update `01-audit.md` when a feature changes status.
+- **`docs/design/ISSUES.md`:** every bug found or fixed, design/code mismatch, missing test or piece of debt gets an
+  `ISS-NNNN` row (never reused, never deleted).
+  - A bug fix closes its row with the cause, the change and the test that proves it.
+- **`TODO.md`:** planned work that is not a defect. Tick an item when done, with the commit; remove done items at the
+  next clean-up.
+- A `TODO` comment in code must reference an `ISS-NNNN` or a `TODO.md` item.
+- Before reporting work as done, make sure ISSUES.md and TODO.md reflect it.
+
+---
+
+## Commit messages
+
+Conventional Commits, enforced by `scripts/check_commit_msg.py` (types, scopes and the length limit live in that file):
+
+```
+<type>(<scope>): <imperative description, lower case, no period, <=100 chars>
+
+<optional body: what and why>
+```
+
+- Types: feat, fix, docs, refactor, perf, test, build, ci, chore, revert, style. The scope is optional but must be one of
+  the listed ones (stages, backend areas, frontend areas, repo).
+- Local check: `git config core.hooksPath .githooks && git config commit.template .gitmessage`. This also turns on the
+  pre-commit hook (ruff ratchet and formatting of new files).
+- **PR descriptions** follow the fixed structure in `AGENTS.md` §12: Summary, Why, Changes, Testing, Issues and
+  follow-ups, Breaking changes and migration, Security impact, Checklist. Every section must be present and non-empty,
+  and CI checks it (`scripts/check_pr_body.py`).
+- **CI workflows** (`.github/workflows/`): `backend` (pytest with Redis), `frontend` (ESLint ratchet and build),
+  `code-standards` (ruff and mypy ratchets, formatting of new files), `docker` (build only), `commit-messages` (commits,
+  PR title, PR body).
+- Server-side: `.github/workflows/commit-messages.yml` (`commits`, `pr-title`). PRs are squash-merged with the PR title as
+  the commit message.
+- **No AI attribution:** no `Co-Authored-By: <AI>`, no "Generated with ..." in commits or PR descriptions. The checker
+  rejects them.
+- Commit or push only when asked. Stage files explicitly.
