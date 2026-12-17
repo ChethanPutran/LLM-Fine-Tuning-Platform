@@ -26,9 +26,7 @@ logger = logging.getLogger(__name__)
 GB = 1024**3
 RUNTIME_GB = 0.7
 ACTIVATION_FACTOR = 20
-DEFAULT_VOCAB = (
-    32_000  # a scratch model's tokenizer is often trained later in the same pipeline
-)
+DEFAULT_VOCAB = 32_000  # a scratch model's tokenizer is often trained later in the same pipeline
 WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".onnx")
 
 
@@ -48,12 +46,7 @@ class ModelShape:
 
 def lm_parameters(layers: int, hidden: int, vocab: int, positions: int = 1024) -> int:
     """GPT-style parameter count: 12·L·d² for attention and MLP, plus embeddings and norms."""
-    return (
-        layers * (12 * hidden * hidden + 13 * hidden)
-        + vocab * hidden
-        + positions * hidden
-        + 2 * hidden
-    )
+    return layers * (12 * hidden * hidden + 13 * hidden) + vocab * hidden + positions * hidden + 2 * hidden
 
 
 def shape_from_config(config: dict[str, Any]) -> ModelShape | None:
@@ -63,9 +56,7 @@ def shape_from_config(config: dict[str, Any]) -> ModelShape | None:
     vocab = config.get("vocab_size") or DEFAULT_VOCAB
     if not layers or not hidden:
         return None
-    positions = (
-        config.get("n_positions") or config.get("max_position_embeddings") or 1024
-    )
+    positions = config.get("n_positions") or config.get("max_position_embeddings") or 1024
     return ModelShape(
         lm_parameters(int(layers), int(hidden), int(vocab), int(positions)),
         int(layers),
@@ -75,11 +66,7 @@ def shape_from_config(config: dict[str, Any]) -> ModelShape | None:
 
 
 def weights_bytes(model_dir: Path) -> int:
-    return sum(
-        f.stat().st_size
-        for f in model_dir.rglob("*")
-        if f.is_file() and f.suffix in WEIGHT_SUFFIXES
-    )
+    return sum(f.stat().st_size for f in model_dir.rglob("*") if f.is_file() and f.suffix in WEIGHT_SUFFIXES)
 
 
 def _local_dir(value: Any) -> Path | None:
@@ -101,18 +88,10 @@ def _shape_of_dir(model_dir: Path) -> ModelShape | None:
 
 
 def _activations_gb(batch: int, tokens: int, shape: ModelShape) -> float:
-    return (
-        4
-        * batch
-        * tokens
-        * (shape.layers * shape.hidden * ACTIVATION_FACTOR + shape.vocab)
-        / GB
-    )
+    return 4 * batch * tokens * (shape.layers * shape.hidden * ACTIVATION_FACTOR + shape.vocab) / GB
 
 
-def _training_estimate(
-    cfg: dict[str, Any], model_value: Any, bytes_per_param: int
-) -> Estimate | None:
+def _training_estimate(cfg: dict[str, Any], model_value: Any, bytes_per_param: int) -> Estimate | None:
     batch = int(cfg.get("batch_size") or 8)
     tokens = int(cfg.get("max_length") or 128)
     model_dir = _local_dir(model_value)
@@ -122,17 +101,11 @@ def _training_estimate(
     if shape is None and scratch:
         layers, hidden = int(cfg.get("n_layer") or 2), int(cfg.get("n_embd") or 128)
         vocab = int(cfg.get("vocab_size") or DEFAULT_VOCAB)
-        shape = ModelShape(
-            lm_parameters(layers, hidden, vocab, tokens), layers, hidden, vocab
-        )
+        shape = ModelShape(lm_parameters(layers, hidden, vocab, tokens), layers, hidden, vocab)
         basis = f"scratch model, {layers} layers x {hidden} hidden"
     if shape is None:
         return None
-    gb = (
-        RUNTIME_GB
-        + bytes_per_param * shape.parameters / GB
-        + _activations_gb(batch, tokens, shape)
-    )
+    gb = RUNTIME_GB + bytes_per_param * shape.parameters / GB + _activations_gb(batch, tokens, shape)
     return Estimate(
         round(gb, 1),
         f"{basis}, {shape.parameters / 1e6:.1f}M parameters, batch {batch} x {tokens} tokens",
@@ -148,24 +121,14 @@ def _inference_estimate(model_value: Any) -> Estimate | None:
         return None
     # Weights loaded once, a working copy during optimization, and activations for a small batch.
     gb = RUNTIME_GB + 2.5 * size / GB
-    return Estimate(
-        round(gb, 1), f"model at {model_dir}, {size / 1e6:.0f} MB of weights"
-    )
+    return Estimate(round(gb, 1), f"model at {model_dir}, {size / 1e6:.0f} MB of weights")
 
 
 def _flat_config(node: Any) -> dict[str, Any]:
-    cfg: dict[str, Any] = dict(
-        getattr(getattr(node, "config", None), "parameters", None) or {}
-    )
+    cfg: dict[str, Any] = dict(getattr(getattr(node, "config", None), "parameters", None) or {})
     job_config = getattr(getattr(node, "job", None), "config", None)
     if job_config is not None and hasattr(job_config, "model_dump"):
-        cfg.update(
-            {
-                k: v
-                for k, v in job_config.model_dump().items()
-                if v not in (None, "", [])
-            }
-        )
+        cfg.update({k: v for k, v in job_config.model_dump().items() if v not in (None, "", [])})
     return cfg
 
 
@@ -181,31 +144,25 @@ def _job_value(node: Any, *paths: str) -> Any:
 
 def estimate_memory(node: Any) -> Estimate | None:
     """The estimated memory for ``node``, or None when its model is not known before it runs."""
-    node_type = getattr(
-        getattr(node, "type", None), "value", getattr(node, "type", None)
-    )
+    node_type = getattr(getattr(node, "type", None), "value", getattr(node, "type", None))
     cfg = _flat_config(node)
     try:
         if node_type == "model_training":
             if cfg.get("model_type") == "graph":
                 return None  # graph models are small next to the 1.5 GB default
-            model = _job_value(
-                node, "train_model_config.model_path", "train_model_config.model_name"
-            ) or cfg.get("model_name")
+            model = _job_value(node, "train_model_config.model_path", "train_model_config.model_name") or cfg.get(
+                "model_name"
+            )
             return _training_estimate(cfg, model, 16)
         if node_type == "model_finetuning":
-            model = _job_value(
-                node, "base_model_config.model_path", "base_model_config.model_name"
-            ) or cfg.get("model_path")
+            model = _job_value(node, "base_model_config.model_path", "base_model_config.model_name") or cfg.get(
+                "model_path"
+            )
             lora = str(cfg.get("strategy_type") or "lora").lower() != "full"
             return _training_estimate(cfg, model, 4 if lora else 16)
         if node_type in ("model_evaluation", "optimization"):
-            model = _job_value(
-                node, "config.model_path", "config.input_model_path"
-            ) or cfg.get("model_path")
+            model = _job_value(node, "config.model_path", "config.input_model_path") or cfg.get("model_path")
             return _inference_estimate(model)
     except (TypeError, ValueError, OSError):
-        logger.debug(
-            "Could not estimate memory for %s", getattr(node, "id", node), exc_info=True
-        )
+        logger.debug("Could not estimate memory for %s", getattr(node, "id", node), exc_info=True)
     return None

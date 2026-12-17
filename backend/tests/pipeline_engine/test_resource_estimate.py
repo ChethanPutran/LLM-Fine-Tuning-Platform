@@ -38,9 +38,7 @@ def _model_dir(tmp_path: Path, config: dict[str, object], weights_mb: int = 0) -
     return path
 
 
-def _node(
-    node_type: NodeType, job: object = None, resources: dict[str, object] | None = None
-) -> PipelineNode:
+def _node(node_type: NodeType, job: object = None, resources: dict[str, object] | None = None) -> PipelineNode:
     config = NodeConfig(resources=resources if resources is not None else {"cpu": 1})
     return PipelineNode(id="n", name="step", type=node_type, job=job, config=config)
 
@@ -57,16 +55,11 @@ def test_full_training_of_a_local_model_reserves_weights_optimizer_and_activatio
     job.config.batch_size, job.config.max_length = 8, 128
     found = estimate_memory(_node(NodeType.MODEL_TRAINING, job))
     assert found is not None
-    assert (
-        3.0 < found.memory_gb < 4.5
-    )  # 2 GB of fp32 AdamW state, ~1 GB of activations, runtime
+    assert 3.0 < found.memory_gb < 4.5  # 2 GB of fp32 AdamW state, ~1 GB of activations, runtime
     assert "124.4M parameters" in found.basis and "batch 8 x 128 tokens" in found.basis
 
     job.config.batch_size = 32
-    assert (
-        estimate_memory(_node(NodeType.MODEL_TRAINING, job)).memory_gb
-        > found.memory_gb + 2
-    )
+    assert estimate_memory(_node(NodeType.MODEL_TRAINING, job)).memory_gb > found.memory_gb + 2
 
 
 def test_lora_needs_less_than_full_fine_tuning(tmp_path: Path) -> None:
@@ -83,11 +76,7 @@ def test_scratch_model_is_estimated_from_its_layer_sizes() -> None:
     job = TrainingJob()
     job.config.init, job.config.n_layer, job.config.n_embd = "scratch", 24, 1024
     found = estimate_memory(_node(NodeType.MODEL_TRAINING, job))
-    assert (
-        found is not None
-        and found.memory_gb > 5
-        and "24 layers x 1024 hidden" in found.basis
-    )
+    assert found is not None and found.memory_gb > 5 and "24 layers x 1024 hidden" in found.basis
 
 
 def test_evaluation_follows_the_weights_on_disk(tmp_path: Path) -> None:
@@ -104,15 +93,9 @@ def test_scheduler_uses_the_estimate_but_never_less_than_the_default_and_an_expl
     job.train_model_config.model_path = str(_model_dir(tmp_path, GPT2_SMALL))
     node = _node(NodeType.MODEL_TRAINING, job)
     _, memory = node_requirements(node)
-    assert (
-        memory
-        == node.metadata[ESTIMATE_KEY]["memory_gb"]
-        > DEFAULT_MEMORY_GB["model_training"]
-    )
+    assert memory == node.metadata[ESTIMATE_KEY]["memory_gb"] > DEFAULT_MEMORY_GB["model_training"]
 
-    unknown = _node(
-        NodeType.MODEL_FINETUNING, FinetuningJob()
-    )  # a hub name or an upstream model: not known yet
+    unknown = _node(NodeType.MODEL_FINETUNING, FinetuningJob())  # a hub name or an upstream model: not known yet
     assert node_requirements(unknown)[1] == DEFAULT_MEMORY_GB["model_finetuning"]
 
     pinned = _node(NodeType.MODEL_TRAINING, job, resources={"cpu": 2, "memory_gb": 1})
