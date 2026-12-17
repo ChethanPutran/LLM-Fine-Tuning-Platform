@@ -1,3 +1,16 @@
+/**
+ * Whether a catalog field applies to the current config: `showWhen` maps a
+ * field key to the values for which this field is shown. An unset key counts
+ * as that field's default (`fields` is the stage's field list).
+ */
+export const isFieldVisible = (field, config = {}, fields = []) => {
+  if (!field.showWhen) return true;
+  return Object.entries(field.showWhen).every(([key, values]) => {
+    const current = config[key] ?? fields.find((f) => f.key === key)?.default ?? '';
+    return values.map(String).includes(String(current));
+  });
+};
+
 export const validateStageConfig = (stageDef, config) => {
   const errors = {};
   const allFields = [
@@ -5,7 +18,7 @@ export const validateStageConfig = (stageDef, config) => {
     ...(stageDef.advancedFields || []),
   ];
 
-  allFields.forEach((field) => {
+  allFields.filter((field) => isFieldVisible(field, config, allFields)).forEach((field) => {
     const v = config[field.key];
     if (field.required && (v === undefined || v === null || v === '')) {
       errors[field.key] = `${field.label} is required`;

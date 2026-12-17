@@ -8,6 +8,7 @@ import {
 import { Settings } from '@mui/icons-material';
 import { ArtifactSelect } from './ArtifactSelect';
 import { sanitizeOutputName } from '../../../utils/artifacts';
+import { isFieldVisible } from '../../../utils/stageConfig';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                            */
@@ -511,14 +512,14 @@ const currentOutputName = (kind) =>
   </Box>
 )}
 
-        {stage.fields?.map(renderField)}
+        {stage.fields?.filter((f) => isFieldVisible(f, config, allFields)).map(renderField)}
 
         {advancedOpen && (
           <>
             <Divider sx={{ my: 2 }}>
               <Chip label="Advanced" size="small" />
             </Divider>
-            {stage.advancedFields?.map(renderField)}
+            {stage.advancedFields?.filter((f) => isFieldVisible(f, config, allFields)).map(renderField)}
           </>
         )}
 

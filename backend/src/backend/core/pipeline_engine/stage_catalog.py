@@ -228,9 +228,15 @@ def _tokenization() -> dict[str, Any]:
     }
 
 
+LM_FAMILIES = ["gpt", "bert"]
+GRAPH_FAMILY = "graph"
+
+
 def _training() -> dict[str, Any]:
     from backend.core.training.config import TrainingConfig as C
 
+    lm = {"model_type": LM_FAMILIES}
+    graph = {"model_type": [GRAPH_FAMILY]}
     return {
         "id": "training",
         "name": "Training",
@@ -246,16 +252,48 @@ def _training() -> dict[str, Any]:
                 options=[
                     _opt("gpt", "GPT (causal LM, generates text)"),
                     _opt("bert", "BERT (masked LM, encoder)"),
+                    _opt(GRAPH_FAMILY, "Custom graph (Model Studio)"),
                     _opt("t5", "T5 / BART (encoder-decoder)", disabled=True),
                     _opt("vit", "Vision Transformer", disabled=True),
                     _opt("vlm", "Vision-language model", disabled=True),
                 ],
             ),
             _field(
+                "model_graph",
+                "Model Studio graph",
+                "select",
+                required=True,
+                showWhen=graph,
+                optionsUrl="/model-graphs",
+                optionsValue="id",
+                optionsLabel="name",
+                helperText="Design and save it under Model Studio; its input and output shapes must fit the data",
+            ),
+            _field(
+                "graph_task",
+                "Task",
+                "select",
+                default=_default(C, "graph_task"),
+                showWhen=graph,
+                options=[
+                    _opt("auto", "Auto (from the target column)"),
+                    _opt("classification", "Classification (cross-entropy)"),
+                    _opt("regression", "Regression (MSE)"),
+                ],
+            ),
+            _field(
+                "target_column",
+                "Target column",
+                "text",
+                showWhen=graph,
+                placeholder="empty = last column (CSV / Parquet); image folders use sub-folder names",
+            ),
+            _field(
                 "init",
                 "Start from",
                 "select",
                 default=_default(C, "init"),
+                showWhen=lm,
                 options=[
                     _opt("auto", "Auto (scratch if a tokenizer step is upstream)"),
                     _opt("scratch", "Scratch (new small model)"),
@@ -266,6 +304,7 @@ def _training() -> dict[str, Any]:
                 "model_name",
                 "Pretrained model / tokenizer",
                 "text",
+                showWhen=lm,
                 placeholder="e.g., distilgpt2 (empty = from scratch with the pipeline tokenizer)",
             ),
             _field(
@@ -273,7 +312,7 @@ def _training() -> dict[str, Any]:
                 "Training Dataset",
                 "artifact",
                 accept=["clean_data", "raw_data"],
-                helperText=UPSTREAM_DATA,
+                helperText=UPSTREAM_DATA + " (custom graphs: a CSV / Parquet / JSONL file or an image folder)",
             ),
         ],
         "advancedFields": [
@@ -284,13 +323,52 @@ def _training() -> dict[str, Any]:
                 "Batch Size",
                 "select",
                 default=str(_default(C, "batch_size")),
-                options=[_opt(str(n), str(n)) for n in (2, 4, 8, 16, 32)],
+                options=[_opt(str(n), str(n)) for n in (2, 4, 8, 16, 32, 64, 128)],
             ),
             _field("learning_rate", "Learning Rate", "number", step=0.00001, default=0.0005),
-            _field("max_length", "Tokens per block", "number", min=16, max=2048, default=_default(C, "max_length")),
-            _field("n_layer", "Layers (scratch)", "number", min=1, max=24, default=_default(C, "n_layer")),
-            _field("n_head", "Attention heads (scratch)", "number", min=1, max=32, default=_default(C, "n_head")),
-            _field("n_embd", "Hidden size (scratch)", "number", min=16, max=2048, default=_default(C, "n_embd")),
+            _field(
+                "optimizer",
+                "Optimizer",
+                "select",
+                default=_default(C, "optimizer"),
+                showWhen=graph,
+                options=[_opt("adamw", "AdamW"), _opt("sgd", "SGD (momentum 0.9)")],
+            ),
+            _field(
+                "weight_decay", "Weight decay", "number", min=0, max=1, step=0.001,
+                default=_default(C, "weight_decay"), showWhen=graph,
+            ),
+            _field(
+                "scheduler",
+                "LR schedule",
+                "select",
+                default=_default(C, "scheduler"),
+                showWhen=graph,
+                options=[_opt("cosine", "Cosine decay"), _opt("constant", "Constant")],
+            ),
+            _field(
+                "grad_clip", "Gradient clip (0 = off)", "number", min=0, max=100, step=0.1,
+                default=_default(C, "grad_clip"), showWhen=graph,
+            ),
+            _field(
+                "early_stopping_patience", "Early stopping patience (epochs, 0 = off)", "number", min=0, max=100,
+                default=_default(C, "early_stopping_patience"), showWhen=graph,
+            ),
+            _field(
+                "validation_split", "Validation split", "number", min=0, max=0.5, step=0.05,
+                default=_default(C, "validation_split"), showWhen=graph,
+            ),
+            _field(
+                "max_length", "Tokens per block", "number", min=16, max=2048,
+                default=_default(C, "max_length"), showWhen=lm,
+            ),
+            _field("n_layer", "Layers (scratch)", "number", min=1, max=24, default=_default(C, "n_layer"), showWhen=lm),
+            _field(
+                "n_head", "Attention heads (scratch)", "number", min=1, max=32, default=_default(C, "n_head"), showWhen=lm
+            ),
+            _field(
+                "n_embd", "Hidden size (scratch)", "number", min=16, max=2048, default=_default(C, "n_embd"), showWhen=lm
+            ),
         ],
     }
 

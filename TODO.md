@@ -65,8 +65,12 @@ Rules:
   activations; losses still to come as objective graphs). Branch `feat/model-studio`.
 - [x] Canvas page on `@xyflow/react` with a palette, an inspector and shape badges on edges. Branch `feat/model-studio`.
 - [x] PyTorch code generation from MGIR and a meta-device dry-run. Branch `feat/model-studio`.
-- [ ] "Train this graph": a `model_graph` artifact kind, a "Custom graph (Model Studio)" option in the training stage
-  (d10 §14) and a generic supervised training program for image and tabular data (d13).
+- [x] "Train this graph": a "Custom graph (Model Studio)" option in the training stage, a "Train" button that opens the
+  builder pre-filled, and a supervised trainer for tabular and image-folder data (d13 status). Branch `feat/train-graph`.
+- [ ] A `model_graph` artifact kind, so the graph can come from an upstream step through `ArtifactSelect` (d10 §14
+  item 2; today the training stage picks a saved graph).
+- [ ] Evaluation, optimization and deployment of trained graph models (ISS-0037).
+- [ ] Live loss chart for training runs from the per-epoch history the trainer already reports (d13 §10).
 - [ ] Subgraphs: create from selection, expand/collapse, validation of definition instances (d09 §4, d10 §7).
 - [ ] ELK auto-layout in a Web Worker (d10 §2.3); Zustand store with Immer patches for undo (d10 §2.2).
 - [ ] Losses as objective graphs; component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9).

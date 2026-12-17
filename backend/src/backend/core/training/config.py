@@ -133,7 +133,7 @@ class TrainingConfig(BaseModel):
     optimizer: str = Field(default="adamw", description="Optimizer for training")
     batch_size: int = Field(default=8, ge=1, le=128, description="Batch size for training")
     learning_rate: float = Field(
-        default=5e-5, ge=1e-6, le=1e-3, description="Learning rate for training"
+        default=5e-5, ge=1e-6, le=1.0, description="Learning rate for training"
     )
     num_epochs: int = Field(
         default=3, ge=1, le=100, description="Number of epochs for training"
@@ -151,6 +151,15 @@ class TrainingConfig(BaseModel):
     validation_split: float = Field(default=0.1, ge=0, le=0.5)
     sample_prompts: List[str] = Field(default_factory=list, description="Prompts for sample generations after training")
     seed: int = Field(default=42)
+    # Custom graph (Model Studio) training; used when the model family is "graph".
+    model_graph: str = Field(default="", description="Saved Model Studio graph id (mg_...)")
+    graph_revision: str = Field(default="", description="Graph revision hash (empty = the saved working copy)")
+    graph_task: str = Field(default="auto", description="auto | classification | regression")
+    target_column: str = Field(default="", description="Label column for CSV/Parquet data (empty = last column)")
+    weight_decay: float = Field(default=0.01, ge=0, le=1, description="AdamW weight decay")
+    scheduler: str = Field(default="cosine", description="cosine | constant")
+    grad_clip: float = Field(default=1.0, ge=0, le=100, description="Gradient norm clip (0 = off)")
+    early_stopping_patience: int = Field(default=3, ge=0, le=100, description="Epochs without validation improvement before stopping (0 = off)")
     additional_params: TrainingParameters = Field(
         default_factory=TrainingParameters,
         description="Additional parameters for training",

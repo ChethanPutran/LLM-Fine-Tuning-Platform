@@ -122,7 +122,8 @@ backend/
                                 handlers/ (one per stage, registry.py)
     core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
     core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
-    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store
+    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
+                                trainer (supervised training of a graph: tabular / image folder)
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
     (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
