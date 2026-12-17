@@ -37,9 +37,7 @@ async def create_batch_inference_job(
     controller: BatchInferenceController = Depends(get_batch_inference_controller),
 ) -> JobCreationResponse:
     try:
-        result = await controller.add_job(
-            config=request.config, tags=request.tags, auto_execute=request.auto_execute
-        )
+        result = await controller.add_job(config=request.config, tags=request.tags, auto_execute=request.auto_execute)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return JobCreationResponse(**result)
