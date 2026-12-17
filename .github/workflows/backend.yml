@@ -58,7 +58,7 @@ jobs:
           restore-keys: uv-${{ runner.os }}-
 
       - name: Install dependencies (locked)
-        run: uv sync --frozen
+        run: uv sync --frozen --extra cpu  # CPU PyTorch: no CUDA wheels on CI
 
       - name: Run tests
         env:

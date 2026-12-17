@@ -23,6 +23,8 @@ services:
   coordinator:
     build:
       context: ./backend
+      args:
+        TORCH_EXTRA: ${TORCH_EXTRA:-cpu}  # cu for CUDA wheels
     command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "coordinator"]
     environment:
       REDIS_URL: redis://redis:6379/0
@@ -34,6 +36,8 @@ services:
   worker:
     build:
       context: ./backend
+      args:
+        TORCH_EXTRA: ${TORCH_EXTRA:-cpu}  # cu for CUDA wheels
     # Runs pipeline nodes. Scale with --scale worker=N.
     command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "pipeline-worker"]
     environment:
@@ -48,6 +52,8 @@ services:
   backend:
     build:
       context: ./backend
+      args:
+        TORCH_EXTRA: ${TORCH_EXTRA:-cpu}  # cu for CUDA wheels
     command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       REDIS_URL: redis://redis:6379/0

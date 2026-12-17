@@ -43,7 +43,7 @@ backend/.venv/bin/python scripts/lint_ratchet.py format-new --staged
 python3 scripts/check_pr_body.py --file body.md
 
 # Install / update backend dependencies (uv; the lock file is backend/uv.lock)
-cd backend && uv sync
+cd backend && uv sync --extra cpu      # or --extra cu for CUDA PyTorch (several GB)
 cd backend && uv add <package>          # never pip install into the venv
 
 # Full stack in Docker: frontend (nginx) + API + coordinator + workers + Redis

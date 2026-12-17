@@ -48,6 +48,12 @@ dependencies = [
     "websockets==16.0",
 ]
 
+[project.optional-dependencies]
+# PyTorch build. Pick one: `uv sync --extra cpu` (CPU wheels, ~200 MB; Docker and CI) or `uv sync --extra cu`
+# (PyPI wheels, which bundle CUDA on Linux). Without either, torch still comes in through peft from PyPI.
+cpu = ["torch==2.14.0"]
+cu = ["torch==2.14.0"]
+
 [project.scripts]
 backend = "backend:main"
 
@@ -70,3 +76,22 @@ mypy_path = "$MYPY_CONFIG_FILE_DIR/src"
 explicit_package_bases = true
 ignore_missing_imports = true
 pretty = false
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pypi-torch", extra = "cu" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pypi-torch"
+url = "https://pypi.org/simple"
+explicit = true

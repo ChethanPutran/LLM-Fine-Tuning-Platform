@@ -84,7 +84,7 @@ jobs:
 
       - name: Install (locked, with dev tools)
         working-directory: backend
-        run: uv sync --frozen
+        run: uv sync --frozen --extra cpu  # CPU PyTorch: no CUDA wheels on CI
 
       - name: Type ratchet (no new findings)
         run: backend/.venv/bin/python scripts/lint_ratchet.py mypy
