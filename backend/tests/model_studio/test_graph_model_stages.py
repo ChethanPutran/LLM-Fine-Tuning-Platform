@@ -307,3 +307,36 @@ def test_a_training_step_supplies_its_dataset_downstream() -> None:
         metadata = {"output": {"model_path": "/m", "dataset_path": "/d.csv"}}
 
     assert _output_of(Node(), "data") == "/d.csv" and _output_of(Node(), "model") == "/m"
+
+
+def test_onnx_export_runs_evaluates_and_deploys(
+    classifier: tuple[Path, Path], image_model: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """ISS-0006: ONNX export is an optimization of graph models, checked with onnxruntime."""
+    from backend.core.lm.serving import build_context
+
+    model_dir, data = classifier
+    result = optimize_graph_model(str(model_dir), tmp_path / "onnx", "onnx", dataset_path=str(data))
+    assert result["format"] == "onnx"
+    assert result["metrics"]["onnx_max_abs_diff"] < 1e-3
+    assert result["metrics"]["accuracy_after"] == pytest.approx(result["metrics"]["accuracy_before"], abs=0.01)
+
+    gm = graph_runtime.load(tmp_path / "onnx")
+    assert isinstance(gm.model, graph_runtime.OnnxModule)
+    assert gm.parameters() == graph_runtime.load(model_dir).parameters()
+    rows = [{f"f{i}": float(i % 3) for i in range(FEATURES)} for _ in range(7)]  # a batch size never exported
+    assert len(gm.predict_rows(rows)) == 7
+    assert evaluate_graph_model(str(tmp_path / "onnx"), str(data))["metrics"]["accuracy"] > 0.8
+
+    dockerfile = (build_context(str(tmp_path / "onnx"), tmp_path / "ctx") / "Dockerfile").read_text()
+    assert "onnxruntime==" in dockerfile and (tmp_path / "ctx" / "model" / "model.onnx").exists()
+
+    images = optimize_graph_model(str(image_model[0]), tmp_path / "img-onnx", "onnx")
+    assert images["metrics"]["onnx_max_abs_diff"] < 1e-3
+
+
+def test_onnx_export_is_refused_for_language_models(tmp_path: Path) -> None:
+    from backend.core.lm.optimize import optimize_model
+
+    with pytest.raises(ValueError, match="Model Studio graph"):
+        optimize_model(str(tmp_path), tmp_path / "out", "onnx")

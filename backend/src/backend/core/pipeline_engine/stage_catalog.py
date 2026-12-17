@@ -507,11 +507,11 @@ def _optimization() -> dict[str, Any]:
         "quantization": "Int8 dynamic quantization (smaller, faster on CPU)",
         "pruning": "Magnitude pruning",
         "half_precision": "Half precision (bfloat16, half the size)",
+        "onnx": "ONNX export (Model Studio graph models)",
     }
     options = [_opt(t, labels.get(t, t)) for t in SUPPORTED]
     options += [
         _opt("distillation", "Knowledge distillation", disabled=True),
-        _opt("onnx", "ONNX export", disabled=True),
     ]
     return {
         "id": "optimization",

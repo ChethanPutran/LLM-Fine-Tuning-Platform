@@ -17,7 +17,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-SUPPORTED = ("quantization", "pruning", "half_precision")
+SUPPORTED = ("quantization", "pruning", "half_precision", "onnx")
+# Optimizations only graph models have; a language model gets a clear error.
+GRAPH_ONLY = ("onnx",)
 
 
 QUANTIZED_FILE = "weights.quantized.pt"
@@ -89,6 +91,11 @@ def optimize_model(
 
     report = report or (lambda p, m: None)
     kind = normalize_optimization_type(optimization_type)
+    if kind in GRAPH_ONLY:
+        raise ValueError(
+            f"{kind} export is available for models trained from a Model Studio graph; for language models use "
+            "quantization, pruning or half_precision"
+        )
 
     report(5, f"Loading {input_model_path}")
     model, tok, info = load_model_any(input_model_path)

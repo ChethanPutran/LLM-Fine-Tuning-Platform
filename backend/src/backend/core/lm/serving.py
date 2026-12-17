@@ -260,7 +260,7 @@ def predict(req: PredictRequest):
 GRAPH_DOCKERFILE = """FROM python:3.12-slim
 ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu \\
- && pip install numpy safetensors pillow fastapi==0.* "uvicorn[standard]"==0.*
+ && pip install numpy safetensors pillow fastapi==0.* "uvicorn[standard]"==0.*{extra_packages}
 WORKDIR /app
 COPY graph_runtime.py server.py /app/
 COPY model /app/model
@@ -326,7 +326,14 @@ def build_context(model_path: str, context_dir: Path) -> Path:
     else:
         server, dockerfile = SERVER_PY, DOCKERFILE
     (context_dir / "server.py").write_text(server.lstrip(), encoding="utf-8")
-    (context_dir / "Dockerfile").write_text(dockerfile.format(port=CONTAINER_PORT, **_versions()), encoding="utf-8")
+    extra = ""
+    if graph and graph_runtime.read_json(src / graph_runtime.OPTIMIZATION_FILE).get("format") == "onnx":
+        import onnxruntime
+
+        extra = f" onnxruntime=={onnxruntime.__version__}"
+    (context_dir / "Dockerfile").write_text(
+        dockerfile.format(port=CONTAINER_PORT, extra_packages=extra, **_versions()), encoding="utf-8"
+    )
     (context_dir / ".dockerignore").write_text("**/__pycache__\n", encoding="utf-8")
     _world_readable(context_dir)
     return context_dir
