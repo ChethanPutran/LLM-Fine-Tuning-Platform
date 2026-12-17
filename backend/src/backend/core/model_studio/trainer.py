@@ -465,7 +465,7 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         hooks.report(
             5 + 90 * step / total_steps,
             _epoch_message(record),
-            {k: round(v, 5) if isinstance(v, float) else v for k, v in record.items()},
+            {"step": step, **{k: round(v, 5) if isinstance(v, float) else v for k, v in record.items()}},
         )
         if stopped or step >= total_steps:
             break

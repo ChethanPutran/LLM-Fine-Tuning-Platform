@@ -8,6 +8,7 @@ import time
 
 from backend.common.job_models import BaseJob
 from backend.api.websocket import manager
+from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, append_point, metric_point
 
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,9 @@ class BaseHandler(ABC, Generic[T]):
         last = {"t": 0.0, "p": -1.0}
 
         def report(progress: Optional[float], message: str, metrics: Optional[Dict[str, Any]] = None) -> None:
+            point = metric_point(metrics)
+            if point is not None:  # recorded even when the message below is throttled
+                append_point(job.metadata.setdefault(METRIC_SERIES_KEY, []), point)
             now = time.monotonic()
             milestone = progress is None or progress >= 90 or (progress - last["p"]) >= 10
             if not milestone and now - last["t"] < min_interval:

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from backend.core.pipeline_engine.builder import PipelineBuilder
 from backend.common.enums import ExecutionEvent, NodeType
 from backend.core.pipeline_engine.retry_handler import RetryHandler
+from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 from backend.core.pipeline_engine.models import Pipeline
 from backend.core.pipeline_engine.executor import PipelineExecutor
 from backend.core.pipeline_engine.scheduler import PipelineScheduler, PriorityScheduler
@@ -591,6 +592,7 @@ class PipelineOrchestrator:
             "outputs": {k: output[k] for k in ("output_path", "model_path", "endpoint", "routes", "report_path")
                         if isinstance(output.get(k), str)},
             "resolved_inputs": meta.get("resolved_inputs"),
+            "metric_series": meta.get(METRIC_SERIES_KEY) or [],
             "node_id": node.id,
             "name": node.name,
             "type": node.type.value,
