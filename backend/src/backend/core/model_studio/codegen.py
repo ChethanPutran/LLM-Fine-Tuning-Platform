@@ -15,6 +15,7 @@ import json
 import re
 from typing import Any
 
+from backend.core.model_studio.component_packs import HELPERS
 from backend.core.model_studio.config import GENERATOR_VERSION
 from backend.core.model_studio.mgir import content_hash
 from backend.core.model_studio.validator import GRAPH_IN, SUBGRAPH_CATEGORY, Analysis, Endpoint
@@ -59,9 +60,11 @@ def generate(a: Analysis, factory: str = "build_model") -> dict[str, Any]:
         "",
         "",
     ]
-    emitter = _Emitter(reserved={cls})
+    emitter = _Emitter(reserved={cls, *HELPERS})
     main, code_map = emitter.class_lines(a, cls)
     lines = list(header)
+    for name in sorted(_helpers(a)):
+        lines += [*HELPERS[name].splitlines(), "", ""]
     for block in emitter.blocks:
         lines += [*block, "", ""]
     offset = len(lines)
@@ -87,6 +90,14 @@ def generate(a: Analysis, factory: str = "build_model") -> dict[str, Any]:
         "generator_version": GENERATOR_VERSION,
         "code_map": code_map,
     }
+
+
+def _helpers(a: Analysis) -> set[str]:
+    """Helper modules (component packs) used by the definition and the subgraphs inside it."""
+    used = {h for comp in a.components.values() for h in comp.helpers}
+    for inner in a.subgraphs.values():
+        used |= _helpers(inner)
+    return used
 
 
 class _Emitter:

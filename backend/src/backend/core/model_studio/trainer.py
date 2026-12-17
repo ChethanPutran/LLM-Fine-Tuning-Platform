@@ -264,6 +264,7 @@ class Objective:
     name: str
     source: str
     target_rank: int
+    metrics: tuple[str, ...] = ()  # names of outputs after the loss, logged as metrics
 
 
 def _load_objective(package: ModelPackage, task: str) -> Objective | None:
@@ -276,10 +277,15 @@ def _load_objective(package: ModelPackage, task: str) -> Objective | None:
         first = a.errors[0].message if a.errors else "it is missing"
         raise GraphTrainingError(f"The objective graph '{sub.definition}' has errors: {first}")
     d = a.definition
-    if len(d.inputs) != OBJECTIVE_INPUTS or len(d.outputs) != 1:
-        raise GraphTrainingError("An objective graph needs two inputs (prediction, target) and one output (the loss)")
+    if len(d.inputs) != OBJECTIVE_INPUTS or not d.outputs:
+        raise GraphTrainingError(
+            "An objective graph needs two inputs (prediction, target) and outputs: the loss first, then any metrics"
+        )
     if a.types[a.output_sources[d.outputs[0].name].key].rank != 0:
         raise GraphTrainingError("The objective must output a scalar: set the loss reduction to mean or sum")
+    for extra in d.outputs[1:]:
+        if a.types[a.output_sources[extra.name].key].rank != 0:
+            raise GraphTrainingError(f"Objective output '{extra.name}' is logged as a metric, so it must be a scalar")
     target = a.types[(GRAPH_IN, d.inputs[1].name)]
     classification = task == "classification"
     if (target.dtype in INTEGRAL) != classification:
@@ -288,7 +294,7 @@ def _load_objective(package: ModelPackage, task: str) -> Objective | None:
             f"The objective's target input is {target.dtype}, but {task} data gives {wanted}; change its type"
         )
     source = generate(a, factory="build_objective")["files"]["model.py"]
-    return Objective(sub.definition, source, target.rank)
+    return Objective(sub.definition, source, target.rank, tuple(o.name for o in d.outputs[1:]))
 
 
 def _metrics(task: str, logits: Any, targets: Any) -> dict[str, float]:
@@ -384,29 +390,42 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
         exec(compile(objective.source, "<mgir:objective.py>", "exec"), objective_module.__dict__)  # generated code
         objective_fn = objective_module.build_objective().to(device)
 
-    def compute_loss(logits: Any, target: Any) -> Any:
+    def objective_outputs(logits: Any, target: Any) -> tuple[Any, dict[str, Any]]:
+        """The loss and, for an objective graph with more outputs, its metrics (d09 §9)."""
         if objective is not None:
             t = target if spec.task == "classification" else target.float()
             if t.dim() < objective.target_rank:
                 t = t.unsqueeze(-1)
-            return objective_fn(logits, t)
+            out = objective_fn(logits, t)
+            if not objective.metrics:
+                return out, {}
+            return out[0], dict(zip(objective.metrics, out[1:], strict=True))
         if spec.task == "regression":
-            return loss_fn(logits.reshape(-1), target.float())
-        return loss_fn(logits, target)
+            return loss_fn(logits.reshape(-1), target.float()), {}
+        return loss_fn(logits, target), {}
+
+    def compute_loss(logits: Any, target: Any) -> Any:
+        return objective_outputs(logits, target)[0]
 
     def evaluate(idx: np.ndarray) -> dict[str, float]:
         model.eval()
         outs, losses = [], []
+        extra: dict[str, float] = {}
         with torch.no_grad():
             for start in range(0, len(idx), 256):
                 bx = xt[idx[start : start + 256]].to(device)
                 by = yt[idx[start : start + 256]].to(device)
                 logits = model(bx)
-                losses.append(float(compute_loss(logits, by)) * len(by))
+                loss, metrics = objective_outputs(logits, by)
+                losses.append(float(loss) * len(by))
+                for name, value in metrics.items():
+                    extra[name] = extra.get(name, 0.0) + float(value) * len(by)
                 outs.append(logits.cpu())
         model.train()
         logits = torch.cat(outs)
-        return {"loss": sum(losses) / len(idx), **_metrics(spec.task, logits, yt[idx])}
+        result = {"loss": sum(losses) / len(idx), **_metrics(spec.task, logits, yt[idx])}
+        result.update({name: total / len(idx) for name, total in extra.items()})
+        return result
 
     stopped = False
     paused_seconds = 0.0
