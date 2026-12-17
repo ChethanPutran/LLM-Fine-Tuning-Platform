@@ -20,6 +20,7 @@ class PreprocessingConfig(BaseModel):
     chunk_size_words: int = Field(default=200, ge=0, le=5000, description="Split documents into chunks of this many words (0 = no chunking)")
     chunk_overlap_words: int = Field(default=20, ge=0, le=1000, description="Words shared by consecutive chunks")
     validation_split: float = Field(default=0.1, ge=0, le=0.5, description="Fraction of documents held out for validation")
+    test_split: float = Field(default=0.0, ge=0, le=0.4, description="Fraction of documents held out for evaluation only (0 = none)")
     text_field: str = Field(default="", description="Field holding the text (default: content/text)")
     additional_params: Dict[str, Any] = Field(default_factory=dict, description="Additional parameters for preprocessing")
     metrics: Dict[str, Any] = Field(default_factory=dict, description="Metrics collected during preprocessing")

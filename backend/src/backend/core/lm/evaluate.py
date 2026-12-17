@@ -57,7 +57,8 @@ def evaluate_language_model(
     report(5, f"Loading model {model_path}")
     model, tok, info = load_model_any(model_path)
     masked = "MaskedLM" in type(model).__name__
-    split = "validation" if resolve_split(dataset_path, "validation") else None
+    # Held-out data first: the test split (never trained on), then validation, then everything.
+    split = next((s for s in ("test", "validation") if resolve_split(dataset_path, s)), None)
     texts = load_texts(dataset_path, split=split, field=text_field, min_chars=20)
     if not texts and split:
         split = None  # empty validation split: fall back to all data

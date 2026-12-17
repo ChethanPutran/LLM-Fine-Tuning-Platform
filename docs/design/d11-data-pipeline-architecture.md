@@ -2,7 +2,7 @@
 
 Purpose: define how Data Studio (spec module A) represents, ingests, transforms, validates, versions and feeds datasets of any modality into training.
 
-Status: draft
+Status: draft. As implemented 2026-12-18 (`feat/data-stages`): uploads through `/datasets` (`core/datasets/store.py`: streamed to disk under `MAX_UPLOAD_MB`, zips unpacked safely, kind detected as table, text or image folder) with a Datasets page that hands a dataset to the builder; a `huggingface` collection source reading rows through the Hub's dataset viewer API; a document-level test split in preprocessing (`test.jsonl`, used by evaluation only); preprocessing stats shown under the step in the Runs tab
 
 Related: [01-audit.md](01-audit.md) (current state), [d06-high-level-architecture.md](d06-high-level-architecture.md), [d07-module-architecture.md](d07-module-architecture.md), [d10-visual-editor.md](d10-visual-editor.md) (shared editor framework), [d13-training-execution.md](d13-training-execution.md) (loaders consumed by training), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (versioning and lineage), [d17-security-and-isolation.md](d17-security-and-isolation.md), [d18-api-and-plugins.md](d18-api-and-plugins.md) (transform and connector plugins).
 

@@ -50,6 +50,10 @@ class MultiSourceCollector:
             "max_depth": config.max_depth,
             "max_concurrency": config.max_concurrency,
             "requests_per_second": config.requests_per_second,
+            "hf_dataset": config.hf_dataset,
+            "hf_config": config.hf_config,
+            "hf_split": config.hf_split,
+            "hf_text_field": config.hf_text_field,
             **config.additional_params,
         }
         self.ctx = CollectionContext(config.topic, config.limit, self.tracker, settings)

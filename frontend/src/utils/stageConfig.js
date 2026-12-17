@@ -7,7 +7,9 @@ export const isFieldVisible = (field, config = {}, fields = []) => {
   if (!field.showWhen) return true;
   return Object.entries(field.showWhen).every(([key, values]) => {
     const current = config[key] ?? fields.find((f) => f.key === key)?.default ?? '';
-    return values.map(String).includes(String(current));
+    const wanted = values.map(String);
+    // A multiselect value matches when any of its items does.
+    return Array.isArray(current) ? current.some((v) => wanted.includes(String(v))) : wanted.includes(String(current));
   });
 };
 

@@ -27,7 +27,7 @@ class PreprocessingHandler(BaseHandler):
                 min_doc_length=c.min_doc_length, max_doc_length=c.max_doc_length, language=c.language,
                 dedup_threshold=c.dedup_threshold, extract_keywords=c.extract_keywords,
                 extract_entities=c.extract_entities, chunk_size_words=c.chunk_size_words,
-                chunk_overlap_words=c.chunk_overlap_words, validation_split=c.validation_split,
+                chunk_overlap_words=c.chunk_overlap_words, validation_split=c.validation_split, test_split=c.test_split,
                 text_field=c.text_field or None,
             )
             result = await self._run_with_progress(
@@ -36,7 +36,8 @@ class PreprocessingHandler(BaseHandler):
             s = result["stats"]
             result.update({"success": True, "input_path": c.input_path,
                            "summary": f"{s['kept_documents']}/{s['input_documents']} documents kept → "
-                                      f"{s['train_chunks']} train / {s['validation_chunks']} validation chunks"})
+                                      f"{s['train_chunks']} train / {s['validation_chunks']} validation"
+                                      + (f" / {s['test_chunks']} test" if s.get('test_chunks') else "") + " chunks"})
             c.metrics = s
             job.result = result
             await self._mark_completed(job, result)

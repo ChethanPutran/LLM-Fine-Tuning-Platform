@@ -16,6 +16,7 @@ import { LIVE_RUN_STATES } from '../../../hooks/usePipelineRuns';
 import { NODE_TO_STAGE } from '../../../constants/nodeTypes';
 import { DataCollectionMonitor } from './DataCollectionMonitor';
 import { TrainingCharts } from './TrainingCharts';
+import { StepStats } from './StepStats';
 
 
 const STATUS_COLOR = {
@@ -296,6 +297,7 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
       {step.summary && (
         <Typography variant="body2" sx={{ mt: 0.5 }}>{step.summary}</Typography>
       )}
+      <StepStats stats={step.stats} />
       <TrainingCharts series={step.metric_series} />
       {step.outputs?.endpoint && (
         <Typography variant="caption" display="block">
