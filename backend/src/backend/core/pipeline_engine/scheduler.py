@@ -1,4 +1,4 @@
-from typing import List, Dict, Optional, Callable
+from typing import Any, List, Dict, Optional, Callable
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
@@ -53,13 +53,33 @@ DEFAULT_MEMORY_GB = {
 FALLBACK_MEMORY_GB = 2.0
 
 
-def node_requirements(node: PipelineNode) -> tuple:
-    """(cpu, memory_gb) a node needs free before it can start."""
+ESTIMATE_KEY = "resource_estimate"
+
+
+def node_requirements(node: PipelineNode) -> tuple[float, float]:
+    """(cpu, memory_gb) a node needs free before it can start.
+
+    An explicit ``memory_gb`` resource wins; otherwise the larger of the stage default and an estimate from the
+    node's model and batch (``resource_estimate.py``, ISS-0005), worked out once and kept in the node's metadata.
+    """
     resources = node.config.resources or {}
     node_type = getattr(node.type, "value", node.type)
     cpu = resources.get("cpu", 1)
-    memory = resources.get("memory_gb", DEFAULT_MEMORY_GB.get(node_type, FALLBACK_MEMORY_GB))
-    return float(cpu), float(memory)
+    if "memory_gb" in resources:
+        return float(cpu), float(resources["memory_gb"])
+    default = DEFAULT_MEMORY_GB.get(node_type, FALLBACK_MEMORY_GB)
+    return float(cpu), max(float(default), float(memory_estimate(node).get("memory_gb") or 0))
+
+
+def memory_estimate(node: PipelineNode) -> dict[str, Any]:
+    """The cached estimate for ``node`` ({} when its model is not known before it runs)."""
+    from .resource_estimate import estimate_memory
+
+    if ESTIMATE_KEY not in node.metadata:
+        found = estimate_memory(node)
+        node.metadata[ESTIMATE_KEY] = {"memory_gb": found.memory_gb, "basis": found.basis} if found else {}
+    cached: dict[str, Any] = node.metadata[ESTIMATE_KEY]
+    return cached
 
 
 class PipelineScheduler:

@@ -464,8 +464,7 @@
  },
  "backend/src/backend/core/pipeline_engine/scheduler.py": {
   "arg-type": 1,
-  "attr-defined": 1,
-  "type-arg": 1
+  "attr-defined": 1
  },
  "backend/src/backend/core/pipeline_engine/stage_catalog.py": {
   "call-arg": 1

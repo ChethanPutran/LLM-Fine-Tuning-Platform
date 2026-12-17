@@ -478,14 +478,16 @@ class PipelineExecutor:
 
     async def _fail_blocked_node(self, pipeline: Pipeline, execution_id: UUID, node_id: str,
                                  available: ResourceAvailability) -> None:
-        from .scheduler import node_requirements
+        from .scheduler import memory_estimate, node_requirements
 
         node = pipeline.nodes[node_id]
         cpu, memory = node_requirements(node)
+        basis = memory_estimate(node).get("basis")
         node.status = NodeStatus.FAILED
         node.error = (
             f"Not enough free resources to start '{node.name}': needs {cpu:g} CPU and "
-            f"{memory:g} GB free memory, but only {available.cpu:g} CPU and "
+            f"{memory:g} GB free memory{f' (estimated from the {basis})' if basis else ''}, but only "
+            f"{available.cpu:g} CPU and "
             f"{available.memory:.1f} GB are available. Free up memory or lower "
             f"the node's `memory_gb` resource."
         )
