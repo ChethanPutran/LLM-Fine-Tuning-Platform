@@ -18,7 +18,9 @@ def controller(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sc.SettingsCo
     (tmp_path / "config").mkdir()
     # A settings file saved by an older version, with the legacy path keys.
     (tmp_path / "config" / "settings.json").write_text(
-        json.dumps({"storage": {"data_path": "./data", "model_path": "./models", "temp_path": "./temp", "max_backups": 3}})
+        json.dumps(
+            {"storage": {"data_path": "./data", "model_path": "./models", "temp_path": "./temp", "max_backups": 3}}
+        )
     )
     monkeypatch.setattr(sc.manager, "broadcast_to_all_clients", _noop)
     return sc.SettingsController(orchestrator=None)
