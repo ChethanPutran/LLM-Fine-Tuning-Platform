@@ -184,10 +184,11 @@ async def list_model_containers() -> Dict[str, Any]:
     """Model server containers started by deployment steps."""
     import asyncio
 
-    from backend.core.lm.serving import DeploymentError, list_deployments
+    from backend.core.deployment.deployer import get_deployer
+    from backend.core.lm.serving import DeploymentError
 
     try:
-        return {"containers": await asyncio.to_thread(list_deployments)}
+        return {"containers": await asyncio.to_thread(get_deployer().list_deployments)}
     except DeploymentError as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -197,9 +198,10 @@ async def remove_model_containers(deployment_id: str, remove_image: bool = False
     """Stop and remove a deployment's containers (and optionally its image)."""
     import asyncio
 
-    from backend.core.lm.serving import DeploymentError, undeploy
+    from backend.core.deployment.deployer import get_deployer
+    from backend.core.lm.serving import DeploymentError
 
     try:
-        return await asyncio.to_thread(undeploy, deployment_id, remove_image)
+        return await asyncio.to_thread(get_deployer().remove, deployment_id, remove_image)
     except DeploymentError as e:
         raise HTTPException(status_code=503, detail=str(e))

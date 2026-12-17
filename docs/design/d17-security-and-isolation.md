@@ -229,6 +229,13 @@ Principle: **the control plane only reads manifests (JSON)**. Shape rules and sc
 - **SBOM** for every image (Syft or BuildKit's SBOM attestations), **vulnerability scanning** (Trivy or Grype) in CI and on admission, signing with cosign, and an admission policy (Kyverno or the sigstore policy-controller) that only runs signed images in multi-tenant clusters.
 - **User dependencies**: user `requirements` are built into a derived image by a build service (BuildKit in a sandbox; never on the API host), with lockfiles (`uv` is already used in the repo) and hashes recorded in the run's reproducibility record. A PyPI proxy (devpi/Artifactory/Nexus) gives caching and the option to block known-malicious packages.
 - **Deployment images**: the current deployer builds with the backend's pinned torch/transformers versions (good for reproducibility); move the build to the build service and stop giving the API process the Docker socket (F7).
+  Done for F7 (ISS-0028): `core/deployment/deployer.py` sends every deployment call to the **deploy runner**
+  (`python -m backend.core.deployment.runner`) when `DEPLOY_RUNNER_URL` is set. The runner is the only process with the
+  socket. It requires `Authorization: Bearer <DEPLOY_RUNNER_TOKEN>` (constant-time compare), accepts only model folders
+  under `RUNTIME_PATH`, UUID-like deployment ids, loopback or all-interfaces binds and at most 8 replicas, chooses the
+  build-context folder itself, and builds only the platform's own Dockerfile. Progress is streamed back as NDJSON.
+  Compose runs it on the host network, bound to the Docker bridge address, with `var/` read-only except
+  `var/data/deployments`. Without the setting the API uses Docker directly (development).
 
 **Straightforward** individually; **Substantial engineering** as a pipeline.
 

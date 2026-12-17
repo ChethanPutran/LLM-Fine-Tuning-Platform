@@ -69,4 +69,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compose file is valid
+        # The stack refuses to start without a runner token (ISS-0028); any value checks the file.
+        env:
+          DEPLOY_RUNNER_TOKEN: ci-placeholder
         run: docker compose config -q

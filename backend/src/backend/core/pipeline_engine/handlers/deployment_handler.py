@@ -8,7 +8,7 @@ from typing import Any, Dict
 
 from backend.common.job_models import DeploymentJob
 from backend.core.config import settings
-from backend.core.lm.serving import deploy_model
+from backend.core.deployment.deployer import get_deployer
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -46,14 +46,15 @@ class DeploymentHandler(BaseHandler):
                     f"{planned or repr(c.deployment_target)} deployment is planned but not implemented yet; "
                     f"use the 'local' target (this machine's Docker)")
             control = self._control_for(job)
+            deployer = get_deployer()
             deployment_id = str(job.job_id)
             context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
             api_key, key_file = (_new_api_key(context_root, deployment_id) if c.require_api_key else ("", None))
             result = await self._run_with_progress(
-                job, lambda report: deploy_model(
+                job, lambda report: deployer.deploy(
                     c.model_path, deployment_id, context_root,
-                    replicas=c.replicas, host_port=c.host_port, memory_limit=c.memory_limit, cpus=c.cpus,
                     report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped",
+                    replicas=c.replicas, host_port=c.host_port, memory_limit=c.memory_limit, cpus=c.cpus,
                     bind_address=c.bind_address, api_key=api_key),
                 min_interval=2.0)
             result.update({"success": True, "model_path": c.model_path,
@@ -76,20 +77,19 @@ class DeploymentHandler(BaseHandler):
 
     async def _deploy_kubernetes(self, job: DeploymentJob) -> dict[str, Any]:
         """Image plus Deployment/Service manifests; applied with kubectl when asked (core/deployment/kubernetes.py)."""
-        from backend.core.deployment.kubernetes import deploy_kubernetes
-
         c = job.config
         control = self._control_for(job)
+        deployer = get_deployer()
         deployment_id = str(job.job_id)
         context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
         api_key, key_file = _new_api_key(context_root, deployment_id) if c.require_api_key else ("", None)
         result: dict[str, Any] = await self._run_with_progress(
-            job, lambda report: deploy_kubernetes(
+            job, lambda report: deployer.deploy_kubernetes(
                 c.model_path, deployment_id, context_root,
+                report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped",
                 namespace=c.k8s_namespace, replicas=c.replicas, memory_limit=c.memory_limit, cpus=c.cpus,
                 service_type=c.k8s_service_type, registry=c.image_registry, apply=c.k8s_apply,
-                kube_context=c.kube_context, api_key=api_key,
-                report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped"),
+                kube_context=c.kube_context, api_key=api_key),
             min_interval=2.0)
         where = "applied to" if result["applied"] else "written for"
         result.update({"success": True, "model_path": c.model_path,
