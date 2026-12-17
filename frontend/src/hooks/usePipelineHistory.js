@@ -1,19 +1,15 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 
 const STORAGE_KEY = 'pipelineHistory';
 
 export const usePipelineHistory = () => {
-  const [pipelineHistory, setPipelineHistory] = useState([]);
-
-  useEffect(() => {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
+  const [pipelineHistory, setPipelineHistory] = useState(() => {
     try {
-      setPipelineHistory(JSON.parse(raw));
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     } catch {
-      /* ignore malformed data */
+      return []; // malformed data
     }
-  }, []);
+  });
 
   const persist = useCallback((items) => {
     setPipelineHistory(items);

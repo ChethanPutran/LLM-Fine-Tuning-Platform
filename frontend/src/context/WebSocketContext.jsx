@@ -1,7 +1,5 @@
 // src/context/WebSocketContext.jsx
 import React, {
-  createContext,
-  useContext,
   useEffect,
   useState,
   useMemo,
@@ -9,15 +7,7 @@ import React, {
 } from 'react';
 import { wsService } from '../services/websocket';
 
-const WebSocketContext = createContext(null);
-
-export const useWebSocketContext = () => {
-  const context = useContext(WebSocketContext);
-  if (!context) {
-    throw new Error('useWebSocketContext must be used within WebSocketProvider');
-  }
-  return context;
-};
+import { WebSocketContext } from './useWebSocketContext';
 
 export const WebSocketProvider = ({ children }) => {
   const [isConnected, setIsConnected] = useState(false);

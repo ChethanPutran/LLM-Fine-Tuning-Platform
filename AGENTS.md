@@ -162,8 +162,8 @@ functions of `core/lm` or handlers where practical, so the API starts fast.
 - **No blank screens.** Wrap new sections in `SectionBoundary`. Show loading, empty and error states. Persist state the user
   would lose on reload with `usePersistentState`.
 - `camelCase` for variables and functions, `PascalCase` for components and their files, hooks named `useX` in `hooks/`.
-- ESLint errors that already existed are recorded in `scripts/lint_baseline/eslint.json` (ISS-0009). New errors fail CI
-  (`scripts/eslint_ratchet.py`). Do not hide them by disabling rules.
+- The ESLint baseline (`scripts/lint_baseline/eslint.json`) is empty since ISS-0009 was fixed: any error fails CI
+  (`scripts/eslint_ratchet.py`). Do not hide errors by disabling rules.
 
 ## 7. Architecture boundaries (do not cross)
 

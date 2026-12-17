@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Typography } from '@mui/material';
 
 export const SavePipelineDialog = ({ open, onClose, onSave, stageCount }) => {
   const [name, setName] = useState('');
-
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {  // a fresh default name each time the dialog opens
+    setWasOpen(open);
     if (open) setName(`Pipeline ${new Date().toLocaleString()}`);
-  }, [open]);
+  }
 
   const submit = () => {
     onSave(name.trim() || `Pipeline ${new Date().toLocaleString()}`);

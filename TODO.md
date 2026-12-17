@@ -26,21 +26,24 @@ Rules:
   image).
 
 ## CI/CD
-- [ ] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
-  `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme.
+- [x] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
+  `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme. `publish.yml`
+  (backend and frontend images; `main`, `sha-…`, semver tags). Branch `chore/frontend-hygiene`.
 - [x] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
   Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
 - [x] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
   `backend/Dockerfile`.
-- [ ] Make the `mypy` job blocking once its baseline is stable on CI.
-- [ ] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL).
+- [x] Make the `mypy` job blocking once its baseline is stable on CI. Branch `chore/frontend-hygiene`.
+- [x] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL). Branch
+  `chore/frontend-hygiene` (ISS-0041).
 - [ ] Burn down the lint baselines (`scripts/lint_baseline/`), starting with the files added on this branch
   (`core/lm/*`: missing annotations and docstrings).
 
 ## Training (d13)
 - [ ] Wire optimizer, scheduler, gradient clipping, mixed precision, checkpointing and early stopping into
   `core/lm/trainer.py` (ISS-0002).
-- [ ] Live loss and metric charts in the Pipeline Runs tab (the stage reporter already sends metrics).
+- [x] Live loss and metric charts in the Pipeline Runs tab (the stage reporter already sends metrics). Branch
+  `feat/live-loss-charts`.
 - [ ] Resume a stopped training step from its last checkpoint.
 
 ## Data (d11)
@@ -86,5 +89,5 @@ Rules:
 - [ ] Standalone project export (model, training script, requirements) (d12 §9).
 
 ## Frontend
-- [ ] Code-split the bundle (ISS-0010).
-- [ ] Fix the lint errors that predate the current work (ISS-0009).
+- [x] Code-split the bundle (ISS-0010). Branch `chore/frontend-hygiene`.
+- [x] Fix the lint errors that predate the current work (ISS-0009). Branch `chore/frontend-hygiene`.

@@ -1,5 +1,12 @@
 import { Paper, Grid, Typography, alpha } from '@mui/material';
 
+const Cell = ({ label, value, color = 'text.primary' }) => (
+  <Grid item xs={12} sm={6} md={3}>
+    <Typography variant="caption" color="text.secondary">{label}</Typography>
+    <Typography variant="h6" color={color}>{value}</Typography>
+  </Grid>
+);
+
 export const PipelineStatsBar = ({ pipeline, theme }) => {
   if (!pipeline.length) return null;
 
@@ -13,13 +20,6 @@ export const PipelineStatsBar = ({ pipeline, theme }) => {
       return acc;
     },
     { total: 0, completed: 0, running: 0, failed: 0, pending: 0 }
-  );
-
-  const Cell = ({ label, value, color = 'text.primary' }) => (
-    <Grid item xs={12} sm={6} md={3}>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-      <Typography variant="h6" color={color}>{value}</Typography>
-    </Grid>
   );
 
   return (

@@ -54,9 +54,12 @@ export const useStatistics = (autoRefresh = true) => {
 
   useEffect(() => {
     if (!autoRefresh) return;
-    loadStatistics();
+    const first = setTimeout(loadStatistics, 0);
     const id = setInterval(loadStatistics, 30000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [autoRefresh, loadStatistics]);
 
   return { statistics, loadStatistics };

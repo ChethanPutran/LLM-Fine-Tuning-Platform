@@ -6,7 +6,7 @@
 // (e.g. after a page refresh).
 
 import { useEffect, useMemo, useState } from 'react';
-import { useWebSocketContext } from '../context/WebSocketContext';
+import { useWebSocketContext } from '../context/useWebSocketContext';
 import { apiService } from '../services/api';
 
 // Returns the next state with `snapshot` stored for `jobId`, ignoring

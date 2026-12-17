@@ -35,7 +35,7 @@ import { SavePipelineDialog } from './components/SavePipelineDialog';
 import { JobDetailsDialog } from './components/JobDetailsDialog';
 import { rehydrateJobs } from '../../utils/rehydrateJobs';
 
-import { useWebSocketContext } from '../../context/WebSocketContext';
+import { useWebSocketContext } from '../../context/useWebSocketContext';
 import { useStatistics } from '../../hooks/useStatistics';
 import { usePipelineHistory } from '../../hooks/usePipelineHistory';
 import { useJobs } from '../../hooks/useJobs';

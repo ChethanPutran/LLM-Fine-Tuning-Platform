@@ -1,19 +1,21 @@
 // src/App.jsx
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
-import { IconButton, Box } from '@mui/material';
+import { IconButton, Box, LinearProgress } from '@mui/material';
 import { Brightness4, Brightness7 } from '@mui/icons-material';
 import CssBaseline from '@mui/material/CssBaseline';
 
 import Navigation from './components/Navigation.jsx';
-import Dashboard from './pages/Dashboard';
-import Settings from './pages/Settings';
-import ModelStudio from './pages/ModelStudio';
 import { lightTheme, darkTheme, globalStyles } from './components/Theme.jsx';
 import { WebSocketProvider } from './context/WebSocketContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import './App.css';
+
+// One chunk per page, loaded on first visit (ISS-0010).
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Settings = lazy(() => import('./pages/Settings'));
+const ModelStudio = lazy(() => import('./pages/ModelStudio'));
 
 function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -42,6 +44,7 @@ function App() {
         <WebSocketProvider>
           <BrowserRouter>
             <Navigation>
+              <Suspense fallback={<LinearProgress />}>
               <Routes>
                 {/* Dashboard also has its own Settings drawer, so /settings
                     is a standalone page — keep both or delete one. */}
@@ -52,6 +55,7 @@ function App() {
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
+              </Suspense>
             </Navigation>
 
             {/* Floating theme toggle — stays on top of every route */}
