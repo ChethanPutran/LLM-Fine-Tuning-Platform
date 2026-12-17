@@ -2,7 +2,7 @@
 
 Purpose: define the platform-owned model graph intermediate representation (MGIR), the component library contract, and the validator that checks graphs before anything runs (spec deliverable 9 and module C).
 
-Status: draft
+Status: draft. Slice 1 implemented 2026-12-18 in `backend/src/backend/core/model_studio/` (`mgir.py`, `components.py`, `shapes.py`, `validator.py`, `dryrun.py`). Implemented: one top-level definition per submodel, component nodes, `=expressions` over definition params, passes P1–P3 and P6, the meta-device dry-run (P7, in process because only platform templates run), the d09 error codes with fixes. Not yet: definitions as node ops (subgraphs), `enabled_if`/`shares`/ties, `Repeat`/`Scan`, union-find fast path, P4/P5, incremental validation, `/model-graphs/{id}/ops`. The catalog endpoint adds `x-kind` and `x-suggested` (starting value for required params) to each property.
 
 Related: [d10-visual-editor.md](d10-visual-editor.md) (how MGIR is edited), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (how MGIR becomes PyTorch and back), [d13-training-execution.md](d13-training-execution.md) (how sub-models are trained), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md) (dataset schemas use the same shape notation), [d17-security-and-isolation.md](d17-security-and-isolation.md) (sandbox for custom code), [d18-api-and-plugins.md](d18-api-and-plugins.md) (plugin packaging).
 

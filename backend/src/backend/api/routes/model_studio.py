@@ -1,0 +1,148 @@
+"""Model Studio API (d09 §14, d12 §11): /model-studio/* for the catalog and analysis, /model-graphs/* for storage."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from backend.controllers.model_studio_controller import ModelStudioController
+from backend.core.model_studio.codegen import CodegenError
+from backend.core.model_studio.mgir import ModelPackage
+from backend.core.model_studio.store import GraphNotFoundError
+
+logger = logging.getLogger(__name__)
+
+studio_router = APIRouter(prefix="/model-studio", tags=["model-studio"])
+graphs_router = APIRouter(prefix="/model-graphs", tags=["model-studio"])
+
+_controller = ModelStudioController()
+
+
+def get_model_studio_controller() -> ModelStudioController:
+    return _controller
+
+
+class PackageRequest(BaseModel):
+    package: ModelPackage = Field(..., description="MGIR model package")
+
+
+class ValidateRequest(PackageRequest):
+    dry_run: bool = Field(default=False, description="Also build the generated module and run one forward pass")
+
+
+@studio_router.get("/components")
+async def get_components(controller: ModelStudioController = Depends(get_model_studio_controller)) -> dict[str, Any]:
+    """Component catalog for the palette and inspector (mirrors GET /pipelines/stages)."""
+    return controller.components()
+
+
+@studio_router.get("/templates")
+async def get_templates(
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> list[dict[str, Any]]:
+    return controller.templates()
+
+
+@studio_router.get("/schema")
+async def get_schema(controller: ModelStudioController = Depends(get_model_studio_controller)) -> dict[str, Any]:
+    """JSON Schema of the MGIR document, generated from the pydantic models."""
+    return controller.schema()
+
+
+@studio_router.post("/validate")
+async def validate_graph(
+    request: ValidateRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    return await controller.validate(request.package, run_dry=request.dry_run)
+
+
+@studio_router.post("/codegen")
+async def generate_code(
+    request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.generate_code(request.package)
+    except CodegenError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.get("")
+async def list_graphs(
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> list[dict[str, Any]]:
+    return await controller.list_graphs()
+
+
+@graphs_router.post("", status_code=201)
+async def create_graph(
+    request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    return await controller.create_graph(request.package)
+
+
+@graphs_router.get("/{graph_id}")
+async def get_graph(
+    graph_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.get_graph(graph_id)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.put("/{graph_id}")
+async def save_graph(
+    graph_id: str, request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.save_graph(graph_id, request.package)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.delete("/{graph_id}", status_code=204)
+async def delete_graph(
+    graph_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> Response:
+    try:
+        await controller.delete_graph(graph_id)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
+@graphs_router.get("/{graph_id}/revisions")
+async def list_revisions(
+    graph_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> list[dict[str, Any]]:
+    try:
+        return await controller.revisions(graph_id)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/revisions/{revision}")
+async def get_revision(
+    graph_id: str, revision: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.revision(graph_id, revision)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/code")
+async def get_code(
+    graph_id: str,
+    revision: str | None = Query(default=None, description="Revision hash; the working copy when omitted"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    try:
+        return await controller.revision_code(graph_id, revision)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CodegenError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

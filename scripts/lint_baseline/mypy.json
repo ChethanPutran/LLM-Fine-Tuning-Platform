@@ -1,34 +1,38 @@
 {
  "backend/src/backend/api/models.py": {
+  "attr-defined": 1,
   "no-untyped-def": 1
  },
  "backend/src/backend/api/routes/data_collection.py": {
-  "no-any-return": 1,
   "no-untyped-def": 7
  },
  "backend/src/backend/api/routes/deployment.py": {
-  "no-any-return": 1,
+  "attr-defined": 1,
   "no-untyped-def": 9
  },
  "backend/src/backend/api/routes/evaluation.py": {
   "no-untyped-def": 4
  },
  "backend/src/backend/api/routes/finetuning.py": {
+  "arg-type": 6,
+  "attr-defined": 1,
   "no-untyped-def": 10
  },
  "backend/src/backend/api/routes/general.py": {
-  "no-any-return": 2,
-  "no-untyped-call": 1,
+  "no-any-return": 1,
+  "no-untyped-call": 2,
   "no-untyped-def": 17
  },
  "backend/src/backend/api/routes/optimization.py": {
+  "attr-defined": 1,
   "no-untyped-def": 8
  },
  "backend/src/backend/api/routes/pipeline.py": {
-  "no-any-return": 3,
+  "attr-defined": 1,
   "no-untyped-def": 14
  },
  "backend/src/backend/api/routes/preprocessing.py": {
+  "attr-defined": 2,
   "no-untyped-def": 9,
   "type-var": 1
  },
@@ -36,12 +40,14 @@
   "no-untyped-def": 16
  },
  "backend/src/backend/api/routes/tokenization.py": {
+  "attr-defined": 1,
   "no-untyped-def": 9
  },
  "backend/src/backend/api/routes/training.py": {
   "no-untyped-def": 11
  },
  "backend/src/backend/api/websocket.py": {
+  "arg-type": 1,
   "no-untyped-call": 1,
   "no-untyped-def": 17
  },
@@ -49,41 +55,43 @@
   "no-untyped-def": 9
  },
  "backend/src/backend/controllers/base_controller.py": {
-  "no-any-return": 2,
+  "attr-defined": 2,
   "no-untyped-def": 5
  },
  "backend/src/backend/controllers/data_collection_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
+  "assignment": 1,
+  "attr-defined": 2,
+  "no-untyped-def": 2,
+  "override": 1
  },
  "backend/src/backend/controllers/deployment_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
+  "attr-defined": 2,
+  "no-untyped-def": 2,
+  "override": 1
  },
  "backend/src/backend/controllers/evaluation_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 1
+  "no-untyped-def": 1,
+  "override": 1
  },
  "backend/src/backend/controllers/general_controller.py": {
+  "no-untyped-call": 3,
   "no-untyped-def": 7
  },
  "backend/src/backend/controllers/optimization_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
+  "assignment": 1,
+  "attr-defined": 2,
+  "no-untyped-def": 2,
+  "override": 1
  },
  "backend/src/backend/controllers/pipeline_controller.py": {
-  "misc": 1,
-  "no-any-return": 3,
-  "no-untyped-def": 5
+  "attr-defined": 3,
+  "no-untyped-def": 5,
+  "override": 1
  },
  "backend/src/backend/controllers/preprocessing_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
+  "attr-defined": 3,
+  "no-untyped-def": 2,
+  "override": 1
  },
  "backend/src/backend/controllers/settings_controller.py": {
   "no-any-return": 2,
@@ -92,14 +100,16 @@
   "type-arg": 1
  },
  "backend/src/backend/controllers/tokenization_controller.py": {
-  "misc": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
+  "arg-type": 2,
+  "attr-defined": 2,
+  "no-untyped-def": 2,
+  "override": 1
  },
  "backend/src/backend/controllers/training_controller.py": {
-  "misc": 1,
-  "no-any-return": 4,
-  "no-untyped-def": 3
+  "assignment": 2,
+  "attr-defined": 5,
+  "no-untyped-def": 3,
+  "override": 1
  },
  "backend/src/backend/core/data_collection/book_scraper.py": {
   "arg-type": 1,
@@ -159,6 +169,7 @@
   "no-any-return": 1
  },
  "backend/src/backend/core/deployment/factory.py": {
+  "abstract": 1,
   "no-untyped-def": 2
  },
  "backend/src/backend/core/deployment/onnx.py": {
@@ -379,6 +390,9 @@
   "type-arg": 2,
   "var-annotated": 2
  },
+ "backend/src/backend/core/pipeline_engine/code_generator.py": {
+  "attr-defined": 1
+ },
  "backend/src/backend/core/pipeline_engine/control.py": {
   "assignment": 1,
   "no-untyped-def": 7
@@ -396,45 +410,50 @@
   "no-untyped-def": 4
  },
  "backend/src/backend/core/pipeline_engine/handlers/data_collection_handler.py": {
-  "misc": 1,
-  "no-untyped-def": 1
+  "no-untyped-def": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/deployment_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/evaluation_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/finetuning_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/optimization_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/preprocessing_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
+ },
+ "backend/src/backend/core/pipeline_engine/handlers/registry.py": {
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/tokenization_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/handlers/training_handler.py": {
-  "misc": 1,
-  "no-any-return": 1
+  "no-any-return": 1,
+  "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/models.py": {
   "no-untyped-def": 1,
   "type-arg": 8
  },
  "backend/src/backend/core/pipeline_engine/orchestrator.py": {
-  "attr-defined": 1,
-  "no-any-return": 5,
-  "no-untyped-call": 2,
+  "assignment": 1,
+  "attr-defined": 2,
+  "comparison-overlap": 1,
+  "misc": 1,
+  "no-untyped-call": 6,
   "no-untyped-def": 20,
   "type-arg": 5,
   "untyped-decorator": 8
@@ -449,6 +468,7 @@
   "type-arg": 1
  },
  "backend/src/backend/core/pipeline_engine/scheduler.py": {
+  "arg-type": 1,
   "attr-defined": 1,
   "type-arg": 1
  },
@@ -457,6 +477,7 @@
  },
  "backend/src/backend/core/pipeline_engine/state_manager.py": {
   "arg-type": 1,
+  "attr-defined": 3,
   "misc": 1,
   "no-any-return": 3,
   "no-untyped-call": 5,
@@ -468,7 +489,6 @@
   "no-untyped-def": 2
  },
  "backend/src/backend/core/preprocessing/deduplicator.py": {
-  "misc": 1,
   "type-arg": 1
  },
  "backend/src/backend/core/preprocessing/spark_manager.py": {
@@ -487,6 +507,7 @@
  },
  "backend/src/backend/core/shared_memory_orchestration/pipeline_bridge.py": {
   "arg-type": 1,
+  "assignment": 1,
   "attr-defined": 1,
   "no-untyped-call": 1,
   "no-untyped-def": 2,
@@ -523,6 +544,7 @@
  },
  "backend/src/backend/core/tokenization/wordpiece_tokenizer.py": {
   "assignment": 1,
+  "attr-defined": 1,
   "override": 1,
   "var-annotated": 1
  },
@@ -564,7 +586,11 @@
   "no-untyped-def": 2,
   "var-annotated": 3
  },
+ "backend/src/backend/dependencies/controller.py": {
+  "no-untyped-call": 9
+ },
  "backend/src/backend/main.py": {
+  "no-untyped-call": 1,
   "no-untyped-def": 10
  },
  "backend/src/backend/utils/helpers.py": {

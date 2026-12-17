@@ -9,6 +9,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import Navigation from './components/Navigation.jsx';
 import Dashboard from './pages/Dashboard';
 import Settings from './pages/Settings';
+import ModelStudio from './pages/ModelStudio';
 import { lightTheme, darkTheme, globalStyles } from './components/Theme.jsx';
 import { WebSocketProvider } from './context/WebSocketContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
@@ -46,6 +47,8 @@ function App() {
                     is a standalone page — keep both or delete one. */}
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/studio/models" element={<ModelStudio />} />
+                <Route path="/studio/models/:graphId" element={<ModelStudio />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>

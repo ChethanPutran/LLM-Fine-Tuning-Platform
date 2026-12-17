@@ -31,7 +31,8 @@ async def create_preprocessing_job(
         result = await controller.add_job(
             config=request.config,
             user_id="system", 
-            tags=request.tags
+            tags=request.tags,
+            auto_execute=request.auto_execute,
         )
         return result
         
@@ -95,7 +96,8 @@ async def upload_and_preprocess(
             input_path=file_path,
             config=config_obj,
             user_id="system",
-            tags=["uploaded"]
+            tags=["uploaded"],
+            auto_execute=False,  # started below, so the execution id can be returned
         )
         
         # Auto-execute if requested

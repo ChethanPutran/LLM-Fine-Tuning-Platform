@@ -1,0 +1,104 @@
+"""Model Studio: component catalog, validation, code generation, dry-run and graph storage."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from backend.core.config import settings
+from backend.core.model_studio.codegen import CodegenError, generate
+from backend.core.model_studio.components import catalog
+from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO
+from backend.core.model_studio.dryrun import dry_run
+from backend.core.model_studio.mgir import ModelPackage
+from backend.core.model_studio.store import ModelGraphStore
+from backend.core.model_studio.templates import TEMPLATES, get_template
+from backend.core.model_studio.validator import analyze, report
+
+logger = logging.getLogger(__name__)
+
+
+class ModelStudioController:
+    def __init__(self, store: ModelGraphStore | None = None) -> None:
+        self.store = store or ModelGraphStore(settings.MODEL_STORAGE_PATH / "graphs")
+
+    @staticmethod
+    def components() -> dict[str, Any]:
+        return {**catalog(), "mgir_version": MGIR_VERSION, "limits": MODEL_STUDIO.model_dump()}
+
+    @staticmethod
+    def templates() -> list[dict[str, Any]]:
+        return TEMPLATES
+
+    @staticmethod
+    def template(template_id: str) -> dict[str, Any] | None:
+        return get_template(template_id)
+
+    @staticmethod
+    def schema() -> dict[str, Any]:
+        return ModelPackage.model_json_schema()
+
+    @staticmethod
+    def _validate_sync(package: ModelPackage, run_dry: bool) -> dict[str, Any]:
+        analysis = analyze(package)
+        result = report(analysis)
+        if run_dry and result["valid"]:
+            dry = dry_run(analysis)
+            result["dry_run"] = dry
+            if not dry.get("ok"):
+                code = "W-DRYRUN-101" if dry.get("mismatches") else "E-DRYRUN-001"
+                message = (
+                    f"Dry-run shapes differ from the static ones: {dry['mismatches']}"
+                    if dry.get("mismatches")
+                    else f"Dry-run failed: {dry.get('error')}"
+                )
+                severity = "warning" if code.startswith("W-") else "error"
+                result["diagnostics"].append({"code": code, "message": message, "severity": severity})
+                result["valid"] = result["valid"] and severity != "error"
+        return result
+
+    async def validate(self, package: ModelPackage, run_dry: bool = False) -> dict[str, Any]:
+        return await asyncio.to_thread(self._validate_sync, package, run_dry)
+
+    async def generate_code(self, package: ModelPackage) -> dict[str, Any]:
+        def work() -> dict[str, Any]:
+            analysis = analyze(package)
+            if analysis.errors:
+                raise CodegenError(
+                    f"The graph has {len(analysis.errors)} error(s); fix them before generating code: "
+                    + "; ".join(d.message for d in analysis.errors[:3])
+                )
+            return generate(analysis)
+
+        return await asyncio.to_thread(work)
+
+    # ---- storage ---------------------------------------------------------------------------------------------
+
+    async def list_graphs(self) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self.store.list)
+
+    async def create_graph(self, package: ModelPackage) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.create, package)
+
+    async def get_graph(self, graph_id: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.get, graph_id)
+
+    async def save_graph(self, graph_id: str, package: ModelPackage) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.save, graph_id, package)
+
+    async def delete_graph(self, graph_id: str) -> None:
+        await asyncio.to_thread(self.store.delete, graph_id)
+
+    async def revisions(self, graph_id: str) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self.store.revisions, graph_id)
+
+    async def revision(self, graph_id: str, digest: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.revision, graph_id, digest)
+
+    async def revision_code(self, graph_id: str, digest: str | None) -> dict[str, Any]:
+        if digest:
+            data = await self.revision(graph_id, digest)
+        else:
+            data = (await self.get_graph(graph_id))["package"]
+        return await self.generate_code(ModelPackage.model_validate(data))
