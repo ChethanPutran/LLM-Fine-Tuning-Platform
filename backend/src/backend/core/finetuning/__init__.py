@@ -1,10 +1,1 @@
-from .base import FinetuningTask, FinetuningStrategy
-from .strategies import FinetuningStrategyFactory
-from .tasks import FinetuningTaskFactory
-
-__all__ = [
-    "FinetuningTask",
-    "FinetuningStrategy",
-    "FinetuningStrategyFactory",
-    "FinetuningTaskFactory"
-]
+"""Fine-tuning stage: `config.py` holds the stage config model; the work runs in `core/lm/trainer.py`."""

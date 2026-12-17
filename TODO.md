@@ -63,7 +63,7 @@ Rules:
 - [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
 - [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
 - [ ] Object storage (MinIO locally) behind an artifact store interface.
-- [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
+- [x] Decide on the legacy packages (ISS-0007, ISS-0008): unreachable modules and Spark removed.
 
 ## Model Studio MVP (d09, d10, d12; d19 phase 1)
 - [x] MGIR schema and validator with shape inference for the first component set (MLP, CNN, RNN, attention, norms,

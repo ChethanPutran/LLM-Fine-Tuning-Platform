@@ -152,42 +152,11 @@
   "no-untyped-def": 3,
   "type-arg": 1
  },
- "backend/src/backend/core/datasets/factory.py": {
-  "no-any-return": 1,
-  "no-untyped-def": 2,
-  "operator": 1
- },
  "backend/src/backend/core/datasets/main.py": {
   "abstract": 4,
   "call-arg": 1,
   "name-defined": 8,
   "no-untyped-call": 5,
-  "no-untyped-def": 5
- },
- "backend/src/backend/core/deployment/base.py": {
-  "no-any-return": 1
- },
- "backend/src/backend/core/deployment/factory.py": {
-  "abstract": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/deployment/onnx.py": {
-  "arg-type": 1,
-  "assignment": 3,
-  "no-untyped-call": 1,
-  "no-untyped-def": 1
- },
- "backend/src/backend/core/deployment/pipeline.py": {
-  "type-arg": 2
- },
- "backend/src/backend/core/deployment/tensorflow_serving.py": {
-  "assignment": 4
- },
- "backend/src/backend/core/deployment/torchserve.py": {
-  "arg-type": 1,
-  "assignment": 4
- },
- "backend/src/backend/core/evaluation/eval.py": {
   "no-untyped-def": 5
  },
  "backend/src/backend/core/execution/async_executor.py": {
@@ -196,10 +165,6 @@
   "no-untyped-call": 2,
   "no-untyped-def": 4,
   "type-arg": 1
- },
- "backend/src/backend/core/execution/distributed_coordinator.py": {
-  "no-untyped-call": 1,
-  "no-untyped-def": 2
  },
  "backend/src/backend/core/execution/job_queue.py": {
   "attr-defined": 1,
@@ -218,43 +183,9 @@
   "no-untyped-def": 7,
   "type-arg": 4
  },
- "backend/src/backend/core/finetuning/__init__.py": {
-  "attr-defined": 2
- },
  "backend/src/backend/core/finetuning/config.py": {
   "assignment": 1,
   "no-untyped-def": 1
- },
- "backend/src/backend/core/finetuning/pipeline.py": {
-  "assignment": 1
- },
- "backend/src/backend/core/finetuning/strategies/adapter.py": {
-  "no-untyped-def": 1,
-  "var-annotated": 1
- },
- "backend/src/backend/core/finetuning/strategies/factory.py": {
-  "attr-defined": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/finetuning/strategies/lora.py": {
-  "arg-type": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/finetuning/strategies/prefix_tuning.py": {
-  "arg-type": 1,
-  "assignment": 1,
-  "attr-defined": 1,
-  "no-untyped-def": 1,
-  "union-attr": 1
- },
- "backend/src/backend/core/finetuning/tasks/factory.py": {
-  "abstract": 1,
-  "arg-type": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/finetuning/tasks/summarization.py": {
-  "var-annotated": 1
  },
  "backend/src/backend/core/lm/corpus.py": {
   "arg-type": 1,
@@ -294,86 +225,8 @@
  "backend/src/backend/core/logging_config.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/models/bart_model.py": {
-  "assignment": 4,
-  "attr-defined": 1,
-  "call-arg": 1,
-  "no-any-return": 2,
-  "no-untyped-def": 2,
-  "operator": 2,
-  "type-arg": 1
- },
- "backend/src/backend/core/models/base.py": {
-  "no-untyped-def": 1
- },
- "backend/src/backend/core/models/bert_model.py": {
-  "assignment": 2,
-  "call-arg": 1,
-  "no-any-return": 1,
-  "no-untyped-def": 1,
-  "operator": 1
- },
- "backend/src/backend/core/models/gpt_model.py": {
-  "assignment": 3,
-  "call-arg": 1,
-  "no-any-return": 2,
-  "no-untyped-def": 2,
-  "operator": 2,
-  "type-arg": 1
- },
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
- },
- "backend/src/backend/core/models/model_factory.py": {
-  "abstract": 1,
-  "arg-type": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/models/vit_model.py": {
-  "assignment": 1,
-  "attr-defined": 2,
-  "call-arg": 1,
-  "no-any-return": 2,
-  "no-untyped-def": 1,
-  "operator": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/models/vlm_model.py": {
-  "assignment": 2,
-  "call-arg": 1,
-  "no-any-return": 2,
-  "no-untyped-call": 1,
-  "no-untyped-def": 1,
-  "operator": 2,
-  "override": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/optimization/base.py": {
-  "no-any-return": 2
- },
- "backend/src/backend/core/optimization/distillation.py": {
-  "arg-type": 1,
-  "assignment": 1,
-  "no-any-return": 1,
-  "no-untyped-call": 2,
-  "no-untyped-def": 2,
-  "union-attr": 2
- },
- "backend/src/backend/core/optimization/optimizer_factory.py": {
-  "abstract": 1,
-  "arg-type": 1,
-  "no-untyped-def": 2,
-  "type-arg": 1
- },
- "backend/src/backend/core/optimization/pruning.py": {
-  "arg-type": 1,
-  "assignment": 4
- },
- "backend/src/backend/core/optimization/quantization.py": {
-  "arg-type": 3,
-  "assignment": 3,
-  "attr-defined": 9,
-  "no-any-return": 3
  },
  "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
   "no-untyped-def": 4
@@ -453,9 +306,6 @@
   "type-arg": 5,
   "untyped-decorator": 8
  },
- "backend/src/backend/core/pipeline_engine/result_mapper.py": {
-  "type-arg": 1
- },
  "backend/src/backend/core/pipeline_engine/retry_handler.py": {
   "no-any-return": 3,
   "no-untyped-def": 1,
@@ -477,14 +327,6 @@
   "no-untyped-call": 5,
   "no-untyped-def": 5,
   "type-arg": 3
- },
- "backend/src/backend/core/rag/rag.py": {
-  "assignment": 1,
-  "comparison-overlap": 1,
-  "name-defined": 4,
-  "no-untyped-def": 7,
-  "type-arg": 1,
-  "var-annotated": 1
  },
  "backend/src/backend/core/shared_memory_orchestration/coordinator.py": {
   "type-arg": 1
@@ -535,53 +377,11 @@
  "backend/src/backend/core/training/config.py": {
   "type-arg": 1
  },
- "backend/src/backend/core/training/metrics.py": {
-  "no-any-return": 3,
-  "no-untyped-call": 1,
-  "no-untyped-def": 6,
-  "type-arg": 3
- },
- "backend/src/backend/core/training/pipeline.py": {
-  "assignment": 1
- },
- "backend/src/backend/core/training/tasks/captionaning.py": {
-  "override": 1
- },
- "backend/src/backend/core/training/tasks/classification.py": {
-  "override": 1
- },
- "backend/src/backend/core/training/tasks/factory.py": {
-  "abstract": 1,
-  "arg-type": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/training/tasks/generation.py": {
-  "override": 1
- },
- "backend/src/backend/core/training/tasks/qa.py": {
-  "override": 1
- },
- "backend/src/backend/core/training/tasks/summarization.py": {
-  "override": 1,
-  "var-annotated": 1
- },
- "backend/src/backend/core/training/trainer.py": {
-  "no-untyped-call": 1,
-  "no-untyped-def": 2,
-  "var-annotated": 3
- },
  "backend/src/backend/dependencies/controller.py": {
   "no-untyped-call": 9
  },
  "backend/src/backend/main.py": {
   "no-untyped-call": 1,
   "no-untyped-def": 9
- },
- "backend/src/backend/utils/helpers.py": {
-  "assignment": 1,
-  "type-arg": 1
- },
- "backend/src/backend/utils/validators.py": {
-  "type-arg": 1
  }
 }
