@@ -478,16 +478,6 @@
   "no-untyped-def": 5,
   "type-arg": 3
  },
- "backend/src/backend/core/preprocessing/base.py": {
-  "assignment": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/preprocessing/deduplicator.py": {
-  "type-arg": 1
- },
- "backend/src/backend/core/preprocessing/spark_manager.py": {
-  "no-untyped-def": 2
- },
  "backend/src/backend/core/rag/rag.py": {
   "assignment": 1,
   "comparison-overlap": 1,
@@ -585,7 +575,7 @@
  },
  "backend/src/backend/main.py": {
   "no-untyped-call": 1,
-  "no-untyped-def": 10
+  "no-untyped-def": 9
  },
  "backend/src/backend/utils/helpers.py": {
   "assignment": 1,

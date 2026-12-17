@@ -95,13 +95,6 @@ class Settings(BaseSettings):
     INPUT_PATH_CHECK: bool = True
 
     # ---------------------------------------------------------
-    # Spark
-    # ---------------------------------------------------------
-
-    SPARK_MASTER: str = "local[*]"
-    SPARK_APP_NAME: str = "LLMDataProcessor"
-
-    # ---------------------------------------------------------
     # Configuration paths
     # ---------------------------------------------------------
 

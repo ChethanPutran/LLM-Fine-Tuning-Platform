@@ -24,6 +24,5 @@ temp/
 
 # Not needed at runtime
 tests/
-log4j2.properties
 **/*.zip
 **/*.ipynb

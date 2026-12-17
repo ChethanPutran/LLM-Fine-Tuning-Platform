@@ -1035,50 +1035,11 @@
   "UP035": 1,
   "UP045": 7
  },
- "backend/src/backend/core/preprocessing/base.py": {
-  "ANN204": 2,
-  "ANN206": 2,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2
- },
  "backend/src/backend/core/preprocessing/config.py": {
   "D100": 1,
   "I001": 1,
   "UP006": 2,
   "UP035": 1
- },
- "backend/src/backend/core/preprocessing/deduplicator.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F811": 1,
-  "I001": 1
- },
- "backend/src/backend/core/preprocessing/knowledge_extractor.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1
- },
- "backend/src/backend/core/preprocessing/pipeline.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 1
- },
- "backend/src/backend/core/preprocessing/spark_manager.py": {
-  "ANN202": 1,
-  "ANN206": 1,
-  "BLE001": 1,
-  "D100": 1,
-  "I001": 1
- },
- "backend/src/backend/core/preprocessing/spark_processor.py": {
-  "D100": 1,
-  "I001": 1
  },
  "backend/src/backend/core/rag/config.py": {
   "D100": 1,
@@ -1318,12 +1279,12 @@
  },
  "backend/src/backend/main.py": {
   "ANN001": 4,
-  "ANN201": 8,
+  "ANN201": 7,
   "D100": 1,
   "F401": 1,
   "F541": 1,
   "I001": 2,
-  "RUF010": 3
+  "RUF010": 2
  },
  "backend/src/backend/utils/artifact_refs.py": {
   "I001": 1,
