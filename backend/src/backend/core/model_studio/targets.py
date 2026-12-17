@@ -13,7 +13,13 @@ from backend.core.model_studio.validator import GRAPH_IN, SUBGRAPH_CATEGORY, Ana
 logger = logging.getLogger(__name__)
 
 # Components whose modules contain nn.Linear layers, which dynamic int8 quantization converts (graph_runtime).
-INT8_COMPONENTS = {"core.nn.Linear", "core.attn.MultiheadSelfAttention", "core.attn.TransformerEncoderLayer"}
+INT8_COMPONENTS = {
+    "core.nn.Linear",
+    "core.attn.MultiheadSelfAttention",
+    "core.attn.TransformerEncoderLayer",
+    "pack.diffusion.TimestepEmbedding",
+    "pack.gnn.GraphConv",
+}
 PRECISION_BYTES = {"fp32": 4, "bf16": 2, "fp16": 2}
 
 

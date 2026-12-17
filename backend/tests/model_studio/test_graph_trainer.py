@@ -283,3 +283,47 @@ def test_objective_target_type_must_fit_the_task(tmp_path: Path) -> None:
                 package=package, dataset_path=str(_regression_csv(tmp_path / "d.csv")), output_dir=str(tmp_path / "out")
             )
         )
+
+
+def test_objective_outputs_after_the_loss_are_logged_as_metrics(tmp_path: Path) -> None:
+    package = _package("mlp_regressor")
+    _node(package, "head")["params"]["out_features"] = 2
+    _with_objective(package, "core.loss.CrossEntropy@1", ["B", 2], {"dtype": "int64", "shape": ["B"]})
+    objective = package["definitions"]["Objective"]
+    objective["outputs"].append({"name": "hit_rate"})
+    objective["nodes"].append({"id": "acc", "op": "pack.metric.Accuracy@1", "params": {}})
+    objective["edges"] += [
+        {"src": "$in:pred", "dst": "acc:pred"},
+        {"src": "$in:target", "dst": "acc:target"},
+        {"src": "acc:out", "dst": "$out:hit_rate"},
+    ]
+    result = train_graph(
+        GraphTrainingParams(
+            package=package,
+            dataset_path=str(_classification_csv(tmp_path / "d.csv")),
+            output_dir=str(tmp_path / "out"),
+            target_column="label",
+            learning_rate=3e-3,
+            num_epochs=6,
+        )
+    )
+    metrics = result["metrics"]
+    # The graph's accuracy output computes the same thing as the built-in accuracy metric.
+    assert metrics["val_hit_rate"] == pytest.approx(metrics["val_accuracy"], abs=1e-6)
+
+
+def test_objective_metric_outputs_must_be_scalars(tmp_path: Path) -> None:
+    package = _package("mlp_regressor")
+    _with_objective(package, "core.loss.MSE@1", ["B", 1], {"dtype": "float32", "shape": ["B", 1]})
+    objective = package["definitions"]["Objective"]
+    objective["outputs"].append({"name": "per_row"})
+    objective["edges"].append({"src": "$in:pred", "dst": "$out:per_row"})
+    with pytest.raises(GraphTrainingError, match="per_row"):
+        train_graph(
+            GraphTrainingParams(
+                package=package,
+                dataset_path=str(_regression_csv(tmp_path / "d.csv")),
+                output_dir=str(tmp_path / "out"),
+                num_epochs=1,
+            )
+        )

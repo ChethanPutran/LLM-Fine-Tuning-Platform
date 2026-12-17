@@ -112,6 +112,7 @@ class Component:
     docs_url: str = ""
     color: str = "#64748b"
     inline: list[str] = field(default_factory=list)
+    helpers: tuple[str, ...] = ()  # helper modules from component_packs.HELPERS that the lowering uses
 
     @property
     def ref(self) -> str:
@@ -1528,6 +1529,15 @@ CATEGORIES = [
 ]
 
 COMPONENTS: dict[str, Component] = {c.ref: c for c in _build()}
+
+
+def register(components: list[Component], categories: list[dict[str, str]]) -> None:
+    """Add a component pack (``component_packs`` registers itself when the package is imported)."""
+    CATEGORIES.extend(c for c in categories if c not in CATEGORIES)
+    for c in components:
+        if c.ref in COMPONENTS:
+            raise ValueError(f"Component {c.ref} is registered twice")
+        COMPONENTS[c.ref] = c
 
 
 def get_component(op: str) -> Component | None:
