@@ -184,6 +184,8 @@ var/                            runtime output (git-ignored), see Configuration
   are Alembic revisions in `core/pipeline_engine/migrations/`, applied when the orchestrator starts.
 - **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
   `INPUT_PATH_ROOTS` / `INPUT_PATH_CHECK` (folders stage inputs may read besides `var/`).
+- **Deployments:** `DEPLOY_RUNNER_URL` / `DEPLOY_RUNNER_TOKEN` send Docker work to the deploy runner
+  (`python -m backend.core.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket.
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
 

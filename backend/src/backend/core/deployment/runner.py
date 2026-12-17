@@ -1,0 +1,192 @@
+"""Deploy runner: the only process that talks to Docker (ISS-0028, d17).
+
+The Docker socket is root-equivalent on the host. With ``DEPLOY_RUNNER_URL`` set, the API and the pipeline workers
+hold no socket; they ask this runner, which can only:
+
+* build the platform's model-server image from a model folder under ``RUNTIME_PATH`` and run it (local target),
+* build it and write Kubernetes manifests (kubernetes target),
+* list and remove containers labelled ``llm-platform.deployment``.
+
+Every request needs ``Authorization: Bearer <DEPLOY_RUNNER_TOKEN>``. Start it with:
+
+    python -m backend.core.deployment.runner --host 127.0.0.1 --port 8100
+
+Deploy requests stream newline-delimited JSON: ``{"progress": p, "message": m}`` lines, then ``{"result": {...}}``
+or ``{"error": "..."}``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hmac
+import json
+import logging
+import queue
+import re
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
+
+DEPLOYMENT_ID = re.compile(r"^[0-9a-fA-F-]{8,64}$")
+
+
+class DeployRequest(BaseModel):
+    model_path: str
+    deployment_id: str
+    replicas: int = Field(default=1, ge=1, le=8)
+    host_port: int | None = Field(default=None, ge=1024, le=65535)
+    memory_limit: str = Field(default="2g", pattern=r"^\d+(\.\d+)?[kmgKMG]?[bB]?$")
+    cpus: float = Field(default=2.0, gt=0, le=64)
+    bind_address: Literal["127.0.0.1", "0.0.0.0"] = "127.0.0.1"
+    api_key: str = ""
+
+
+class KubernetesRequest(DeployRequest):
+    namespace: str = "default"
+    service_type: Literal["ClusterIP", "NodePort", "LoadBalancer"] = "ClusterIP"
+    registry: str = ""
+    apply: bool = False
+    kube_context: str = ""
+
+
+def _settings() -> Any:
+    from backend.core.config import settings
+
+    return settings
+
+
+def _require_token(authorization: str = Header(default="")) -> None:
+    token = _settings().DEPLOY_RUNNER_TOKEN
+    supplied = authorization.removeprefix("Bearer ").strip()
+    if not token or not hmac.compare_digest(supplied.encode(), token.encode()):
+        raise HTTPException(status_code=401, detail="Missing or wrong runner token")
+
+
+def _check(req: DeployRequest) -> Path:
+    """The model must lie under the runtime folder; returns the build-context root."""
+    settings = _settings()
+    if not DEPLOYMENT_ID.match(req.deployment_id):
+        raise HTTPException(status_code=422, detail="Invalid deployment id")
+    root = Path(settings.RUNTIME_PATH).resolve()
+    model = Path(req.model_path).resolve()
+    if not model.is_relative_to(root) or not model.exists():
+        raise HTTPException(status_code=422, detail=f"Model must be an existing folder under {root}")
+    return (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
+
+
+def _stream(work: Callable[[Callable[[float | None, str], None]], dict[str, Any]]) -> Iterator[bytes]:
+    """Run ``work`` in a thread and yield its progress, then its result, as JSON lines."""
+    lines: queue.Queue[dict[str, Any] | None] = queue.Queue()
+
+    def run() -> None:
+        try:
+            result = work(lambda p, m: lines.put({"progress": p, "message": m}))
+            lines.put({"result": result})
+        except Exception as exc:  # reported to the caller, who fails the pipeline step
+            logger.exception("Runner job failed")
+            lines.put({"error": str(exc)})
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=run, daemon=True).start()
+    while (line := lines.get()) is not None:
+        yield (json.dumps(line, default=str) + "\n").encode()
+
+
+app = FastAPI(title="Deploy runner", dependencies=[Depends(_require_token)])
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/deploy")
+async def deploy(req: DeployRequest) -> StreamingResponse:
+    from backend.core.lm.serving import deploy_model
+
+    context_root = _check(req)
+    return StreamingResponse(
+        _stream(
+            lambda report: deploy_model(
+                req.model_path,
+                req.deployment_id,
+                context_root,
+                replicas=req.replicas,
+                host_port=req.host_port,
+                memory_limit=req.memory_limit,
+                cpus=req.cpus,
+                report=report,
+                bind_address=req.bind_address,
+                api_key=req.api_key,
+            )
+        ),
+        media_type="application/x-ndjson",
+    )
+
+
+@app.post("/kubernetes")
+async def kubernetes(req: KubernetesRequest) -> StreamingResponse:
+    from backend.core.deployment.kubernetes import deploy_kubernetes
+
+    context_root = _check(req)
+    return StreamingResponse(
+        _stream(
+            lambda report: deploy_kubernetes(
+                req.model_path,
+                req.deployment_id,
+                context_root,
+                namespace=req.namespace,
+                replicas=req.replicas,
+                memory_limit=req.memory_limit,
+                cpus=req.cpus,
+                service_type=req.service_type,
+                registry=req.registry,
+                apply=req.apply,
+                kube_context=req.kube_context,
+                api_key=req.api_key,
+                report=report,
+            )
+        ),
+        media_type="application/x-ndjson",
+    )
+
+
+@app.get("/deployments")
+async def deployments() -> list[dict[str, Any]]:
+    from backend.core.lm.serving import list_deployments
+
+    return await asyncio.to_thread(list_deployments)
+
+
+@app.delete("/deployments/{deployment_id}")
+async def remove(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
+    from backend.core.lm.serving import undeploy
+
+    if not DEPLOYMENT_ID.match(deployment_id):
+        raise HTTPException(status_code=422, detail="Invalid deployment id")
+    return await asyncio.to_thread(undeploy, deployment_id, remove_image)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Deploy runner: owns the Docker socket for model deployments")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8100)
+    args = parser.parse_args(argv)
+    if not _settings().DEPLOY_RUNNER_TOKEN:
+        raise SystemExit("Set DEPLOY_RUNNER_TOKEN (a long random string shared with the API) before starting")
+    uvicorn.run(app, host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

@@ -53,8 +53,11 @@ to a network:
   user, and can require a per-deployment API key (`require_api_key`). They have no TLS.
 - **No sandbox for running code:** pipeline steps run inside the backend process or its workers. There is no sandbox for
   user-supplied code yet (see [`docs/design/d17-security-and-isolation.md`](docs/design/d17-security-and-isolation.md)).
-- **Docker access:** the deployment stage talks to the local Docker daemon. Anyone who can call the API can therefore
-  start containers.
+- **Docker access:** the deployment stage builds and runs model containers. By default (development) the API process
+  uses the local Docker socket itself, so anyone who can call the API can start containers. Set `DEPLOY_RUNNER_URL` and
+  `DEPLOY_RUNNER_TOKEN` to move Docker into the deploy runner (`python -m backend.core.deployment.runner`), which only
+  builds the platform's model-server image from a model under `var/` and lists or removes its own containers; the
+  Docker Compose stack does this. Whoever holds the runner token can still start model containers.
 - **Scraped content:** data collection downloads content from the web. Treat collected data as untrusted input.
 
 These limitations are in scope for reports only when you find a way to exploit them beyond what is described here, or

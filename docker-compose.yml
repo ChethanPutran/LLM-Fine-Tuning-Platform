@@ -6,6 +6,14 @@
 # All runtime output (data, models, logs, settings) is written to ./var, shared by the API and every worker because
 # stage outputs are passed between steps as file paths. Ports are bound to 127.0.0.1: the API has no authentication
 # yet (SECURITY.md, ISS-0001). Redis is not published to the host (ISS-0025).
+#
+# Deployments: only the deploy-runner service mounts the Docker socket (root-equivalent on the host, ISS-0028). The API
+# and workers ask it over HTTP with DEPLOY_RUNNER_TOKEN, which must be set:
+#
+#   DEPLOY_RUNNER_TOKEN=$(openssl rand -hex 32) docker compose up --build
+#
+# The runner uses the host network so the model servers it starts on 127.0.0.1 are reachable for health checks; it
+# listens on the Docker bridge address (172.17.0.1 by default), which other machines cannot reach.
 
 services:
   redis:
@@ -42,11 +50,31 @@ services:
     command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "pipeline-worker"]
     environment:
       REDIS_URL: redis://redis:6379/0
+      DEPLOY_RUNNER_URL: http://host.docker.internal:8100
+      DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./var:/app/var
     depends_on:
       redis:
         condition: service_healthy
+    restart: unless-stopped
+
+  deploy-runner:
+    build:
+      context: ./backend
+      args:
+        TORCH_EXTRA: ${TORCH_EXTRA:-cpu}
+    command: ["python", "-m", "backend.core.deployment.runner", "--host", "${DEPLOY_RUNNER_BIND:-172.17.0.1}", "--port", "8100"]
+    network_mode: host
+    environment:
+      DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+      RUNTIME_PATH: /app/var
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./var:/app/var:ro
+      - ./var/data/deployments:/app/var/data/deployments  # build contexts and manifests
     restart: unless-stopped
 
   backend:
@@ -60,6 +88,10 @@ services:
       PIPELINE_WORKERS: "4"
       ORCHESTRATION_BACKEND: shared_memory
       API_TOKENS: ${API_TOKENS:-}  # token hashes; empty = no authentication (python -m backend.core.auth)
+      DEPLOY_RUNNER_URL: http://host.docker.internal:8100
+      DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./var:/app/var
     ports:

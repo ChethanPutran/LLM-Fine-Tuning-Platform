@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     INPUT_PATH_ROOTS: list[Path] = []
     INPUT_PATH_CHECK: bool = True
 
+    # Deploy runner (ISS-0028): when set, Docker is reached only through this separate process, so the API and the
+    # workers need no Docker socket. Start it with `python -m backend.core.deployment.runner`; both sides share the token.
+    DEPLOY_RUNNER_URL: str = ""
+    DEPLOY_RUNNER_TOKEN: str = ""
+
     # ---------------------------------------------------------
     # Configuration paths
     # ---------------------------------------------------------
