@@ -20,6 +20,7 @@ from ..config.config_provider import (
     ModelConfig,
     DatasetConfig,
 )
+from ..core.inference.config import BatchInferenceConfig
 
 
 def _utcnow() -> datetime:
@@ -169,6 +170,11 @@ class EvaluationJob(BaseJob):
     config: EvaluationConfig = Field(default_factory=EvaluationConfig)
 
 
+class BatchInferenceJob(BaseJob):
+    job_type: JobType = JobType.BATCH_INFERENCE
+    config: BatchInferenceConfig = Field(default_factory=BatchInferenceConfig)
+
+
 # ---------------------------------------------------------------------------
 # Priority mapping
 # ---------------------------------------------------------------------------
@@ -183,6 +189,7 @@ PRIORITY_MAP = {
     JobType.EVALUATION: JobPriority.NORMAL,
     JobType.TOKENIZATION: JobPriority.LOW,
     JobType.INFERENCE: JobPriority.BACKGROUND,
+    JobType.BATCH_INFERENCE: JobPriority.NORMAL,
 }
 
 
@@ -200,6 +207,7 @@ _RESOURCE_MAP: Dict[JobType, Dict[str, Any]] = {
     JobType.EVALUATION: {"gpu": 1, "cpu": 4, "memory": "16GB"},
     JobType.TOKENIZATION: {"cpu": 4, "memory": "8GB"},
     JobType.INFERENCE: {"gpu": 1, "cpu": 4, "memory": "16GB"},
+    JobType.BATCH_INFERENCE: {"cpu": 4, "memory": "8GB"},
 }
 
 
@@ -343,6 +351,17 @@ class JobFactory:
         return EvaluationJob(
             config=evaluation_config,
             priority=PRIORITY_MAP.get(JobType.EVALUATION, JobPriority.NORMAL),
+            **kwargs,
+        )
+
+    @staticmethod
+    def create_batch_inference_job(
+        batch_inference_config: BatchInferenceConfig,
+        **kwargs: Any,
+    ) -> BatchInferenceJob:
+        return BatchInferenceJob(
+            config=batch_inference_config,
+            priority=PRIORITY_MAP.get(JobType.BATCH_INFERENCE, JobPriority.NORMAL),
             **kwargs,
         )
 

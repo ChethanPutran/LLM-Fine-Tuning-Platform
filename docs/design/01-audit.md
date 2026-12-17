@@ -131,7 +131,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Model registry | Missing |
 | Export formats | Partial: Hugging Face and torch formats work; graph models export to ONNX from the optimization stage, checked with onnxruntime, and deploy; no ONNX for language models |
 | API deployment (Docker) | Done |
-| Batch inference | Missing |
+| Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/inference/batch.py`); pause, stop with partial output, step stats |
 | Cloud targets (SageMaker, Azure ML, Vertex AI, HF Endpoints, Kubernetes) and edge | Listed in the UI as "coming soon", not implemented |
 
 ## Architectural principles and constraints

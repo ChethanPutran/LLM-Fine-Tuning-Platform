@@ -499,6 +499,50 @@ def _evaluation() -> dict[str, Any]:
     }
 
 
+def _batch_inference() -> dict[str, Any]:
+    from backend.core.inference.config import BatchInferenceConfig as C
+
+    def num(key: str, label: str, **extra: Any) -> dict[str, Any]:
+        info = C.model_fields[key]
+        bounds = {type(m).__name__: m for m in info.metadata}
+        low, high = bounds.get("Ge"), bounds.get("Le")
+        return _field(key, label, "number", default=_default(C, key), helperText=info.description,
+                      min=getattr(low, "ge", None), max=getattr(high, "le", None), **extra)
+
+    return {
+        "id": "batch_inference",
+        "name": "Batch Inference",
+        "color": "#7c3aed",
+        "produces": [{"kind": "predictions", "key": "output_path", "label": "Predictions (JSONL)"}],
+        "fields": [
+            _field(
+                "model_path",
+                "Model",
+                "artifact",
+                accept=["model", "finetuned_model", "optimized_model"],
+                helperText=UPSTREAM_MODEL,
+            ),
+            _field(
+                "dataset_path",
+                "Inputs",
+                "artifact",
+                accept=["clean_data", "raw_data"],
+                helperText="Table rows or an image folder for graph models, texts for language models; "
+                + UPSTREAM_DATA[0].lower() + UPSTREAM_DATA[1:],
+            ),
+            num("max_rows", "Rows to process (0 = all)"),
+        ],
+        "advancedFields": [
+            num("batch_size", "Batch size"),
+            num("top_k", "Top classes per prediction"),
+            num("prompt_words", "Prompt words (language models)"),
+            num("max_new_tokens", "New tokens (language models)"),
+            num("temperature", "Temperature (0 = greedy)", step=0.1),
+            _field("text_field", "Text field", "text", default="", helperText=C.model_fields["text_field"].description),
+        ],
+    }
+
+
 def _optimization() -> dict[str, Any]:
     from backend.core.lm.optimize import SUPPORTED
     from backend.core.optimization.config import OptimizationConfig as C
@@ -606,6 +650,7 @@ BUILDERS = [
     _evaluation,
     _optimization,
     _deployment,
+    _batch_inference,
 ]
 
 

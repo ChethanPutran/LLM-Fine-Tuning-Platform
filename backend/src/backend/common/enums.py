@@ -34,6 +34,7 @@ class JobType(Enum):
     DEPLOYMENT = "deployment"
     TOKENIZATION = "tokenization"
     INFERENCE = "inference"
+    BATCH_INFERENCE = "batch_inference"
 
 
 class ModelType(str, Enum):
@@ -75,6 +76,7 @@ class NodeType(Enum):
     MODEL_EVALUATION = "model_evaluation"
     MODEL_DEPLOYMENT = "model_deployment"
     OPTIMIZATION = "optimization"
+    BATCH_INFERENCE = "batch_inference"
     CUSTOM = "custom"
     PIPELINE_EXE = "pipeline_execution"
 

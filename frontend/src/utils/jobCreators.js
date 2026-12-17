@@ -85,4 +85,11 @@ export const JOB_CREATORS = {
       config: c,
       autoExecute: false,
     }),
+
+  // Field names match BatchInferenceConfig; blank fields fall back to the backend defaults.
+  batch_inference: (c) =>
+    apiService.createBatchInferenceJob({
+      config: Object.fromEntries(Object.entries(c).filter(([, v]) => v !== '' && v !== null && v !== undefined)),
+      autoExecute: false,
+    }),
 };

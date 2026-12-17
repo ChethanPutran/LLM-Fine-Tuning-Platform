@@ -53,8 +53,8 @@ Rules:
 - [x] Show `stats.json` (document counts, duplicates removed, lengths) in the step details. Branch `feat/data-stages`.
 
 ## Evaluation and deployment (d07, d18)
-- [ ] Batch inference stage (run a deployed or stored model over a dataset).
-- [ ] Export stage: `torch.export` / ONNX (ISS-0006).
+- [x] Batch inference stage (run a stored model over a dataset). Branch `feat/batch-inference`.
+- [x] Export stage: `torch.export` / ONNX (ISS-0006), as an `onnx` optimization of graph models. Branch `feat/onnx-export`.
 - [ ] Cloud and Kubernetes deployment targets, which are listed as "coming soon" in the catalog (`PLANNED_TARGETS`).
 
 ## Platform foundations (d19 phase 0)

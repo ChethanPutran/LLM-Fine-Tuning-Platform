@@ -160,7 +160,7 @@ def estimate_memory(node: Any) -> Estimate | None:
             )
             lora = str(cfg.get("strategy_type") or "lora").lower() != "full"
             return _training_estimate(cfg, model, 4 if lora else 16)
-        if node_type in ("model_evaluation", "optimization"):
+        if node_type in ("model_evaluation", "optimization", "batch_inference"):
             model = _job_value(node, "config.model_path", "config.input_model_path") or cfg.get("model_path")
             return _inference_estimate(model)
     except (TypeError, ValueError, OSError):

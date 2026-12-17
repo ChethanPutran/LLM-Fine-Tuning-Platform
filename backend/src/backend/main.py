@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from datetime import datetime
 from backend.api.routes import data_collection, deployment, finetuning, general as general_router, optimization, pipeline, preprocessing, settings as settings_router
+from backend.api.routes import batch_inference as batch_inference_routes
 from backend.api.routes import evaluation as evaluation_routes
 from backend.core.config import settings
 from backend.core.exceptions import PlatformException
@@ -106,6 +107,7 @@ app.include_router(finetuning.router, prefix=settings.API_V1_PREFIX)
 app.include_router(optimization.router, prefix=settings.API_V1_PREFIX)
 app.include_router(deployment.router, prefix=settings.API_V1_PREFIX)
 app.include_router(evaluation_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(batch_inference_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)

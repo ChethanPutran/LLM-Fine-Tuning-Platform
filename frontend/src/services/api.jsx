@@ -361,6 +361,17 @@ class APIService {
     return this.request(`/evaluation/status/${jobId}`);
   }
 
+  createBatchInferenceJob(data) {
+    return this.request('/batch-inference/add', {
+      method: 'POST',
+      data: { config: data.config || {}, auto_execute: data.autoExecute !== false, tags: data.tags || [] },
+    });
+  }
+
+  getBatchInferenceStatus(jobId) {
+    return this.request(`/batch-inference/status/${jobId}`);
+  }
+
   listModelContainers() {
     return this.request('/deployment/containers');
   }
