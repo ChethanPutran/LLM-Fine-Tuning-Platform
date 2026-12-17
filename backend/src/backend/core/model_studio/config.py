@@ -1,6 +1,6 @@
 """Model Studio limits and defaults (single source for the API and the validator)."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -20,6 +20,19 @@ class ModelStudioConfig(BaseModel):
         default=50_000_000,
         ge=1,
         description="Largest single activation (elements) the CPU dry-run fallback will allocate",
+    )
+
+
+class GraphTarget(BaseModel):
+    """Where a graph will run: validation passes P4 (backend) and P5 (device, precision, memory) check against it."""
+
+    backend: Literal["torch", "onnx", "torch_int8"] = Field(
+        default="torch", description="torch eager (training and serving), ONNX export, or dynamic int8 quantization"
+    )
+    device: Literal["auto", "cpu", "cuda"] = Field(default="auto", description="auto = CUDA when this server has it")
+    precision: Literal["fp32", "bf16", "fp16"] = Field(default="fp32", description="Weights and activations")
+    memory_fraction: float = Field(
+        default=0.9, gt=0, le=1, description="Warn when the training estimate exceeds this share of device memory"
     )
 
 

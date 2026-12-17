@@ -42,7 +42,7 @@ import {
 } from '@mui/icons-material';
 
 import { apiService } from '../../services/api.jsx';
-import { STORAGE_PREFIX } from '../../hooks/usePersistentState.js';
+import { STORAGE_PREFIX, usePersistentState } from '../../hooks/usePersistentState.js';
 import { setBuilderPrefill } from '../../utils/builderPrefill.js';
 import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
@@ -116,6 +116,9 @@ function Studio() {
   const canvasRef = useRef(null);
 
   const [catalog, setCatalog] = useState(null);
+  // Run target for validation passes P4/P5; the choices come from the backend (GraphTarget schema).
+  const [target, setTarget] = usePersistentState('studio.target', {}, (v) => v !== null && typeof v === 'object');
+  const targetKey = JSON.stringify(target);
   const [templates, setTemplates] = useState([]);
   const [loadError, setLoadError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -199,7 +202,7 @@ function Studio() {
     let alive = true;
     const timer = setTimeout(() => {
       apiService
-        .validateModelGraph(pkg, { definition: isMain ? null : defName })
+        .validateModelGraph(pkg, { definition: isMain ? null : defName, target: isMain ? target : null })
         .then((r) => alive && setReportState({ key, report: r }))
         .catch((err) =>
           alive &&
@@ -217,9 +220,9 @@ function Studio() {
       alive = false;
       clearTimeout(timer);
     };
-    // `key` captures every semantic change of `pkg`.
+    // `key` captures every semantic change of `pkg`; `targetKey` every change of the run target.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, targetKey]);
 
   // ---- code (generated when the Code tab is open and the graph is valid) --------------------------------------------
   const wantCode = tab === 'code' && reportState.key === key && report?.valid;
@@ -790,6 +793,9 @@ function Studio() {
               onTab={setTab}
               report={report}
               validating={validating}
+              targetSchema={isMain ? catalog?.target : null}
+              target={target}
+              onTarget={setTarget}
               code={codeState.key === key ? codeState.code : null}
               codeError={codeError}
               codeLoading={codeLoading}
