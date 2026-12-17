@@ -96,6 +96,7 @@ const Settings = ({ onClose }) => {
       return (
         <Component
           {...shared}
+          locations={s.settings.storage_locations}
           backupList={s.backupList}
           onCreateBackup={s.createBackup}
           onRestoreBackup={(id) => {

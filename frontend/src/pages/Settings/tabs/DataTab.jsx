@@ -1,7 +1,7 @@
 import {
   Grid, TextField, FormControlLabel, Switch, Button,
   List, ListItem, ListItemIcon, ListItemText,
-  ListItemSecondaryAction, IconButton, Tooltip,
+  ListItemSecondaryAction, IconButton, Tooltip, Typography,
 } from '@mui/material';
 import { Storage, Save, History as HistoryIcon,
          RestartAlt, Delete } from '@mui/icons-material';
@@ -9,16 +9,22 @@ import { SettingCard } from '../components/SettingCard';
 
 const num = (onChange, field) => (e) => onChange(field, parseInt(e.target.value));
 
+const LOCATION_LABELS = { runtime: 'Runtime folder', data: 'Data', models: 'Models', temp: 'Temporary files', logs: 'Logs' };
+
 export const DataTab = ({
-  values, onChange, backupList, onCreateBackup, onRestoreBackup, onDeleteBackup,
+  values, onChange, locations, backupList, onCreateBackup, onRestoreBackup, onDeleteBackup,
 }) => (
   <>
     <Grid container spacing={3}>
       <Grid item xs={12} md={6}>
         <SettingCard title="Storage" icon={<Storage />}>
-          <TextField fullWidth label="Data Storage Path"
-            value={values.dataStoragePath}
-            onChange={(e) => onChange('dataStoragePath', e.target.value)} sx={{ mb: 2 }} />
+          {locations && Object.entries(LOCATION_LABELS).map(([key, label]) => (
+            <TextField key={key} fullWidth size="small" label={label} value={locations[key] || ''}
+              slotProps={{ input: { readOnly: true } }} sx={{ mb: 1.5 }} />
+          ))}
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
+            Set by RUNTIME_PATH, DATA_STORAGE_PATH, MODEL_STORAGE_PATH, TEMP_PATH and LOG_PATH in backend/.env.
+          </Typography>
           <TextField fullWidth type="number" label="Max File Size (MB)"
             value={values.maxFileSizeMB}
             onChange={num(onChange, 'maxFileSizeMB')} sx={{ mb: 2 }} />

@@ -24,6 +24,21 @@ def mask_url_credentials(value: str) -> str:
     return _URL_CREDENTIALS.sub(r"\g<scheme>***@", value)
 
 
+STORAGE_LOCATIONS_KEY = "storage_locations"
+LEGACY_STORAGE_KEYS = ("data_path", "model_path", "temp_path")
+
+
+def storage_locations() -> Dict[str, str]:
+    """Where runs read and write, as resolved from backend/.env (RUNTIME_PATH and friends)."""
+    return {
+        "runtime": str(settings.RUNTIME_PATH),
+        "data": str(settings.DATA_STORAGE_PATH),
+        "models": str(settings.MODEL_STORAGE_PATH),
+        "temp": str(settings.TEMP_PATH),
+        "logs": str(settings.LOG_PATH),
+    }
+
+
 class SettingsController:
     """Controller for application settings management"""
 
@@ -45,6 +60,9 @@ class SettingsController:
             if self.settings_file.exists():
                 with open(self.settings_file, 'r') as f:
                     self.settings = json.load(f)
+                for key in LEGACY_STORAGE_KEYS:  # saved by older versions; they decide nothing (ISS-0012)
+                    (self.settings.get("storage") or {}).pop(key, None)
+                self.settings.pop(STORAGE_LOCATIONS_KEY, None)
             else:
                 self.settings = self._get_default_settings()
                 self._save_settings()
@@ -69,13 +87,16 @@ class SettingsController:
             return json.load(f)
 
     async def get_settings(self) -> Dict[str, Any]:
-        """Get all settings"""
-        return self.settings
+        """All settings, plus the storage locations in use (read-only: they come from backend/.env, ISS-0012)."""
+        return {**self.settings, STORAGE_LOCATIONS_KEY: storage_locations()}
 
     async def update_settings(self, updates: Dict[str, Any]) -> Dict[str, Any]:
         """Update settings"""
         try:
-            # Deep merge updates
+            # Deep merge updates. Storage locations are read-only here; legacy path keys decide nothing (ISS-0012).
+            updates = {k: v for k, v in updates.items() if k != STORAGE_LOCATIONS_KEY}
+            for key in LEGACY_STORAGE_KEYS:
+                (updates.get("storage") or {}).pop(key, None)
             self._deep_update(self.settings, updates)
             self._save_settings()
             
