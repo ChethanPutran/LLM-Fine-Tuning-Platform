@@ -2,7 +2,11 @@
 
 Purpose: define the threat model, isolation tiers, identity and access control, secrets handling and supply-chain rules for a platform whose core feature is running other people's code.
 
-Status: draft
+Status: draft. First slice implemented 2026-12-18 (`feat/platform-foundations`):
+- **API tokens (`core/auth.py`):** `API_TOKENS` holds sha256 hashes. HTTP sends `Authorization: Bearer`; WebSockets send the token as a second subprotocol after `llm-platform.bearer`, which keeps it out of access logs. `/health` and CORS preflight stay open, and a malformed setting fails closed. With the setting empty, authentication is off and a startup warning says so.
+- **Scraper SSRF guard (`core/data_collection/sources.py`):** a resolver drops non-public addresses, and trace hooks check IP-literal hosts on the first request and on every redirect target.
+- **Removed endpoint:** `POST /settings/env` is gone.
+Not yet: OIDC, users, project roles, token management in the UI, audit log, sandboxing.
 
 Related: [01-audit.md](01-audit.md), [d06-high-level-architecture.md](d06-high-level-architecture.md), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md), [d13-training-execution.md](d13-training-execution.md), [d14-distributed-orchestration.md](d14-distributed-orchestration.md), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md), [d16-storage-and-experiments.md](d16-storage-and-experiments.md), [d18-api-and-plugins.md](d18-api-and-plugins.md), [d19-mvp-and-roadmap.md](d19-mvp-and-roadmap.md).
 

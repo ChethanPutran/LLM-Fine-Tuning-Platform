@@ -59,6 +59,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       PIPELINE_WORKERS: "4"
       ORCHESTRATION_BACKEND: shared_memory
+      API_TOKENS: ${API_TOKENS:-}  # token hashes; empty = no authentication (python -m backend.core.auth)
     volumes:
       - ./var:/app/var
     ports:

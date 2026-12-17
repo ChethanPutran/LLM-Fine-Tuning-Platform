@@ -212,7 +212,9 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- The API has no authentication (ISS-0001). The platform is for local, trusted use. Do not expose port 8000.
+- API tokens are opt-in (`API_TOKENS`, `core/auth.py`; ISS-0001 has roles and OIDC still open). With no tokens the platform
+  is for local, trusted use. Do not expose port 8000.
+- Scrapers go through `PoliteHttpClient`, which refuses non-public addresses (ISS-0023). Keep new HTTP fetching on it.
 - Quantized models are pickles; load only files the platform produced (ISS-0003).
 - The deployment stage drives the local Docker daemon. Clean up test containers (`DELETE /api/v1/deployment/containers/{id}`).
 - Scrapers must keep their rate limits and timeouts.

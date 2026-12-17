@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import logging
 import json
 import os
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,14 @@ from backend.core.config import settings
 from backend.api.websocket import manager
 
 logger = logging.getLogger(__name__)
+
+
+_URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@")
+
+
+def mask_url_credentials(value: str) -> str:
+    """Hide the user:password part of URLs (redis://:secret@host, postgresql://user:pw@host)."""
+    return _URL_CREDENTIALS.sub(r"\g<scheme>***@", value)
 
 
 class SettingsController:
@@ -251,49 +260,12 @@ class SettingsController:
                     if any(sensitive in key.upper() for sensitive in sensitive_keys):
                         env_vars[key] = '***MASKED***'
                     else:
-                        env_vars[key] = value
+                        env_vars[key] = mask_url_credentials(value)
             
             return {"environment_variables": env_vars, "count": len(env_vars)}
         except Exception as e:
             logger.error(f"Failed to get environment variables: {e}")
             raise
-
-    async def update_environment_variable(self, key: str, value: str) -> Dict[str, Any]:
-        """Update an environment variable (runtime only)"""
-        try:
-            # Validate key
-            if not key.startswith(('APP_', 'ML_', 'MODEL_', 'DATA_', 'API_', 'DB_', 'REDIS_')):
-                raise ValueError("Cannot update system environment variables")
-            
-            os.environ[key] = value
-            
-            # Update in-memory settings if applicable
-            if key in self.settings:
-                self._update_settings_from_env(key, value)
-            
-            logger.info(f"Updated environment variable: {key}")
-            return {"message": f"Environment variable {key} updated", "key": key}
-        except Exception as e:
-            logger.error(f"Failed to update environment variable: {e}")
-            raise
-
-    def _update_settings_from_env(self, key: str, value: str):
-        """Update settings from environment variable"""
-        # Map environment variables to settings paths
-        mapping = {
-            "APP_DEBUG": ("general", "debug_mode"),
-            "APP_LOG_LEVEL": ("general", "log_level"),
-            "ML_MAX_CONCURRENT_JOBS": ("general", "max_concurrent_jobs"),
-            "DATA_STORAGE_PATH": ("storage", "data_path"),
-            "MODEL_STORAGE_PATH": ("storage", "model_path"),
-        }
-        
-        if key in mapping:
-            path = mapping[key]
-            if len(path) == 2:
-                if path[0] in self.settings:
-                    self.settings[path[0]][path[1]] = value
-            self._save_settings()
 
     async def get_system_info(self) -> Dict[str, Any]:
         """Get system information"""

@@ -52,11 +52,6 @@ class SettingsAPI {
     return apiService.getEnvironmentVariables();
   }
 
-  // Update environment variable
-  async updateEnvironmentVariable(key, value) {
-    return apiService.updateEnvironmentVariable(key, value);
-  }
-
   // Get system info
   async getSystemInfo() {
     try {

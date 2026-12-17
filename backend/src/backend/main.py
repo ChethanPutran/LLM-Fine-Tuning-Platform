@@ -15,6 +15,8 @@ from backend.api.routes import (
 )
 from backend.api.routes import tokenization
 from backend.api.routes import model_studio as model_studio_routes
+from backend.core import auth
+from backend.core.auth import TokenAuthMiddleware
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -35,6 +37,7 @@ async def lifespan(app: FastAPI):
     logger.info("Starting LLM Fine-tuning Platform...")
     logger.info(f"Environment: {settings.ENVIRONMENT}")
     logger.info(f"API Version: v1")
+    auth.check_configuration()
     
     # Initialize orchestrator
     # The same instance the API routes use (via get_orchestrator); a separate
@@ -79,6 +82,9 @@ app = FastAPI(
     docs_url="/docs" if settings.DEBUG else None,
     redoc_url="/redoc" if settings.DEBUG else None,
 )
+
+# API tokens (ISS-0001). Added before CORS so CORS wraps it and a 401 still carries the CORS headers.
+app.add_middleware(TokenAuthMiddleware, prefix=settings.API_V1_PREFIX)
 
 # Configure CORS
 app.add_middleware(

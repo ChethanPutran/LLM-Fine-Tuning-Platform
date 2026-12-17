@@ -1,6 +1,8 @@
 # app/api/websocket.py
 
-from fastapi import WebSocket, WebSocketDisconnect, APIRouter
+from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends
+
+from backend.core.auth import require_websocket_token, websocket_subprotocol
 from typing import Dict, Set, Any, Optional
 import json
 import logging
@@ -8,7 +10,7 @@ from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/ws", tags=["websocket"])
+router = APIRouter(prefix="/ws", tags=["websocket"], dependencies=[Depends(require_websocket_token)])
 
 
 class ConnectionManager:
@@ -21,7 +23,7 @@ class ConnectionManager:
     
     async def connect(self, websocket: WebSocket, client_id: str):
         """Connect a client"""
-        await websocket.accept()
+        await websocket.accept(subprotocol=websocket_subprotocol(websocket))
         if client_id not in self.active_connections:
             self.active_connections[client_id] = set()
         self.active_connections[client_id].add(websocket)

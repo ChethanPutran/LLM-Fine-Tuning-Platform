@@ -1,4 +1,6 @@
 // src/services/websocket.js
+import { getToken } from "./auth.js";
+
 class WebSocketService {
   constructor() {
     this.socket = null;
@@ -41,7 +43,10 @@ class WebSocketService {
       const wsUrl = this.buildWebSocketUrl(executionId, jobId, clientId);
       
       try {
-        this.socket = new WebSocket(wsUrl);
+        // Browsers cannot set headers on WebSockets: the API token travels as a subprotocol (not in the URL,
+        // which access logs record).
+        const token = getToken();
+        this.socket = token ? new WebSocket(wsUrl, ['llm-platform.bearer', token]) : new WebSocket(wsUrl);
         
         this.socket.onopen = () => {
           console.log('WebSocket connected');

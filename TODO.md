@@ -56,7 +56,8 @@ Rules:
 
 ## Platform foundations (d19 phase 0)
 - [ ] Postgres run and artifact store (ISS-0004).
-- [ ] Authentication and project roles (ISS-0001).
+- [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
+- [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
 - [ ] Object storage (MinIO locally) behind an artifact store interface.
 - [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
 

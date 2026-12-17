@@ -67,6 +67,22 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379"
 
     # ---------------------------------------------------------
+    # API authentication (ISS-0001)
+    # ---------------------------------------------------------
+
+    # sha256 hashes of API tokens, comma separated ("sha256:<hex>"); empty = authentication off.
+    # Create a token with `python -m backend.core.auth`.
+    API_TOKENS: str = ""
+
+    # ---------------------------------------------------------
+    # Data collection
+    # ---------------------------------------------------------
+
+    # Scrapers refuse private, loopback, link-local (cloud metadata) and other non-public addresses (SSRF, ISS-0023).
+    # Set true only to crawl an intranet you trust.
+    SCRAPER_ALLOW_PRIVATE_NETWORKS: bool = False
+
+    # ---------------------------------------------------------
     # Spark
     # ---------------------------------------------------------
 

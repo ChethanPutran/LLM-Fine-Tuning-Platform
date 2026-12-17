@@ -37,8 +37,12 @@ data while testing.
 The platform is meant for local or trusted single-user use today. Be aware of these known limitations before exposing it
 to a network:
 
-- **No authentication:** the API (`/api/v1`) has no authentication or authorization. Do not expose port 8000 to untrusted
-  networks.
+- **Authentication is opt-in:** the API (`/api/v1`) requires a bearer token only when `API_TOKENS` is set (sha256 hashes
+  of tokens created with `python -m backend.core.auth`; the UI asks for the token once). With it empty, as by default,
+  anyone who can reach port 8000 can use the API. There are no user accounts or roles yet: every token has full access.
+  Do not expose port 8000 to untrusted networks without tokens and TLS in front.
+- **Scrapers and internal addresses:** scrapers refuse private, loopback, link-local (cloud metadata) and other
+  non-public addresses, redirects included, unless `SCRAPER_ALLOW_PRIVATE_NETWORKS=true`.
 - **Pickled models:** optimized (quantized) models are saved with `torch.save` (pickle). Loading a pickle can execute
   code, so only load model files this platform produced. Never load model files from untrusted sources.
 - **No sandbox for running code:** pipeline steps run inside the backend process or its workers. There is no sandbox for
