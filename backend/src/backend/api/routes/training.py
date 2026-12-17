@@ -28,7 +28,8 @@ async def create_training_job(
             model_config=request.train_model_config,
             dataset_config=request.dataset_config,
             user_id=request.user_id,  # In real implementation, get from auth context
-            tags=request.tags
+            tags=request.tags,
+            auto_execute=request.auto_execute,
         )
         return JobCreationResponse(**result)
         

@@ -29,7 +29,8 @@ async def create_deployment_job(
             deployment_target=request.config.deployment_target,
             config=request.config,
             user_id="system",  # In real implementation, get from auth context
-            tags=request.tags
+            tags=request.tags,
+            auto_execute=request.auto_execute,
         )
         return JobCreationResponse(**result)
         
