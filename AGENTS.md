@@ -33,7 +33,7 @@ assuming a feature is there.
 |---|---|
 | Start the backend (FastAPI, reload, port 8000) | `scripts/start_backend.sh` |
 | Start the frontend (Vite, port 3000) | `scripts/start_frontend.sh` or `cd frontend && npm run dev` |
-| Shared-memory multi-worker stack | `cd backend && docker compose -f docker-compose.shared-memory.yml up` |
+| Full stack in Docker (UI, API, workers, Redis) | `docker compose up --build` (UI on :3000, API on :8000) |
 | Backend tests | `cd backend && .venv/bin/python -m pytest tests -q` |
 | One test file | `cd backend && .venv/bin/python -m pytest tests/pipeline_engine/test_lm_stages.py -q` |
 | Frontend lint | `cd frontend && npm run lint` (CI: `python3 scripts/eslint_ratchet.py`) |

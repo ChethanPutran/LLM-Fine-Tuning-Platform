@@ -1,14 +1,14 @@
-# Builds the backend image to prove the Dockerfile still works. Nothing is pushed: publishing images (CD) is a separate
+# Builds the backend and frontend images to prove the Dockerfiles still work. Nothing is pushed: publishing images (CD) is a separate
 # decision, see TODO.md.
 name: docker
 
 on:
   push:
     branches: [main]
-    paths: ["backend/Dockerfile", "backend/.dockerignore", "backend/pyproject.toml", "backend/uv.lock", "backend/src/**", ".github/workflows/docker.yml"]
+    paths: ["backend/Dockerfile", "backend/.dockerignore", "backend/pyproject.toml", "backend/uv.lock", "backend/src/**", "frontend/**", "docker-compose.yml", ".github/workflows/docker.yml"]
   pull_request:
     branches: [main]
-    paths: ["backend/Dockerfile", "backend/.dockerignore", "backend/pyproject.toml", "backend/uv.lock", "backend/src/**", ".github/workflows/docker.yml"]
+    paths: ["backend/Dockerfile", "backend/.dockerignore", "backend/pyproject.toml", "backend/uv.lock", "backend/src/**", "frontend/**", "docker-compose.yml", ".github/workflows/docker.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -38,5 +38,35 @@ jobs:
           context: backend
           push: false
           tags: llm-platform-backend:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: false
+          tags: llm-platform-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  compose:
+    name: compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compose file is valid
+        run: docker compose config -q

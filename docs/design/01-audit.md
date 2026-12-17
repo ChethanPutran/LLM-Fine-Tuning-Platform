@@ -32,7 +32,7 @@ Status legend:
 | Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
 | Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
 | Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline_engine/` | tests |
-| Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.shared-memory.yml` | tests |
+| Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.yml` | tests |
 | Stage catalog served by the backend (fields, options, defaults) | `core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
 | UI: pipeline builder, pipeline runs, history, active jobs, execution logs; survives reload | `frontend/src/pages/Dashboard/` | headless UI check |
 

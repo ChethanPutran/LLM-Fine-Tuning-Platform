@@ -46,8 +46,8 @@ python3 scripts/check_pr_body.py --file body.md
 cd backend && uv sync
 cd backend && uv add <package>          # never pip install into the venv
 
-# Multi-worker mode: Redis + coordinator + workers + API
-cd backend && docker compose -f docker-compose.shared-memory.yml up --scale worker=2
+# Full stack in Docker: frontend (nginx) + API + coordinator + workers + Redis
+docker compose up --build --scale worker=2     # root docker-compose.yml; UI :3000, API :8000
 
 # Commit message check (also runs as the commit-msg hook)
 python3 scripts/check_commit_msg.py --title "feat(training): add early stopping"

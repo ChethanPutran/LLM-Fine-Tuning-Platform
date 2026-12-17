@@ -20,7 +20,7 @@ Rules:
 - [ ] Each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
 
 ## Verify recent changes
-- [ ] Build the new backend image and run `docker-compose.shared-memory.yml` end to end (ISS-0017): API, coordinator and
+- [ ] Build the new backend image and run `docker compose up --build` end to end (ISS-0017): UI, API, coordinator and
   two workers sharing `../var`.
 - [ ] Run the full pipeline once on a GPU machine (training, fine-tuning, optimization, Docker deploy with a CUDA base
   image).

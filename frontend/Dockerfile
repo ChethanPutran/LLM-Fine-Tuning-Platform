@@ -1,31 +1,18 @@
-# Stage 1: Build
-FROM node:18-alpine AS builder
+# Frontend image: build the Vite app, serve it with nginx. nginx also proxies /api/ and /ws/ to the `backend` service
+# (nginx.conf), so the app uses relative URLs and .env is not needed (it is excluded by .dockerignore).
 
+# Stage 1: build (Vite 8 needs Node 20.19+)
+FROM node:22-alpine AS builder
 WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
-RUN npm ci --only=production
-
-# Copy source code
+COPY package.json package-lock.json ./
+# Dev dependencies are needed: Vite and its plugins are build tools.
+RUN npm ci
 COPY . .
-
-# Build the app
 RUN npm run build
 
-# Stage 2: Serve with nginx
+# Stage 2: serve
 FROM nginx:alpine
-
-# Copy built assets from builder stage
-COPY --from=builder /app/build /usr/share/nginx/html
-
-# Copy nginx configuration
+COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-# Expose port 80
 EXPOSE 80
-
-# Start nginx
 CMD ["nginx", "-g", "daemon off;"]

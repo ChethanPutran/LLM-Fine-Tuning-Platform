@@ -19,7 +19,7 @@ From [01-audit.md](01-audit.md) and the code:
   - **Retries.** Retries go through the delayed sorted set `shared-memory:delayed`, which the coordinator drains.
   - **Heartbeats.** Each worker writes a `WorkerHeartbeat` every 5 s with `capacity=1`. The heartbeat carries no hardware information.
   - **Bridge to the pipeline engine.** `pipeline_bridge.py` turns each ready pipeline node into a task and polls its state. Progress comes back on the pub/sub channel `shared-memory:progress`.
-  - **Docker Compose.** `docker-compose.shared-memory.yml` runs `redis`, `coordinator`, a scalable `worker` service and `api`. The API and workers bind-mount the same `./data` and `./models` directories, because stage outputs are file paths.
+  - **Docker Compose.** `docker-compose.yml` runs `redis`, `coordinator`, a scalable `worker` service and `api`. The API and workers bind-mount the same `./data` and `./models` directories, because stage outputs are file paths.
 - **Resource discovery.**
   - `core/execution/resource_manager.py` is a legacy singleton. It reads CPU and RAM through psutil and a GPU count and total memory through `GPUtil`, which wraps `nvidia-smi`. It has never been checked on a GPU.
   - The live scheduler uses CPU and free memory only ([d15](d15-scheduling-and-recovery.md) §1).
@@ -226,7 +226,7 @@ Encryption cost: WireGuard adds CPU overhead and caps throughput well below Infi
 
 ### 6.3 Data and artifact traffic
 
-All jobs read datasets and write checkpoints through object storage (S3/MinIO, [d16](d16-storage-and-experiments.md)) with an agent-side cache. The shared `./data`/`./models` bind mount in `docker-compose.shared-memory.yml` stays only for the local Compose profile. Remote nodes must not depend on a shared POSIX filesystem.
+All jobs read datasets and write checkpoints through object storage (S3/MinIO, [d16](d16-storage-and-experiments.md)) with an agent-side cache. The shared `./data`/`./models` bind mount in `docker-compose.yml` stays only for the local Compose profile. Remote nodes must not depend on a shared POSIX filesystem.
 
 ### 6.4 Heterogeneous distributed training: feasibility
 

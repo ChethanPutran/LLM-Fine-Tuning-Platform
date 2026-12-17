@@ -20,7 +20,7 @@ From [01-audit.md](01-audit.md) and the code:
   - data under `backend/data/` (`raw/`, `processed/`, `uploads/`, `cache/`, `evaluations/`, `deployments/`, `generated_pipelines/`);
   - models under `MODEL_STORAGE_PATH` (`backend/models/`), for example `models/training/<job_id>/` with `training_summary.json`.
 
-  Stage outputs are passed between stages as file paths (`artifact_resolver.py`). For that reason, `docker-compose.shared-memory.yml` bind-mounts the same `./data` and `./models` into the API and every worker.
+  Stage outputs are passed between stages as file paths (`artifact_resolver.py`). For that reason, `docker-compose.yml` bind-mounts the same `./data` and `./models` into the API and every worker.
 - **MLflow.** It is in `pyproject.toml` (`mlflow>=3.16.1`), `MLFLOW_TRACKING_URI="./mlruns"` is set, and an `mlruns/` directory exists. The training path does not log to it: `use_mlflow` in `core/training/config.py` is unused, and the trainer calls `report_to=[]`.
 - **Metrics and reproducibility.** Final metrics and the last 200 log entries go into `training_summary.json` and the job result. Only the seed is recorded for reproducibility.
 - **Versioning and registry.** No dataset versioning, no model registry, no lineage.

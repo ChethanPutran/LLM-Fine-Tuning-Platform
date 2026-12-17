@@ -123,7 +123,7 @@ The control plane is **one deployable FastAPI application** organised as interna
 | **Team server** | Same, plus node agents on other machines, gVisor enforced, Ray head on the GPU server | Small labs |
 | **Cluster** | Helm chart: control plane on Kubernetes, KubeRay operator, Kueue for quota, external Postgres/S3 | Organisations |
 
-The existing `backend/docker-compose.shared-memory.yml` (redis, coordinator, worker, api) is the seed of the laptop profile.
+The existing `docker-compose.yml` (redis, coordinator, worker, api) is the seed of the laptop profile.
 
 ## 4. Component responsibilities and interface contracts
 
@@ -209,7 +209,7 @@ erDiagram
 | `core/models/` (BART, BERT, GPT, ViT, VLM classes), `core/training/trainer.py`, `core/rag/`, `core/tasks/`, `old/` | Not used by live paths | **Delete or archive.** Mine `core/training/config.py` for recipe fields; mine `core/models` only as test fixtures for fx import. |
 | `core/deployment/onnx.py` (legacy, untested) | none | **Replace** with an export service using `torch.export` / ONNX dynamo export. |
 | Frontend `pages/Dashboard/*` (builder, runs, history, active jobs, logs) | Workflow/Runs area of the new shell | **Reuse** the runs, history and logs tabs; replace the stage-list builder with the shared canvas (React Flow is already a dependency, used in `PipelineVisualizer.jsx`). |
-| `backend/docker-compose.shared-memory.yml` | Laptop profile | **Extend** with postgres, minio, mlflow, frontend. |
+| `docker-compose.yml` | Laptop profile | **Extend** with postgres, minio, mlflow, frontend. |
 | MLflow dependency, `use_mlflow` flag | Tracking facade | **Connect.** |
 
 ## 7. Request flow: design model → validate → train → deploy
