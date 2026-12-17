@@ -276,7 +276,8 @@ class DeploymentError(RuntimeError):
     pass
 
 
-def _client():
+def _client() -> Any:
+    """A connected Docker client (docker SDK objects are untyped)."""
     try:
         import docker
 
@@ -347,27 +348,20 @@ def _world_readable(root: Path) -> None:
         path.chmod(0o755 if path.is_dir() else 0o644)
 
 
-def deploy_model(
+def image_tag(deployment_id: str) -> str:
+    return f"llm-platform/model-{deployment_id.replace('-', '')[:12]}:latest"
+
+
+def build_image(
     model_path: str,
     deployment_id: str,
     context_root: Path,
-    replicas: int = 1,
-    host_port: int | None = None,
-    memory_limit: str = "2g",
-    cpus: float = 2.0,
-    report: Callable[[float, str], None] | None = None,
+    report: Callable[[float | None, str], None],
     should_stop: Callable[[], bool] = lambda: False,
-    health_timeout: float = 180.0,
-    bind_address: str = "127.0.0.1",
-    api_key: str = "",
-) -> dict[str, Any]:
-    """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
-    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token."""
-    report = report or (lambda p, m: None)
+) -> tuple[str, Any, Path]:
+    """Build the model server image with the local Docker daemon; returns (tag, image, build context)."""
     client = _client()
-    short = deployment_id.replace("-", "")[:12]
-    tag = f"llm-platform/model-{short}:latest"
-
+    tag = image_tag(deployment_id)
     report(5, "Preparing Docker build context")
     ctx = build_context(model_path, context_root / deployment_id)
 
@@ -386,6 +380,30 @@ def deploy_model(
                 last = time.time()
                 report(None, f"build: {line[:160]}")
     image = client.images.get(tag)
+    return tag, image, ctx
+
+
+def deploy_model(
+    model_path: str,
+    deployment_id: str,
+    context_root: Path,
+    replicas: int = 1,
+    host_port: int | None = None,
+    memory_limit: str = "2g",
+    cpus: float = 2.0,
+    report: Callable[[float | None, str], None] | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
+    health_timeout: float = 180.0,
+    bind_address: str = "127.0.0.1",
+    api_key: str = "",
+) -> dict[str, Any]:
+    """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
+    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token."""
+    report = report or (lambda p, m: None)
+    client = _client()
+    short = deployment_id.replace("-", "")[:12]
+    tag, image, ctx = build_image(model_path, deployment_id, context_root, report, should_stop)
+
 
     containers = []
     ports = []
