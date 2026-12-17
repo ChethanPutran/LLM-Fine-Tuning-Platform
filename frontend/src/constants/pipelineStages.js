@@ -17,6 +17,7 @@ export const STAGE_TYPES = {
   OPTIMIZATION: "optimization",
   DEPLOYMENT: "deployment",
   BATCH_INFERENCE: "batch_inference",
+  MODEL_GRAPH: "model_graph",
 };
 
 const bind = (fn) => fn.bind(apiService);
@@ -57,6 +58,10 @@ const STAGE_API = {
   [STAGE_TYPES.BATCH_INFERENCE]: {
     startApi: bind(apiService.createBatchInferenceJob),
     statusApi: bind(apiService.getBatchInferenceStatus),
+  },
+  [STAGE_TYPES.MODEL_GRAPH]: {
+    startApi: bind(apiService.createModelGraphStepJob),
+    statusApi: bind(apiService.getModelGraphStepStatus),
   },
 };
 

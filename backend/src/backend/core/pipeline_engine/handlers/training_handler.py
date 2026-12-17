@@ -8,6 +8,7 @@ from typing import Any, Dict
 from backend.common.job_models import TrainingJob
 from backend.core.config import settings
 from backend.core.lm.trainer import LMTrainingParams, RunHooks, objective_for, train_language_model
+from backend.core.model_studio.pin import parse_graph_ref
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
@@ -80,8 +81,10 @@ class TrainingHandler(BaseHandler):
     async def _train_graph(self, job: TrainingJob, dataset: str) -> dict[str, Any]:
         """Train a saved Model Studio graph (supervised tabular / image-folder training)."""
         c = job.config
+        if c.graph_artifact:
+            c.model_graph, c.graph_revision = parse_graph_ref(c.graph_artifact)
         if not c.model_graph:
-            raise ValueError("Choose a Model Studio graph to train (model_graph)")
+            raise ValueError("Choose a Model Studio graph to train (model_graph), or connect a Model Graph step")
         store = ModelGraphStore(Path(settings.MODEL_STORAGE_PATH) / "graphs")
         package = (store.revision(c.model_graph, c.graph_revision) if c.graph_revision
                    else store.get(c.model_graph)["package"])

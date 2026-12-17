@@ -372,6 +372,17 @@ class APIService {
     return this.request(`/batch-inference/status/${jobId}`);
   }
 
+  createModelGraphStepJob(data) {
+    return this.request('/model-graph-steps/add', {
+      method: 'POST',
+      data: { config: data.config || {}, auto_execute: data.autoExecute !== false, tags: data.tags || [] },
+    });
+  }
+
+  getModelGraphStepStatus(jobId) {
+    return this.request(`/model-graph-steps/status/${jobId}`);
+  }
+
   listModelContainers() {
     return this.request('/deployment/containers');
   }

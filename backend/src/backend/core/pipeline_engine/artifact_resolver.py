@@ -34,6 +34,7 @@ NODE_OUTPUTS: Dict[str, Dict[str, str]] = {
     "model_evaluation": {"report": "report_path"},
     "model_deployment": {"endpoint": "endpoint"},
     "batch_inference": {"predictions": "output_path"},
+    "model_graph": {"model_graph": "model_graph"},
 }
 
 # Builder output names (pipelineStages.js `produces[].kind`) -> generic kind.
@@ -45,7 +46,8 @@ INPUT_FIELDS: Dict[str, List[Tuple[str, str, bool]]] = {
     "data_processing": [("config.input_path", "data", True)],
     "tokenization": [("config.dataset_path", "data", True)],
     "training": [("dataset_config.dataset_path", "data", True),
-                 ("config.tokenizer_path", "tokenizer", False)],
+                 ("config.tokenizer_path", "tokenizer", False),
+                 ("config.graph_artifact", "model_graph", False)],
     "finetuning": [("base_model_config.model_path", "model", False),
                    ("dataset_config.dataset_path", "data", True)],
     "optimization": [("config.input_model_path", "model", True),
@@ -65,6 +67,7 @@ STAGE_OUTPUT_KEYS = {
     "optimization": {"optimized_model": "model_path"},
     "deployment": {"endpoint": "endpoint"},
     "batch_inference": {"predictions": "output_path"},
+    "model_graph": {"model_graph": "model_graph"},
 }
 
 

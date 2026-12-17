@@ -590,7 +590,7 @@ class PipelineOrchestrator:
             "message": live.get("message"),
             "summary": output.get("summary"),
             "outputs": {k: output[k] for k in ("output_path", "model_path", "endpoint", "routes", "report_path",
-                                                    "checkpoint")
+                                                    "checkpoint", "model_graph")
                         if isinstance(output.get(k), str)},
             "resolved_inputs": meta.get("resolved_inputs"),
             "metric_series": meta.get(METRIC_SERIES_KEY) or [],

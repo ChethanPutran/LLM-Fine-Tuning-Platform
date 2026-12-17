@@ -23,6 +23,7 @@ from backend.common.job_models import (
     DeploymentJob,
     EvaluationJob,
     FinetuningJob,
+    ModelGraphJob,
     OptimizationJob,
     PreprocessingJob,
     TokenizationJob,
@@ -145,6 +146,7 @@ def _proxy_job(node_id="n1"):
         DeploymentJob,
         EvaluationJob,
         BatchInferenceJob,
+        ModelGraphJob,
     ],
 )
 def test_every_job_type_survives_serialization(job_cls):

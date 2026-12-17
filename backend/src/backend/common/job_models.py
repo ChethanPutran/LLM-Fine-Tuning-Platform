@@ -21,6 +21,7 @@ from ..config.config_provider import (
     DatasetConfig,
 )
 from ..core.inference.config import BatchInferenceConfig
+from ..core.model_studio.config import ModelGraphStageConfig
 
 
 def _utcnow() -> datetime:
@@ -175,6 +176,11 @@ class BatchInferenceJob(BaseJob):
     config: BatchInferenceConfig = Field(default_factory=BatchInferenceConfig)
 
 
+class ModelGraphJob(BaseJob):
+    job_type: JobType = JobType.MODEL_GRAPH
+    config: ModelGraphStageConfig = Field(default_factory=ModelGraphStageConfig)
+
+
 # ---------------------------------------------------------------------------
 # Priority mapping
 # ---------------------------------------------------------------------------
@@ -190,6 +196,7 @@ PRIORITY_MAP = {
     JobType.TOKENIZATION: JobPriority.LOW,
     JobType.INFERENCE: JobPriority.BACKGROUND,
     JobType.BATCH_INFERENCE: JobPriority.NORMAL,
+    JobType.MODEL_GRAPH: JobPriority.HIGH,
 }
 
 
@@ -208,6 +215,7 @@ _RESOURCE_MAP: Dict[JobType, Dict[str, Any]] = {
     JobType.TOKENIZATION: {"cpu": 4, "memory": "8GB"},
     JobType.INFERENCE: {"gpu": 1, "cpu": 4, "memory": "16GB"},
     JobType.BATCH_INFERENCE: {"cpu": 4, "memory": "8GB"},
+    JobType.MODEL_GRAPH: {"cpu": 1, "memory": "1GB"},
 }
 
 
@@ -362,6 +370,17 @@ class JobFactory:
         return BatchInferenceJob(
             config=batch_inference_config,
             priority=PRIORITY_MAP.get(JobType.BATCH_INFERENCE, JobPriority.NORMAL),
+            **kwargs,
+        )
+
+    @staticmethod
+    def create_model_graph_job(
+        model_graph_config: ModelGraphStageConfig,
+        **kwargs: Any,
+    ) -> ModelGraphJob:
+        return ModelGraphJob(
+            config=model_graph_config,
+            priority=PRIORITY_MAP.get(JobType.MODEL_GRAPH, JobPriority.NORMAL),
             **kwargs,
         )
 

@@ -20,6 +20,7 @@ JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
     "deployment": NodeType.MODEL_DEPLOYMENT.value,
     "tokenization": NodeType.TOKENIZATION.value,
     "batch_inference": NodeType.BATCH_INFERENCE.value,
+    "model_graph": NodeType.MODEL_GRAPH.value,
 }
 
 
@@ -30,6 +31,7 @@ def build_node_handlers() -> dict[str, BaseHandler]:
     from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
     from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
     from backend.core.pipeline_engine.handlers.finetuning_handler import FinetuningHandler
+    from backend.core.pipeline_engine.handlers.model_graph_handler import ModelGraphHandler
     from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
     from backend.core.pipeline_engine.handlers.preprocessing_handler import PreprocessingHandler
     from backend.core.pipeline_engine.handlers.tokenization_handler import TokenizationHandler
@@ -45,4 +47,5 @@ def build_node_handlers() -> dict[str, BaseHandler]:
         NodeType.MODEL_DEPLOYMENT.value: DeploymentHandler(),
         NodeType.TOKENIZATION.value: TokenizationHandler(),
         NodeType.BATCH_INFERENCE.value: BatchInferenceHandler(),
+        NodeType.MODEL_GRAPH.value: ModelGraphHandler(),
     }

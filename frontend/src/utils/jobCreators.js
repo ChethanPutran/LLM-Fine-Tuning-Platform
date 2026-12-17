@@ -92,4 +92,11 @@ export const JOB_CREATORS = {
       config: Object.fromEntries(Object.entries(c).filter(([, v]) => v !== '' && v !== null && v !== undefined)),
       autoExecute: false,
     }),
+
+  // Field names match ModelGraphStageConfig.
+  model_graph: (c) =>
+    apiService.createModelGraphStepJob({
+      config: Object.fromEntries(Object.entries(c).filter(([, v]) => v !== '' && v !== null && v !== undefined)),
+      autoExecute: false,
+    }),
 };

@@ -9,5 +9,6 @@ export const NODE_TO_STAGE = {
   model_deployment: 'deployment',
   model_evaluation: 'evaluation',
   batch_inference: 'batch_inference',
+  model_graph: 'model_graph',
 };
 

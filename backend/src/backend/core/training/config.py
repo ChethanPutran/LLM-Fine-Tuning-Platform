@@ -154,6 +154,9 @@ class TrainingConfig(BaseModel):
     # Custom graph (Model Studio) training; used when the model family is "graph".
     model_graph: str = Field(default="", description="Saved Model Studio graph id (mg_...)")
     graph_revision: str = Field(default="", description="Graph revision hash (empty = the saved working copy)")
+    graph_artifact: str = Field(
+        default="", description="Pinned graph from an upstream Model Graph step (mg_...@sha256:...); wins over model_graph"
+    )
     graph_task: str = Field(default="auto", description="auto | classification | regression")
     target_column: str = Field(default="", description="Label column for CSV/Parquet data (empty = last column)")
     weight_decay: float = Field(default=0.01, ge=0, le=1, description="AdamW weight decay")
