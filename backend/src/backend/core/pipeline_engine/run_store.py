@@ -7,6 +7,11 @@ SQLAlchemy's async engine: SQLite under ``RUNTIME_PATH`` by default, Postgres wh
 
 Runs that were still going when the process stopped are marked ``interrupted`` at startup: their steps cannot be
 resumed yet (d15).
+
+Next to the snapshot, each save writes normalised rows: one per step (``pipeline_steps``), its chart points
+(``step_metrics``) and outputs (``run_artifacts``); log lines go to ``step_logs`` as they are emitted. The schema is
+managed by Alembic (``migrations/``, applied by ``start``); a database made before migrations existed is stamped at
+revision 0001 first.
 """
 
 from __future__ import annotations
@@ -14,9 +19,10 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Index, String, Text, delete, select, update
+from sqlalchemy import JSON, Connection, DateTime, Float, Index, Integer, String, Text, delete, inspect, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -27,11 +33,16 @@ UNFINISHED = ("created", "running", "paused", "pending")
 INTERRUPTED = "interrupted"
 
 
-class _Base(DeclarativeBase):
+MIGRATIONS = Path(__file__).with_name("migrations")
+LEGACY_REVISION = "0001"  # what the pre-migration create_all() produced
+OUTPUT_KINDS = ("model_path", "output_path", "report_path", "endpoint", "checkpoint", "model_graph")
+
+
+class Base(DeclarativeBase):
     pass
 
 
-class PipelineRun(_Base):
+class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
 
     execution_id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -44,6 +55,73 @@ class PipelineRun(_Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_pipeline_runs_started_at", "started_at"),)
+
+
+class PipelineStep(Base):
+    __tablename__ = "pipeline_steps"
+
+    execution_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    node_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    type: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32))
+    job_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    progress: Mapped[float | None] = mapped_column(Float, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_pipeline_steps_type_status", "type", "status"),)
+
+
+class StepMetric(Base):
+    __tablename__ = "step_metrics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(64))
+    node_id: Mapped[str] = mapped_column(String(128))
+    step: Mapped[float] = mapped_column(Float)
+    name: Mapped[str] = mapped_column(String(64))
+    value: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (Index("ix_step_metrics_run_node", "execution_id", "node_id"),)
+
+
+class StepLog(Base):
+    __tablename__ = "step_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(64), index=True)
+    node_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    level: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RunArtifact(Base):
+    __tablename__ = "run_artifacts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(64), index=True)
+    node_id: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(64), index=True)
+    uri: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+def migrate(connection: Connection) -> None:
+    """Bring the schema to the latest revision (sync; run through ``AsyncConnection.run_sync``)."""
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS))
+    config.attributes["connection"] = connection
+    tables = set(inspect(connection).get_table_names())
+    if "pipeline_runs" in tables and "alembic_version" not in tables:
+        logger.info("Run store predates migrations; stamping it at revision %s", LEGACY_REVISION)
+        command.stamp(config, LEGACY_REVISION)
+    command.upgrade(config, "head")
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -65,9 +143,9 @@ class RunStore:
         self._session = async_sessionmaker(self._engine, expire_on_commit=False)
 
     async def start(self) -> int:
-        """Create the table if needed and mark runs left unfinished by a previous process; returns that count."""
+        """Migrate the schema and mark runs left unfinished by a previous process; returns that count."""
         async with self._engine.begin() as conn:
-            await conn.run_sync(_Base.metadata.create_all)
+            await conn.run_sync(migrate)
         async with self._session() as session, session.begin():
             result = await session.execute(
                 update(PipelineRun)
@@ -77,7 +155,23 @@ class RunStore:
         count = result.rowcount or 0
         if count:
             logger.warning("Marked %d run(s) from a previous server process as interrupted", count)
+        await self._backfill_steps()
         return count
+
+    async def _backfill_steps(self) -> None:
+        """Give runs saved before the step tables existed their step, metric and artifact rows."""
+        try:
+            async with self._session() as session, session.begin():
+                has_steps = select(PipelineStep.execution_id).where(
+                    PipelineStep.execution_id == PipelineRun.execution_id
+                )
+                rows = (await session.execute(select(PipelineRun).where(~has_steps.exists()))).scalars().all()
+                for row in rows:
+                    await self._save_steps(session, row.execution_id, (row.snapshot or {}).get("steps") or [])
+            if rows:
+                logger.info("Filled step tables for %d stored run(s)", len(rows))
+        except SQLAlchemyError as exc:
+            logger.error("Could not fill the step tables from stored runs: %s", exc)
 
     async def close(self) -> None:
         await self._engine.dispose()
@@ -101,8 +195,118 @@ class RunStore:
                 row.error = data.get("error")
                 row.snapshot = data
                 row.updated_at = datetime.now(UTC)
+                await self._save_steps(session, execution_id, data.get("steps") or [])
         except SQLAlchemyError as exc:
             logger.error("Could not save run %s to the run store: %s", execution_id, exc)
+
+    @staticmethod
+    async def _save_steps(session: Any, execution_id: str, steps: list[dict[str, Any]]) -> None:
+        """Replace the run's step, metric and artifact rows with what the snapshot says now."""
+        now = datetime.now(UTC)
+        for model in (PipelineStep, StepMetric, RunArtifact):
+            await session.execute(delete(model).where(model.execution_id == execution_id))
+        for step in steps:
+            node_id = str(step.get("node_id") or "")[:128]
+            if not node_id:
+                continue
+            progress = step.get("progress")
+            session.add(
+                PipelineStep(
+                    execution_id=execution_id,
+                    node_id=node_id,
+                    name=str(step.get("name") or "")[:255],
+                    type=str(step.get("type") or "")[:64],
+                    status=str(step.get("status") or "")[:32],
+                    job_id=step.get("job_id"),
+                    progress=float(progress) if isinstance(progress, (int, float)) else None,
+                    summary=step.get("summary"),
+                    error=step.get("error"),
+                    updated_at=now,
+                )
+            )
+            for point in step.get("metric_series") or []:
+                at = point.get("step")
+                if not isinstance(at, (int, float)):
+                    continue
+                for name, value in point.items():
+                    if name != "step" and isinstance(value, (int, float)) and not isinstance(value, bool):
+                        session.add(
+                            StepMetric(execution_id=execution_id, node_id=node_id, step=at, name=name[:64], value=value)
+                        )
+            for kind, uri in (step.get("outputs") or {}).items():
+                if kind in OUTPUT_KINDS and isinstance(uri, str) and uri:
+                    session.add(
+                        RunArtifact(execution_id=execution_id, node_id=node_id, kind=kind, uri=uri, created_at=now)
+                    )
+
+    async def append_log(
+        self, execution_id: str, message: str, level: str = "info", node_id: str | None = None
+    ) -> None:
+        try:
+            async with self._session() as session, session.begin():
+                session.add(
+                    StepLog(
+                        execution_id=str(execution_id),
+                        node_id=node_id,
+                        level=str(level)[:16],
+                        message=message,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+        except SQLAlchemyError as exc:
+            logger.error("Could not store a log line of run %s: %s", execution_id, exc)
+
+    async def logs(self, execution_id: str, node_id: str | None = None) -> list[str]:
+        """Log lines in the format the Logs tab shows: ``<time> - [level] [node] message``."""
+        query = select(StepLog).where(StepLog.execution_id == str(execution_id))
+        if node_id:
+            query = query.where(StepLog.node_id == node_id)
+        async with self._session() as session:
+            rows = (await session.execute(query.order_by(StepLog.id))).scalars()
+            return [
+                f"{_iso(r.created_at)} - [{r.level}]" + (f" [{r.node_id}]" if r.node_id else "") + f" {r.message}"
+                for r in rows
+            ]
+
+    async def metrics(self, execution_id: str, node_id: str | None = None) -> dict[str, dict[str, list[list[float]]]]:
+        """``{node_id: {metric: [[step, value], ...]}}`` for one run."""
+        query = select(StepMetric).where(StepMetric.execution_id == str(execution_id))
+        if node_id:
+            query = query.where(StepMetric.node_id == node_id)
+        out: dict[str, dict[str, list[list[float]]]] = {}
+        async with self._session() as session:
+            for r in (await session.execute(query.order_by(StepMetric.id))).scalars():
+                out.setdefault(r.node_id, {}).setdefault(r.name, []).append([r.step, r.value])
+        return out
+
+    async def artifacts(self, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Outputs of stored runs, newest first, with the step that made them."""
+        query = (
+            select(RunArtifact, PipelineStep, PipelineRun)
+            .join(
+                PipelineStep,
+                (PipelineStep.execution_id == RunArtifact.execution_id) & (PipelineStep.node_id == RunArtifact.node_id),
+            )
+            .join(PipelineRun, PipelineRun.execution_id == RunArtifact.execution_id)
+        )
+        if kind:
+            query = query.where(RunArtifact.kind == kind)
+        query = query.order_by(PipelineRun.started_at.desc(), RunArtifact.id).limit(limit)
+        async with self._session() as session:
+            return [
+                {
+                    "execution_id": art.execution_id,
+                    "pipeline_name": run.pipeline_name,
+                    "node_id": art.node_id,
+                    "step_name": step.name,
+                    "step_type": step.type,
+                    "step_status": step.status,
+                    "kind": art.kind,
+                    "uri": art.uri,
+                    "started_at": _iso(run.started_at),
+                }
+                for art, step, run in (await session.execute(query)).all()
+            ]
 
     async def list(self, limit: int = 20, exclude: set[str] | None = None) -> list[dict[str, Any]]:
         """Stored snapshots, newest first, skipping ``exclude`` (runs the caller already has in memory)."""
@@ -137,6 +341,8 @@ class RunStore:
 
     async def delete(self, execution_id: str) -> bool:
         async with self._session() as session, session.begin():
+            for model in (PipelineStep, StepMetric, StepLog, RunArtifact):
+                await session.execute(delete(model).where(model.execution_id == execution_id))
             result = await session.execute(delete(PipelineRun).where(PipelineRun.execution_id == execution_id))
         return bool(result.rowcount)
 

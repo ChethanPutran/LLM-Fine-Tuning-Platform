@@ -219,6 +219,31 @@ async def get_execution_logs(
     return LogsResponse(**result)
 
 
+@router.get("/executions/{execution_id}/metrics")
+async def get_execution_metrics(
+    execution_id: UUID,
+    node_id: str | None = Query(None, description="Only this step"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Stored chart points of a run: ``{node_id: {metric: [[step, value], ...]}}`` (ISS-0004)."""
+    return {
+        "execution_id": str(execution_id),
+        "metrics": await controller.orchestrator.get_execution_metrics(execution_id, node_id),
+    }
+
+
+@router.get("/artifacts")
+async def list_run_artifacts(
+    kind: str | None = Query(
+        None, description="model_path | output_path | report_path | endpoint | checkpoint | model_graph"
+    ),
+    limit: int = Query(100, ge=1, le=1000),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Outputs of stored runs with the step that produced them, newest first (ISS-0004)."""
+    return {"artifacts": await controller.orchestrator.list_artifacts(kind, limit)}
+
+
 @router.get("/statistics", response_model=StatisticsResponse)
 async def get_pipeline_statistics(
     user_id: Optional[str] = Query(None, description="Filter by user ID"),
