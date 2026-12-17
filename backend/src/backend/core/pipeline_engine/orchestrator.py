@@ -986,7 +986,25 @@ class PipelineOrchestrator:
     async def get_execution_logs(
         self, execution_id: UUID, node_id: str = "*"
     ) -> Optional[List[str]]:
-        return await self.state_manager.get_logs(execution_id)
+        logs = await self.state_manager.get_logs(execution_id)
+        if not logs and self.run_store is not None:  # after a restart, or once the Redis copy expired
+            logs = await self.run_store.logs(str(execution_id)) or None
+        return logs
+
+    async def get_execution_metrics(self, execution_id: UUID, node_id: str | None = None) -> dict[str, Any]:
+        """Stored chart points of a run, ``{node_id: {metric: [[step, value], ...]}}`` (ISS-0004)."""
+        if self.run_store is None:
+            return {}
+        await self._persist_run(execution_id, force=True)
+        return await self.run_store.metrics(str(execution_id), node_id)
+
+    async def list_artifacts(self, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Outputs of stored runs (models, datasets, reports, endpoints), newest first."""
+        if self.run_store is None:
+            return []
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.artifacts(kind, limit)
 
     # ==================== Notifications ====================
 
@@ -1030,6 +1048,10 @@ class PipelineOrchestrator:
                 node = payload.get("node_id")
                 prefix = f"[{payload['level']}]" + (f" [{node}]" if node else "")
                 await self.state_manager.append_log(_to_uuid(execution_id), f"{prefix} {payload['message']}")
+                if self.run_store is not None:
+                    await self.run_store.append_log(
+                        str(execution_id), str(payload["message"]), level=str(payload["level"]), node_id=node
+                    )
             except Exception:
                 logger.debug("Could not store execution log line", exc_info=True)
 
