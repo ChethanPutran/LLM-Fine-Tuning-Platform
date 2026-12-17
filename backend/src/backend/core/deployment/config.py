@@ -15,7 +15,16 @@ class DeploymentConfig(BaseModel):
     require_api_key: bool = Field(
         default=False, description="Require an API key (X-API-Key or bearer) on every route but /health"
     )
-    deployment_target: str = Field(default="local", description="Deployment target (local, aws, gcp, azure)")
+    deployment_target: str = Field(default="local", description="local (this machine's Docker) or kubernetes")
+    k8s_namespace: str = Field(default="default", description="Kubernetes namespace for the Deployment and Service")
+    k8s_service_type: Literal["ClusterIP", "NodePort", "LoadBalancer"] = Field(
+        default="ClusterIP", description="How the Service is exposed"
+    )
+    image_registry: str = Field(
+        default="", description="Push the image here (e.g. ghcr.io/org); empty = the cluster uses the local image"
+    )
+    k8s_apply: bool = Field(default=False, description="Run kubectl apply; otherwise only write the manifests")
+    kube_context: str = Field(default="", description="kubectl context (empty = current)")
     additional_params: Dict[str, Any] = Field(default_factory=dict, description="Additional parameters for model deployment")
     model_path: str = Field(default="")
     deployment_id: Optional[str] = Field(default=None)

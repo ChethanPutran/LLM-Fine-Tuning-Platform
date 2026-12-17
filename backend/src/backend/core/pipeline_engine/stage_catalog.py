@@ -625,7 +625,9 @@ def _deployment() -> dict[str, Any]:
     from backend.core.deployment.config import DeploymentConfig as C
     from backend.core.pipeline_engine.handlers.deployment_handler import PLANNED_TARGETS
 
-    targets = [_opt("local", "This machine (Docker)")]
+    targets = [_opt("local", "This machine (Docker)"), _opt("kubernetes", "Kubernetes (manifests, optional kubectl apply)")]
+    k8s = {"deployment_target": ["kubernetes"]}
+    local = {"deployment_target": ["local"]}
     targets += [_opt(k, v, disabled=True) for k, v in PLANNED_TARGETS.items() if k != "cloud"]
     return {
         "id": "deployment",
@@ -656,8 +658,23 @@ def _deployment() -> dict[str, Any]:
             ),
         ],
         "advancedFields": [
+            _field("k8s_namespace", "Namespace", "text", default=_default(C, "k8s_namespace"), showWhen=k8s),
+            _field(
+                "k8s_service_type",
+                "Service type",
+                "select",
+                default=_default(C, "k8s_service_type"),
+                showWhen=k8s,
+                options=[_opt("ClusterIP", "ClusterIP (inside the cluster)"), _opt("NodePort", "NodePort"),
+                         _opt("LoadBalancer", "LoadBalancer")],
+            ),
+            _field("image_registry", "Image registry", "text", default="", showWhen=k8s,
+                   helperText=C.model_fields["image_registry"].description),
+            _field("k8s_apply", "Apply with kubectl", "boolean", default=_default(C, "k8s_apply"), showWhen=k8s,
+                   helperText=C.model_fields["k8s_apply"].description),
+            _field("kube_context", "kubectl context", "text", default="", showWhen=k8s),
             _field("replicas", "Containers", "number", min=1, max=8, default=_default(C, "replicas")),
-            _field("host_port", "Host port (empty = any free port)", "number", min=1024, max=65535),
+            _field("host_port", "Host port (empty = any free port)", "number", min=1024, max=65535, showWhen=local),
             _field("memory_limit", "Memory limit per container", "text", default=_default(C, "memory_limit")),
             _field("cpus", "CPUs per container", "number", min=0.5, max=16, default=_default(C, "cpus")),
             _field(
@@ -665,6 +682,7 @@ def _deployment() -> dict[str, Any]:
                 "Reachable from",
                 "select",
                 default=_default(C, "bind_address"),
+                showWhen=local,
                 helperText=C.model_fields["bind_address"].description,
                 options=[_opt("127.0.0.1", "This machine only"), _opt("0.0.0.0", "Every network interface")],
             ),

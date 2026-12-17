@@ -478,7 +478,6 @@
   "PLR2004": 3
  },
  "backend/src/backend/core/lm/serving.py": {
-  "ANN202": 1,
   "B904": 1,
   "B905": 1,
   "BLE001": 4,

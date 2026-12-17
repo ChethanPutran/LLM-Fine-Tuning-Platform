@@ -206,10 +206,7 @@
   "var-annotated": 2
  },
  "backend/src/backend/core/lm/serving.py": {
-  "arg-type": 1,
-  "no-any-return": 1,
-  "no-untyped-call": 3,
-  "no-untyped-def": 1
+  "no-any-return": 1
  },
  "backend/src/backend/core/lm/tokenizer.py": {
   "no-untyped-call": 1,

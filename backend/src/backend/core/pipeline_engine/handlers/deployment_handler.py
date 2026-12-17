@@ -21,7 +21,6 @@ PLANNED_TARGETS = {
     "azure_ml": "Azure Machine Learning",
     "gcp_vertex_ai": "Google Cloud Vertex AI",
     "hf_inference_endpoints": "Hugging Face Inference Endpoints",
-    "kubernetes": "Kubernetes",
     "edge": "Edge device",
     "cloud": "Cloud",
 }
@@ -39,6 +38,8 @@ class DeploymentHandler(BaseHandler):
                 raise ValueError(f"Serving framework {c.serving_framework!r} is not available; "
                                  f"use 'docker' (FastAPI model server container)")
             target = (c.deployment_target or "local").lower()
+            if target == "kubernetes":
+                return await self._deploy_kubernetes(job)
             if target not in ("local", "docker"):
                 planned = PLANNED_TARGETS.get(target)
                 raise ValueError(
@@ -71,6 +72,38 @@ class DeploymentHandler(BaseHandler):
             logger.error("Deployment failed: %s", e)
             await self._mark_failed(job, str(e))
             raise
+
+
+    async def _deploy_kubernetes(self, job: DeploymentJob) -> dict[str, Any]:
+        """Image plus Deployment/Service manifests; applied with kubectl when asked (core/deployment/kubernetes.py)."""
+        from backend.core.deployment.kubernetes import deploy_kubernetes
+
+        c = job.config
+        control = self._control_for(job)
+        deployment_id = str(job.job_id)
+        context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
+        api_key, key_file = _new_api_key(context_root, deployment_id) if c.require_api_key else ("", None)
+        result: dict[str, Any] = await self._run_with_progress(
+            job, lambda report: deploy_kubernetes(
+                c.model_path, deployment_id, context_root,
+                namespace=c.k8s_namespace, replicas=c.replicas, memory_limit=c.memory_limit, cpus=c.cpus,
+                service_type=c.k8s_service_type, registry=c.image_registry, apply=c.k8s_apply,
+                kube_context=c.kube_context, api_key=api_key,
+                report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped"),
+            min_interval=2.0)
+        where = "applied to" if result["applied"] else "written for"
+        result.update({"success": True, "model_path": c.model_path,
+                       "summary": f"Kubernetes manifests {where} namespace {result['namespace']} "
+                                  f"({', '.join(result['objects'])}), image {result['image']}"
+                                  + (f"; next: {result['next_step']}" if result["next_step"] else "")})
+        if key_file:
+            result["api_key_file"] = str(key_file)
+        c.deployment_id = deployment_id
+        c.endpoint = result["endpoint"]
+        c.status_info = {"manifest": result["manifest"], "image": result["image"], "applied": result["applied"]}
+        job.result = result
+        await self._mark_completed(job, result)
+        return result
 
 
 def _new_api_key(context_root: Path, deployment_id: str) -> tuple[str, Path]:

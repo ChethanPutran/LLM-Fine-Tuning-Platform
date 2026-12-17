@@ -1,0 +1,153 @@
+"""Kubernetes deployment target: hardened manifests, optional push and kubectl apply (no cluster needed)."""
+
+from __future__ import annotations
+
+import os
+import stat
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from backend.core.deployment import kubernetes as k8s
+from backend.core.lm.serving import CONTAINER_PORT, DeploymentError
+
+
+def _fake_builder(calls: list[str]):
+    def build(model_path: str, deployment_id: str, context_root: Path, report: Any, should_stop: Any = None):
+        calls.append(model_path)
+        ctx = context_root / deployment_id
+        ctx.mkdir(parents=True, exist_ok=True)
+        return f"llm-platform/model-{deployment_id[:12]}:latest", object(), ctx
+
+    return build
+
+
+def _by_kind(docs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {d["kind"]: d for d in docs}
+
+
+def test_manifests_are_hardened_and_probe_the_health_route() -> None:
+    docs = _by_kind(
+        k8s.render_manifests(
+            "0f9e8d7c-6b5a-4321-9876-543210fedcba",
+            "img:latest",
+            replicas=2,
+            memory_limit="512m",
+            cpus=1.5,
+            service_type="NodePort",
+        )
+    )
+    assert set(docs) == {"Deployment", "Service"}  # no Secret without an API key
+    dep = docs["Deployment"]
+    name = dep["metadata"]["name"]
+    assert name == "llm-model-0f9e8d7c6b5a" and k8s.NAME_PATTERN.match(name)
+    pod = dep["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    assert dep["spec"]["replicas"] == 2 and pod["automountServiceAccountToken"] is False
+    assert pod["securityContext"]["runAsNonRoot"] and pod["securityContext"]["runAsUser"] == k8s.SERVER_UID
+    assert container["securityContext"] == {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
+    assert container["resources"]["limits"] == {"cpu": "1.5", "memory": "512Mi"}
+    assert container["ports"] == [{"name": "http", "containerPort": CONTAINER_PORT}]
+    assert container["readinessProbe"]["httpGet"] == {"path": "/health", "port": "http"}
+    assert docs["Service"]["spec"]["type"] == "NodePort"
+    assert docs["Service"]["spec"]["selector"] == dep["spec"]["selector"]["matchLabels"]
+
+
+def test_an_api_key_goes_into_a_secret_not_the_pod_spec() -> None:
+    docs = _by_kind(k8s.render_manifests("abc", "img", api_key="s3cret"))
+    assert docs["Secret"]["stringData"] == {"API_KEY": "s3cret"}
+    env = {e["name"]: e for e in docs["Deployment"]["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["API_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "API_KEY" and "value" not in env["API_KEY"]
+
+
+def test_memory_quantities_and_names_are_checked() -> None:
+    assert [k8s.k8s_memory(v) for v in ("2g", "512m", "1.5G", "64k", "1000")] == [
+        "2Gi",
+        "512Mi",
+        "1.5Gi",
+        "64Ki",
+        "1000",
+    ]
+    with pytest.raises(ValueError, match="Memory limit"):
+        k8s.k8s_memory("lots")
+    with pytest.raises(ValueError, match="Namespace"):
+        k8s.render_manifests("abc", "img", namespace="Bad_Name")
+
+
+def test_deploy_writes_private_manifests_and_says_how_to_apply(tmp_path: Path) -> None:
+    calls: list[str] = []
+    result = k8s.deploy_kubernetes(
+        "/models/m",
+        "dep-1",
+        tmp_path,
+        namespace="ml",
+        replicas=1,
+        memory_limit="1g",
+        cpus=1,
+        service_type="ClusterIP",
+        registry="",
+        apply=False,
+        kube_context="",
+        api_key="k",
+        report=lambda p, m: None,
+        builder=_fake_builder(calls),
+    )
+    manifest = Path(result["manifest"])
+    assert calls == ["/models/m"] and not result["applied"]
+    assert result["next_step"] == f"kubectl apply -f {manifest}"
+    assert stat.S_IMODE(manifest.stat().st_mode) == 0o600
+    kinds = [d["kind"] for d in yaml.safe_load_all(manifest.read_text())]
+    assert kinds == ["Secret", "Deployment", "Service"]
+    assert result["endpoint"] == "http://llm-model-dep1.ml.svc.cluster.local"
+
+
+def test_apply_runs_kubectl_with_the_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    common = dict(
+        namespace="default",
+        replicas=1,
+        memory_limit="1g",
+        cpus=1,
+        service_type="ClusterIP",
+        registry="",
+        api_key="",
+        report=lambda p, m: None,
+        builder=_fake_builder([]),
+    )
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(DeploymentError, match="kubectl is not on the PATH"):
+        k8s.deploy_kubernetes("/m", "d1", tmp_path, apply=True, kube_context="", **common)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    kubectl = bin_dir / "kubectl"
+    kubectl.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\necho "deployment.apps/x created"\n')
+    kubectl.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    result = k8s.deploy_kubernetes("/m", "d2", tmp_path, apply=True, kube_context="kind-dev", **common)
+    assert result["applied"] and result["kubectl_output"] == "deployment.apps/x created"
+    assert (bin_dir / "args").read_text().split() == ["--context", "kind-dev", "apply", "-f", result["manifest"]]
+
+
+@pytest.mark.asyncio
+async def test_the_deployment_step_takes_the_kubernetes_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.common.job_models import DeploymentJob
+    from backend.core.config import settings
+    from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
+    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+
+    monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)
+    monkeypatch.setattr(k8s, "build_image", _fake_builder([]))
+    job = DeploymentJob()
+    job.config.model_path = "/models/m"
+    job.config.deployment_target = "kubernetes"
+    job.config.k8s_namespace = "serving"
+    result = await DeploymentHandler().execute(job)
+    assert "written for namespace serving" in result["summary"] and "kubectl apply -f" in result["summary"]
+    assert job.config.status_info["applied"] is False and Path(job.config.status_info["manifest"]).exists()
+
+    deployment = next(s for s in stage_catalog() if s["id"] == "deployment")
+    target = next(f for f in deployment["fields"] if f["key"] == "deployment_target")
+    option = next(o for o in target["options"] if o["value"] == "kubernetes")
+    assert not option.get("disabled")
