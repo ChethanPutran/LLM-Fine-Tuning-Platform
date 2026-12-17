@@ -279,15 +279,23 @@ def _training() -> dict[str, Any]:
                 ],
             ),
             _field(
+                "graph_artifact",
+                "Graph from a Model Graph step",
+                "artifact",
+                accept=["model_graph"],
+                showWhen=graph,
+                helperText="A pinned revision from an upstream Model Graph step; when set it wins over the graph below",
+            ),
+            _field(
                 "model_graph",
                 "Model Studio graph",
                 "select",
-                required=True,
                 showWhen=graph,
                 optionsUrl="/model-graphs",
                 optionsValue="id",
                 optionsLabel="name",
-                helperText="Design and save it under Model Studio; its input and output shapes must fit the data",
+                helperText="Design and save it under Model Studio; its input and output shapes must fit the data. "
+                "Leave empty when a Model Graph step feeds this one",
             ),
             _field(
                 "graph_task",
@@ -499,6 +507,33 @@ def _evaluation() -> dict[str, Any]:
     }
 
 
+def _model_graph() -> dict[str, Any]:
+    from backend.core.model_studio.config import ModelGraphStageConfig as C
+
+    return {
+        "id": "model_graph",
+        "name": "Model Graph",
+        "color": "#0d9488",
+        "produces": [{"kind": "model_graph", "key": "model_graph", "label": "Pinned Model Graph"}],
+        "fields": [
+            _field(
+                "model_graph",
+                "Model Studio graph",
+                "select",
+                required=True,
+                optionsUrl="/model-graphs",
+                optionsValue="id",
+                optionsLabel="name",
+                helperText="Validated and pinned at one revision, so later steps train exactly this design",
+            ),
+        ],
+        "advancedFields": [
+            _field("graph_revision", "Revision", "text", default="", helperText=C.model_fields["graph_revision"].description),
+            _field("allow_warnings", "Allow validation warnings", "boolean", default=_default(C, "allow_warnings")),
+        ],
+    }
+
+
 def _batch_inference() -> dict[str, Any]:
     from backend.core.inference.config import BatchInferenceConfig as C
 
@@ -645,6 +680,7 @@ BUILDERS = [
     _data_collection,
     _preprocessing,
     _tokenization,
+    _model_graph,
     _training,
     _finetuning,
     _evaluation,

@@ -1,5 +1,7 @@
 """Model Studio limits and defaults (single source for the API and the validator)."""
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 MGIR_VERSION = "0.1.0"
@@ -22,3 +24,12 @@ class ModelStudioConfig(BaseModel):
 
 
 MODEL_STUDIO = ModelStudioConfig()
+
+
+class ModelGraphStageConfig(BaseModel):
+    """The `model_graph` pipeline stage: pin a saved graph revision so later steps train exactly that design."""
+
+    model_graph: str = Field(default="", description="Saved Model Studio graph id (mg_...)")
+    graph_revision: str = Field(default="", description="Revision hash to pin (empty = the latest saved revision)")
+    allow_warnings: bool = Field(default=True, description="Pass a graph whose validation reports only warnings")
+    results: dict[str, Any] = Field(default_factory=dict, description="Filled by the step: id, revision, parameters")

@@ -144,7 +144,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Arbitrary custom Python/PyTorch code | Not met |
 | Visual and code development treated as equals | Partly met: graph → code only |
 | Data graphs separate from model graphs | Partly met (data stages are separate; model graphs live in Model Studio) |
-| Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage; LM architectures are still part of the training config |
+| Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage, either directly or as a pinned `model_graph` artifact from a Model Graph step; LM architectures are still part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls; no checkpoints or lineage) |

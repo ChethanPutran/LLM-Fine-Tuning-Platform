@@ -28,6 +28,7 @@ class PriorityScheduler(SchedulingStrategy):
             "model_evaluation": 4,
             "model_deployment": 5,
             "batch_inference": 5,
+            "model_graph": 1,
         }
         return priority_map.get(node.type.value, 10)
     
@@ -51,6 +52,7 @@ DEFAULT_MEMORY_GB = {
     "optimization": 1.5,
     "model_deployment": 0.5,
     "batch_inference": 1.0,
+    "model_graph": 0.25,
 }
 FALLBACK_MEMORY_GB = 2.0
 

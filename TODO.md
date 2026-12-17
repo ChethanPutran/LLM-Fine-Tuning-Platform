@@ -72,8 +72,8 @@ Rules:
 - [x] PyTorch code generation from MGIR and a meta-device dry-run. Branch `feat/model-studio`.
 - [x] "Train this graph": a "Custom graph (Model Studio)" option in the training stage, a "Train" button that opens the
   builder pre-filled, and a supervised trainer for tabular and image-folder data (d13 status). Branch `feat/train-graph`.
-- [ ] A `model_graph` artifact kind, so the graph can come from an upstream step through `ArtifactSelect` (d10 §14
-  item 2; today the training stage picks a saved graph).
+- [x] A `model_graph` artifact kind, so the graph can come from an upstream step through `ArtifactSelect` (d10 §14
+  item 2): a Model Graph stage pins a validated revision. Branch `feat/model-graph-artifact`.
 - [x] Evaluation, optimization and deployment of trained graph models (ISS-0037). Branch `feat/graph-model-stages`.
 - [x] Live loss chart for training runs from the per-epoch history the trainer already reports (d13 §10). Branch
   `feat/live-loss-charts`.
