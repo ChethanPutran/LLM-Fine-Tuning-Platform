@@ -686,6 +686,13 @@ class APIService {
     });
   }
 
+  exportModelGraphProject(graphId, revision = null) {
+    return this.request(`/model-graphs/${graphId}/export`, {
+      params: revision ? { revision } : {},
+      responseType: 'blob',
+    });
+  }
+
   generateModelCode(pkg) {
     return this.request('/model-studio/codegen', { method: 'POST', data: { package: pkg } });
   }

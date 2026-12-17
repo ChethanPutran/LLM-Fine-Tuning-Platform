@@ -30,6 +30,7 @@ import {
 } from '@mui/material';
 import {
   AccountTree,
+  Download,
   FolderOpen,
   NoteAdd,
   PlayArrow,
@@ -587,6 +588,32 @@ function Studio() {
     navigate('/dashboard');
   };
 
+  // Save, then download the standalone project (model, plain PyTorch training, self-test; d12 §9).
+  const exportProject = async () => {
+    const result = doc.dirty || !doc.graphId ? await save() : { id: doc.graphId };
+    if (!result) return;
+    try {
+      const blob = await apiService.exportModelGraphProject(result.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${pkg?.name || 'model'}.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      let text = errorText(err);
+      if (err instanceof Blob) {
+        const body = await err.text();
+        try {
+          text = JSON.parse(body).detail || body;
+        } catch {
+          text = body;
+        }
+      }
+      setToast({ severity: 'error', text: `Export failed: ${text}` });
+    }
+  };
+
   const runDryRun = () => {
     const runKey = key;
     setDryRunState({ key: runKey, result: null, running: true });
@@ -692,6 +719,13 @@ function Studio() {
         <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
           Open
         </Button>
+        <Tooltip title={report?.valid ? 'Save and download a standalone PyTorch project (model, training loop, tests)' : 'Fix the errors first'}>
+          <span>
+            <Button size="small" startIcon={<Download />} onClick={exportProject} disabled={saving || !report?.valid}>
+              Export
+            </Button>
+          </span>
+        </Tooltip>
         <Button
           size="small"
           variant="contained"

@@ -87,7 +87,8 @@ Rules:
 - [ ] Component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9); metrics as graph outputs.
 - [x] Validation passes P4 (backend capability) and P5 (device and precision) (d09 §11): run target selects in the
   Problems panel. Branch `feat/validation-p4-p5`.
-- [ ] Standalone project export (model, training script, requirements) (d12 §9).
+- [x] Standalone project export (model, training script, requirements) (d12 §9): "Export" in Model Studio. Branch
+  `feat/project-export`.
 
 ## Frontend
 - [x] Code-split the bundle (ISS-0010). Branch `chore/frontend-hygiene`.

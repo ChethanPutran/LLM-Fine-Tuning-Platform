@@ -1,0 +1,123 @@
+"""Train the model with plain PyTorch: python -m $package.train --data <file or image folder>.
+
+Defaults come from configs/recipe.json (the settings exported from the platform); flags override them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .data import load_dataset, split_indices
+from .model import build_model
+
+PROJECT = Path(__file__).resolve().parents[2]
+
+
+def build_loss(task: str):
+$loss_factory
+
+
+def metrics(task: str, logits: torch.Tensor, target: torch.Tensor) -> dict[str, float]:
+    if task == "classification":
+        return {"accuracy": float((logits.argmax(dim=-1) == target).float().mean())}
+    err = logits.reshape(-1) - target
+    mse = float((err**2).mean())
+    var = float(((target - target.mean()) ** 2).mean())
+    return {"mse": mse, "r2": 1.0 - mse / var if var > 0 else 0.0}
+
+
+def schedule(kind: str, total: int):
+    if kind == "cosine":
+        return lambda step: 0.5 * (1 + math.cos(math.pi * min(step, total) / max(total, 1)))
+    if kind == "linear":
+        return lambda step: max(0.0, 1 - step / max(total, 1))
+    return lambda step: 1.0
+
+
+def train(cfg: dict) -> dict:
+    torch.manual_seed(cfg["seed"])
+    device = torch.device("cuda" if cfg["device"] != "cpu" and torch.cuda.is_available() else "cpu")
+    x, y, spec = load_dataset(cfg["data"], cfg["target_column"], cfg["task"], cfg["input_shape"])
+    val_idx, train_idx = split_indices(len(x), cfg["validation_split"], cfg["seed"])
+    if spec.kind == "tabular":
+        mean, std = x[train_idx].mean(axis=0), x[train_idx].std(axis=0)
+        std[std == 0] = 1.0
+        x = (x - mean) / std
+        spec.mean, spec.std = mean.tolist(), std.tolist()
+    xt, yt = torch.from_numpy(x), torch.from_numpy(y)
+
+    model = build_model().to(device)
+    loss_fn = build_loss(spec.task).to(device)
+    params = [p for p in model.parameters() if p.requires_grad]
+    if cfg["optimizer"] == "sgd":
+        opt = torch.optim.SGD(params, lr=cfg["learning_rate"], momentum=0.9, weight_decay=cfg["weight_decay"])
+    else:
+        opt = torch.optim.AdamW(params, lr=cfg["learning_rate"], weight_decay=cfg["weight_decay"])
+    steps_per_epoch = math.ceil(len(train_idx) / cfg["batch_size"])
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, schedule(cfg["scheduler"], steps_per_epoch * cfg["num_epochs"]))
+
+    def evaluate(idx: np.ndarray) -> dict[str, float]:
+        model.eval()
+        with torch.no_grad():
+            logits = torch.cat([model(xt[idx[s : s + 256]].to(device)) for s in range(0, len(idx), 256)])
+            target = yt[idx].to(device)
+            return {"loss": float(loss_fn(logits, target)), **metrics(spec.task, logits, target)}
+
+    out = Path(cfg["out"])
+    out.mkdir(parents=True, exist_ok=True)
+    best, best_epoch, waited, history = math.inf, 0, 0, []
+    rng = np.random.RandomState(cfg["seed"])
+    for epoch in range(1, cfg["num_epochs"] + 1):
+        model.train()
+        order = train_idx[rng.permutation(len(train_idx))]
+        total = 0.0
+        for s in range(0, len(order), cfg["batch_size"]):
+            idx = order[s : s + cfg["batch_size"]]
+            bx, by = xt[idx].to(device), yt[idx].to(device)
+            loss = loss_fn(model(bx), by)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            if cfg["grad_clip"] > 0:
+                torch.nn.utils.clip_grad_norm_(params, cfg["grad_clip"])
+            opt.step()
+            sched.step()
+            total += loss.item() * len(idx)
+        record = {"epoch": epoch, "train_loss": total / len(order)}
+        if len(val_idx):
+            record.update({f"val_{k}": v for k, v in evaluate(val_idx).items()})
+        history.append(record)
+        print(json.dumps(record))
+        score = record.get("val_loss", record["train_loss"])
+        if score < best:
+            best, best_epoch, waited = score, epoch, 0
+            torch.save(model.state_dict(), out / "model.pt")
+        else:
+            waited += 1
+            if cfg["early_stopping_patience"] and waited >= cfg["early_stopping_patience"]:
+                print(f"Early stop: no improvement for {waited} epochs")
+                break
+    (out / "spec.json").write_text(json.dumps(spec.to_dict(), indent=2))
+    (out / "history.json").write_text(json.dumps(history, indent=2))
+    return {"best_epoch": best_epoch, "history": history, "model": str(out / "model.pt")}
+
+
+def main(argv: list[str] | None = None) -> dict:
+    recipe = json.loads((PROJECT / "configs" / "recipe.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", required=True, help="CSV / Parquet / JSONL file or an image folder")
+    parser.add_argument("--out", default="runs/latest", help="Folder for model.pt, spec.json and history.json")
+    for key, value in recipe.items():
+        if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+            parser.add_argument(f"--{key.replace('_', '-')}", type=type(value), default=value)
+    args = vars(parser.parse_args(argv))
+    return train({**recipe, **args})
+
+
+if __name__ == "__main__":
+    main()

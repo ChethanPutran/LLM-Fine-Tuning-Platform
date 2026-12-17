@@ -1,0 +1,39 @@
+"""Self-check of the exported project: build, shapes at the example sizes, parameter count, one training step."""
+
+import json
+from pathlib import Path
+
+import torch
+
+from $package.model import build_model
+
+RECIPE = json.loads((Path(__file__).resolve().parents[1] / "configs" / "recipe.json").read_text())
+
+
+def _example_input() -> torch.Tensor:
+    shape = RECIPE["input_shape"]
+    if RECIPE["input_dtype"].startswith("int"):
+        return torch.randint(0, 2, shape)
+    return torch.randn(*shape)
+
+
+def test_builds_with_the_exported_parameter_count() -> None:
+    model = build_model()
+    assert sum(p.numel() for p in model.parameters()) == RECIPE["parameters"]
+
+
+def test_output_shape_at_the_example_sizes() -> None:
+    model = build_model().eval()
+    with torch.no_grad():
+        out = model(_example_input())
+    assert list(out.shape) == RECIPE["output_shape"]
+
+
+def test_one_training_step_changes_the_weights() -> None:
+    model = build_model()
+    before = [p.detach().clone() for p in model.parameters()]
+    opt = torch.optim.SGD(model.parameters(), lr=0.1)
+    out = model(_example_input())
+    out.float().pow(2).mean().backward()
+    opt.step()
+    assert any(not torch.equal(a, b) for a, b in zip(before, model.parameters()))

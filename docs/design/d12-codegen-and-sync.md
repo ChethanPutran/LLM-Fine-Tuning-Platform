@@ -526,6 +526,17 @@ def train(cfg: Recipe) -> None:
                     break
 ```
 
+**As implemented (2026-12-18).** `GET /api/v1/model-graphs/{id}/export[?revision=&task=&target_column=]` returns the zip synchronously (graphs are small), not through an async job and object storage. The Model Studio "Export" button calls it after saving. The code is in `core/model_studio/export.py`, with the standalone files as `.tmpl` resources in `project_template/`. Differences from the layout above:
+
+- The recipe is `configs/recipe.json` (no YAML dependency). It holds the platform trainer's settings (optimizer, schedule, clipping, early stopping, validation split, seed) and the example input and output shapes. Every key is also a `train.py` flag.
+- `train.py` mirrors `core/model_studio/trainer.py`: feature normalisation, AdamW/SGD, cosine/linear/constant schedule, early stopping, best `model.pt` with `spec.json`. It has no AMP, gradient accumulation or DDP yet.
+- `data.py` reads tables and image folders like the platform does.
+- An objective graph is exported as `objective.py` and used as the loss.
+- Graphs the platform cannot train (for example token inputs) are exported without `train.py`/`data.py`, and the README says why.
+- There is no `components/` split: `model.py` holds every class.
+
+The test (`tests/model_studio/test_project_export.py`) extracts the zip, runs its own pytest and trains it in a subprocess with only the project's `src/` on the path.
+
 **Re-import**: an exported project can be imported back. If `mgir/package.json` and `codemap.json` are present and the code still parses within the subset, the platform performs a normal parse-back against that base revision (full fidelity); otherwise it falls back to fx import.
 
 **Other export targets** are derived from the generated module, not from MGIR directly: `torch.export` (`.pt2`), ONNX via `torch.onnx.export(..., dynamo=True)`, TorchScript only for legacy consumers. Dynamic dims map from MGIR symbols to `torch.export.Dim` with the declared ranges.

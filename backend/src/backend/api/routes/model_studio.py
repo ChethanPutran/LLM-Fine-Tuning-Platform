@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -155,3 +155,26 @@ async def get_code(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CodegenError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/export")
+async def export_graph_project(
+    graph_id: str,
+    revision: str | None = Query(default=None, description="Revision hash; the working copy when omitted"),
+    task: Literal["auto", "classification", "regression"] | None = Query(
+        default=None, description="Task written into the training recipe"
+    ),
+    target_column: str | None = Query(default=None, description="Label column written into the recipe"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> Response:
+    """Standalone project (model, plain PyTorch training, self-test) as a zip (d12 §9)."""
+    overrides = {k: v for k, v in {"task": task, "target_column": target_column}.items() if v is not None}
+    try:
+        name, data = await controller.export_project(graph_id, revision, overrides)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(
+        content=data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
