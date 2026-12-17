@@ -71,9 +71,14 @@ Rules:
   item 2; today the training stage picks a saved graph).
 - [ ] Evaluation, optimization and deployment of trained graph models (ISS-0037).
 - [ ] Live loss chart for training runs from the per-epoch history the trainer already reports (d13 §10).
-- [ ] Subgraphs: create from selection, expand/collapse, validation of definition instances (d09 §4, d10 §7).
-- [ ] ELK auto-layout in a Web Worker (d10 §2.3); Zustand store with Immer patches for undo (d10 §2.2).
-- [ ] Losses as objective graphs; component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9).
+- [x] Subgraphs: create from selection, expand, edit in their own view, validation and codegen of definition instances
+  (d09 §4, d10 §7). Branch `feat/model-studio-subgraphs`.
+- [ ] Subgraphs: collapse/expand in place on the parent canvas; edit definition parameters in the UI.
+- [x] ELK auto-layout in a Web Worker (d10 §2.3). Branch `feat/model-studio-subgraphs`.
+- [ ] Zustand store with Immer patches for undo (d10 §2.2).
+- [x] Losses as objective graphs (five loss components, an `objective` submodel used by graph training). Branch
+  `feat/model-studio-subgraphs`.
+- [ ] Component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9); metrics as graph outputs.
 - [ ] Validation passes P4 (backend capability) and P5 (device and precision) (d09 §11).
 - [ ] Standalone project export (model, training script, requirements) (d12 §9).
 

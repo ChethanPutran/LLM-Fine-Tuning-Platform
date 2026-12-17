@@ -31,6 +31,9 @@ class PackageRequest(BaseModel):
 
 class ValidateRequest(PackageRequest):
     dry_run: bool = Field(default=False, description="Also build the generated module and run one forward pass")
+    definition: str | None = Field(
+        default=None, description="Check this definition on its own (subgraph editing); default: the main model"
+    )
 
 
 @studio_router.get("/components")
@@ -56,7 +59,7 @@ async def get_schema(controller: ModelStudioController = Depends(get_model_studi
 async def validate_graph(
     request: ValidateRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
 ) -> dict[str, Any]:
-    return await controller.validate(request.package, run_dry=request.dry_run)
+    return await controller.validate(request.package, run_dry=request.dry_run, definition=request.definition)
 
 
 @studio_router.post("/codegen")

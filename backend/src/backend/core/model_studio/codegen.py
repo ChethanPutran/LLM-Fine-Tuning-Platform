@@ -11,12 +11,13 @@ built with libcst and run through ruff (ISS-0035). Parameter values are inlined 
 from __future__ import annotations
 
 import ast
+import json
 import re
 from typing import Any
 
 from backend.core.model_studio.config import GENERATOR_VERSION
 from backend.core.model_studio.mgir import content_hash
-from backend.core.model_studio.validator import GRAPH_IN, Analysis, Endpoint
+from backend.core.model_studio.validator import GRAPH_IN, SUBGRAPH_CATEGORY, Analysis, Endpoint
 
 
 class CodegenError(ValueError):
@@ -36,14 +37,18 @@ def _var(a: Analysis, ep: Endpoint) -> str:
     return ep.node if len(comp.outputs) == 1 else f"{ep.node}_{ep.port}"
 
 
-def generate(a: Analysis) -> dict[str, Any]:
-    """Return ``{"files": {"model.py": source}, "class_name", "content_hash", "code_map"}``."""
+def generate(a: Analysis, factory: str = "build_model") -> dict[str, Any]:
+    """Return ``{"files": {"model.py": source}, "class_name", "content_hash", "code_map"}``.
+
+    Each distinct (definition, arguments) pair used by a subgraph instance becomes its own ``nn.Module`` class,
+    emitted before the classes that use it. ``factory`` names the module-level function that builds the class
+    (``build_objective`` for an objective graph).
+    """
     if a.errors or a.definition is None:
         raise CodegenError(f"The graph has {len(a.errors)} error(s); fix them before generating code")
-    definition = a.definition
-    cls = class_name(a.package.name)
+    cls = class_name(a.package.name if a.definition_name == a.package.main_definition()[0] else a.definition_name)
     digest = content_hash(a.package)
-    lines = [
+    header = [
         f'"""Generated from MGIR package "{a.package.name}" ({digest[:19]}…, generator {GENERATOR_VERSION}).',
         "",
         "Edit the graph in Model Studio and regenerate; edits to this file are not synced back yet.",
@@ -53,51 +58,20 @@ def generate(a: Analysis) -> dict[str, Any]:
         "from torch import nn",
         "",
         "",
-        f"class {cls}(nn.Module):",
     ]
-    doc = definition.doc.strip().replace('"""', "'''")
-    if doc:
-        lines.append(f'    """{doc}"""')
-        lines.append("")
-    lines += ["    def __init__(self) -> None:", "        super().__init__()"]
-    code_map: dict[str, dict[str, int]] = {}
-    has_member = False
-    for node in a.order:
-        comp = a.components[node.id]
-        if comp.member is None:
-            continue
-        code_map[node.id] = {"init_line": len(lines) + 1}
-        lines.append(f"        self.{node.id} = {comp.member(a.params[node.id])}")
-        has_member = True
-    if not has_member:
-        lines.append("        # No layers with parameters: forward uses tensor operations only.")
-
-    args = ", ".join(f"{p.name}: torch.Tensor" for p in definition.inputs)
-    returns = (
-        "torch.Tensor"
-        if len(definition.outputs) == 1
-        else ("tuple[" + ", ".join("torch.Tensor" for _ in definition.outputs) + "]")
-    )
-    lines += ["", f"    def forward(self, {args}) -> {returns}:"]
-    for node in a.order:
-        comp = a.components[node.id]
-        sources = a.inputs_of.get(node.id, {})
-        ins = {port.name: _var(a, sources[port.name]) for port in comp.inputs}
-        call = comp.call(a.params[node.id], ins, f"self.{node.id}") if comp.call else ""
-        if len(comp.outputs) == 1:
-            target = node.id
-        else:
-            names = [f"{node.id}_{p}" if (node.id, p) in a.used_outputs else "_" for p in comp.outputs]
-            target = _unpack(comp.id, names)
-        code_map.setdefault(node.id, {})["forward_line"] = len(lines) + 1
-        lines.append(f"        {target} = {call}")
-    results = [_var(a, a.output_sources[p.name]) for p in definition.outputs]
-    lines.append(f"        return {', '.join(results)}")
+    emitter = _Emitter(reserved={cls})
+    main, code_map = emitter.class_lines(a, cls)
+    lines = list(header)
+    for block in emitter.blocks:
+        lines += [*block, "", ""]
+    offset = len(lines)
+    lines += main
+    code_map = {node: {k: v + offset + 1 for k, v in where.items()} for node, where in code_map.items()}
     lines += [
         "",
         "",
-        "def build_model() -> nn.Module:",
-        f'    """Build the "{a.package.name}" model."""',
+        f"def {factory}() -> nn.Module:",
+        f'    """Build "{a.package.name}" ({a.definition_name})."""',
         f"    return {cls}()",
         "",
     ]
@@ -113,6 +87,83 @@ def generate(a: Analysis) -> dict[str, Any]:
         "generator_version": GENERATOR_VERSION,
         "code_map": code_map,
     }
+
+
+class _Emitter:
+    def __init__(self, reserved: set[str]) -> None:
+        self.classes: dict[tuple[str, str], str] = {}  # (definition, arguments) -> class name
+        self.taken = set(reserved)
+        self.blocks: list[list[str]] = []  # subgraph classes, dependencies first
+
+    def subgraph_class(self, a: Analysis, node_id: str) -> str:
+        definition = a.definition_of[node_id]
+        key = (definition, json.dumps(_jsonable(a.params[node_id]), sort_keys=True, default=str))
+        if key not in self.classes:
+            base = class_name(definition)
+            name, i = base, 2
+            while name in self.taken:
+                name, i = f"{base}{i}", i + 1
+            self.taken.add(name)
+            self.classes[key] = name
+            lines, _ = self.class_lines(a.subgraphs[node_id], name)
+            self.blocks.append(lines)
+        return self.classes[key]
+
+    def class_lines(self, a: Analysis, cls: str) -> tuple[list[str], dict[str, dict[str, int]]]:
+        """Lines of one class; code-map values are 0-based indexes into these lines."""
+        definition = a.definition
+        assert definition is not None
+        lines = [f"class {cls}(nn.Module):"]
+        doc = definition.doc.strip().replace('"""', "'''")
+        if doc:
+            lines.append(f'    """{doc}"""')
+            lines.append("")
+        lines += ["    def __init__(self) -> None:", "        super().__init__()"]
+        code_map: dict[str, dict[str, int]] = {}
+        has_member = False
+        for node in a.order:
+            comp = a.components[node.id]
+            if comp.category == SUBGRAPH_CATEGORY:
+                member = f"{self.subgraph_class(a, node.id)}()"
+            elif comp.member is not None:
+                member = comp.member(a.params[node.id])
+            else:
+                continue
+            code_map[node.id] = {"init_line": len(lines)}
+            lines.append(f"        self.{node.id} = {member}")
+            has_member = True
+        if not has_member:
+            lines.append("        # No layers with parameters: forward uses tensor operations only.")
+
+        args = ", ".join(f"{p.name}: torch.Tensor" for p in definition.inputs)
+        returns = (
+            "torch.Tensor"
+            if len(definition.outputs) == 1
+            else ("tuple[" + ", ".join("torch.Tensor" for _ in definition.outputs) + "]")
+        )
+        lines += ["", f"    def forward(self, {args}) -> {returns}:"]
+        for node in a.order:
+            comp = a.components[node.id]
+            sources = a.inputs_of.get(node.id, {})
+            ins = {port.name: _var(a, sources[port.name]) for port in comp.inputs}
+            if comp.category == SUBGRAPH_CATEGORY:
+                call = f"self.{node.id}({', '.join(ins[p.name] for p in comp.inputs)})"
+            else:
+                call = comp.call(a.params[node.id], ins, f"self.{node.id}") if comp.call else ""
+            if len(comp.outputs) == 1:
+                target = node.id
+            else:
+                names = [f"{node.id}_{p}" if (node.id, p) in a.used_outputs else "_" for p in comp.outputs]
+                target = _unpack(comp.id, names)
+            code_map.setdefault(node.id, {})["forward_line"] = len(lines)
+            lines.append(f"        {target} = {call}")
+        results = [_var(a, a.output_sources[p.name]) for p in definition.outputs]
+        lines.append(f"        return {', '.join(results)}")
+        return lines, code_map
+
+
+def _jsonable(params: dict[str, Any]) -> dict[str, Any]:
+    return {k: list(v) if isinstance(v, tuple) else v for k, v in params.items()}
 
 
 def _unpack(component_id: str, names: list[str]) -> str:

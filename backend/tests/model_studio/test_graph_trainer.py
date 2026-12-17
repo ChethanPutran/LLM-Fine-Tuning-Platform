@@ -217,3 +217,51 @@ def test_training_catalog_offers_graphs_with_conditional_fields() -> None:
     assert fields["model_graph"]["showWhen"] == {"model_type": ["graph"]}
     assert fields["n_layer"]["showWhen"] == {"model_type": ["gpt", "bert"]}
     assert "showWhen" not in fields["dataset_path"]
+
+
+def _with_objective(package: dict[str, Any], loss: str, pred: list[Any], target: dict[str, Any],
+                    params: dict[str, Any] | None = None) -> dict[str, Any]:
+    package["definitions"]["Objective"] = {
+        "inputs": [{"name": "pred", "type": {"dtype": "float32", "shape": pred}}, {"name": "target", "type": target}],
+        "outputs": [{"name": "loss"}],
+        "nodes": [{"id": "loss_fn", "op": loss, "params": params or {}}],
+        "edges": [
+            {"src": "$in:pred", "dst": "loss_fn:pred"},
+            {"src": "$in:target", "dst": "loss_fn:target"},
+            {"src": "loss_fn:out", "dst": "$out:loss"},
+        ],
+    }
+    package["submodels"]["objective"] = {"definition": "Objective"}
+    return package
+
+
+def test_objective_graph_replaces_the_default_loss(tmp_path: Path) -> None:
+    package = _package("mlp_regressor")
+    _node(package, "head")["params"]["out_features"] = 2
+    _with_objective(package, "core.loss.CrossEntropy@1", ["B", 2], {"dtype": "int64", "shape": ["B"]},
+                    {"label_smoothing": 0.1})
+    result = train_graph(GraphTrainingParams(
+        package=package, dataset_path=str(_classification_csv(tmp_path / "d.csv")), output_dir=str(tmp_path / "out"),
+        target_column="label", learning_rate=3e-3, num_epochs=8,
+    ))
+    assert result["objective"] == "Objective"
+    assert result["metrics"]["val_accuracy"] > 0.85
+    assert "nn.CrossEntropyLoss(label_smoothing=0.1)" in (tmp_path / "out" / "objective.py").read_text()
+
+
+def test_regression_objective_with_column_targets(tmp_path: Path) -> None:
+    package = _with_objective(_package("mlp_regressor"), "core.loss.Huber@1", ["B", 1],
+                              {"dtype": "float32", "shape": ["B", 1]})
+    result = train_graph(GraphTrainingParams(
+        package=package, dataset_path=str(_regression_csv(tmp_path / "d.csv")), output_dir=str(tmp_path / "out"),
+        learning_rate=3e-3, num_epochs=10,
+    ))
+    assert result["objective"] == "Objective" and result["metrics"]["val_r2"] > 0.8
+
+
+def test_objective_target_type_must_fit_the_task(tmp_path: Path) -> None:
+    package = _with_objective(_package("mlp_regressor"), "core.loss.CrossEntropy@1", ["B", 1],
+                              {"dtype": "int64", "shape": ["B"]})
+    with pytest.raises(GraphTrainingError, match="target input is int64"):
+        train_graph(GraphTrainingParams(package=package, dataset_path=str(_regression_csv(tmp_path / "d.csv")),
+                                        output_dir=str(tmp_path / "out")))
