@@ -15,8 +15,25 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { AutoFixHigh, DeleteOutline, Functions, OpenInNew, Edit as EditIcon, UnfoldMore } from '@mui/icons-material';
-import { IDENTIFIER, GRAPH_IN, GRAPH_OUT } from '../mgirOps.js';
+import {
+  Add,
+  AutoFixHigh,
+  DeleteOutline,
+  Functions,
+  OpenInNew,
+  Edit as EditIcon,
+  UnfoldLess,
+  UnfoldMore,
+  Visibility,
+} from '@mui/icons-material';
+import {
+  DEFINITION_PARAM_TYPES,
+  IDENTIFIER,
+  GRAPH_IN,
+  GRAPH_OUT,
+  definitionRole,
+  editingName,
+} from '../mgirOps.js';
 import { formatBytes } from '../format.js';
 
 /** Text input that keeps its own draft and commits on blur or Enter. Re-keyed when the stored value changes. */
@@ -168,7 +185,20 @@ const ShapeList = ({ outputs }) =>
     </Box>
   ));
 
-const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRename, onDelete, onOpen, onExpand }) => {
+const NodeInspector = ({
+  node,
+  manifest,
+  report,
+  problems,
+  taken,
+  onParam,
+  onRename,
+  onDelete,
+  onOpen,
+  onExpand,
+  peeking,
+  onPeek,
+}) => {
   const schema = manifest?.params_schema || { properties: {}, required: [] };
   const order = schema['x-order'] || Object.keys(schema.properties || {});
   const info = report?.nodes?.[node.id];
@@ -195,13 +225,18 @@ const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRen
           </Link>
         )}
         {manifest?.subgraph && (
-          <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
             <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={onOpen}>
               Edit {node.op}
             </Button>
-            <Tooltip title="Replace this instance with a copy of the subgraph's nodes">
+            <Tooltip title="Show the subgraph's nodes here, read-only, without changing the graph">
+              <Button size="small" startIcon={peeking ? <UnfoldLess /> : <Visibility />} onClick={onPeek}>
+                {peeking ? 'Collapse' : 'Show inside'}
+              </Button>
+            </Tooltip>
+            <Tooltip title="Replace this instance with a copy of the subgraph's nodes (changes the graph; undo with Ctrl+Z)">
               <Button size="small" startIcon={<UnfoldMore />} onClick={onExpand}>
-                Expand
+                Inline
               </Button>
             </Tooltip>
           </Box>
@@ -412,7 +447,128 @@ const GraphSummary = ({ pkg, report, onRename }) => {
   );
 };
 
-const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, handlers }) => {
+const parseDefault = (type, text) => {
+  const t = String(text).trim();
+  if (t === '') return { value: undefined };
+  if (type === 'bool') {
+    if (t === 'true' || t === 'false') return { value: t === 'true' };
+    return { error: 'true or false' };
+  }
+  const n = Number(t);
+  if (!Number.isFinite(n)) return { error: 'a number' };
+  if (type === 'int' && !Number.isInteger(n)) return { error: 'a whole number' };
+  return { value: n };
+};
+
+/** Parameters of a reusable subgraph: instances set them, expressions (`=name`) inside use them (d09 §4.2). */
+const DefinitionParams = ({ name, definition, onChange }) => {
+  const params = definition.params || [];
+  const [errors, setErrors] = useState({});
+  const update = (index, patch, rename = null) =>
+    onChange(
+      params.map((p, i) => (i === index ? { ...p, ...patch } : p)),
+      rename,
+    );
+  const freeName = () => {
+    const used = new Set(params.map((p) => p.name));
+    for (let i = 1; ; i += 1) if (!used.has(`p${i}`)) return `p${i}`;
+  };
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+          Parameters
+        </Typography>
+        <Button
+          size="small"
+          startIcon={<Add />}
+          onClick={() => onChange([...params, { name: freeName(), type: 'int', default: 1 }])}
+        >
+          Add
+        </Button>
+      </Box>
+      {params.length === 0 && (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+          No parameters. Add one, then use it in a node field as an expression, for example <code>=width</code> or{' '}
+          <code>=2*width</code>; each instance of {name} sets its own value.
+        </Typography>
+      )}
+      {params.map((p, i) => {
+        const others = new Set(params.filter((_, j) => j !== i).map((q) => q.name));
+        return (
+          <Box key={`${i}.${p.name}`} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1, display: 'grid', gap: 1 }}>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <DraftField
+                label="Name"
+                value={p.name}
+                error={errors[`name.${i}`]}
+                onCommit={(text) => {
+                  const next = text.trim();
+                  const problem = !IDENTIFIER.test(next)
+                    ? 'lower-case letters, digits and _'
+                    : others.has(next)
+                      ? 'already used'
+                      : null;
+                  setErrors((e) => ({ ...e, [`name.${i}`]: problem }));
+                  if (!problem) update(i, { name: next }, { from: p.name, to: next });
+                }}
+                sx={{ flex: 1 }}
+              />
+              <TextField
+                select
+                size="small"
+                label="Type"
+                value={p.type || 'int'}
+                onChange={(e) => update(i, { type: e.target.value, default: undefined })}
+                sx={{ width: 90 }}
+              >
+                {DEFINITION_PARAM_TYPES.map((t) => (
+                  <MenuItem key={t} value={t}>
+                    {t}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Tooltip title="Remove the parameter (instances drop their value)">
+                <IconButton size="small" onClick={() => onChange(params.filter((_, j) => j !== i))}>
+                  <DeleteOutline fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Box>
+            <DraftField
+              key={`default.${p.type}.${String(p.default)}`}
+              label="Default"
+              value={p.default === undefined ? '' : String(p.default)}
+              error={errors[`default.${i}`]}
+              helperText="Empty: every instance must set it"
+              onCommit={(text) => {
+                const parsed = parseDefault(p.type || 'int', text);
+                setErrors((e) => ({ ...e, [`default.${i}`]: parsed.error ? `Expected ${parsed.error}` : null }));
+                if (!parsed.error) update(i, { default: parsed.value });
+              }}
+            />
+            <DraftField label="Description" value={p.doc || ''} onCommit={(text) => update(i, { doc: text.trim() })} />
+          </Box>
+        );
+      })}
+    </Box>
+  );
+};
+
+const DefinitionSummary = ({ name, definition, onParams }) => (
+  <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+      Subgraph {name}
+    </Typography>
+    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+      {definition.inputs.length} input(s), {definition.nodes.length} node(s), {definition.outputs.length} output(s).
+      Changes apply to every instance.
+    </Typography>
+    <Divider />
+    <DefinitionParams name={name} definition={definition} onChange={onParams} />
+  </Box>
+);
+
+const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, handlers, openInstances }) => {
   const taken = new Set([
     ...definition.nodes.map((n) => n.id),
     ...definition.inputs.map((p) => p.name),
@@ -430,7 +586,19 @@ const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, 
       </Box>
     );
   }
-  if (!selection) return <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} />;
+  if (!selection) {
+    const name = editingName(pkg);
+    if (!definitionRole(pkg, name)) {
+      return (
+        <DefinitionSummary
+          name={name}
+          definition={definition}
+          onParams={(params, rename) => handlers.setDefinitionParams(name, params, rename)}
+        />
+      );
+    }
+    return <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} />;
+  }
 
   if (selection.startsWith(`${GRAPH_IN}:`)) {
     const name = selection.slice(GRAPH_IN.length + 1);
@@ -480,6 +648,8 @@ const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, 
       onDelete={() => handlers.remove([node.id])}
       onOpen={() => handlers.openDefinition(node.op)}
       onExpand={() => handlers.expand(node.id)}
+      peeking={Boolean(openInstances?.has(node.id))}
+      onPeek={() => handlers.togglePeek(node.id)}
     />
   );
 };

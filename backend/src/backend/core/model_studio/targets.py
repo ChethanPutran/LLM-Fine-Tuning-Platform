@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
 from backend.core.model_studio.config import GraphTarget
-from backend.core.model_studio.validator import GRAPH_IN, Analysis
+from backend.core.model_studio.validator import GRAPH_IN, SUBGRAPH_CATEGORY, Analysis
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,18 @@ class Host:
         )
 
 
+def _leaf_components(a: Analysis, owner: str | None = None) -> Iterator[tuple[str, Any]]:
+    """Library components of the analysed definition and, recursively, of its subgraph instances. Diagnostics go on
+    the top-level node (``owner``), the one the user sees on the canvas."""
+    for node_id, comp in a.components.items():
+        if comp.category == SUBGRAPH_CATEGORY:
+            inner = a.subgraphs.get(node_id)
+            if inner is not None:
+                yield from _leaf_components(inner, owner or node_id)
+            continue
+        yield owner or node_id, comp
+
+
 def _gib(n: float) -> str:
     return f"{n / 2**30:.1f} GiB"
 
@@ -48,8 +61,9 @@ def check_target(a: Analysis, target: GraphTarget, summary: dict[str, Any], host
     host = host or Host.detect()
     device = "cuda" if target.device == "cuda" or (target.device == "auto" and host.cuda) else "cpu"
 
-    # P4: backend capability
-    for node_id, comp in a.components.items():
+    # P4: backend capability (a subgraph instance is checked through the nodes inside it)
+    leaves = list(_leaf_components(a))
+    for node_id, comp in leaves:
         if comp.member is None and comp.call is None:
             a.add("E-BACKEND-001", f"{comp.label} has no PyTorch lowering, so it cannot be built", node=node_id)
     if target.backend == "onnx":
@@ -64,7 +78,7 @@ def check_target(a: Analysis, target: GraphTarget, summary: dict[str, Any], host
                     "only the batch dimension dynamic, so they are fixed to their example values",
                     port=port,
                 )
-    if target.backend == "torch_int8" and not any(c.id in INT8_COMPONENTS for c in a.components.values()):
+    if target.backend == "torch_int8" and not any(c.id in INT8_COMPONENTS for _, c in leaves):
         a.add(
             "E-BACKEND-001",
             "Dynamic int8 quantization converts Linear layers (also inside attention and transformer layers) and "

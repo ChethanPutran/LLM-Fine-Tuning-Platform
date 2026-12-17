@@ -96,3 +96,30 @@ def test_the_api_takes_a_target_and_serves_its_schema(monkeypatch: pytest.Monkey
         _template("mlp_regressor"), False, "Model", GraphTarget(precision="fp16")
     )
     assert "target" not in sub  # a definition checked on its own has no run target
+
+
+def test_subgraph_instances_are_checked_through_their_nodes() -> None:
+    """An instance has no lowering of its own; P4 looks at the nodes inside (and int8 finds a Linear there)."""
+    data = copy.deepcopy(get_template("mlp_regressor")["package"])  # type: ignore[index]
+    model_name = data["submodels"]["model"]["definition"]
+    model = data["definitions"][model_name]
+    first_in = next(p["name"] for p in model["inputs"])
+    out_edge = next(e for e in model["edges"] if e["dst"].startswith("$out:"))
+    data["definitions"]["Block"] = {
+        "params": [],
+        "inputs": [{"name": "x"}],
+        "outputs": [{"name": "y"}],
+        "nodes": [
+            {"id": "fc", "uid": "fc", "op": "core.nn.Linear@1", "params": {"in_features": 16, "out_features": 4}}
+        ],
+        "edges": [{"src": "$in:x", "dst": "fc:x"}, {"src": "fc:out", "dst": "$out:y"}],
+    }
+    model["nodes"] = [{"id": "block", "uid": "block", "op": "Block", "params": {}}]
+    model["edges"] = [{"src": f"$in:{first_in}", "dst": "block:x"}, {"src": "block:y", "dst": out_edge["dst"]}]
+    data["layout"] = {}
+    package = ModelPackage.model_validate(data)
+    assert not [d for d in analyze(package).diagnostics if d.severity == "error"]
+    codes, _ = _codes(package, GraphTarget(backend="torch"), CPU_HOST)
+    assert "E-BACKEND-001" not in codes
+    codes, _ = _codes(package, GraphTarget(backend="torch_int8"), CPU_HOST)
+    assert "E-BACKEND-001" not in codes
