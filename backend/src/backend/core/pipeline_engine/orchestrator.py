@@ -76,7 +76,7 @@ class PipelineOrchestrator:
     """
 
     def __init__(self, num_workers: int = 4):
-        self.redis = RedisStateStorage()
+        self.redis = RedisStateStorage(url=settings.REDIS_URL)
         self.state_manager = PipelineStateManager(self.redis)
         self.scheduler = PipelineScheduler(PriorityScheduler())
         self.resource_manager = ResourceManager()

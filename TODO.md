@@ -30,6 +30,8 @@ Rules:
   `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme.
 - [ ] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
   Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
+- [ ] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
+  `backend/Dockerfile`.
 - [ ] Make the `mypy` job blocking once its baseline is stable on CI.
 - [ ] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL).
 - [ ] Burn down the lint baselines (`scripts/lint_baseline/`), starting with the files added on this branch
