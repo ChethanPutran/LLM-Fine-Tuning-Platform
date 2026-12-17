@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 
 from backend.core.lm.trainer import RunHooks
+from backend.core.model_studio import graph_runtime
 from backend.core.model_studio.codegen import generate
 from backend.core.model_studio.mgir import ModelPackage, content_hash
 from backend.core.model_studio.shapes import INTEGRAL
@@ -168,12 +169,10 @@ def _load_images(root: Path, size: tuple[int, int, int]) -> tuple[np.ndarray, np
     if len(classes) < 2:  # noqa: PLR2004 (classification needs two classes)
         raise GraphTrainingError(f"{root} needs at least two class folders with images (found {len(classes)})")
     index = {c: i for i, c in enumerate(classes)}
-    mode = "L" if channels == 1 else "RGB"
     x = np.empty((len(items), channels, height, width), dtype=np.float32)
     for i, (f, _) in enumerate(items):
         with Image.open(f) as img:
-            arr = np.asarray(img.convert(mode).resize((width, height)), dtype=np.float32) / 255.0
-        x[i] = arr[None] if channels == 1 else arr.transpose(2, 0, 1)
+            x[i] = graph_runtime.image_array(img, size)
     y = np.array([index[c] for _, c in items], dtype=np.int64)
     spec = DataSpec(
         kind="image_folder",
@@ -184,6 +183,24 @@ def _load_images(root: Path, size: tuple[int, int, int]) -> tuple[np.ndarray, np
         image_size=[channels, height, width],
     )
     return x, y, spec
+
+
+def load_dataset(path: Path, target: str, task: str, in_shape: list[int | None]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    """Read a table or an image folder (images sized to ``in_shape`` ``[B, C, H, W]``)."""
+    if path.is_dir():
+        if len(in_shape) != 4 or any(d is None for d in in_shape[1:]):  # noqa: PLR2004 ([B, C, H, W])
+            raise GraphTrainingError(f"An image folder needs a graph input of [B, C, H, W]; it is {in_shape}")
+        return _load_images(path, (int(in_shape[1]), int(in_shape[2]), int(in_shape[3])))  # type: ignore[arg-type]
+    if path.suffix.lower() in TABULAR_SUFFIXES and path.exists():
+        return _load_tabular(path, target, task)
+    raise GraphTrainingError(f"Dataset not found or not supported: {path} (CSV, Parquet, JSONL or an image folder)")
+
+
+def split_indices(n: int, validation_split: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """(validation, train) row indices; evaluation repeats this to score the held-out rows."""
+    order = np.random.RandomState(seed).permutation(n)
+    n_val = max(1, int(n * validation_split)) if validation_split > 0 else 0
+    return order[:n_val], order[n_val:]
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -302,25 +319,15 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
 
     data_path = Path(params.dataset_path)
     hooks.report(2, f"Reading {data_path.name}", {})
-    if data_path.is_dir():
-        if len(in_shape) != 4 or any(d is None for d in in_shape[1:]):  # noqa: PLR2004 ([B, C, H, W])
-            raise GraphTrainingError(f"An image folder needs a graph input of [B, C, H, W]; it is {in_shape}")
-        x, y, spec = _load_images(data_path, (int(in_shape[1]), int(in_shape[2]), int(in_shape[3])))  # type: ignore[arg-type]
-    elif data_path.suffix.lower() in TABULAR_SUFFIXES and data_path.exists():
-        x, y, spec = _load_tabular(data_path, params.target_column, params.task)
-    else:
-        raise GraphTrainingError(
-            f"Dataset not found or not supported: {data_path} (CSV, Parquet, JSONL or an image folder)"
-        )
+    x, y, spec = load_dataset(data_path, params.target_column, params.task, in_shape)
     if params.task != "auto" and spec.task != params.task:
         raise GraphTrainingError(f"Task is '{params.task}' but this dataset only supports '{spec.task}'")
     spec.input_name, spec.output_name = inp, out
     _check_fit(spec, in_shape, out_shape, x.shape[1] if x.ndim == 2 else 0)  # noqa: PLR2004
 
     # split
-    order = np.random.permutation(len(x))
-    n_val = max(1, int(len(x) * params.validation_split)) if params.validation_split > 0 else 0
-    val_idx, train_idx = order[:n_val], order[n_val:]
+    val_idx, train_idx = split_indices(len(x), params.validation_split, params.seed)
+    n_val = len(val_idx)
     if spec.kind == "tabular":
         mean = x[train_idx].mean(axis=0)
         std = x[train_idx].std(axis=0)
@@ -481,7 +488,11 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
     metrics["train_loss"] = history[-1]["train_loss"] if history else math.nan
     result = {
         "model_path": str(out_dir),
-        "model_format": "mgir-pytorch",
+        "model_format": graph_runtime.FORMAT,
+        "dataset_path": str(data_path.resolve()),
+        "dataset_rows": len(x),
+        "validation_split": params.validation_split,
+        "seed": params.seed,
         "graph_revision": content_hash(package),
         "task": spec.task,
         "objective": objective.name if objective else ("cross_entropy" if spec.task == "classification" else "mse"),
@@ -517,11 +528,5 @@ def _epoch_message(record: dict[str, Any]) -> str:
 
 def load_trained(model_dir: str | Path) -> tuple[Any, dict[str, Any]]:
     """Load a trained graph model (eval mode) and its data spec from ``train_graph``'s output folder."""
-    from safetensors.torch import load_file
-
-    model_dir = Path(model_dir)
-    package = ModelPackage.model_validate(json.loads((model_dir / "graph.json").read_text()))
-    module, _ = build_module(analyze(package))
-    model = module.build_model()
-    model.load_state_dict(load_file(str(model_dir / "weights.safetensors")))
-    return model.eval(), json.loads((model_dir / "spec.json").read_text())
+    gm = graph_runtime.load(model_dir)
+    return gm.model, gm.spec

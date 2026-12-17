@@ -20,6 +20,15 @@ from typing import Any
 SUPPORTED = ("quantization", "pruning", "half_precision")
 
 
+def normalize_optimization_type(optimization_type: str) -> str:
+    kind = optimization_type.lower().replace("-", "_")
+    if kind in ("fp16", "bf16", "half"):
+        kind = "half_precision"
+    if kind not in SUPPORTED:
+        raise ValueError(f"Optimization {optimization_type!r} is not supported; use one of {SUPPORTED}")
+    return kind
+
+
 def _dir_size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
@@ -50,11 +59,7 @@ def optimize_model(
     from .evaluate import evaluate_language_model, load_model_any
 
     report = report or (lambda p, m: None)
-    kind = optimization_type.lower().replace("-", "_")
-    if kind in ("fp16", "bf16", "half"):
-        kind = "half_precision"
-    if kind not in SUPPORTED:
-        raise ValueError(f"Optimization {optimization_type!r} is not supported; use one of {SUPPORTED}")
+    kind = normalize_optimization_type(optimization_type)
 
     report(5, f"Loading {input_model_path}")
     model, tok, info = load_model_any(input_model_path)

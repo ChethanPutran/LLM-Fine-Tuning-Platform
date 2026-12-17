@@ -12,7 +12,7 @@ collect → clean → tokenize → train / fine-tune → evaluate → optimize �
 - **Hardware:** it runs on one machine on the CPU.
 - **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
 - **Coverage:** it covers part of modules A, E, F, G and H of the spec.
-- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. A drawn graph can be trained on tabular data or an image folder from the training stage ("Custom graph (Model Studio)"); the trained model is not yet usable by evaluation, optimization or deployment (ISS-0037).
+- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. A drawn graph can be trained on tabular data or an image folder from the training stage ("Custom graph (Model Studio)"); the trained model can then be evaluated (accuracy, macro F1, confusion matrix or R², RMSE), optimized (int8, pruning, bf16) and deployed as a `/predict` server.
 
 Status legend:
 
@@ -31,6 +31,7 @@ Status legend:
 | Evaluation: loss, perplexity, token accuracy, samples | `core/lm/evaluate.py` | smoke run |
 | Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
 | Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
+| Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
 | Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline_engine/` | tests |
 | Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.yml` | tests |
 | Stage catalog served by the backend (fields, options, defaults) | `core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
@@ -126,7 +127,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status |
 |---|---|
 | LM evaluation | Done |
-| Metrics for other task types, error analysis, model comparison | Missing |
+| Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view |
 | Model registry | Missing |
 | Export formats | Partial: Hugging Face and torch formats work; the ONNX exporter in `core/deployment/onnx.py` is legacy and untested |
 | API deployment (Docker) | Done |

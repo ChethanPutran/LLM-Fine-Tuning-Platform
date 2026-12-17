@@ -1,0 +1,232 @@
+"""Load and run a model trained from a Model Studio graph (``model_format: mgir-pytorch``).
+
+Standalone on purpose: it imports only numpy, torch, safetensors and Pillow, never ``backend``. The deployment image
+copies this file next to its server, so evaluation here and predictions in the container turn raw inputs into tensors
+with the same code.
+
+A trained model folder holds ``model.py`` (generated), ``weights.safetensors``, ``spec.json`` (inputs, classes,
+standardisation) and ``metrics.json``. An optimized copy adds ``optimization.json``:
+
+    pruned               weights.safetensors with zeroed weights
+    half_precision       weights.safetensors in bfloat16 (run in float32)
+    quantized_state_dict weights.quantized.pt: the state dict of a dynamically int8-quantized model, loaded with
+                         ``torch.load(weights_only=True)`` into a freshly quantized module (no pickled classes)
+"""
+
+from __future__ import annotations
+
+import json
+import types
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+FORMAT = "mgir-pytorch"
+SPEC_FILE = "spec.json"
+MODEL_FILE = "model.py"
+WEIGHTS_FILE = "weights.safetensors"
+QUANTIZED_FILE = "weights.quantized.pt"
+OPTIMIZATION_FILE = "optimization.json"
+METRICS_FILES = ("metrics.json", "source_metrics.json")
+GRAYSCALE_CHANNELS = 1
+
+
+class GraphInputError(ValueError):
+    """Inputs that do not match what the model was trained on."""
+
+
+def is_graph_model(path: str | Path) -> bool:
+    p = Path(path)
+    return (p / SPEC_FILE).is_file() and (p / MODEL_FILE).is_file()
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def training_metrics(model_dir: str | Path) -> dict[str, Any]:
+    """The training result saved with the model (``source_metrics.json`` for an optimized copy)."""
+    for name in METRICS_FILES:
+        found = read_json(Path(model_dir) / name)
+        if found:
+            return found
+    return {}
+
+
+def build_model(model_dir: str | Path) -> Any:
+    """Instantiate the generated module with fresh weights."""
+    source = (Path(model_dir) / MODEL_FILE).read_text(encoding="utf-8")
+    module = types.ModuleType("mgir_model")
+    exec(compile(source, f"<mgir:{MODEL_FILE}>", "exec"), module.__dict__)  # code the platform generated
+    return module.build_model()
+
+
+def linear_layer_names(model: Any) -> list[str]:
+    from torch import nn
+
+    return [name for name, m in model.named_modules() if isinstance(m, nn.Linear)]
+
+
+def quantize_dynamic(model: Any, layers: Sequence[str]) -> Any:
+    import torch
+
+    quantize: Any = torch.ao.quantization.quantize_dynamic  # untyped in torch
+    return quantize(model, set(layers), dtype=torch.qint8)
+
+
+def image_array(img: Any, size: Sequence[int]) -> np.ndarray:
+    """A PIL image as a float32 ``[C, H, W]`` array in ``[0, 1]``, resized to ``size`` (``[C, H, W]``)."""
+    channels, height, width = (int(v) for v in size)
+    mode = "L" if channels == GRAYSCALE_CHANNELS else "RGB"
+    arr = np.asarray(img.convert(mode).resize((width, height)), dtype=np.float32) / 255.0
+    return arr[None] if channels == GRAYSCALE_CHANNELS else arr.transpose(2, 0, 1)
+
+
+@dataclass
+class GraphModel:
+    model: Any
+    spec: dict[str, Any]
+    info: dict[str, Any] = field(default_factory=dict)
+    directory: Path = Path()
+
+    @property
+    def task(self) -> str:
+        return str(self.spec.get("task", "regression"))
+
+    @property
+    def classes(self) -> list[str]:
+        return list(self.spec.get("classes") or [])
+
+    @property
+    def kind(self) -> str:
+        return str(self.spec.get("kind", "tabular"))
+
+    def parameters(self) -> int:
+        return sum(p.numel() for p in self.model.parameters()) + sum(
+            int(w.numel()) for _, w in _packed_weights(self.model)
+        )
+
+    def example_input(self, batch: int = 1) -> Any:
+        import torch
+
+        if self.kind == "image_folder":
+            return torch.rand(batch, *[int(v) for v in self.spec["image_size"]])
+        return torch.randn(batch, len(self.spec.get("features") or []))
+
+    def standardise(self, x: np.ndarray) -> np.ndarray:
+        mean, std = self.spec.get("mean"), self.spec.get("std")
+        if mean and std:
+            x = (x - np.asarray(mean, dtype=np.float32)) / np.asarray(std, dtype=np.float32)
+        return x.astype(np.float32)
+
+    def tabular_array(self, rows: Sequence[Any]) -> np.ndarray:
+        """Rows as dicts keyed by feature name, or as lists in feature order; standardised like training."""
+        features = list(self.spec.get("features") or [])
+        if self.kind != "tabular":
+            raise GraphInputError("This model takes images, not table rows")
+        out = np.empty((len(rows), len(features)), dtype=np.float32)
+        for i, row in enumerate(rows):
+            if isinstance(row, dict):
+                missing = [f for f in features if f not in row]
+                if missing:
+                    raise GraphInputError(f"Row {i} is missing feature(s): {', '.join(missing[:8])}")
+                values = [row[f] for f in features]
+            else:
+                values = list(row)
+                if len(values) != len(features):
+                    raise GraphInputError(f"Row {i} has {len(values)} values; the model needs {len(features)}")
+            try:
+                out[i] = np.asarray(values, dtype=np.float32)
+            except (TypeError, ValueError) as exc:
+                raise GraphInputError(f"Row {i} has a non-numeric value: {exc}") from exc
+        if np.isnan(out).any():
+            raise GraphInputError("Inputs contain missing values")
+        return self.standardise(out)
+
+    def image_array(self, images: Sequence[Any]) -> np.ndarray:
+        """PIL images as a ``[N, C, H, W]`` array, preprocessed like training."""
+        if self.kind != "image_folder":
+            raise GraphInputError("This model takes table rows, not images")
+        size = self.spec["image_size"]
+        return np.stack([image_array(img, size) for img in images]) if images else np.empty((0, *size), np.float32)
+
+    def forward(self, x: np.ndarray, batch_size: int = 256) -> Any:
+        import torch
+
+        outs = []
+        with torch.no_grad():
+            for start in range(0, len(x), batch_size):
+                outs.append(self.model(torch.from_numpy(x[start : start + batch_size])).float())
+        return torch.cat(outs) if outs else torch.empty(0)
+
+    def predictions(self, outputs: Any, top_k: int = 3) -> list[dict[str, Any]]:
+        if self.task == "classification":
+            probs = outputs.softmax(dim=-1)
+            k = max(1, min(top_k, probs.shape[-1]))
+            top = probs.topk(k, dim=-1)
+            return [
+                {
+                    "label": self.classes[int(idx[0])],
+                    "score": round(float(val[0]), 6),
+                    "top": [
+                        {"label": self.classes[int(i)], "score": round(float(v), 6)}
+                        for v, i in zip(val, idx, strict=True)
+                    ],
+                }
+                for val, idx in zip(top.values, top.indices, strict=True)
+            ]
+        return [{"value": float(v)} for v in outputs.reshape(len(outputs), -1)[:, 0]]
+
+    def predict_rows(self, rows: Sequence[Any], top_k: int = 3) -> list[dict[str, Any]]:
+        return self.predictions(self.forward(self.tabular_array(rows)), top_k)
+
+    def predict_images(self, images: Sequence[Any], top_k: int = 3) -> list[dict[str, Any]]:
+        return self.predictions(self.forward(self.image_array(images)), top_k)
+
+
+def _packed_weights(model: Any) -> list[tuple[str, Any]]:
+    """Weights of dynamically quantized Linear layers (they are not ``parameters()``)."""
+    out = []
+    for name, m in model.named_modules():
+        weight = getattr(m, "weight", None)
+        if callable(weight) and "quantized" in type(m).__module__:
+            out.append((name, weight()))
+    return out
+
+
+def load(model_dir: str | Path) -> GraphModel:
+    """Load a trained (or optimized) graph model in eval mode."""
+    import torch
+    from safetensors.torch import load_file
+
+    model_dir = Path(model_dir)
+    if not is_graph_model(model_dir):
+        raise GraphInputError(f"{model_dir} is not a Model Studio graph model (no {SPEC_FILE} / {MODEL_FILE})")
+    spec = read_json(model_dir / SPEC_FILE)
+    info = read_json(model_dir / OPTIMIZATION_FILE)
+    model = build_model(model_dir)
+    if info.get("format") == "quantized_state_dict":
+        model = quantize_dynamic(model, info.get("layers") or [])
+        state = torch.load(model_dir / info.get("file", QUANTIZED_FILE), weights_only=True, map_location="cpu")
+    else:
+        state = load_file(str(model_dir / WEIGHTS_FILE))
+        state = {k: v.float() if v.is_floating_point() else v for k, v in state.items()}
+    model.load_state_dict(state)
+    return GraphModel(model.eval(), spec, info, model_dir)
+
+
+def latency_ms(gm: GraphModel, batch: int = 32, runs: int = 5) -> float:
+    import time
+
+    import torch
+
+    x = gm.example_input(batch)
+    with torch.no_grad():
+        gm.model(x)
+        t = time.perf_counter()
+        for _ in range(runs):
+            gm.model(x)
+    return round(1000 * (time.perf_counter() - t) / runs, 3)
