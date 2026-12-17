@@ -8,10 +8,10 @@ Turn collected documents into a training-ready text dataset:
               for "en"), exact and near-duplicate removal (word shingles)
 3. enrich     keywords and capitalised-phrase entities in metadata (optional)
 4. chunk      split long documents into overlapping word windows
-5. split      train / validation, by document so chunks of one document
+5. split      train / validation / test, by document so chunks of one document
               never land in both
 
-Output: a directory with train.jsonl, validation.jsonl and stats.json.
+Output: a directory with train.jsonl, validation.jsonl, test.jsonl (when test_split > 0) and stats.json.
 """
 
 from __future__ import annotations
@@ -48,6 +48,8 @@ also more most other some any each many much one two over very about after befor
 )
 
 
+MAX_HELD_OUT = 0.9  # validation_split + test_split must stay below this
+
 @dataclass
 class PreprocessOptions:
     clean_method: str = "standard"  # standard | advanced (also drops boilerplate lines)
@@ -64,6 +66,7 @@ class PreprocessOptions:
     chunk_size_words: int = 200
     chunk_overlap_words: int = 20
     validation_split: float = 0.1
+    test_split: float = 0.0  # held out for evaluation only; training never reads it
     seed: int = 42
     text_field: str | None = None
 
@@ -80,6 +83,7 @@ class PreprocessStats:
     truncated: int = 0
     train_chunks: int = 0
     validation_chunks: int = 0
+    test_chunks: int = 0
     input_characters: int = 0
     output_characters: int = 0
     sources: dict[str, int] = field(default_factory=dict)
@@ -260,34 +264,51 @@ def preprocess(
             f"other language: {stats.wrong_language}). Lower min_doc_length or collect more data."
         )
 
-    report(75, "Chunking and splitting train/validation")
+    if opts.validation_split + opts.test_split >= MAX_HELD_OUT:
+        raise ValueError(
+            f"validation_split + test_split is {opts.validation_split + opts.test_split:g}; keep it below "
+            f"{MAX_HELD_OUT} so there is data left to train on"
+        )
+    report(75, "Chunking and splitting train/validation/test")
     rng = random.Random(opts.seed)
     order = list(range(len(kept)))
     rng.shuffle(order)
-    n_val = 0
-    if opts.validation_split > 0 and len(kept) >= 2:
-        n_val = max(1, round(len(kept) * opts.validation_split))
-    val_ids = set(order[:n_val])
+    held = {"validation": opts.validation_split, "test": opts.test_split}
+    counts = {name: max(1, round(len(kept) * frac)) if frac > 0 else 0 for name, frac in held.items()}
+    while counts["validation"] + counts["test"] > len(kept) - 1 and any(counts.values()):  # keep one training doc
+        name = "test" if counts["test"] >= counts["validation"] else "validation"
+        counts[name] -= 1
+    split_of = {i: "validation" for i in order[: counts["validation"]]}
+    split_of.update({i: "test" for i in order[counts["validation"] : counts["validation"] + counts["test"]]})
 
     splits: dict[str, list[dict[str, Any]]] = {"train": [], "validation": []}
+    if opts.test_split > 0:
+        splits["test"] = []
     for idx, doc in enumerate(kept):
-        split = "validation" if idx in val_ids else "train"
+        split = split_of.get(idx, "train")
         for c, chunk in enumerate(chunk_words(doc["content"], opts.chunk_size_words, opts.chunk_overlap_words)):
             splits[split].append({**doc, "content": chunk, "chunk": c, "doc_id": doc["id"], "id": f"{doc['id']}-{c}"})
             stats.output_characters += len(chunk)
     stats.train_chunks = len(splits["train"])
     stats.validation_chunks = len(splits["validation"])
+    stats.test_chunks = len(splits.get("test", []))
 
     output_dir.mkdir(parents=True, exist_ok=True)
     for split, rows in splits.items():
         write_jsonl(rows, output_dir / SPLIT_FILES[split])
     summary = {"options": asdict(opts), "stats": asdict(stats)}
     (output_dir / "stats.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    report(95, f"Wrote {stats.train_chunks} train / {stats.validation_chunks} validation chunks")
+    report(
+        95,
+        f"Wrote {stats.train_chunks} train / {stats.validation_chunks} validation"
+        + (f" / {stats.test_chunks} test" if "test" in splits else "")
+        + " chunks",
+    )
     return {
         "output_path": str(output_dir),
         "train_path": str(output_dir / SPLIT_FILES["train"]),
         "validation_path": str(output_dir / SPLIT_FILES["validation"]),
+        **({"test_path": str(output_dir / SPLIT_FILES["test"])} if "test" in splits else {}),
         "stats": asdict(stats),
         "samples": [r["content"][:300] for r in splits["train"][:3]],
     }

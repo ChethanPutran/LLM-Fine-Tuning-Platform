@@ -47,10 +47,10 @@ Rules:
 - [ ] Resume a stopped training step from its last checkpoint.
 
 ## Data (d11)
-- [ ] Test split in preprocessing (ISS-0013).
-- [ ] Dataset upload screen (the `POST /preprocessing/upload` endpoint exists).
-- [ ] Import from the Hugging Face Hub as a data-collection source.
-- [ ] Show `stats.json` (document counts, duplicates removed, lengths) in the step details.
+- [x] Test split in preprocessing (ISS-0013). Branch `feat/data-stages`.
+- [x] Dataset upload screen (the `POST /preprocessing/upload` endpoint exists). `/datasets` page and API. Branch `feat/data-stages`.
+- [x] Import from the Hugging Face Hub as a data-collection source (`huggingface`, dataset viewer API). Branch `feat/data-stages`.
+- [x] Show `stats.json` (document counts, duplicates removed, lengths) in the step details. Branch `feat/data-stages`.
 
 ## Evaluation and deployment (d07, d18)
 - [ ] Batch inference stage (run a deployed or stored model over a dataset).

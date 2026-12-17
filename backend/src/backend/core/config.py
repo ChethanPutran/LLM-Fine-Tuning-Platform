@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # Set true only to crawl an intranet you trust.
     SCRAPER_ALLOW_PRIVATE_NETWORKS: bool = False
 
+    # Largest dataset upload (and the largest a zip may unpack to), in MB (ISS-0026).
+    MAX_UPLOAD_MB: int = 1024
+
     # ---------------------------------------------------------
     # Spark
     # ---------------------------------------------------------

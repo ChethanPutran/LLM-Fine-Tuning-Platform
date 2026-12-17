@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 TEXT_FIELDS = ("content_clean", "content", "text", "body", "document")
-SPLIT_FILES = {"train": "train.jsonl", "validation": "validation.jsonl"}
+SPLIT_FILES = {"train": "train.jsonl", "validation": "validation.jsonl", "test": "test.jsonl"}
 DATA_SUFFIXES = {".json", ".jsonl", ".parquet", ".csv", ".txt"}
 
 

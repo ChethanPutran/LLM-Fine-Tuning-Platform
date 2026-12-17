@@ -157,6 +157,27 @@ class APIService {
     });
   }
 
+  // ---- Datasets (uploads) ----
+
+  uploadDataset(file, onProgress) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.request('/datasets/upload', {
+      method: 'POST',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0),
+    });
+  }
+
+  listDatasets() {
+    return this.request('/datasets');
+  }
+
+  deleteDataset(id) {
+    return this.request(`/datasets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   getPreprocessingStatus(jobId) {
     return this.request(`/preprocessing/status/${jobId}`);
   }

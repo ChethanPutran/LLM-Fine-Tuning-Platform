@@ -20,6 +20,7 @@ import {
   Dashboard as DashboardIcon,
   Settings as SettingsIcon,
   AccountTree as ModelStudioIcon,
+  Storage as DatasetsIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -28,6 +29,7 @@ const drawerWidth = 240;
 const menuItems = [
   { text: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard' },
   { text: 'Model Studio', icon: <ModelStudioIcon />, path: '/studio/models' },
+  { text: 'Datasets', icon: <DatasetsIcon />, path: '/datasets' },
   { text: 'Settings',  icon: <SettingsIcon />,  path: '/settings'  },
 ];
 

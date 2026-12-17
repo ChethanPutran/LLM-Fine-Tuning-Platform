@@ -15,6 +15,7 @@ from backend.api.routes import (
 )
 from backend.api.routes import tokenization
 from backend.api.routes import model_studio as model_studio_routes
+from backend.api.routes import datasets as datasets_routes
 from backend.core import auth
 from backend.core.auth import TokenAuthMiddleware
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
@@ -98,6 +99,7 @@ app.add_middleware(
 # Include routers
 app.include_router(data_collection.router, prefix=settings.API_V1_PREFIX)
 app.include_router(preprocessing.router, prefix=settings.API_V1_PREFIX)
+app.include_router(datasets_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(tokenization.router, prefix=settings.API_V1_PREFIX)
 app.include_router(training.router, prefix=settings.API_V1_PREFIX)
 app.include_router(finetuning.router, prefix=settings.API_V1_PREFIX)

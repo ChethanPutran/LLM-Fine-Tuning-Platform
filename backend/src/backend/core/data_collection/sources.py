@@ -1035,6 +1035,102 @@ class OpenLibraryScraper(SourceScraper):
         await self.fetch_each(works, fetch)
 
 
+# ---------------------------------------------------------------------------
+# Hugging Face Hub (dataset viewer API: no download of whole datasets)
+# ---------------------------------------------------------------------------
+
+
+HF_ROWS_PAGE = 100  # the viewer API's maximum page size
+
+
+class HuggingFaceScraper(SourceScraper):
+    """Rows of a Hub dataset as documents, read page by page through the dataset viewer API.
+
+    Settings: ``hf_dataset`` (empty = the most downloaded dataset matching the topic), ``hf_config`` (empty = the
+    first), ``hf_split`` (default train) and ``hf_text_field`` (empty = the string column with the longest text).
+    Only datasets the viewer supports (public, Parquet-converted) can be imported.
+    """
+
+    id, name, kind = "huggingface", "Hugging Face Hub", "dataset"
+    min_chars = 50
+    HUB = "https://huggingface.co/api/datasets"
+    VIEWER = "https://datasets-server.huggingface.co"
+
+    async def _find_dataset(self) -> str:
+        wanted = str(self.ctx.settings.get("hf_dataset") or "").strip()
+        if wanted:
+            return wanted
+        await self.report(activity=f'Searching the Hub for datasets about "{self.ctx.topic}"')
+        hits, _ = await self.http.request(
+            self.HUB, as_json=True, params={"search": self.ctx.topic, "sort": "downloads", "limit": 10}
+        )
+        for hit in hits or []:
+            dataset = str(hit.get("id", ""))
+            if dataset and not hit.get("gated") and not hit.get("private"):
+                return dataset
+        raise ValueError(f'No public Hugging Face dataset matches "{self.ctx.topic}"; set hf_dataset')
+
+    async def _config_and_split(self, dataset: str) -> tuple[str, str]:
+        data, _ = await self.http.request(f"{self.VIEWER}/splits", as_json=True, params={"dataset": dataset})
+        splits = [(s["config"], s["split"]) for s in data.get("splits", [])]
+        if not splits:
+            raise ValueError(f"{dataset}: {data.get('error') or 'the dataset viewer has no splits for it'}")
+        config = str(self.ctx.settings.get("hf_config") or "") or splits[0][0]
+        split = str(self.ctx.settings.get("hf_split") or "train")
+        if (config, split) not in splits:
+            available = ", ".join(f"{c}/{s}" for c, s in splits[:12])
+            raise ValueError(f"{dataset} has no {config}/{split}; available: {available}")
+        return config, split
+
+    def _text_column(self, rows: list[dict[str, Any]]) -> str:
+        wanted = str(self.ctx.settings.get("hf_text_field") or "")
+        if wanted:
+            return wanted
+        lengths: dict[str, int] = {}
+        for row in rows:
+            for key, value in row.items():
+                if isinstance(value, str):
+                    lengths[key] = lengths.get(key, 0) + len(value)
+        if not lengths:
+            raise ValueError("The dataset has no text columns; set hf_text_field")
+        return max(lengths, key=lambda k: lengths[k])
+
+    async def collect(self) -> None:
+        dataset = await self._find_dataset()
+        config, split = await self._config_and_split(dataset)
+        await self.report(f"Importing {dataset} ({config}/{split})", state=FETCHING)
+        column = ""
+        offset = 0
+        while await self.has_capacity():
+            await self.checkpoint()
+            page, _ = await self.http.request(
+                f"{self.VIEWER}/rows",
+                as_json=True,
+                params={"dataset": dataset, "config": config, "split": split, "offset": offset, "length": HF_ROWS_PAGE},
+            )
+            rows = [r.get("row", {}) for r in page.get("rows", [])]
+            if not rows:
+                break
+            column = column or self._text_column(rows)
+            if column not in rows[0]:
+                raise ValueError(f"{dataset} has no column {column!r}; columns: {', '.join(rows[0])}")
+            await self.report(activity=f"Rows {offset}-{offset + len(rows)} of {dataset}", inc_attempted=len(rows))
+            url = f"https://huggingface.co/datasets/{dataset}"
+            for i, row in enumerate(rows):
+                text = row.get(column)
+                if not isinstance(text, str):
+                    continue
+                meta = {"title": f"{dataset} #{offset + i}", "url": url, "dataset": dataset, "config": config,
+                        "split": split, "row": offset + i}
+                await self.add_document(text, meta, f"hf:{dataset}/{config}/{split}/{offset + i}")
+                if not await self.has_capacity():
+                    return
+            offset += len(rows)
+            if offset >= int(page.get("num_rows_total") or 0):
+                break
+
+
 SCRAPER_CLASSES = {
-    cls.id: cls for cls in (WikipediaScraper, ArxivScraper, WebScraper, GutenbergScraper, OpenLibraryScraper)
+    cls.id: cls
+    for cls in (WikipediaScraper, ArxivScraper, WebScraper, GutenbergScraper, OpenLibraryScraper, HuggingFaceScraper)
 }

@@ -1,18 +1,16 @@
 # app/api/routes/preprocessing.py
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
-from typing import Optional, Dict, Any, List
-from pydantic import BaseModel, Field
+from typing import Optional, Dict, Any
 import json
-import os
 import logging
-from uuid import uuid4
 
-from backend.core.config import settings
 from backend.common.job_models import PreprocessingConfig
 from backend.dependencies.controller import get_preprocessing_controller
 from backend.controllers.preprocessing_controller import PreprocessingController
 from backend.api.models import StartPreprocessingRequest
+from backend.api.routes.datasets import get_dataset_controller
+from backend.core.datasets.store import DatasetError, DatasetTooLargeError
 
 logger = logging.getLogger(__name__)
 
@@ -77,20 +75,9 @@ async def upload_and_preprocess(
         config_dict = json.loads(config)
         config_obj = PreprocessingConfig(**config_dict)
         
-        # Save uploaded file
-        upload_dir = os.path.join(settings.DATA_STORAGE_PATH, "uploads")
-        os.makedirs(upload_dir, exist_ok=True)
-        
-        # Generate unique filename
-        file_ext = os.path.splitext(file.filename)[1]
-        unique_filename = f"{uuid4()}{file_ext}"
-        file_path = os.path.join(upload_dir, unique_filename)
-        
-        content = await file.read()
-        
-        with open(file_path, "wb") as f:
-            f.write(content)
-        
+        # Streamed to disk under the size limit, like /datasets/upload (ISS-0026)
+        file_path = (await get_dataset_controller().upload(file))["path"]
+
         # Create job
         result = await controller.add_job(
             input_path=file_path,
@@ -111,6 +98,10 @@ async def upload_and_preprocess(
         
     except json.JSONDecodeError as e:
         raise HTTPException(status_code=400, detail=f"Invalid JSON config: {e}")
+    except DatasetTooLargeError as e:
+        raise HTTPException(status_code=413, detail=str(e)) from e
+    except DatasetError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to upload and preprocess: {e}")
         raise HTTPException(status_code=500, detail=str(e))

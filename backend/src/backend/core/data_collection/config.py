@@ -28,7 +28,7 @@ class BookScraperConfig(BaseModel):
 
 
 # Scrapers that can run in one collection job (see sources.py).
-AVAILABLE_SOURCES = ("wikipedia", "arxiv", "web", "gutenberg", "openlibrary")
+AVAILABLE_SOURCES = ("wikipedia", "arxiv", "web", "gutenberg", "openlibrary", "huggingface")
 
 # What the legacy single `source` value expands to when `sources` is empty.
 SOURCE_ALIASES = {
@@ -36,7 +36,9 @@ SOURCE_ALIASES = {
     "book": ["gutenberg", "openlibrary"],
     "books": ["gutenberg", "openlibrary"],
     "academic": ["arxiv"],
-    "all": list(AVAILABLE_SOURCES),
+    "all": [s for s in AVAILABLE_SOURCES if s != "huggingface"],  # a dataset import is chosen explicitly
+    "huggingface": ["huggingface"],
+    "hf": ["huggingface"],
 }
 
 
@@ -53,6 +55,10 @@ class DataCollectionConfig(BaseModel):
     max_depth: int = Field(default=1, ge=1, le=5, description="Web crawl depth (1 = search results only)")
     max_concurrency: int = Field(default=3, ge=1, le=16, description="Parallel requests per scraper")
     requests_per_second: float = Field(default=2.0, gt=0, le=20, description="Rate limit per scraper")
+    hf_dataset: str = Field(default="", description="Hugging Face dataset id, e.g. 'stanfordnlp/imdb' (empty = search the Hub for the topic)")
+    hf_config: str = Field(default="", description="Dataset configuration (subset); empty = the first one")
+    hf_split: str = Field(default="train", description="Split to import")
+    hf_text_field: str = Field(default="", description="Column holding the text; empty = the longest text column")
     additional_params: Dict[str, Any] = Field(default_factory=dict)
     scraper_config: BaseConfig = Field(description="Configuration for the scraper to use in data collection",
                                        default_factory=BaseConfig)

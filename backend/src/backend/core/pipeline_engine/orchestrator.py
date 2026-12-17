@@ -593,6 +593,7 @@ class PipelineOrchestrator:
                         if isinstance(output.get(k), str)},
             "resolved_inputs": meta.get("resolved_inputs"),
             "metric_series": meta.get(METRIC_SERIES_KEY) or [],
+            "stats": output["stats"] if isinstance(output.get("stats"), dict) else None,
             "node_id": node.id,
             "name": node.name,
             "type": node.type.value,

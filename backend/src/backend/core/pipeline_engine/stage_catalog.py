@@ -55,6 +55,7 @@ def _data_collection() -> dict[str, Any]:
         "academic": "academic papers",
         "web": "search + crawl",
         "book": "books",
+        "dataset": "dataset import",
     }
     sources = [_opt(sid, f"{cls.name} ({kind_label.get(cls.kind, cls.kind)})") for sid, cls in SCRAPER_CLASSES.items()]
     default_sources = [s for s in ("wikipedia", "arxiv", "web") if s in SCRAPER_CLASSES]
@@ -102,6 +103,16 @@ def _data_collection() -> dict[str, Any]:
                 max=20,
                 default=_default(C, "requests_per_second"),
             ),
+            *[
+                _field(key, label, "text", default=_default(C, key), placeholder=hint,
+                       helperText=C.model_fields[key].description, showWhen={"sources": ["huggingface"]})
+                for key, label, hint in (
+                    ("hf_dataset", "Hugging Face dataset", "e.g. stanfordnlp/imdb"),
+                    ("hf_config", "Dataset configuration", "first one"),
+                    ("hf_split", "Split", "train"),
+                    ("hf_text_field", "Text column", "longest text column"),
+                )
+            ],
         ],
     }
 
@@ -142,6 +153,15 @@ def _preprocessing() -> dict[str, Any]:
                 max=0.5,
                 step=0.05,
                 default=_default(C, "validation_split"),
+            ),
+            _field(
+                "test_split",
+                "Test split (evaluation only)",
+                "slider",
+                min=0,
+                max=0.4,
+                step=0.05,
+                default=_default(C, "test_split"),
             ),
         ],
         "advancedFields": [

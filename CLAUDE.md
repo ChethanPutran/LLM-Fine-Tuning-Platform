@@ -121,7 +121,8 @@ backend/
     core/pipeline_engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
                                 handlers/ (one per stage, registry.py)
     core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
-    core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
+    core/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
+    core/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
     core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)
                                 graph_runtime (standalone loader, copied into the server image), evaluate, optimize
