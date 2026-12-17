@@ -63,8 +63,8 @@ modular system with:
 ### Data Layer
 - Data collection via **web scraping** (generic web scraper + book scraper) or file
   upload, with a factory pattern for adding sources.
-- **PySpark-based preprocessing**: text cleaning/normalization, deduplication, and
-  knowledge extraction, scalable through a Spark master/worker setup.
+- **Preprocessing**: text cleaning/normalization, deduplication and filtering
+  (`core/lm/preprocess.py`).
 - Retrieval-Augmented Generation (RAG) prototype using **FAISS** dense vector search
   with sentence-transformers embeddings.
 
@@ -77,7 +77,7 @@ modular system with:
 | Frontend   | React 19, Vite 8, Material UI 6, React Flow 11, Recharts, socket.io-client |
 | Backend    | Python 3.12+, FastAPI, Uvicorn, Pydantic v2, WebSockets |
 | ML/NLP     | peft, datasets, tokenizers, sentencepiece, sentence-transformers, faiss-cpu, rouge-score, scikit-learn |
-| Processing | PySpark, pandas, NumPy, BeautifulSoup4, aiohttp |
+| Processing | pandas, NumPy, BeautifulSoup4, aiohttp |
 | Serving    | ONNX Runtime, TorchServe, TensorFlow Serving |
 | Infra      | PostgreSQL (SQLAlchemy/asyncpg/Alembic), Redis, Celery, Docker, Docker Compose |
 | Tracking   | MLflow (experiment tracking hooks) |
@@ -100,7 +100,7 @@ modular system with:
 │   │   ├── core/
 │   │   │   ├── data_collection/    # Web/book scrapers + factory
 │   │   │   ├── datasets/           # Dataset loading abstraction
-│   │   │   ├── preprocessing/      # Spark cleaning, dedup, knowledge extraction
+│   │   │   ├── preprocessing/      # preprocessing config (work in core/lm/preprocess.py)
 │   │   │   ├── tokenization/       # BPE / WordPiece / SentencePiece + factory
 │   │   │   ├── models/             # BERT / BART / GPT / ViT / VLM wrappers + factory
 │   │   │   ├── finetuning/         # PEFT strategies (LoRA, prefix, adapter, full) + tasks
@@ -226,7 +226,7 @@ All REST routes are mounted under `/api/v1` (see `backend/src/backend/main.py`):
 | Router | Purpose |
 |--------|---------|
 | `/data-collection` | Create/track scraping & upload jobs |
-| `/preprocessing` | Spark cleaning/dedup jobs |
+| `/preprocessing` | Cleaning/dedup jobs |
 | `/tokenization` | Train/run BPE, WordPiece, SentencePiece tokenizers |
 | `/training` | Base-model training jobs |
 | `/finetuning` | PEFT fine-tuning jobs (LoRA, prefix, adapter, full) |
@@ -248,7 +248,7 @@ Interactive API docs are available at `/docs` when `DEBUG=true`.
   `default_settings.json`), managed through the Settings page and the
   `/settings` API, with automatic JSON backups under `config/backups/`.
 - Key environment variables: `ENVIRONMENT`, `DEBUG`, `DATABASE_URL`, `REDIS_URL`,
-  `SPARK_MASTER`, `CORS_ORIGINS`, `PIPELINE_WORKERS`.
+  `CORS_ORIGINS`, `PIPELINE_WORKERS`.
 - Frontend environment: `frontend/.env` (`REACT_APP_API_URL`, `REACT_APP_WS_URL`).
 
 ---

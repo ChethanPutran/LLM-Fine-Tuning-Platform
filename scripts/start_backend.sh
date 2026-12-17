@@ -53,15 +53,8 @@ TORCH_EXTRA="${TORCH_EXTRA:-cpu}"
 export ENVIRONMENT=development
 export DEBUG=true
 
-# Spark configuration
-export SPARK_LOCAL_IP=127.0.0.1
-export PYSPARK_SUBMIT_ARGS="--conf spark.ui.showConsoleProgress=false pyspark-shell"
-
 # Python path
 export PYTHONPATH="$BACKEND_DIR${PYTHONPATH:+:$PYTHONPATH}"
-
-# Spark configuration directory
-export SPARK_CONF_DIR="$BACKEND_DIR"
 
 # ------------------------------------------------------------
 # Create required directories

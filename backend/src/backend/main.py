@@ -52,9 +52,6 @@ async def lifespan(app: FastAPI):
     # Initialize database connections
     # await initialize_database(app)
     
-    # Initialize Spark session
-    # await initialize_spark(app)
-    
     # Load configurations
     await load_configurations(app)
     
@@ -185,32 +182,6 @@ async def initialize_database(app: FastAPI):
             logger.warning("Continuing without database connection")
 
 
-async def initialize_spark(app: FastAPI):
-    """
-    Initialize Spark session
-    """
-    try:
-        # Check if Spark is configured
-        if hasattr(settings, 'SPARK_MASTER') and settings.SPARK_MASTER:
-            from backend.core.preprocessing.spark_manager import SparkManager
-            
-            spark = SparkManager.get_session(
-                app_name=settings.SPARK_APP_NAME,
-                master=settings.SPARK_MASTER
-            )
-            app.state.spark = spark
-            logger.info("Spark session initialized")
-        else:
-            logger.warning("Spark not configured, skipping initialization")
-            
-    except Exception as e:
-        logger.error(f"Failed to initialize Spark: {str(e)}")
-        if settings.ENVIRONMENT == "production":
-            raise
-        else:
-            logger.warning("Continuing without Spark session")
-
-
 async def load_configurations(app: FastAPI):
     """
     Load additional configurations
@@ -249,11 +220,6 @@ async def cleanup_resources(app: FastAPI):
     if hasattr(app.state, 'db_engine'):
         await app.state.db_engine.dispose()
         logger.info("Database connections closed")
-    
-    # Stop Spark session
-    if hasattr(app.state, 'spark'):
-        app.state.spark.stop()
-        logger.info("Spark session stopped")
     
     # Clear job storage if exists
     if hasattr(app.state, 'jobs'):
