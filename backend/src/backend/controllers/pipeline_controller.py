@@ -139,6 +139,7 @@ class PipelineController(BaseController):
             "evaluation": NodeType.MODEL_EVALUATION.value,
             "optimization": NodeType.OPTIMIZATION.value,
             "deployment": NodeType.MODEL_DEPLOYMENT.value,
+            "batch_inference": NodeType.BATCH_INFERENCE.value,
         }.get(stage_type, stage_type)
 
     def _job_from_node(self, node: Dict[str, Any]):

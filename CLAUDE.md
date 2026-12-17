@@ -5,7 +5,8 @@
 A web platform for building language models end to end:
 
 data collection (parallel scrapers) → preprocessing → tokenizer training → training / fine-tuning (full or LoRA)
-→ evaluation → optimization (int8 quantization, pruning, bf16) → deployment as a Docker model server.
+→ evaluation → optimization (int8 quantization, pruning, bf16, ONNX for graph models) → deployment as a Docker model
+server, or batch inference over a dataset.
 
 The user composes stages into a pipeline in the React builder. The FastAPI backend runs it as a dependency graph, wires
 each step's inputs from upstream outputs, and streams progress. Runs, steps and individual scrapers can be paused, resumed
@@ -122,6 +123,7 @@ backend/
                                 handlers/ (one per stage, registry.py)
     core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
     core/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
+    core/inference/             batch inference: a stored model over a dataset → predictions.jsonl
     core/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
     core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)

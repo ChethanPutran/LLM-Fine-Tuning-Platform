@@ -33,6 +33,7 @@ NODE_OUTPUTS: Dict[str, Dict[str, str]] = {
     "optimization": {"model": "model_path", "optimized_model": "model_path"},
     "model_evaluation": {"report": "report_path"},
     "model_deployment": {"endpoint": "endpoint"},
+    "batch_inference": {"predictions": "output_path"},
 }
 
 # Builder output names (pipelineStages.js `produces[].kind`) -> generic kind.
@@ -51,6 +52,7 @@ INPUT_FIELDS: Dict[str, List[Tuple[str, str, bool]]] = {
                      ("config.dataset_path", "data", False)],
     "evaluation": [("config.model_path", "model", True), ("config.dataset_path", "data", True)],
     "deployment": [("config.model_path", "model", True)],
+    "batch_inference": [("config.model_path", "model", True), ("config.dataset_path", "data", True)],
 }
 
 # Kept for callers that still import it (pipelineStages.js produces keys).
@@ -62,6 +64,7 @@ STAGE_OUTPUT_KEYS = {
     "finetuning": {"finetuned_model": "model_path"},
     "optimization": {"optimized_model": "model_path"},
     "deployment": {"endpoint": "endpoint"},
+    "batch_inference": {"predictions": "output_path"},
 }
 
 

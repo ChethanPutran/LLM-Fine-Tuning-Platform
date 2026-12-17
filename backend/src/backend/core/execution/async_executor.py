@@ -79,7 +79,8 @@ class AsyncExecutor:
             "data_processing": JobType.DATA_PROCESSING,
             "model_training": JobType.TRAINING,
             "model_evaluation": JobType.EVALUATION,
-            "model_deployment": JobType.DEPLOYMENT
+            "model_deployment": JobType.DEPLOYMENT,
+            "batch_inference": JobType.BATCH_INFERENCE,
         }
         return mapping.get(node_type.value, JobType.DATA_PROCESSING)
     

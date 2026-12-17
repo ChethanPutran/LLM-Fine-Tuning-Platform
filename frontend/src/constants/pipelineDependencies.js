@@ -25,6 +25,7 @@ export const STAGE_IO = {
   finetuning:      { requires: ['model'],         produces: ['finetuned_model'] },
   optimization:    { requires: ['model'],         produces: ['optimized_model'] },
   deployment:      { requires: ['model'],         produces: ['endpoint'] },
+  batch_inference: { requires: ['model'],         produces: ['predictions'] },
 };
 
 /** Human-readable labels used in error messages. */
@@ -36,4 +37,5 @@ export const ARTIFACT_LABELS = {
   finetuned_model: 'a fine-tuned model',
   optimized_model: 'an optimized model',
   endpoint:        'a deployed endpoint',
+  predictions:     'predictions',
 };

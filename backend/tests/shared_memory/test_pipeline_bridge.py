@@ -18,6 +18,7 @@ import redis
 
 from backend.common.enums import NodeType
 from backend.common.job_models import (
+    BatchInferenceJob,
     DataCollectionJob,
     DeploymentJob,
     EvaluationJob,
@@ -143,6 +144,7 @@ def _proxy_job(node_id="n1"):
         OptimizationJob,
         DeploymentJob,
         EvaluationJob,
+        BatchInferenceJob,
     ],
 )
 def test_every_job_type_survives_serialization(job_cls):
