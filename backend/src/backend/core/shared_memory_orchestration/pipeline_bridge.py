@@ -113,6 +113,23 @@ def deserialize_job(payload: dict[str, Any]) -> Any:
     raise ValueError(f"Unknown job payload kind: {kind!r}")
 
 
+# Worker side: jobs this process is running, so a progress event can carry the job's chart series.
+_running_jobs: dict[str, Any] = {}
+
+
+def _apply_stage_status(local_job: Any, status: dict[str, Any] | None, series: list[Any] | None) -> None:
+    """Apply a worker's live stage status and metric series to the API's copy of the job (ISS-0040)."""
+    meta = getattr(local_job, "metadata", None)
+    if not isinstance(meta, dict):
+        return
+    if status:
+        meta["stage_status"] = status
+        if status.get("progress") is not None and hasattr(local_job, "progress"):
+            local_job.progress = status["progress"]
+    if series:
+        meta[METRIC_SERIES_KEY] = series
+
+
 def _sync_job(local_job: Any, remote_payload: dict[str, Any] | None) -> None:
     """Copy status/progress/result from the worker's job onto the local job."""
     if not remote_payload:
@@ -128,11 +145,9 @@ def _sync_job(local_job: Any, remote_payload: dict[str, Any] | None) -> None:
                 setattr(local_job, field, getattr(remote_job, field))
             except Exception:
                 pass
-    # The live chart series only arrives when the step ends in this mode (ISS-0040).
-    series = (getattr(remote_job, "metadata", None) or {}).get(METRIC_SERIES_KEY)
-    local_meta = getattr(local_job, "metadata", None)
-    if series and isinstance(local_meta, dict):
-        local_meta[METRIC_SERIES_KEY] = series
+    # The final chart series (live updates arrive as "stage" events while the step runs).
+    remote_meta = getattr(remote_job, "metadata", None) or {}
+    _apply_stage_status(local_job, None, remote_meta.get(METRIC_SERIES_KEY))
 
 
 # ---------------------------------------------------------------------------
@@ -163,6 +178,7 @@ class SharedMemoryNodeDispatcher:
         self.store: SharedMemoryStore | None = None
         self.coordinator: DistributedOrchestrationCoordinator | None = None
         self._progress_task: asyncio.Task | None = None
+        self._jobs: dict[str, Any] = {}  # job id -> the API's job, while its node runs remotely
 
     async def start(self) -> None:
         self.store = SharedMemoryStore(self.redis_url)
@@ -217,6 +233,7 @@ class SharedMemoryNodeDispatcher:
         await self.store.enqueue_task(task)
         logger.info("Dispatched %s node as task %s", node_type, task.task_id)
 
+        self._jobs[str(job.job_id)] = job
         try:
             if self.timeout_seconds:
                 final = await asyncio.wait_for(self._wait_for(task.task_id), self.timeout_seconds)
@@ -230,6 +247,8 @@ class SharedMemoryNodeDispatcher:
         except asyncio.CancelledError:
             await asyncio.shield(self._cancel(task.task_id))
             raise
+        finally:
+            self._jobs.pop(str(job.job_id), None)
 
         output = final.result or {}
         _sync_job(job, output.get("job"))
@@ -258,6 +277,24 @@ class SharedMemoryNodeDispatcher:
         except Exception:
             logger.exception("Failed to cancel shared-memory task %s", task_id)
 
+    async def _apply_stage_event(self, event: dict[str, Any]) -> None:
+        """A worker's step progress: update the API's job, then report it like a local step would."""
+        from backend.api.websocket import manager
+        from backend.core.pipeline_engine.handlers import base_handler
+
+        job_id, data = str(event.get("job_id")), event.get("data") or {}
+        job = self._jobs.get(job_id)
+        if job is not None:
+            _apply_stage_status(job, event.get("stage_status"), event.get("series"))
+        execution_id, node_id = event.get("execution_id"), event.get("node_id")
+        reporter = base_handler.stage_reporter
+        # A worker in this same process installs its publisher as the reporter; calling it would loop.
+        if reporter is not None and execution_id and not isinstance(getattr(reporter, "__self__", None),
+                                                                     RedisProgressPublisher):
+            await reporter(execution_id, node_id, job_id, data)
+        else:
+            await manager.notify_job_update(job_id, {"status": "running", **data})
+
     async def _forward_progress(self) -> None:
         """Relay worker progress messages to this process's WebSocket clients."""
         from backend.api.websocket import manager
@@ -271,7 +308,9 @@ class SharedMemoryNodeDispatcher:
                         continue
                     try:
                         event = json.loads(message["data"])
-                        if event.get("kind") == "broadcast":
+                        if event.get("kind") == "stage":
+                            await self._apply_stage_event(event.get("data") or {})
+                        elif event.get("kind") == "broadcast":
                             await manager.broadcast_to_all_clients(event.get("data") or {})
                         elif event.get("kind") == "execution":
                             await manager.notify_execution_update(event["id"], event.get("data") or {})
@@ -326,6 +365,14 @@ class RedisProgressPublisher:
     async def broadcast_to_all_clients(self, data: dict[str, Any]) -> None:
         self._publish("broadcast", "*", data)
 
+    async def stage_report(self, execution_id: str, node_id: str | None, job_id: str, data: dict[str, Any]) -> None:
+        """base_handler.stage_reporter in a worker: the step's progress plus its job's live status and series."""
+        meta = getattr(_running_jobs.get(job_id), "metadata", None) or {}
+        self._publish("stage", job_id, {
+            "execution_id": execution_id, "node_id": node_id, "job_id": job_id, "data": data,
+            "stage_status": meta.get("stage_status"), "series": list(meta.get(METRIC_SERIES_KEY) or []),
+        })
+
 
 def _run_handler_in_own_loop(execute: Callable[[Any], Any], job: Any) -> Any:
     """Run a (possibly async) handler to completion in the calling thread."""
@@ -349,7 +396,12 @@ def make_node_task_handler(handlers: dict[str, Any]):
             raise LookupError(f"This worker has no handler for node type {node_type!r}")
         job = deserialize_job(task.payload.get("job") or {})
         execute = getattr(handler, "execute", handler)
-        result = await asyncio.to_thread(_run_handler_in_own_loop, execute, job)
+        key = str(getattr(job, "job_id", ""))
+        _running_jobs[key] = job
+        try:
+            result = await asyncio.to_thread(_run_handler_in_own_loop, execute, job)
+        finally:
+            _running_jobs.pop(key, None)
         return {"result": to_json_safe(result), "job": serialize_job(job)}
 
     return run_node
@@ -383,7 +435,10 @@ def build_pipeline_worker(
         # to Redis for the API to forward instead.
         from backend.core.pipeline_engine.handlers import base_handler
 
-        base_handler.manager = RedisProgressPublisher(store.redis_url if store else None)
+        publisher = RedisProgressPublisher(store.redis_url if store else None)
+        base_handler.manager = publisher
+        # Step progress goes out as "stage" events, which the API applies to its job (ISS-0040).
+        base_handler.stage_reporter = publisher.stage_report
 
     worker = SharedMemoryWorker(
         store=store,

@@ -114,7 +114,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 |---|---|
 | Run history, step logs, progress (history persists across restarts in the run store, SQLite or Postgres, ISS-0004; step logs still live in Redis or memory) | Done |
 | Final metrics (loss, perplexity, samples) | Done |
-| Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (local mode live; shared-memory mode at step end, ISS-0040); no run comparison |
+| Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (live in local and shared-memory modes); no run comparison |
 | CPU and GPU monitoring per run | Missing |
 | Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab; no retention service or browser |
 | Hyperparameter comparison | Missing |
