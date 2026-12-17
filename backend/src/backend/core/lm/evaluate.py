@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Callable
@@ -11,9 +12,11 @@ from typing import Any
 from .corpus import load_texts, resolve_split
 from .trainer import generate_samples
 
+logger = logging.getLogger(__name__)
+
 
 def load_model_any(model_path: str):
-    """Load a model saved by training/fine-tuning (save_pretrained) or optimization (torch.save)."""
+    """Load a model saved by training/fine-tuning (save_pretrained) or by optimization."""
     import json
 
     import torch
@@ -25,7 +28,22 @@ def load_model_any(model_path: str):
         tok.pad_token = tok.eos_token or tok.unk_token
     info_file = path / "optimization.json"
     info = json.loads(info_file.read_text()) if info_file.exists() else {}
-    if info.get("format") == "torch_module":
+    if info.get("format") == "quantized_state_dict":
+        from .optimize import swap_conv1d
+
+        cfg = AutoConfig.from_pretrained(model_path)
+        masked = any(a.endswith("ForMaskedLM") for a in (cfg.architectures or []))
+        auto_class: Any = AutoModelForMaskedLM if masked else AutoModelForCausalLM  # from_config is untyped
+        model = auto_class.from_config(cfg)
+        if info.get("conv1d_as_linear"):
+            swap_conv1d(model)
+        quantize: Any = torch.ao.quantization.quantize_dynamic  # untyped in torch
+        model = quantize(model, set(info.get("layers") or []), dtype=torch.qint8)
+        model.load_state_dict(torch.load(path / info["file"], weights_only=True, map_location="cpu"))
+    elif info.get("format") == "torch_module":
+        # Older optimized models were whole pickled modules (ISS-0003). Only files this platform wrote get here;
+        # re-run optimization to get the safe format.
+        logger.warning("Loading a pickled model from %s; re-run optimization to replace it", path)
         model = torch.load(path / info["file"], weights_only=False, map_location="cpu")
     else:
         cfg = AutoConfig.from_pretrained(model_path)

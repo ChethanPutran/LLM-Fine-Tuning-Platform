@@ -8,7 +8,7 @@ Deploy a model as a Docker container serving HTTP:
     POST /predict     {"inputs": [rows]} or {"images": [base64]} (models trained from a Model Studio graph)
 
 The image pins the same torch/transformers versions as this backend, so models
-saved here (including pickled quantized modules) load identically inside it.
+saved here (including int8 state dicts) load identically inside it.
 The dependency layer comes first in the Dockerfile, so Docker caches it and
 later deployments only copy the model.
 """
@@ -46,7 +46,21 @@ if tok.pad_token is None:
     tok.pad_token = tok.eos_token or tok.unk_token
 info_path = MODEL_DIR / "optimization.json"
 info = json.loads(info_path.read_text()) if info_path.exists() else {}
-if info.get("format") == "torch_module":
+if info.get("format") == "quantized_state_dict":
+    # Rebuild the architecture, quantize the same layers, then load the int8 state dict without unpickling code.
+    cfg = AutoConfig.from_pretrained(MODEL_DIR)
+    masked = any(a.endswith("ForMaskedLM") for a in (cfg.architectures or []))
+    model = (AutoModelForMaskedLM if masked else AutoModelForCausalLM).from_config(cfg)
+    if info.get("conv1d_as_linear"):
+        from transformers.pytorch_utils import Conv1D
+        for module in list(model.modules()):
+            for child_name, child in list(module.named_children()):
+                if isinstance(child, Conv1D):
+                    lin = torch.nn.Linear(child.weight.shape[0], child.weight.shape[1])
+                    setattr(module, child_name, lin)
+    model = torch.ao.quantization.quantize_dynamic(model, set(info.get("layers") or []), dtype=torch.qint8)
+    model.load_state_dict(torch.load(MODEL_DIR / info["file"], weights_only=True, map_location="cpu"))
+elif info.get("format") == "torch_module":  # older platform output (a pickled module)
     model = torch.load(MODEL_DIR / info["file"], weights_only=False, map_location="cpu")
 else:
     cfg = AutoConfig.from_pretrained(MODEL_DIR)
@@ -63,6 +77,22 @@ if not summary_path.exists():
 SUMMARY = json.loads(summary_path.read_text()) if summary_path.exists() else {}
 
 app = FastAPI(title="LLM Platform model server")
+
+# Optional API key (ISS-0024): set API_KEY in the container to require it on every route but /health.
+_API_KEY = os.environ.get("API_KEY", "")
+
+
+@app.middleware("http")
+async def require_api_key(request, call_next):
+    if _API_KEY and request.url.path != "/health":
+        import hmac
+
+        given = request.headers.get("x-api-key") or request.headers.get("authorization", "").removeprefix("Bearer ")
+        if not hmac.compare_digest(given.encode(), _API_KEY.encode()):
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse({"detail": "Missing or wrong API key"}, status_code=401)
+    return await call_next(request)
 
 
 class GenerateRequest(BaseModel):
@@ -135,6 +165,8 @@ RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu 
 WORKDIR /app
 COPY server.py /app/server.py
 COPY model /app/model
+RUN useradd --create-home --uid 10001 model
+USER model
 EXPOSE {port}
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{port}/health')"
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
@@ -163,6 +195,22 @@ gm = graph_runtime.load(MODEL_DIR)
 TRAINED = graph_runtime.training_metrics(MODEL_DIR)
 STARTED = time.time()
 app = FastAPI(title="LLM Platform graph model server")
+
+# Optional API key (ISS-0024): set API_KEY in the container to require it on every route but /health.
+_API_KEY = os.environ.get("API_KEY", "")
+
+
+@app.middleware("http")
+async def require_api_key(request, call_next):
+    if _API_KEY and request.url.path != "/health":
+        import hmac
+
+        given = request.headers.get("x-api-key") or request.headers.get("authorization", "").removeprefix("Bearer ")
+        if not hmac.compare_digest(given.encode(), _API_KEY.encode()):
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse({"detail": "Missing or wrong API key"}, status_code=401)
+    return await call_next(request)
 
 
 class PredictRequest(BaseModel):
@@ -216,6 +264,8 @@ RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu 
 WORKDIR /app
 COPY graph_runtime.py server.py /app/
 COPY model /app/model
+RUN useradd --create-home --uid 10001 model
+USER model
 EXPOSE {port}
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{port}/health')"
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
@@ -239,16 +289,16 @@ def _client():
         ) from exc
 
 
-def _free_port(preferred: int | None = None) -> int:
+def _free_port(preferred: int | None = None, host: str = "127.0.0.1") -> int:
     if preferred:
         with socket.socket() as s:
             try:
-                s.bind(("0.0.0.0", preferred))
+                s.bind((host, preferred))
                 return preferred
             except OSError:
                 raise DeploymentError(f"Port {preferred} is already in use")
     with socket.socket() as s:
-        s.bind(("0.0.0.0", 0))
+        s.bind((host, 0))
         return s.getsockname()[1]
 
 
@@ -278,7 +328,16 @@ def build_context(model_path: str, context_dir: Path) -> Path:
     (context_dir / "server.py").write_text(server.lstrip(), encoding="utf-8")
     (context_dir / "Dockerfile").write_text(dockerfile.format(port=CONTAINER_PORT, **_versions()), encoding="utf-8")
     (context_dir / ".dockerignore").write_text("**/__pycache__\n", encoding="utf-8")
+    _world_readable(context_dir)
     return context_dir
+
+
+def _world_readable(root: Path) -> None:
+    """COPY keeps file modes; the server runs as a non-root user, so it must be able to read (not write) the model."""
+    for path in [root, *root.rglob("*")]:
+        if path.is_symlink():
+            continue
+        path.chmod(0o755 if path.is_dir() else 0o644)
 
 
 def deploy_model(
@@ -292,7 +351,11 @@ def deploy_model(
     report: Callable[[float, str], None] | None = None,
     should_stop: Callable[[], bool] = lambda: False,
     health_timeout: float = 180.0,
+    bind_address: str = "127.0.0.1",
+    api_key: str = "",
 ) -> dict[str, Any]:
+    """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
+    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token."""
     report = report or (lambda p, m: None)
     client = _client()
     short = deployment_id.replace("-", "")[:12]
@@ -322,7 +385,7 @@ def deploy_model(
     for i in range(max(1, replicas)):
         if should_stop():
             break
-        port = _free_port(host_port + i if host_port else None)
+        port = _free_port(host_port + i if host_port else None, bind_address)
         name = f"llm-model-{short}-{i}"
         try:
             client.containers.get(name).remove(force=True)
@@ -333,11 +396,11 @@ def deploy_model(
             tag,
             detach=True,
             name=name,
-            ports={f"{CONTAINER_PORT}/tcp": port},
+            ports={f"{CONTAINER_PORT}/tcp": (bind_address, port)},
             labels={LABEL: deployment_id, f"{LABEL}.replica": str(i)},
             mem_limit=memory_limit,
             nano_cpus=int(cpus * 1e9),
-            environment={"NUM_THREADS": str(max(1, int(cpus)))},
+            environment={"NUM_THREADS": str(max(1, int(cpus))), **({"API_KEY": api_key} if api_key else {})},
             restart_policy={"Name": "unless-stopped"},
         )
         containers.append(c)
@@ -359,7 +422,7 @@ def deploy_model(
                 pass
         for c in containers:
             c.reload()
-            if c.status in ("exited", "dead"):
+            if c.status in ("exited", "dead", "restarting") or c.attrs.get("RestartCount", 0) > 0:
                 logs = c.logs(tail=30).decode(errors="replace")
                 raise DeploymentError(f"Container {c.name} exited while starting:\n{logs}")
         time.sleep(2)
@@ -368,7 +431,8 @@ def deploy_model(
 
     info = {}
     try:
-        with urllib.request.urlopen(endpoints[0] + "/info", timeout=10) as r:
+        request = urllib.request.Request(endpoints[0] + "/info", headers={"X-API-Key": api_key} if api_key else {})
+        with urllib.request.urlopen(request, timeout=10) as r:
             info = json.loads(r.read())
     except Exception:
         pass
@@ -382,22 +446,25 @@ def deploy_model(
         "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports)],
         "model_info": info,
         "routes": ", ".join(f"POST {e}" for e in info.get("endpoints") or []),
-        "usage": usage(endpoints[0], model_path),
+        "usage": usage(endpoints[0], model_path, with_key=bool(api_key)),
         "build_context": str(ctx),
+        "bind_address": bind_address,
+        "api_key_required": bool(api_key),
     }
 
 
-def usage(endpoint: str, model_path: str) -> dict[str, str]:
-    """Example requests for the deployment summary."""
-    post = f"curl -X POST {endpoint}/{{path}} -H 'Content-Type: application/json' -d '{{body}}'"
-    out = {"health": f"curl {endpoint}/health", "info": f"curl {endpoint}/info"}
+def usage(endpoint: str, model_path: str, with_key: bool = False) -> dict[str, str]:
+    """Example requests for the deployment summary (``$API_KEY`` stands for the key when one is required)."""
+    key = ' -H "X-API-Key: $API_KEY"' if with_key else ""
+    post = f"curl -X POST {endpoint}/{{path}}{key} -H 'Content-Type: application/json' -d '{{body}}'"
+    out = {"health": f"curl {endpoint}/health", "info": f"curl{key} {endpoint}/info"}
     if not graph_runtime.is_graph_model(model_path):
         out["generate"] = post.format(path="generate", body=json.dumps({"prompt": "Hello", "max_new_tokens": 40}))
         return out
     spec = graph_runtime.read_json(Path(model_path) / graph_runtime.SPEC_FILE)
     if spec.get("kind") == "image_folder":
         out["predict"] = (
-            f"curl -X POST {endpoint}/predict -H 'Content-Type: application/json' "
+            f"curl -X POST {endpoint}/predict{key} -H 'Content-Type: application/json' "
             f'-d "{{\\"images\\": [\\"$(base64 -w0 image.png)\\"]}}"'
         )
     else:

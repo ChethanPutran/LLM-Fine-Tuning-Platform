@@ -7,12 +7,16 @@ Before a step runs, every input field of its job is resolved:
 * empty                           the nearest upstream step that produced
                                   the right kind of artifact (data, tokenizer,
                                   model), so a plain chain just works
-* anything else                   a literal path / model name, kept as is
+* anything else                   a literal path / model name, kept as is;
+                                  a path must lie under RUNTIME_PATH or an
+                                  INPUT_PATH_ROOTS folder (ISS-0027)
 """
 
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.utils.artifact_refs import parse_artifact_ref
@@ -63,6 +67,37 @@ STAGE_OUTPUT_KEYS = {
 
 class ArtifactResolutionError(ValueError):
     pass
+
+
+# Inputs that are always paths but are not wired from upstream steps.
+PATH_ONLY_FIELDS: dict[str, list[str]] = {
+    "training": ["config.resume_from"],
+}
+
+
+def _looks_like_path(value: str) -> bool:
+    """A literal that names a file or folder, as opposed to a hub model name such as ``org/model``."""
+    return value.startswith(("/", "./", "../", "~")) or os.path.isabs(value) or os.path.exists(value)
+
+
+def allowed_input_roots() -> list[Path]:
+    from backend.core.config import settings
+
+    return [Path(settings.RUNTIME_PATH).resolve(), *(Path(p).expanduser().resolve() for p in settings.INPUT_PATH_ROOTS)]
+
+
+def check_input_path(value: str, field: str = "input") -> None:
+    """Refuse a literal path outside the runtime folder and the configured input roots (ISS-0027)."""
+    from backend.core.config import settings
+
+    if not settings.INPUT_PATH_CHECK or not value or not _looks_like_path(value):
+        return
+    target = Path(value).expanduser().resolve()  # follows symlinks, so a link cannot point outside
+    roots = allowed_input_roots()
+    if not any(target == root or target.is_relative_to(root) for root in roots):
+        raise ArtifactResolutionError(
+            f"'{field}' points to {value}, outside the folders steps may read ({', '.join(map(str, roots))}). "
+            "Upload the data on the Datasets page, or add its folder to INPUT_PATH_ROOTS in backend/.env")
 
 
 def _get(obj: Any, path: str) -> Any:
@@ -133,6 +168,7 @@ def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
                 logger.info("Reference %s is not part of this pipeline; using the nearest upstream %s",
                             current, kind)
         elif current:
+            check_input_path(str(current), path)
             continue  # literal path or model name
         if value is None:
             for anc in ancestors:
@@ -147,6 +183,10 @@ def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
             continue
         _set(job, path, value)
         resolved[path] = value
+    for path in PATH_ONLY_FIELDS.get(job_type or "", []):
+        current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
+        if current:
+            check_input_path(str(current), path)
     return resolved
 
 

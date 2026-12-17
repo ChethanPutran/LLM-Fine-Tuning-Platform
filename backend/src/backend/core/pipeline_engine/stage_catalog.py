@@ -581,6 +581,18 @@ def _deployment() -> dict[str, Any]:
             _field("host_port", "Host port (empty = any free port)", "number", min=1024, max=65535),
             _field("memory_limit", "Memory limit per container", "text", default=_default(C, "memory_limit")),
             _field("cpus", "CPUs per container", "number", min=0.5, max=16, default=_default(C, "cpus")),
+            _field(
+                "bind_address",
+                "Reachable from",
+                "select",
+                default=_default(C, "bind_address"),
+                helperText=C.model_fields["bind_address"].description,
+                options=[_opt("127.0.0.1", "This machine only"), _opt("0.0.0.0", "Every network interface")],
+            ),
+            _field(
+                "require_api_key", "Require an API key", "boolean", default=_default(C, "require_api_key"),
+                helperText=C.model_fields["require_api_key"].description,
+            ),
         ],
     }
 

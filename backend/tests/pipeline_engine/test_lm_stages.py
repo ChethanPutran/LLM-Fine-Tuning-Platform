@@ -1,6 +1,7 @@
 """Stage building blocks: preprocessing, tokenizer, training, optimization, serving context, wiring."""
 
 import json
+import os
 
 import pytest
 
@@ -122,13 +123,40 @@ def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path)
     assert ev["metrics"]["perplexity"] > 1
 
     opt = optimize_model(result["model_path"], tmp_path / "q", "quantization")
-    assert opt["format"] == "torch_module"
+    assert opt["format"] == "quantized_state_dict"
     assert evaluate_language_model(opt["model_path"], data, max_length=32, max_batches=1)["metrics"]["loss"] > 0
 
     ctx = build_context(opt["model_path"], tmp_path / "ctx")
     dockerfile = (ctx / "Dockerfile").read_text()
     assert "download.pytorch.org/whl/cpu" in dockerfile and "COPY model /app/model" in dockerfile
-    assert (ctx / "model" / "model.pt").exists() and (ctx / "server.py").exists()
+    assert (ctx / "model" / "weights.quantized.pt").exists() and (ctx / "server.py").exists()
+    assert "USER model" in dockerfile
+    # The server runs as a non-root user, so the copied model must be readable by everyone (not writable).
+    assert all(p.stat().st_mode & 0o777 in (0o644, 0o755) for p in (ctx / "model").rglob("*"))
+
+    # The generated server loads the int8 state dict and enforces the optional API key (ISS-0003, ISS-0024).
+    import types
+
+    from fastapi.testclient import TestClient
+
+    from backend.core.lm.serving import SERVER_PY
+
+    for key in ("", "s3cret"):
+        os.environ["MODEL_DIR"], os.environ["API_KEY"] = str(ctx / "model"), key
+        try:
+            server = types.ModuleType("model_server")
+            exec(compile(SERVER_PY, "server.py", "exec"), server.__dict__)
+        finally:
+            del os.environ["MODEL_DIR"], os.environ["API_KEY"]
+        client = TestClient(server.app)
+        assert client.get("/health").status_code == 200
+        headers = {"X-API-Key": key} if key else {}
+        if key:
+            assert client.get("/info").status_code == 401
+            assert client.get("/info", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert client.get("/info", headers=headers).json()["optimization"]["format"] == "quantized_state_dict"
+        out = client.post("/generate", json={"prompt": "Volcanoes", "max_new_tokens": 3}, headers=headers)
+        assert out.status_code == 200 and out.json()["tokens"] >= 1
 
 
 def _chain(*specs):
@@ -172,12 +200,60 @@ def test_missing_required_input_has_a_clear_error():
         resolve_job_inputs(train, p, "train")
 
 
-def test_literal_paths_are_kept():
+def test_literal_paths_under_the_runtime_folder_are_kept():
+    from backend.core.config import settings
+
+    inside = str(settings.RUNTIME_PATH / "data" / "uploads" / "data.jsonl")
     prep = PreprocessingJob()
-    prep.config.input_path = "/my/data.jsonl"
+    prep.config.input_path = inside
     p = _chain(("prep", NodeType.DATA_PROCESSING, prep))
     assert resolve_job_inputs(prep, p, "prep") == {}
-    assert prep.config.input_path == "/my/data.jsonl"
+    assert prep.config.input_path == inside
+
+
+def test_literal_paths_outside_the_allowed_roots_are_refused(tmp_path, monkeypatch):
+    from backend.core.config import settings
+
+    for value in ("/etc/passwd", str(settings.RUNTIME_PATH / ".." / "backend" / ".env")):
+        prep = PreprocessingJob()
+        prep.config.input_path = value
+        with pytest.raises(ArtifactResolutionError, match="outside the folders"):
+            resolve_job_inputs(prep, _chain(("prep", NodeType.DATA_PROCESSING, prep)), "prep")
+
+    # A symlink inside an allowed root that points outside is refused too.
+    monkeypatch.setattr(settings, "INPUT_PATH_ROOTS", [tmp_path / "allowed"])
+    (tmp_path / "allowed").mkdir()
+    (tmp_path / "secret.txt").write_text("x")
+    (tmp_path / "allowed" / "link.txt").symlink_to(tmp_path / "secret.txt")
+    prep = PreprocessingJob()
+    prep.config.input_path = str(tmp_path / "allowed" / "link.txt")
+    with pytest.raises(ArtifactResolutionError):
+        resolve_job_inputs(prep, _chain(("prep", NodeType.DATA_PROCESSING, prep)), "prep")
+    (tmp_path / "allowed" / "data.txt").write_text("y")
+    prep.config.input_path = str(tmp_path / "allowed" / "data.txt")
+    assert resolve_job_inputs(prep, _chain(("prep", NodeType.DATA_PROCESSING, prep)), "prep") == {}
+
+    # Hub model names are not paths.
+    ft = FinetuningJob()
+    ft.base_model_config.model_path = "openai-community/gpt2"
+    ft.dataset_config.dataset_path = inside_data = str(settings.RUNTIME_PATH / "data" / "x.jsonl")
+    assert resolve_job_inputs(ft, _chain(("ft", NodeType.MODEL_FINETUNING, ft)), "ft") == {}
+    assert ft.dataset_config.dataset_path == inside_data
+
+    # The check can be turned off for a trusted single-user machine.
+    monkeypatch.setattr(settings, "INPUT_PATH_CHECK", False)
+    prep.config.input_path = "/etc/passwd"
+    assert resolve_job_inputs(prep, _chain(("prep", NodeType.DATA_PROCESSING, prep)), "prep") == {}
+
+
+def test_resume_from_outside_the_allowed_roots_is_refused():
+    from backend.core.config import settings
+
+    job = TrainingJob()
+    job.dataset_config.dataset_path = str(settings.RUNTIME_PATH / "data" / "x.jsonl")
+    job.config.resume_from = "/srv/elsewhere/run"
+    with pytest.raises(ArtifactResolutionError, match="resume_from"):
+        resolve_job_inputs(job, _chain(("t", NodeType.MODEL_TRAINING, job)), "t")
 
 
 def test_stopped_lm_run_keeps_a_checkpoint_and_resumes(raw_corpus, tmp_path):
