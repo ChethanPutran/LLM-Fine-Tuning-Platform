@@ -43,8 +43,13 @@ to a network:
   Do not expose port 8000 to untrusted networks without tokens and TLS in front.
 - **Scrapers and internal addresses:** scrapers refuse private, loopback, link-local (cloud metadata) and other
   non-public addresses, redirects included, unless `SCRAPER_ALLOW_PRIVATE_NETWORKS=true`.
-- **Pickled models:** optimized (quantized) models are saved with `torch.save` (pickle). Loading a pickle can execute
-  code, so only load model files this platform produced. Never load model files from untrusted sources.
+- **Model files:** int8-quantized models are saved as state dicts and loaded with `torch.load(weights_only=True)`.
+  Models optimized by older versions were whole pickled modules and still load (with a warning); re-run optimization to
+  replace them. Never load model files from untrusted sources.
+- **Server paths:** a stage input given as a literal path must lie under the runtime folder (`var/`) or a folder listed
+  in `INPUT_PATH_ROOTS`. `INPUT_PATH_CHECK=false` turns this off; do that only on a single-user machine.
+- **Deployed model servers** listen on `127.0.0.1` unless a deployment step chooses every interface, run as a non-root
+  user, and can require a per-deployment API key (`require_api_key`). They have no TLS.
 - **No sandbox for running code:** pipeline steps run inside the backend process or its workers. There is no sandbox for
   user-supplied code yet (see [`docs/design/d17-security-and-isolation.md`](docs/design/d17-security-and-isolation.md)).
 - **Docker access:** the deployment stage talks to the local Docker daemon. Anyone who can call the API can therefore

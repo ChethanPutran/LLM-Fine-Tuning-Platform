@@ -265,9 +265,7 @@
   "no-untyped-def": 1
  },
  "backend/src/backend/core/lm/optimize.py": {
-  "assignment": 1,
-  "dict-item": 1,
-  "misc": 2,
+  "misc": 1,
   "no-untyped-call": 2,
   "no-untyped-def": 1
  },

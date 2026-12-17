@@ -692,8 +692,7 @@
  },
  "backend/src/backend/core/lm/optimize.py": {
   "ANN001": 2,
-  "B007": 1,
-  "BLE001": 3,
+  "BLE001": 2,
   "S110": 1
  },
  "backend/src/backend/core/lm/preprocess.py": {

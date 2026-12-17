@@ -2,6 +2,7 @@
 """Build a Docker image serving the model over HTTP and run it as container(s)."""
 
 import logging
+import secrets
 from pathlib import Path
 from typing import Any, Dict
 
@@ -45,14 +46,21 @@ class DeploymentHandler(BaseHandler):
                     f"use the 'local' target (this machine's Docker)")
             control = self._control_for(job)
             deployment_id = str(job.job_id)
+            context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
+            api_key, key_file = (_new_api_key(context_root, deployment_id) if c.require_api_key else ("", None))
             result = await self._run_with_progress(
                 job, lambda report: deploy_model(
-                    c.model_path, deployment_id, (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve(),
+                    c.model_path, deployment_id, context_root,
                     replicas=c.replicas, host_port=c.host_port, memory_limit=c.memory_limit, cpus=c.cpus,
-                    report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped"),
+                    report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped",
+                    bind_address=c.bind_address, api_key=api_key),
                 min_interval=2.0)
             result.update({"success": True, "model_path": c.model_path,
-                           "summary": f"Serving at {result['endpoint']} ({len(result['containers'])} container(s))"})
+                           "summary": f"Serving at {result['endpoint']} ({len(result['containers'])} container(s))"
+                                      + (", open to the network" if c.bind_address != "127.0.0.1" else "")
+                                      + (f", API key in {key_file}" if key_file else "")})
+            if key_file:
+                result["api_key_file"] = str(key_file)
             c.deployment_id = deployment_id
             c.endpoint = result["endpoint"]
             c.status_info = {"containers": result["containers"], "image": result["image"]}
@@ -63,3 +71,14 @@ class DeploymentHandler(BaseHandler):
             logger.error("Deployment failed: %s", e)
             await self._mark_failed(job, str(e))
             raise
+
+
+def _new_api_key(context_root: Path, deployment_id: str) -> tuple[str, Path]:
+    """A random key for one deployment, written to a file only the owner can read (never into run logs)."""
+    context_root.mkdir(parents=True, exist_ok=True)
+    key = secrets.token_urlsafe(32)
+    path = context_root / f"{deployment_id}.api_key"
+    path.touch(mode=0o600)
+    path.chmod(0o600)
+    path.write_text(key + "\n", encoding="utf-8")
+    return key, path

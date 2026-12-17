@@ -20,6 +20,35 @@ from typing import Any
 SUPPORTED = ("quantization", "pruning", "half_precision")
 
 
+QUANTIZED_FILE = "weights.quantized.pt"
+
+
+def swap_conv1d(model: Any) -> None:
+    """Replace transformers' Conv1D (GPT-2's transposed Linear) with nn.Linear so dynamic int8 can quantize it."""
+    import torch.nn as nn
+
+    try:
+        from transformers.pytorch_utils import Conv1D
+    except ImportError:
+        return
+    for module in list(model.modules()):
+        for child_name, child in list(module.named_children()):
+            if isinstance(child, Conv1D):
+                lin = nn.Linear(child.weight.shape[0], child.weight.shape[1])
+                lin.weight.data = child.weight.data.t().contiguous()
+                lin.bias.data = child.bias.data
+                setattr(module, child_name, lin)
+
+
+def quantizable_layers(model: Any) -> list[str]:
+    """Linear layers to quantize. The output head (often tied to the embeddings) stays in full precision:
+    quantizing it per-tensor wrecks the vocabulary distribution."""
+    import torch.nn as nn
+
+    head = model.get_output_embeddings()
+    return [n for n, m in model.named_modules() if isinstance(m, nn.Linear) and m is not head]
+
+
 def normalize_optimization_type(optimization_type: str) -> str:
     kind = optimization_type.lower().replace("-", "_")
     if kind in ("fp16", "bf16", "half"):
@@ -72,30 +101,18 @@ def optimize_model(
     report(30, f"Applying {kind}")
     details: dict[str, Any] = {}
     if kind == "quantization":
-        try:
-            from transformers.pytorch_utils import Conv1D
-        except Exception:
-            Conv1D = None
-        # GPT-2 uses Conv1D (a transposed Linear); swap to nn.Linear so it can be quantized.
-        if Conv1D is not None:
-            for name, module in list(model.named_modules()):
-                for child_name, child in list(module.named_children()):
-                    if isinstance(child, Conv1D):
-                        lin = nn.Linear(child.weight.shape[0], child.weight.shape[1])
-                        lin.weight.data = child.weight.data.t().contiguous()
-                        lin.bias.data = child.bias.data
-                        setattr(module, child_name, lin)
-        # Leave the output head (often tied to the embeddings) in full precision:
-        # quantizing it per-tensor wrecks the vocabulary distribution.
-        head = model.get_output_embeddings()
-        names = {n for n, m in model.named_modules() if isinstance(m, nn.Linear) and m is not head}
-        qmodel = torch.ao.quantization.quantize_dynamic(model, names, dtype=torch.qint8)
-        torch.save(qmodel, output_dir / "model.pt")
+        swap_conv1d(model)
+        names = quantizable_layers(model)
+        qmodel = torch.ao.quantization.quantize_dynamic(model, set(names), dtype=torch.qint8)
+        # A state dict, loaded with weights_only=True into a freshly quantized model: no pickled classes (ISS-0003).
+        torch.save(qmodel.state_dict(), output_dir / QUANTIZED_FILE)
         tok.save_pretrained(str(output_dir))
         model.config.save_pretrained(str(output_dir))
         out_info = {
-            "format": "torch_module",
-            "file": "model.pt",
+            "format": "quantized_state_dict",
+            "file": QUANTIZED_FILE,
+            "layers": sorted(names),
+            "conv1d_as_linear": True,
             "method": "dynamic_int8",
             "torch_version": torch.__version__,
         }

@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     # Largest dataset upload (and the largest a zip may unpack to), in MB (ISS-0026).
     MAX_UPLOAD_MB: int = 1024
 
+    # Stage inputs given as literal server paths must lie under RUNTIME_PATH or one of these folders (ISS-0027).
+    # A JSON list in .env, e.g. ["/data/corpora"]. Set INPUT_PATH_CHECK=false only on a single-user machine you trust.
+    INPUT_PATH_ROOTS: list[Path] = []
+    INPUT_PATH_CHECK: bool = True
+
     # ---------------------------------------------------------
     # Spark
     # ---------------------------------------------------------
