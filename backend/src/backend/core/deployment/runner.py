@@ -22,6 +22,7 @@ import asyncio
 import hmac
 import json
 import logging
+import os
 import queue
 import re
 import threading
@@ -75,9 +76,11 @@ def _check(req: DeployRequest) -> Path:
     settings = _settings()
     if not DEPLOYMENT_ID.match(req.deployment_id):
         raise HTTPException(status_code=422, detail="Invalid deployment id")
-    root = Path(settings.RUNTIME_PATH).resolve()
-    model = Path(req.model_path).resolve()
-    if not model.is_relative_to(root) or not model.exists():
+    root = os.path.realpath(settings.RUNTIME_PATH)
+    model = os.path.realpath(req.model_path)  # follows symlinks, so a link cannot point outside
+    if not model.startswith(root + os.sep):
+        raise HTTPException(status_code=422, detail=f"Model must be an existing folder under {root}")
+    if not os.path.isdir(model):
         raise HTTPException(status_code=422, detail=f"Model must be an existing folder under {root}")
     return (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
 
