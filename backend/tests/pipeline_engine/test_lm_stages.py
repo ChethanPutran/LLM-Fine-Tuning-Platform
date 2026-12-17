@@ -288,3 +288,32 @@ def test_stopped_lm_run_keeps_a_checkpoint_and_resumes(raw_corpus, tmp_path):
 
     with pytest.raises(ValueError, match="No checkpoint"):
         train_language_model(params("c", resume_from=str(tmp_path / "p")))
+
+
+def test_output_paths_outside_the_runtime_folder_are_refused(tmp_path, monkeypatch):
+    """ISS-0043: a step cannot be told to write outside RUNTIME_PATH."""
+    from backend.core.config import settings
+
+    job = TrainingJob()
+    job.dataset_config.dataset_path = str(settings.RUNTIME_PATH / "data" / "x.jsonl")
+    job.config.output_model_path = str(tmp_path / "elsewhere")
+    with pytest.raises(ArtifactResolutionError, match="output_model_path"):
+        resolve_job_inputs(job, _chain(("t", NodeType.MODEL_TRAINING, job)), "t")
+
+    job.config.output_model_path = str(settings.RUNTIME_PATH / "models" / "mine")
+    resolve_job_inputs(job, _chain(("t", NodeType.MODEL_TRAINING, job)), "t")
+
+    # A symlink inside the runtime folder that points outside is followed and refused.
+    link = settings.RUNTIME_PATH / "temp" / f"iss43-{tmp_path.name}"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(tmp_path)
+    try:
+        job.config.output_model_path = str(link / "out")
+        with pytest.raises(ArtifactResolutionError):
+            resolve_job_inputs(job, _chain(("t", NodeType.MODEL_TRAINING, job)), "t")
+    finally:
+        link.unlink()
+
+    monkeypatch.setattr(settings, "INPUT_PATH_CHECK", False)
+    job.config.output_model_path = str(tmp_path / "elsewhere")
+    resolve_job_inputs(job, _chain(("t", NodeType.MODEL_TRAINING, job)), "t")

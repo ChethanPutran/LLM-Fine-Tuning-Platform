@@ -47,7 +47,8 @@ to a network:
   Models optimized by older versions were whole pickled modules and still load (with a warning); re-run optimization to
   replace them. Never load model files from untrusted sources.
 - **Server paths:** a stage input given as a literal path must lie under the runtime folder (`var/`) or a folder listed
-  in `INPUT_PATH_ROOTS`. `INPUT_PATH_CHECK=false` turns this off; do that only on a single-user machine.
+  in `INPUT_PATH_ROOTS`, and an output folder a step is given must lie under the runtime folder.
+  `INPUT_PATH_CHECK=false` turns both checks off; do that only on a single-user machine.
 - **Deployed model servers** listen on `127.0.0.1` unless a deployment step chooses every interface, run as a non-root
   user, and can require a per-deployment API key (`require_api_key`). They have no TLS.
 - **No sandbox for running code:** pipeline steps run inside the backend process or its workers. There is no sandbox for
