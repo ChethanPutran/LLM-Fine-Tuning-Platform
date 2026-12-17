@@ -594,7 +594,20 @@ flowchart LR
   G -.optional, async.-> H[P7 dry-run<br/>meta / FakeTensor in sandbox]
 ```
 
-Each pass emits diagnostics `{code, severity, message, location: {definition, node_uid, port?, edge?}, fixes: [...]}`. Later passes run on what earlier passes could analyse (a param error on one node does not hide shape errors elsewhere; downstream of an unresolvable node types become `?`).
+Each pass emits diagnostics `{code, severity, message, location: {definition, node_uid, port?, edge?}, fixes: [...]}`.
+
+**As implemented (2026-12-18), P4 and P5** (`core/model_studio/targets.py`). They run for the main model against a run target (`GraphTarget`: backend `torch` | `onnx` | `torch_int8`, device `auto` | `cpu` | `cuda`, precision `fp32` | `bf16` | `fp16`). The target is sent with `POST /model-studio/validate`; its JSON Schema is served in `GET /model-studio/components` and drives the "Run target" selects in the Problems panel.
+
+- P4:
+  - `E-BACKEND-001` for a component without a PyTorch lowering, and for `torch_int8` on a graph with no Linear layers (Linear, attention and transformer layers are quantized).
+  - `W-BACKEND-101` for `onnx` when a graph input has symbolic dims after the batch, because the exporter keeps only the batch dynamic.
+  - Every component exports with the dynamo exporter (measured 2026-12-18, including LSTM/GRU/RNN, attention and ConvTranspose2d), so there is no per-component ONNX list.
+- P5:
+  - `E-DEVICE-001`: CUDA asked for on a server without it.
+  - `E-DEVICE-002`: fp16 on CPU, bf16 on a GPU without bf16, or int8 on CUDA.
+  - `W-MEM-101`: the training estimate, scaled for precision, exceeds `memory_fraction` (0.9) of the device or host memory.
+
+Compilation (`torch.compile` graph breaks) and JAX targets are not covered. Later passes run on what earlier passes could analyse (a param error on one node does not hide shape errors elsewhere; downstream of an unresolvable node types become `?`).
 
 ### 11.2 Error catalogue
 

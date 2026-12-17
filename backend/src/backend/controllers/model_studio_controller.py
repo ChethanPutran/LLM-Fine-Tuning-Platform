@@ -9,10 +9,11 @@ from typing import Any
 from backend.core.config import settings
 from backend.core.model_studio.codegen import CodegenError, generate
 from backend.core.model_studio.components import catalog
-from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO
+from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
 from backend.core.model_studio.dryrun import dry_run
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
+from backend.core.model_studio.targets import check_target
 from backend.core.model_studio.templates import TEMPLATES, get_template
 from backend.core.model_studio.validator import analyze, report
 
@@ -25,7 +26,12 @@ class ModelStudioController:
 
     @staticmethod
     def components() -> dict[str, Any]:
-        return {**catalog(), "mgir_version": MGIR_VERSION, "limits": MODEL_STUDIO.model_dump()}
+        return {
+            **catalog(),
+            "mgir_version": MGIR_VERSION,
+            "limits": MODEL_STUDIO.model_dump(),
+            "target": GraphTarget.model_json_schema(),
+        }
 
     @staticmethod
     def templates() -> list[dict[str, Any]]:
@@ -40,9 +46,19 @@ class ModelStudioController:
         return ModelPackage.model_json_schema()
 
     @staticmethod
-    def _validate_sync(package: ModelPackage, run_dry: bool, definition: str | None = None) -> dict[str, Any]:
+    def _validate_sync(
+        package: ModelPackage, run_dry: bool, definition: str | None = None, target: GraphTarget | None = None
+    ) -> dict[str, Any]:
         analysis = analyze(package, definition=definition)
         result = report(analysis)
+        if definition is None:
+            seen = len(analysis.diagnostics)
+            result["target"] = check_target(analysis, target or GraphTarget(), result["summary"])
+            added = analysis.diagnostics[seen:]
+            result["diagnostics"].extend(d.to_dict() for d in added)
+            result["counts"]["errors"] += sum(1 for d in added if d.severity == "error")
+            result["counts"]["warnings"] += sum(1 for d in added if d.severity == "warning")
+            result["valid"] = result["valid"] and not any(d.severity == "error" for d in added)
         if run_dry and result["valid"] and definition is None:
             dry = dry_run(analysis)
             result["dry_run"] = dry
@@ -59,9 +75,13 @@ class ModelStudioController:
         return result
 
     async def validate(
-        self, package: ModelPackage, run_dry: bool = False, definition: str | None = None
+        self,
+        package: ModelPackage,
+        run_dry: bool = False,
+        definition: str | None = None,
+        target: GraphTarget | None = None,
     ) -> dict[str, Any]:
-        return await asyncio.to_thread(self._validate_sync, package, run_dry, definition)
+        return await asyncio.to_thread(self._validate_sync, package, run_dry, definition, target)
 
     async def generate_code(self, package: ModelPackage) -> dict[str, Any]:
         def work() -> dict[str, Any]:

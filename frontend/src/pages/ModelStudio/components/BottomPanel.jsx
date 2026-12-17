@@ -7,6 +7,8 @@ import {
   Chip,
   CircularProgress,
   IconButton,
+  MenuItem,
+  TextField,
   Tab,
   Tabs,
   Tooltip,
@@ -20,11 +22,46 @@ import {
   PlayArrow,
   WarningAmber,
 } from '@mui/icons-material';
+import { formatBytes } from '../format.js';
 
 const icons = {
   error: <ErrorOutline fontSize="small" color="error" />,
   warning: <WarningAmber fontSize="small" color="warning" />,
   info: <InfoOutlined fontSize="small" color="info" />,
+};
+
+const TARGET_FIELDS = ['backend', 'device', 'precision'];
+
+// Run target for passes P4/P5: one select per GraphTarget field, options and defaults from its JSON Schema.
+const TargetBar = ({ schema, target, onTarget, info }) => {
+  const props = schema?.properties || {};
+  return (
+    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', px: 1.5, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+      <Typography variant="caption" color="text.secondary">Run target</Typography>
+      {TARGET_FIELDS.filter((f) => props[f]?.enum).map((f) => (
+        <Tooltip key={f} title={props[f].description || ''} placement="top">
+          <TextField
+            select
+            size="small"
+            label={props[f].title || f}
+            value={target[f] ?? props[f].default}
+            onChange={(e) => onTarget({ ...target, [f]: e.target.value })}
+            sx={{ minWidth: 120 }}
+          >
+            {props[f].enum.map((v) => (
+              <MenuItem key={v} value={v}>{v}</MenuItem>
+            ))}
+          </TextField>
+        </Tooltip>
+      ))}
+      {info && (
+        <Typography variant="caption" color="text.secondary">
+          {info.resolved_device.toUpperCase()}, {formatBytes(info.device_memory_bytes)}
+          {info.training_bytes_estimate != null ? `; training needs about ${formatBytes(info.training_bytes_estimate)}` : ''}
+        </Typography>
+      )}
+    </Box>
+  );
 };
 
 const Problems = ({ report, validating, onSelect, onFix }) => {
@@ -178,7 +215,21 @@ const DryRun = ({ result, running, disabled, onRun }) => (
   </Box>
 );
 
-const BottomPanel = ({ tab, onTab, report, validating, code, codeError, codeLoading, dryRun, onSelect, onFix }) => {
+const BottomPanel = ({
+  tab,
+  onTab,
+  report,
+  validating,
+  targetSchema,
+  target,
+  onTarget,
+  code,
+  codeError,
+  codeLoading,
+  dryRun,
+  onSelect,
+  onFix,
+}) => {
   const errors = report?.counts?.errors || 0;
   const warnings = report?.counts?.warnings || 0;
   return (
@@ -193,6 +244,9 @@ const BottomPanel = ({ tab, onTab, report, validating, code, codeError, codeLoad
         <Tab value="dryrun" sx={{ minHeight: 36, py: 0 }} label="Dry-run" />
       </Tabs>
       <Box sx={{ flex: 1, overflow: 'auto' }}>
+        {tab === 'problems' && targetSchema && (
+          <TargetBar schema={targetSchema} target={target} onTarget={onTarget} info={report?.target} />
+        )}
         {tab === 'problems' && <Problems report={report} validating={validating} onSelect={onSelect} onFix={onFix} />}
         {tab === 'code' && <Code code={code} error={codeError} loading={codeLoading} />}
         {tab === 'dryrun' && (

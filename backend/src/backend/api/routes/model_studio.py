@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from backend.controllers.model_studio_controller import ModelStudioController
 from backend.core.model_studio.codegen import CodegenError
+from backend.core.model_studio.config import GraphTarget
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 
@@ -33,6 +34,9 @@ class ValidateRequest(PackageRequest):
     dry_run: bool = Field(default=False, description="Also build the generated module and run one forward pass")
     definition: str | None = Field(
         default=None, description="Check this definition on its own (subgraph editing); default: the main model"
+    )
+    target: GraphTarget | None = Field(
+        default=None, description="Run target for passes P4/P5 (backend, device, precision); default: torch, auto, fp32"
     )
 
 
@@ -59,7 +63,9 @@ async def get_schema(controller: ModelStudioController = Depends(get_model_studi
 async def validate_graph(
     request: ValidateRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
 ) -> dict[str, Any]:
-    return await controller.validate(request.package, run_dry=request.dry_run, definition=request.definition)
+    return await controller.validate(
+        request.package, run_dry=request.dry_run, definition=request.definition, target=request.target
+    )
 
 
 @studio_router.post("/codegen")
