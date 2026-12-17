@@ -247,7 +247,7 @@ Conventional Commits, enforced by `scripts/check_commit_msg.py` (types, scopes a
 - The scope is optional, but if present it must be one of the listed ones: a stage (`data-collection`, `preprocessing`,
   `tokenization`, `training`, `finetuning`, `evaluation`, `optimization`, `deployment`), an area of the backend (`api`,
   `config`, `lm`, `pipeline`, `orchestration`, `shared-memory`, `scheduler`, `settings`, `security`, `storage`), an area of
-  the frontend (`frontend`, `builder`, `runs`, `ui`) or the repo (`design`, `deps`, `docker`, `scripts`, `tests`, `ci`).
+  the frontend (`frontend`, `builder`, `runs`, `ui`), a platform module spanning both (`model-studio`) or the repo (`design`, `deps`, `docker`, `scripts`, `tests`, `ci`).
 - Leave a blank line between the subject and the body. Add `!` after the type or scope, plus a `BREAKING CHANGE:` line, for
   incompatible changes.
 - Local check (fast feedback, bypassable): `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
