@@ -145,11 +145,13 @@ class PipelineOrchestrator:
             for job_type, node_type in JOB_TYPE_TO_NODE_TYPE.items()
         }
 
+        from backend.core.storage.step_artifacts import with_artifacts
+
         for node_type, handler in self.handlers.items():
-            self.pipeline_executor.register_node_handler(node_type, handler.execute)
+            self.pipeline_executor.register_node_handler(node_type, with_artifacts(handler.execute))
         for job_type, handler in worker_handler_aliases.items():
             for worker in self.async_executor.workers:
-                worker.register_handler(job_type, handler.execute)
+                worker.register_handler(job_type, with_artifacts(handler.execute))
 
         logger.info("Registered %d job handlers", len(self.handlers))
 
@@ -592,6 +594,7 @@ class PipelineOrchestrator:
             "outputs": {k: output[k] for k in ("output_path", "model_path", "endpoint", "routes", "report_path",
                                                     "checkpoint", "model_graph")
                         if isinstance(output.get(k), str)},
+            "artifacts": output["artifacts"] if isinstance(output.get("artifacts"), dict) else {},
             "resolved_inputs": meta.get("resolved_inputs"),
             "metric_series": meta.get(METRIC_SERIES_KEY) or [],
             "stats": output["stats"] if isinstance(output.get("stats"), dict) else None,

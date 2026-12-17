@@ -192,12 +192,15 @@ npm run dev
 ### Full stack with Docker
 
 ```bash
+# Secrets the stack needs (keep them, e.g. in a root .env file that Compose reads; it is git-ignored)
+export DEPLOY_RUNNER_TOKEN=$(openssl rand -hex 32) S3_ACCESS_KEY_ID=platform S3_SECRET_ACCESS_KEY=$(openssl rand -hex 24)
 docker compose up --build                     # UI: http://localhost:3000, API: http://localhost:8000/docs
 docker compose up --build --scale worker=3    # more pipeline workers
 ```
 
 This starts the frontend (nginx, which proxies `/api` and `/ws` to the backend), the backend API, the shared-memory
-coordinator and pipeline workers, and Redis. Runtime output (data, models, logs) is written to `./var`.
+coordinator and pipeline workers, Redis, the deploy runner (the only service with the Docker socket) and an S3 object
+store for step outputs. Runtime output (data, models, logs) is written to `./var`.
 
 ---
 

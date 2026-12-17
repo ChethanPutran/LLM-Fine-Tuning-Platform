@@ -233,7 +233,8 @@ class RunStore:
                         session.add(
                             StepMetric(execution_id=execution_id, node_id=node_id, step=at, name=name[:64], value=value)
                         )
-            for kind, uri in (step.get("outputs") or {}).items():
+            stored = step.get("artifacts") or {}  # object-store copies (ARTIFACT_STORE=s3) are recorded too
+            for kind, uri in [*(step.get("outputs") or {}).items(), *stored.items()]:
                 if kind in OUTPUT_KINDS and isinstance(uri, str) and uri:
                     session.add(
                         RunArtifact(execution_id=execution_id, node_id=node_id, kind=kind, uri=uri, created_at=now)

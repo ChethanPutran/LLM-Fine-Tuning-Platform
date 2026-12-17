@@ -99,6 +99,15 @@ class Settings(BaseSettings):
     DEPLOY_RUNNER_URL: str = ""
     DEPLOY_RUNNER_TOKEN: str = ""
 
+    # Artifact store (d16 §4): "local" keeps step outputs as files under RUNTIME_PATH (workers share the folder);
+    # "s3" also uploads them to S3-compatible storage (MinIO locally) so workers without the folder can fetch inputs.
+    ARTIFACT_STORE: Literal["local", "s3"] = "local"
+    S3_ENDPOINT_URL: str = ""  # e.g. http://minio:9000; empty = AWS S3
+    S3_BUCKET: str = "llm-platform"
+    S3_REGION: str = "us-east-1"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+
     # ---------------------------------------------------------
     # Configuration paths
     # ---------------------------------------------------------
