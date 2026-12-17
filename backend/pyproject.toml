@@ -65,7 +65,7 @@ dev = [
 # (scripts/lint_ratchet.py mypy, baseline in scripts/lint_baseline/mypy.json); new code must be clean.
 python_version = "3.12"
 strict = true
-mypy_path = "src"
+mypy_path = "$MYPY_CONFIG_FILE_DIR/src"
 explicit_package_bases = true
 ignore_missing_imports = true
 pretty = false
