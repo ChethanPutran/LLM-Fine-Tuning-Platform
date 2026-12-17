@@ -61,10 +61,17 @@ Rules:
 - [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
 
 ## Model Studio MVP (d09, d10, d12; d19 phase 1)
-- [ ] MGIR schema and validator with shape inference for the first component set (MLP, CNN, RNN, attention, norms,
-  activations, losses).
-- [ ] Canvas page on `@xyflow/react` with a palette, an inspector and shape badges on edges.
-- [ ] PyTorch code generation from MGIR, plus a "train this graph" path through the existing training stage.
+- [x] MGIR schema and validator with shape inference for the first component set (MLP, CNN, RNN, attention, norms,
+  activations; losses still to come as objective graphs). Branch `feat/model-studio`.
+- [x] Canvas page on `@xyflow/react` with a palette, an inspector and shape badges on edges. Branch `feat/model-studio`.
+- [x] PyTorch code generation from MGIR and a meta-device dry-run. Branch `feat/model-studio`.
+- [ ] "Train this graph": a `model_graph` artifact kind, a "Custom graph (Model Studio)" option in the training stage
+  (d10 §14) and a generic supervised training program for image and tabular data (d13).
+- [ ] Subgraphs: create from selection, expand/collapse, validation of definition instances (d09 §4, d10 §7).
+- [ ] ELK auto-layout in a Web Worker (d10 §2.3); Zustand store with Immer patches for undo (d10 §2.2).
+- [ ] Losses as objective graphs; component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9).
+- [ ] Validation passes P4 (backend capability) and P5 (device and precision) (d09 §11).
+- [ ] Standalone project export (model, training script, requirements) (d12 §9).
 
 ## Frontend
 - [ ] Code-split the bundle (ISS-0010).

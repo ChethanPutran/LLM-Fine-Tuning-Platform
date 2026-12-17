@@ -122,6 +122,7 @@ backend/
                                 handlers/ (one per stage, registry.py)
     core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
     core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
+    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
     (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
@@ -132,6 +133,7 @@ frontend/src/
   services/api.jsx              every backend call
   constants/pipelineStages.js   stage id → start/status API; STAGE_DEFINITIONS filled from the backend
   pages/Dashboard/              Builder, Pipeline Runs, History, Active Jobs, Execution Logs
+  pages/ModelStudio/            /studio/models: canvas (@xyflow/react), palette, inspector, problems, code
   hooks/                        usePersistentState, useJobs, usePipelineRuns, usePipelineExecution
 docs/
   design/                       spec, audit, D01–D20 design documents, ISSUES.md
@@ -150,6 +152,7 @@ var/                            runtime output (git-ignored), see Configuration
 | `RunHooks(report, control)` | `core/lm/trainer.py` | How `core/lm` reports progress and sees pause/stop without importing the engine |
 | `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
 | `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
+| Model graph (MGIR) | `core/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
 | Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
 
 ---
@@ -181,6 +184,9 @@ var/                            runtime output (git-ignored), see Configuration
 
 - **A stage option** (e.g. a new optimization type): add it to the implementation's `SUPPORTED` list or config model. The
   catalog picks it up and the frontend needs no change.
+- **A Model Studio component:** add a `Component` to `core/model_studio/components.py` (params, ports, shape rule,
+  parameter count, lowering) and a test that compares its count and output shape with PyTorch. The palette, inspector,
+  validator and codegen pick it up.
 - **A scraper:** subclass `SourceScraper` in `core/data_collection/sources.py`, register it in `SCRAPER_CLASSES`, call
   `checkpoint()` in loops, and add a test with a fake HTTP client.
 - **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →

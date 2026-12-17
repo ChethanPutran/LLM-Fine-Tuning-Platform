@@ -609,6 +609,53 @@ class APIService {
     return this.request('/pipelines/stages');
   }
 
+  // ============= Model Studio APIs =============
+  getModelComponents() {
+    return this.request('/model-studio/components');
+  }
+
+  getModelTemplates() {
+    return this.request('/model-studio/templates');
+  }
+
+  validateModelGraph(pkg, { dryRun = false } = {}) {
+    return this.request('/model-studio/validate', {
+      method: 'POST',
+      data: { package: pkg, dry_run: dryRun },
+    });
+  }
+
+  generateModelCode(pkg) {
+    return this.request('/model-studio/codegen', { method: 'POST', data: { package: pkg } });
+  }
+
+  listModelGraphs() {
+    return this.request('/model-graphs');
+  }
+
+  createModelGraph(pkg) {
+    return this.request('/model-graphs', { method: 'POST', data: { package: pkg } });
+  }
+
+  getModelGraph(graphId) {
+    return this.request(`/model-graphs/${encodeURIComponent(graphId)}`);
+  }
+
+  saveModelGraph(graphId, pkg) {
+    return this.request(`/model-graphs/${encodeURIComponent(graphId)}`, {
+      method: 'PUT',
+      data: { package: pkg },
+    });
+  }
+
+  deleteModelGraph(graphId) {
+    return this.request(`/model-graphs/${encodeURIComponent(graphId)}`, { method: 'DELETE' });
+  }
+
+  getModelGraphRevisions(graphId) {
+    return this.request(`/model-graphs/${encodeURIComponent(graphId)}/revisions`);
+  }
+
   listAllJobs(limit = 100) {
     return this.request('/jobs', { params: { limit } });
   }

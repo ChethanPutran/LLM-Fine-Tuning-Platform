@@ -1,0 +1,461 @@
+// Inspector (d10 §6): parameter form generated from the component's JSON Schema, graph input types, graph summary.
+import { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Chip,
+  Divider,
+  FormControlLabel,
+  IconButton,
+  Link,
+  MenuItem,
+  Switch,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import { AutoFixHigh, DeleteOutline, Functions, OpenInNew } from '@mui/icons-material';
+import { IDENTIFIER, GRAPH_IN, GRAPH_OUT } from '../mgirOps.js';
+import { formatBytes } from '../format.js';
+
+/** Text input that keeps its own draft and commits on blur or Enter. Re-keyed when the stored value changes. */
+const DraftField = ({ value, onCommit, error, helperText, ...props }) => {
+  const [draft, setDraft] = useState(value ?? '');
+  const commit = () => {
+    if (String(draft) !== String(value ?? '')) onCommit(draft);
+  };
+  return (
+    <TextField
+      size="small"
+      fullWidth
+      value={draft}
+      error={Boolean(error)}
+      helperText={error || helperText}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.target.blur();
+      }}
+      {...props}
+    />
+  );
+};
+
+const parseInts = (text) =>
+  String(text)
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map((t) => Number(t));
+
+const toText = (value) => (Array.isArray(value) ? value.join(', ') : value ?? '');
+
+/** Convert the text a user typed into the value the schema expects; invalid text is kept so the validator reports it. */
+const parseValue = (kind, text) => {
+  const raw = String(text).trim();
+  if (raw === '') return undefined;
+  if (raw.startsWith('=')) return raw;
+  if (kind === 'int' || kind === 'optional_int' || kind === 'float') {
+    const n = Number(raw);
+    return Number.isNaN(n) ? raw : n;
+  }
+  if (kind === 'padding' && (raw === 'same' || raw === 'valid')) return raw;
+  if (kind === 'int_or_pair' || kind === 'padding') {
+    const ints = parseInts(raw);
+    if (ints.some(Number.isNaN)) return raw;
+    return ints.length === 1 ? ints[0] : ints;
+  }
+  if (kind === 'int_list') {
+    const ints = parseInts(raw);
+    return ints.some(Number.isNaN) ? raw : ints;
+  }
+  return raw;
+};
+
+const inferredValue = (inferFrom, node, report) => {
+  if (!inferFrom || !report) return undefined;
+  const [port, axisText] = inferFrom.split(':');
+  const edge = report.edges?.find((e) => e.dst === `${node.id}:${port}`);
+  const example = edge?.type?.example;
+  if (!example) return undefined;
+  const axis = Number(axisText);
+  const value = example[axis < 0 ? example.length + axis : axis];
+  return typeof value === 'number' ? value : undefined;
+};
+
+const ParamField = ({ name, prop, required, node, report, problems, onChange }) => {
+  const kind = prop['x-kind'];
+  const value = node.params?.[name];
+  const isExpression = typeof value === 'string' && value.startsWith('=');
+  const shown = value === undefined ? prop.default : value;
+  const problem = problems.find((d) => d.param === name);
+  const label = `${name}${required ? ' *' : ''}`;
+  const auto = inferredValue(prop['x-infer-from'], node, report);
+
+  if (kind === 'bool' && !isExpression) {
+    return (
+      <Tooltip title={prop.description || ''} placement="left">
+        <FormControlLabel
+          control={<Switch size="small" checked={Boolean(shown)} onChange={(e) => onChange(name, e.target.checked)} />}
+          label={<Typography variant="body2">{name}</Typography>}
+        />
+      </Tooltip>
+    );
+  }
+  if (kind === 'enum' && !isExpression) {
+    return (
+      <TextField
+        select
+        size="small"
+        fullWidth
+        label={label}
+        value={shown ?? ''}
+        helperText={problem?.message || prop.description}
+        error={Boolean(problem)}
+        onChange={(e) => onChange(name, e.target.value)}
+      >
+        {(prop.enum || []).map((option) => (
+          <MenuItem key={option} value={option}>
+            {option}
+          </MenuItem>
+        ))}
+      </TextField>
+    );
+  }
+  return (
+    <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'flex-start' }}>
+      <DraftField
+        key={`${node.id}.${name}.${JSON.stringify(value)}`}
+        label={label}
+        value={toText(shown)}
+        placeholder={isExpression ? '=expression' : undefined}
+        error={problem?.message}
+        helperText={prop.description}
+        onCommit={(text) => onChange(name, parseValue(kind, text))}
+        slotProps={{ input: { sx: { fontFamily: isExpression ? 'monospace' : undefined } } }}
+      />
+      {auto !== undefined && auto !== value && (
+        <Tooltip title={`Use ${auto} from the incoming shape`}>
+          <IconButton size="small" onClick={() => onChange(name, auto)} sx={{ mt: 0.5 }}>
+            <AutoFixHigh fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
+      <Tooltip title={isExpression ? 'Use a literal value' : 'Use an expression (=...)'}>
+        <IconButton
+          size="small"
+          color={isExpression ? 'primary' : 'default'}
+          sx={{ mt: 0.5 }}
+          onClick={() => onChange(name, isExpression ? prop.default : `=${toText(shown)}`)}
+        >
+          <Functions fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+};
+
+const ShapeList = ({ outputs }) =>
+  Object.entries(outputs || {}).map(([port, t]) => (
+    <Box key={port} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 0.5 }}>
+      <Typography variant="caption" sx={{ minWidth: 40 }}>
+        {port}
+      </Typography>
+      <Chip size="small" label={`${t.dtype} ${t.label}`} sx={{ fontFamily: 'monospace' }} />
+      <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>
+        [{t.shape.join(', ')}]
+      </Typography>
+    </Box>
+  ));
+
+const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRename, onDelete }) => {
+  const schema = manifest?.params_schema || { properties: {}, required: [] };
+  const order = schema['x-order'] || Object.keys(schema.properties || {});
+  const info = report?.nodes?.[node.id];
+  const nodeProblems = problems.filter((d) => !d.param);
+  return (
+    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            {manifest?.label || node.op}
+          </Typography>
+          <Tooltip title="Delete node (Del)">
+            <IconButton size="small" onClick={onDelete}>
+              <DeleteOutline fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+          {manifest?.summary || `Unknown component ${node.op}`}
+        </Typography>
+        {manifest?.docs_url && (
+          <Link href={manifest.docs_url} target="_blank" rel="noreferrer" variant="caption">
+            PyTorch docs <OpenInNew sx={{ fontSize: 12, verticalAlign: 'middle' }} />
+          </Link>
+        )}
+      </Box>
+      <DraftField
+        key={`id.${node.id}`}
+        label="Node id (Python attribute name)"
+        value={node.id}
+        onCommit={(text) => {
+          const name = text.trim();
+          if (IDENTIFIER.test(name) && !taken.has(name)) onRename(name);
+        }}
+        helperText="Lower case letters, digits and _; unique in the graph"
+      />
+      {nodeProblems.map((d, i) => (
+        <Alert key={i} severity={d.severity === 'warning' ? 'warning' : 'error'} sx={{ py: 0 }}>
+          {d.message}
+        </Alert>
+      ))}
+      <Divider textAlign="left">
+        <Typography variant="caption">Parameters</Typography>
+      </Divider>
+      {order.length === 0 && (
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          No parameters.
+        </Typography>
+      )}
+      {order.map((name) => (
+        <ParamField
+          key={name}
+          name={name}
+          prop={schema.properties[name]}
+          required={(schema.required || []).includes(name)}
+          node={node}
+          report={report}
+          problems={problems}
+          onChange={onParam}
+        />
+      ))}
+      {info && (
+        <>
+          <Divider textAlign="left">
+            <Typography variant="caption">Outputs</Typography>
+          </Divider>
+          <ShapeList outputs={info.outputs} />
+          {info.params != null && (
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+              {info.params.toLocaleString()} parameters
+            </Typography>
+          )}
+        </>
+      )}
+    </Box>
+  );
+};
+
+const symbolsIn = (shape) =>
+  [...new Set((shape || []).flatMap((d) => (typeof d === 'string' ? d.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [] : [])))];
+
+const InputInspector = ({ port, dtypes, symbols, report, onRename, onType, onSymbol, onDelete, taken }) => {
+  const shape = port.type?.shape || [];
+  const problems = (report?.diagnostics || []).filter((d) => d.port === port.name && !d.node);
+  return (
+    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+          Graph input
+        </Typography>
+        <IconButton size="small" onClick={onDelete}>
+          <DeleteOutline fontSize="small" />
+        </IconButton>
+      </Box>
+      <DraftField
+        key={`in.${port.name}`}
+        label="Name (forward() argument)"
+        value={port.name}
+        onCommit={(text) => {
+          const name = text.trim();
+          if (IDENTIFIER.test(name) && !taken.has(name)) onRename(name);
+        }}
+      />
+      <TextField
+        select
+        size="small"
+        label="dtype"
+        value={port.type?.dtype || 'float32'}
+        onChange={(e) => onType({ dtype: e.target.value })}
+      >
+        {dtypes.map((d) => (
+          <MenuItem key={d} value={d}>
+            {d}
+          </MenuItem>
+        ))}
+      </TextField>
+      <DraftField
+        key={`shape.${port.name}.${JSON.stringify(shape)}`}
+        label="Shape"
+        value={shape.join(', ')}
+        helperText="Integers or symbols, e.g. B, 3, H, W. B is the batch."
+        onCommit={(text) =>
+          onType({
+            shape: String(text)
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean)
+              .map((t) => (/^\d+$/.test(t) ? Number(t) : t)),
+          })
+        }
+      />
+      {problems.map((d, i) => (
+        <Alert key={i} severity="error" sx={{ py: 0 }}>
+          {d.message}
+        </Alert>
+      ))}
+      {symbolsIn(shape).length > 0 && (
+        <>
+          <Divider textAlign="left">
+            <Typography variant="caption">Example sizes (for shapes and estimates)</Typography>
+          </Divider>
+          {symbolsIn(shape).map((name) => (
+            <DraftField
+              key={`sym.${name}.${symbols?.[name]?.example}`}
+              label={name}
+              type="number"
+              value={symbols?.[name]?.example ?? report?.symbols?.[name] ?? ''}
+              onCommit={(text) => {
+                const n = Number(text);
+                if (Number.isInteger(n) && n > 0) onSymbol(name, n);
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Box>
+  );
+};
+
+const OutputInspector = ({ port, report, onRename, onDelete, taken }) => (
+  <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+        Graph output
+      </Typography>
+      <IconButton size="small" onClick={onDelete}>
+        <DeleteOutline fontSize="small" />
+      </IconButton>
+    </Box>
+    <DraftField
+      key={`out.${port.name}`}
+      label="Name"
+      value={port.name}
+      onCommit={(text) => {
+        const name = text.trim();
+        if (IDENTIFIER.test(name) && !taken.has(name)) onRename(name);
+      }}
+    />
+    {report?.outputs?.[port.name] ? (
+      <ShapeList outputs={{ [port.name]: report.outputs[port.name] }} />
+    ) : (
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+        Connect the last node to this output.
+      </Typography>
+    )}
+  </Box>
+);
+
+const GraphSummary = ({ pkg, report, onRename }) => {
+  const s = report?.summary;
+  return (
+    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+        Model
+      </Typography>
+      <DraftField
+        key={`name.${pkg.name}`}
+        label="Model name"
+        value={pkg.name}
+        onCommit={(text) => text.trim() && onRename(text.trim())}
+        helperText="Used for the generated class name"
+      />
+      {s && (
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.5 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Parameters</Typography>
+          <Typography variant="body2">{s.parameters.toLocaleString()}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Weights</Typography>
+          <Typography variant="body2">{formatBytes(s.weights_bytes)}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Activations</Typography>
+          <Typography variant="body2">
+            {s.activation_bytes == null ? '—' : formatBytes(s.activation_bytes)}
+            {s.batch_example ? ` at B = ${s.batch_example}` : ''}
+          </Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Training memory</Typography>
+          <Typography variant="body2">
+            {s.training_bytes_estimate == null ? '—' : `≈ ${formatBytes(s.training_bytes_estimate)}`}
+          </Typography>
+        </Box>
+      )}
+      {s?.note && (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+          {s.note}
+        </Typography>
+      )}
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+        Select a node to edit it. Connect ports by dragging from a bottom handle to a top handle.
+      </Typography>
+    </Box>
+  );
+};
+
+const Inspector = ({ pkg, definition, selection, catalog, report, handlers }) => {
+  const taken = new Set([
+    ...definition.nodes.map((n) => n.id),
+    ...definition.inputs.map((p) => p.name),
+    ...definition.outputs.map((p) => p.name),
+  ]);
+  if (!selection) return <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} />;
+
+  if (selection.startsWith(`${GRAPH_IN}:`)) {
+    const name = selection.slice(GRAPH_IN.length + 1);
+    const port = definition.inputs.find((p) => p.name === name);
+    if (!port) return null;
+    return (
+      <InputInspector
+        port={port}
+        dtypes={catalog.dtypes}
+        symbols={pkg.symbols}
+        report={report}
+        taken={taken}
+        onRename={(n) => handlers.renamePort(GRAPH_IN, name, n)}
+        onType={(t) => handlers.setInputType(name, t)}
+        onSymbol={handlers.setSymbol}
+        onDelete={() => handlers.remove([selection])}
+      />
+    );
+  }
+  if (selection.startsWith(`${GRAPH_OUT}:`)) {
+    const name = selection.slice(GRAPH_OUT.length + 1);
+    const port = definition.outputs.find((p) => p.name === name);
+    if (!port) return null;
+    return (
+      <OutputInspector
+        port={port}
+        report={report}
+        taken={taken}
+        onRename={(n) => handlers.renamePort(GRAPH_OUT, name, n)}
+        onDelete={() => handlers.remove([selection])}
+      />
+    );
+  }
+  const node = definition.nodes.find((n) => n.id === selection);
+  if (!node) return null;
+  const problems = (report?.diagnostics || []).filter((d) => d.node === node.id);
+  return (
+    <NodeInspector
+      key={node.id}
+      node={node}
+      manifest={catalog.byId[node.op]}
+      report={report}
+      problems={problems}
+      taken={taken}
+      onParam={(name, value) => handlers.setParam(node.id, name, value)}
+      onRename={(n) => handlers.renameNode(node.id, n)}
+      onDelete={() => handlers.remove([node.id])}
+    />
+  );
+};
+
+export default Inspector;
+

@@ -2,7 +2,7 @@
 
 Purpose: define how MGIR graphs become clean, modular PyTorch, how users export and edit that code, how edits flow back into the graph, and how existing PyTorch models are imported (spec deliverable 12, module D).
 
-Status: draft
+Status: draft. Slice 1 implemented 2026-12-18 in `backend/src/backend/core/model_studio/codegen.py`: one-way MGIR → `model.py` (one class, `build_model()`), deterministic, node-per-variable, a code map of member and forward lines. It uses string templates checked with `ast.parse` instead of libcst + ruff (ISS-0035). Not yet: project export, parse-back and sync, import.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR, component lowering templates, dry-run), [d10-visual-editor.md](d10-visual-editor.md) (split view, import dialog), [d13-training-execution.md](d13-training-execution.md) (consumes the generated package; `train.py` comes from the recipe), [d17-security-and-isolation.md](d17-security-and-isolation.md) (all user code and imports run in the sandbox), [d18-api-and-plugins.md](d18-api-and-plugins.md) (plugin lowering templates).
 

@@ -14,6 +14,7 @@ from backend.api.routes import (
     training
 )
 from backend.api.routes import tokenization
+from backend.api.routes import model_studio as model_studio_routes
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -100,6 +101,8 @@ app.include_router(evaluation_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Live updates for the UI: /ws/client/{id}, /ws/executions/{id}, /ws/jobs/{id}
 app.include_router(websocket_router)
 
