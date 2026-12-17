@@ -12,7 +12,7 @@ collect → clean → tokenize → train / fine-tune → evaluate → optimize �
 - **Hardware:** it runs on one machine on the CPU.
 - **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
 - **Coverage:** it covers part of modules A, E, F, G and H of the spec.
-- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec, and **none of them exists yet**.
+- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. Training a drawn graph is not wired in yet.
 
 Status legend:
 
@@ -57,24 +57,29 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Quality validation and leakage detection | Missing | Duplicate removal only |
 | Node-based data pipeline editor | Partial | The builder is a stage list with dependencies, not a node canvas |
 
-## Module B: Model Studio (0%)
+## Module B: Model Studio (about 20%)
 
-| Item | Status |
-|---|---|
-| Visual graph editor (drag, drop, connect) | Missing |
-| Component library (MLP, CNN, RNN, attention, SSM, diffusion, flow, GAN/VAE, GNN, point cloud, normalisation, activations, losses, math ops) | Missing |
-| Branching, merging and residual connections; reusable subgraphs | Missing |
-| Tensor shape inspection and intermediate outputs | Missing |
-| Import existing models | Partial: Hugging Face model names can be fine-tuned, but not shown as graphs |
-| Custom Python/PyTorch components | Missing |
+First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/ModelStudio/` (route `/studio/models`). See [d09](d09-graph-ir.md), [d10](d10-visual-editor.md), [d12](d12-codegen-and-sync.md).
 
-Architectures are limited to GPT-2-style and BERT-style models built from config numbers (`n_layer`, `n_head`, `n_embd`). Legacy model classes (`core/models/`: BART, ViT, VLM) exist, but no current pipeline path uses them.
+| Item | Status | Notes |
+|---|---|---|
+| Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, simple layered layout. No ELK layout, no subgraph collapse yet |
+| Component library | Partial | 35 core components: Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud, losses (objective graphs) |
+| Branching, merging and residual connections; reusable subgraphs | Partial | Branching, merging and residuals work; definitions-as-subgraphs are in the schema but not yet editable or validated |
+| Tensor shape inspection and intermediate outputs | Partial | Every edge shows its inferred shape (symbolic and at example sizes); intermediate values are not captured |
+| Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
+| Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |
+| Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004) |
 
-## Module C: Tensor and graph validation (0%)
+Training a drawn graph ("Train ▸", d10 §14) is the next slice. Until then, training still uses GPT-2-style and BERT-style models built from config numbers.
 
-Only the pipeline is validated (dependencies, input wiring, config values). There are no checks on model graphs for shape, data type, device or memory.
+## Module C: Tensor and graph validation (about 35%)
 
-## Module D: Code generation and synchronization (0%)
+`core/model_studio/validator.py` runs the d09 §11 passes P1 (structure: missing or doubled inputs, cycles, dead nodes, unknown components), P2 (parameter schema and cross-field rules), P3 (symbolic shapes and dtypes with sympy, assumptions as warnings) and P6 (parameter count, weights, activation and training-memory estimate). Diagnostics use the d09 codes and carry machine-applicable fixes (set a parameter, insert an adapter, change an input dtype). P7, the dry-run, builds the generated module and runs it on the `meta` device. Missing: P4 backend capability checks, P5 device and precision checks, incremental validation.
+
+## Module D: Code generation and synchronization (about 20%)
+
+One-way MGIR → readable PyTorch (`model.py` with `build_model()`), deterministic, only non-default arguments emitted; checked against PyTorch for parameter counts and output shapes on every template. Missing: libcst emission and ruff formatting (ISS-0035), standalone project export, code → graph parsing and synchronisation.
 
 ## Module E: Training Studio (about 30%)
 
@@ -134,10 +139,10 @@ Only the pipeline is validated (dependencies, input wiring, config values). Ther
 |---|---|
 | Use existing frameworks (PyTorch, Hugging Face, PEFT) | Met |
 | Not limited to image classification or traditional ML | Not met: the platform is limited to text LMs |
-| Model designer not restricted to predefined architectures | Not met: there is no designer |
+| Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library; they cannot be trained yet |
 | Arbitrary custom Python/PyTorch code | Not met |
-| Visual and code development treated as equals | Not met |
-| Data graphs separate from model graphs | Partly met (data stages are separate; there are no model graphs) |
+| Visual and code development treated as equals | Partly met: graph → code only |
+| Data graphs separate from model graphs | Partly met (data stages are separate; model graphs live in Model Studio) |
 | Model architecture separate from training config | Not met: architecture is part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |

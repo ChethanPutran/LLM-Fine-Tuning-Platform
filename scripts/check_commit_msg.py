@@ -37,6 +37,8 @@ SCOPES = (
     "settings",
     "security",
     "storage",
+    # platform modules (backend and frontend)
+    "model-studio",
     # frontend
     "frontend",
     "builder",

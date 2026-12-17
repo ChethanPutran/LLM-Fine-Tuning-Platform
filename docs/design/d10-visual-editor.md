@@ -2,7 +2,7 @@
 
 Purpose: define how users build, inspect and navigate model graphs (MGIR) in Model Studio, and the shared canvas framework that Data Studio reuses (spec deliverable 10, module B).
 
-Status: draft
+Status: draft. Slice 1 implemented 2026-12-18 in `frontend/src/pages/ModelStudio/` (route `/studio/models[/:graphId]`). Implemented: `@xyflow/react` v12 canvas as a controlled view of the MGIR document, backend-driven palette with search, inspector generated from each component's JSON Schema (expression toggle, fill-from-incoming-shape), shape labels on edges, problems panel with fix buttons, code and dry-run tabs, templates and saved graphs, undo/redo of whole-document snapshots. Not yet: Zustand/Immer patches, ELK layout (a simple layered layout is used), subgraphs, the shared `graph-editor/` framework, the "Train ▸" button.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (what the editor edits and how it is validated), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (graph ↔ code split view), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md) (data graphs in the same framework), [d13-training-execution.md](d13-training-execution.md) (training recipe and how a graph is trained), [d18-api-and-plugins.md](d18-api-and-plugins.md) (plugin components in the palette).
 

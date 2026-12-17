@@ -1,0 +1,754 @@
+// Model Studio (docs/design/d10-visual-editor.md): draw a model graph, see every edge's shape checked by the backend,
+// fix problems in one click, read the generated PyTorch and confirm it with a dry-run.
+// The MGIR document is the source of truth; React Flow is a controlled view of it.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Background,
+  Controls,
+  MarkerType,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Divider,
+  IconButton,
+  Paper,
+  Snackbar,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import {
+  AccountTree,
+  FolderOpen,
+  NoteAdd,
+  Redo,
+  Save,
+  Undo,
+  CenterFocusStrong,
+} from '@mui/icons-material';
+
+import { apiService } from '../../services/api.jsx';
+import { STORAGE_PREFIX } from '../../hooks/usePersistentState.js';
+import Palette from './components/Palette.jsx';
+import Inspector from './components/Inspector.jsx';
+import BottomPanel from './components/BottomPanel.jsx';
+import GraphDialog from './components/GraphDialog.jsx';
+import { ComponentNode, GraphInputNode, GraphOutputNode } from './components/StudioNodes.jsx';
+import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
+import {
+  GRAPH_IN,
+  GRAPH_OUT,
+  addGraphPort,
+  addNode,
+  applyFix,
+  connect,
+  edgeId,
+  mainDefinition,
+  mainDefinitionName,
+  moveNode,
+  parseEndpoint,
+  removeElements,
+  renameNode,
+  renamePort,
+  sanitizeName,
+  setInputType,
+  setParam,
+  setSymbolExample,
+  tidyLayout,
+} from './mgirOps.js';
+
+const DOC_KEY = `${STORAGE_PREFIX}modelStudio.doc`;
+// Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
+const FIT_VIEW = { padding: 0.15, minZoom: 0.5, maxZoom: 1 };
+const nodeTypes = { component: ComponentNode, graphInput: GraphInputNode, graphOutput: GraphOutputNode };
+
+const readStoredDoc = () => {
+  try {
+    const doc = JSON.parse(window.localStorage.getItem(DOC_KEY) || 'null');
+    return doc?.pkg?.definitions ? doc : null;
+  } catch {
+    return null;
+  }
+};
+
+const semanticKey = (pkg) => {
+  if (!pkg) return '';
+  const { layout: _layout, ...rest } = pkg;
+  return JSON.stringify(rest);
+};
+
+const errorText = (err) => err?.detail || err?.message || String(err);
+
+const endpointKey = (ep) => {
+  const e = parseEndpoint(ep);
+  if (!e) return null;
+  return e.node === GRAPH_IN || e.node === GRAPH_OUT ? { node: `${e.node}:${e.port}`, handle: e.port } : { node: e.node, handle: e.port };
+};
+
+function Studio() {
+  const navigate = useNavigate();
+  const { graphId: routeGraphId } = useParams();
+  const flow = useReactFlow();
+  const canvasRef = useRef(null);
+
+  const [catalog, setCatalog] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [loadError, setLoadError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  // History of {graphId, pkg, dirty}; only `present` is persisted.
+  const [hist, setHist] = useState(() => ({ past: [], present: readStoredDoc(), future: [] }));
+  const doc = hist.present;
+  const pkg = doc?.pkg;
+  const definition = useMemo(() => (pkg ? mainDefinition(pkg) : null), [pkg]);
+  const defName = pkg ? mainDefinitionName(pkg) : null;
+
+  const [selection, setSelection] = useState(null);
+  const [measured, setMeasured] = useState({});
+  const [reportState, setReportState] = useState({ key: null, report: null });
+  const [codeState, setCodeState] = useState({ key: null, code: null, error: null });
+  const [dryRunState, setDryRunState] = useState({ key: null, result: null, running: false });
+  const [tab, setTab] = useState('problems');
+  const [dialog, setDialog] = useState(null);
+  const [saved, setSaved] = useState({ items: [], loading: false, error: null });
+  const [toast, setToast] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const key = useMemo(() => semanticKey(pkg), [pkg]);
+  const report = reportState.report;
+  const validating = reportState.key !== key;
+
+  // ---- loading ---------------------------------------------------------------------------------------------------
+  useEffect(() => {
+    let alive = true;
+    Promise.all([apiService.getModelComponents(), apiService.getModelTemplates()])
+      .then(([components, tmpl]) => {
+        if (!alive) return;
+        const byId = Object.fromEntries(components.components.map((c) => [c.id, c]));
+        setCatalog({ ...components, byId });
+        setTemplates(tmpl);
+        setLoadError(null);
+        setHist((h) =>
+          h.present ? h : { past: [], present: { graphId: null, pkg: structuredClone(tmpl[1]?.package || tmpl[0].package), dirty: true }, future: [] },
+        );
+      })
+      .catch((err) => alive && setLoadError(errorText(err)));
+    return () => {
+      alive = false;
+    };
+  }, [reloadTick]);
+
+  // Open the graph named in the URL (/studio/models/:graphId).
+  useEffect(() => {
+    if (!routeGraphId || routeGraphId === hist.present?.graphId) return undefined;
+    let alive = true;
+    apiService
+      .getModelGraph(routeGraphId)
+      .then((g) => {
+        if (alive) setHist({ past: [], present: { graphId: g.id, pkg: g.package, dirty: false }, future: [] });
+      })
+      .catch((err) => alive && setToast({ severity: 'error', text: `Could not open ${routeGraphId}: ${errorText(err)}` }));
+    return () => {
+      alive = false;
+    };
+    // Only react to the URL; the current graph id is read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeGraphId]);
+
+  useEffect(() => {
+    try {
+      if (hist.present) window.localStorage.setItem(DOC_KEY, JSON.stringify(hist.present));
+    } catch {
+      // storage full or disabled: keep working in memory
+    }
+  }, [hist.present]);
+
+  // ---- validation (debounced; layout changes do not trigger it) ------------------------------------------------------
+  useEffect(() => {
+    if (!pkg) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      apiService
+        .validateModelGraph(pkg)
+        .then((r) => alive && setReportState({ key, report: r }))
+        .catch((err) =>
+          alive &&
+          setReportState({
+            key,
+            report: {
+              valid: false,
+              diagnostics: [{ code: 'E-SCHEMA', severity: 'error', message: formatSchemaError(err) }],
+              counts: { errors: 1, warnings: 0 },
+            },
+          }),
+        );
+    }, VALIDATE_DEBOUNCE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // `key` captures every semantic change of `pkg`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // ---- code (generated when the Code tab is open and the graph is valid) --------------------------------------------
+  const wantCode = tab === 'code' && reportState.key === key && report?.valid;
+  useEffect(() => {
+    if (!wantCode || codeState.key === key) return undefined;
+    let alive = true;
+    apiService
+      .generateModelCode(pkg)
+      .then((code) => alive && setCodeState({ key, code, error: null }))
+      .catch((err) => alive && setCodeState({ key, code: null, error: errorText(err) }));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantCode, key]);
+
+  const codeError =
+    tab === 'code' && reportState.key === key && report && !report.valid
+      ? `Fix the ${report.counts?.errors} error(s) in Problems to generate code.`
+      : codeState.key === key
+        ? codeState.error
+        : null;
+  const codeLoading = tab === 'code' && !codeError && codeState.key !== key;
+
+  // ---- history ---------------------------------------------------------------------------------------------------
+  const commit = useCallback(
+    (fn) =>
+      setHist((h) => {
+        if (!h.present) return h;
+        const next = fn(h.present.pkg);
+        if (next === h.present.pkg) return h;
+        return { past: [...h.past.slice(-99), h.present], present: { ...h.present, pkg: next, dirty: true }, future: [] };
+      }),
+    [],
+  );
+  const replace = useCallback(
+    (fn) => setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: fn(h.present.pkg), dirty: true } } : h)),
+    [],
+  );
+  const checkpoint = useCallback(
+    () => setHist((h) => (h.present ? { past: [...h.past.slice(-99), h.present], present: h.present, future: [] } : h)),
+    [],
+  );
+  const undo = useCallback(
+    () =>
+      setHist((h) =>
+        h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h,
+      ),
+    [],
+  );
+  const redo = useCallback(
+    () => setHist((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h)),
+    [],
+  );
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+      if (e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
+  // ---- derived canvas ----------------------------------------------------------------------------------------------
+  const severities = useMemo(() => {
+    const out = {};
+    (report?.diagnostics || []).forEach((d) => {
+      const target = d.node || (d.port ? `${GRAPH_IN}:${d.port}` : null);
+      if (!target || (d.severity !== 'error' && d.severity !== 'warning')) return;
+      if (out[target] !== 'error') out[target] = d.severity;
+    });
+    return out;
+  }, [report]);
+
+  const nodes = useMemo(() => {
+    if (!definition || !catalog) return [];
+    const layout = pkg.layout?.[defName] || {};
+    const position = (k, i) => {
+      const p = layout[k];
+      return p ? { x: p[0], y: p[1] } : { x: 0, y: i * 110 };
+    };
+    const base = (id, type, i, data) => ({
+      id,
+      type,
+      position: position(id, i),
+      data,
+      selected: selection === id,
+      measured: measured[id],
+    });
+    return [
+      ...definition.inputs.map((p, i) =>
+        base(`${GRAPH_IN}:${p.name}`, 'graphInput', i, {
+          port: p,
+          described: report?.inputs?.[p.name],
+          severity: severities[`${GRAPH_IN}:${p.name}`],
+        }),
+      ),
+      ...definition.nodes.map((n, i) =>
+        base(n.id, 'component', i + 1, {
+          node: n,
+          manifest: catalog.byId[n.op],
+          info: report?.nodes?.[n.id],
+          severity: severities[n.id],
+        }),
+      ),
+      ...definition.outputs.map((p, i) =>
+        base(`${GRAPH_OUT}:${p.name}`, 'graphOutput', definition.nodes.length + i + 1, {
+          port: p,
+          described: report?.outputs?.[p.name],
+        }),
+      ),
+    ];
+  }, [definition, catalog, pkg, defName, selection, measured, report, severities]);
+
+  const edges = useMemo(() => {
+    if (!definition) return [];
+    const types = Object.fromEntries((report?.edges || []).map((e) => [`${e.src}->${e.dst}`, e.type]));
+    return definition.edges
+      .map((e) => {
+        const s = endpointKey(e.src);
+        const t = endpointKey(e.dst);
+        if (!s || !t) return null;
+        const type = types[edgeId(e)];
+        return {
+          id: edgeId(e),
+          source: s.node,
+          sourceHandle: s.handle,
+          target: t.node,
+          targetHandle: t.handle,
+          label: type ? type.label : undefined,
+          labelStyle: { fontFamily: 'monospace', fontSize: 10 },
+          labelBgPadding: [4, 2],
+          labelBgBorderRadius: 4,
+          markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
+          style: { strokeWidth: 1.5 },
+        };
+      })
+      .filter(Boolean);
+  }, [definition, report]);
+
+  // ---- canvas events -----------------------------------------------------------------------------------------------
+  const onNodesChange = useCallback(
+    (changes) => {
+      const dims = {};
+      changes.forEach((c) => {
+        if (c.type === 'dimensions' && c.dimensions) dims[c.id] = c.dimensions;
+        if (c.type === 'position' && c.position) replace((p) => moveNode(p, c.id, c.position));
+        if (c.type === 'select') setSelection((s) => (c.selected ? c.id : s === c.id ? null : s));
+      });
+      if (Object.keys(dims).length) setMeasured((m) => ({ ...m, ...dims }));
+    },
+    [replace],
+  );
+
+  const onEdgesChange = useCallback(() => {}, []);
+
+  const remove = useCallback(
+    (nodeIds, edgeIds = []) => {
+      commit((p) => removeElements(p, nodeIds, edgeIds));
+      setSelection((s) => (nodeIds.includes(s) ? null : s));
+    },
+    [commit],
+  );
+
+  const sourceExample = useCallback(
+    (src) => {
+      const e = parseEndpoint(src);
+      if (!e || !report) return null;
+      if (e.node === GRAPH_IN) return report.inputs?.[e.port]?.example || null;
+      return report.nodes?.[e.node]?.outputs?.[e.port]?.example || null;
+    },
+    [report],
+  );
+
+  const onConnect = useCallback(
+    (conn) => {
+      const src = conn.source.startsWith(`${GRAPH_IN}:`) ? conn.source : `${conn.source}:${conn.sourceHandle}`;
+      const dst = conn.target.startsWith(`${GRAPH_OUT}:`) ? conn.target : `${conn.target}:${conn.targetHandle}`;
+      const example = sourceExample(src);
+      commit((p) => {
+        let next = connect(p, src, dst);
+        // Fill parameters that follow the incoming shape (x-infer-from) unless the user changed them.
+        const node = mainDefinition(next).nodes.find((n) => n.id === conn.target);
+        const schema = node && catalog?.byId[node.op]?.params_schema;
+        if (node && schema && example) {
+          Object.entries(schema.properties).forEach(([name, prop]) => {
+            const [port, axisText] = (prop['x-infer-from'] || '').split(':');
+            if (port !== conn.targetHandle) return;
+            const axis = Number(axisText);
+            const value = example[axis < 0 ? example.length + axis : axis];
+            const current = node.params?.[name];
+            if (typeof value === 'number' && (current === undefined || current === prop['x-suggested'])) {
+              next = setParam(next, node.id, name, value);
+            }
+          });
+        }
+        return next;
+      });
+    },
+    [commit, sourceExample, catalog],
+  );
+
+  const addAt = useCallback(
+    (componentId, position) => {
+      const manifest = catalog?.byId[componentId];
+      if (!manifest) return;
+      let created = null;
+      commit((p) => {
+        const result = addNode(p, manifest, position);
+        created = result.id;
+        return result.pkg;
+      });
+      if (created) setSelection(created);
+    },
+    [catalog, commit],
+  );
+
+  const centerPosition = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 3 });
+  }, [flow]);
+
+  const onDrop = useCallback(
+    (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData(DRAG_TYPE);
+      if (id) addAt(id, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    },
+    [addAt, flow],
+  );
+
+  const handlers = useMemo(
+    () => ({
+      setParam: (nodeId, name, value) => commit((p) => setParam(p, nodeId, name, value)),
+      renameNode: (oldId, newId) => {
+        commit((p) => renameNode(p, oldId, newId));
+        setSelection(newId);
+      },
+      renamePort: (kind, oldName, newName) => {
+        commit((p) => renamePort(p, kind, oldName, newName));
+        setSelection(`${kind}:${newName}`);
+      },
+      setInputType: (name, type) => commit((p) => setInputType(p, name, type)),
+      setSymbol: (name, example) => commit((p) => setSymbolExample(p, name, example)),
+      renameModel: (name) => commit((p) => ({ ...p, name: sanitizeName(name) || p.name })),
+      remove: (ids) => remove(ids),
+    }),
+    [commit, remove],
+  );
+
+  // ---- toolbar actions -----------------------------------------------------------------------------------------------
+  const loadPackage = (graphId, newPkg) => {
+    setHist({ past: [], present: { graphId, pkg: structuredClone(newPkg), dirty: !graphId }, future: [] });
+    setSelection(null);
+    setDialog(null);
+    navigate(graphId ? `/studio/models/${graphId}` : '/studio/models', { replace: true });
+    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+  };
+
+  const openDialog = (which) => {
+    setDialog(which);
+    setSaved((s) => ({ ...s, loading: true, error: null }));
+    apiService
+      .listModelGraphs()
+      .then((items) => setSaved({ items, loading: false, error: null }))
+      .catch((err) => setSaved({ items: [], loading: false, error: errorText(err) }));
+  };
+
+  const save = async () => {
+    if (!doc) return;
+    setSaving(true);
+    try {
+      const result = doc.graphId
+        ? await apiService.saveModelGraph(doc.graphId, doc.pkg)
+        : await apiService.createModelGraph(doc.pkg);
+      setHist((h) => ({ ...h, present: { ...h.present, graphId: result.id, dirty: false } }));
+      navigate(`/studio/models/${result.id}`, { replace: true });
+      setToast({
+        severity: 'success',
+        text: result.new_revision ? `Saved ${result.id} (revision ${result.revision_count})` : `Saved ${result.id}`,
+      });
+    } catch (err) {
+      setToast({ severity: 'error', text: `Save failed: ${formatSchemaError(err)}` });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runDryRun = () => {
+    const runKey = key;
+    setDryRunState({ key: runKey, result: null, running: true });
+    apiService
+      .validateModelGraph(pkg, { dryRun: true })
+      .then((r) =>
+        setDryRunState({ key: runKey, running: false, result: r.dry_run || { ok: false, error: 'Graph is not valid' } }),
+      )
+      .catch((err) => setDryRunState({ key: runKey, running: false, result: { ok: false, error: errorText(err) } }));
+  };
+
+  // ---- render --------------------------------------------------------------------------------------------------------
+  if (loadError) {
+    return (
+      <Alert
+        severity="error"
+        action={
+          <Button color="inherit" size="small" onClick={() => setReloadTick((t) => t + 1)}>
+            Retry
+          </Button>
+        }
+      >
+        Could not load the component catalog: {loadError}
+      </Alert>
+    );
+  }
+  if (!catalog || !pkg || !definition) {
+    return (
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
+        <CircularProgress size={18} /> <Typography>Loading Model Studio…</Typography>
+      </Box>
+    );
+  }
+
+  const summary = report?.summary;
+  const status = validating ? (
+    <Chip size="small" label="checking…" />
+  ) : report?.valid ? (
+    <Chip size="small" color="success" label="valid" />
+  ) : (
+    <Chip size="small" color="error" label={`${report?.counts?.errors ?? '?'} error(s)`} onClick={() => setTab('problems')} />
+  );
+
+  return (
+    <Box sx={{ height: 'calc(100vh - 112px)', display: 'flex', flexDirection: 'column', gap: 1, minHeight: 480 }}>
+      <Paper variant="outlined" sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+        <AccountTree color="primary" sx={{ mr: 0.5 }} />
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, mr: 1 }} data-testid="model-name">
+          {pkg.name}
+        </Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', mr: 1 }}>
+          {doc.graphId ? doc.graphId : 'not saved'}
+          {doc.dirty ? ' · unsaved changes' : ''}
+        </Typography>
+        {status}
+        {summary && (
+          <Typography variant="caption" sx={{ color: 'text.secondary', ml: 1 }}>
+            {summary.parameters.toLocaleString()} parameters
+          </Typography>
+        )}
+        <Box sx={{ flex: 1 }} />
+        <Tooltip title="New from template">
+          <Button size="small" startIcon={<NoteAdd />} onClick={() => openDialog('templates')}>
+            New
+          </Button>
+        </Tooltip>
+        <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
+          Open
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <Save />}
+          onClick={save}
+          disabled={saving}
+        >
+          Save
+        </Button>
+        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        <Tooltip title="Undo (Ctrl+Z)">
+          <span>
+            <IconButton size="small" onClick={undo} disabled={!hist.past.length}>
+              <Undo fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Redo (Ctrl+Shift+Z)">
+          <span>
+            <IconButton size="small" onClick={redo} disabled={!hist.future.length}>
+              <Redo fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Tidy layout">
+          <IconButton
+            size="small"
+            onClick={() => {
+              commit(tidyLayout);
+              setTimeout(() => flow.fitView(FIT_VIEW), 50);
+            }}
+          >
+            <AccountTree fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Fit view">
+          <IconButton size="small" onClick={() => flow.fitView(FIT_VIEW)}>
+            <CenterFocusStrong fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Paper>
+
+      <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '220px 1fr 320px', gap: 1, minHeight: 0 }}>
+        <Paper variant="outlined" sx={{ minHeight: 0, overflow: 'hidden' }}>
+          <Palette
+            catalog={catalog}
+            onAdd={(id) => addAt(id, centerPosition())}
+            onAddPort={(kind) => {
+              let created = null;
+              commit((p) => {
+                const r = addGraphPort(p, kind, centerPosition());
+                created = r.id;
+                return r.pkg;
+              });
+              if (created) setSelection(created);
+            }}
+          />
+        </Paper>
+
+        <Box sx={{ display: 'grid', gridTemplateRows: '1fr 220px', gap: 1, minHeight: 0 }}>
+          <Paper
+            variant="outlined"
+            ref={canvasRef}
+            sx={{ minHeight: 0, overflow: 'hidden' }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+            }}
+            onDrop={onDrop}
+            data-testid="model-canvas"
+          >
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeDragStart={checkpoint}
+              onNodesDelete={(deleted) => remove(deleted.map((n) => n.id))}
+              onEdgesDelete={(deleted) => remove([], deleted.map((e) => e.id))}
+              onPaneClick={() => setSelection(null)}
+              deleteKeyCode={['Delete', 'Backspace']}
+              fitView
+              fitViewOptions={FIT_VIEW}
+              minZoom={0.1}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background gap={16} />
+              <MiniMap pannable zoomable nodeStrokeWidth={3} />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+          </Paper>
+          <Paper variant="outlined" sx={{ minHeight: 0, overflow: 'hidden' }}>
+            <BottomPanel
+              tab={tab}
+              onTab={setTab}
+              report={report}
+              validating={validating}
+              code={codeState.key === key ? codeState.code : null}
+              codeError={codeError}
+              codeLoading={codeLoading}
+              dryRun={{
+                result: dryRunState.key === key ? dryRunState.result : null,
+                running: dryRunState.running,
+                run: runDryRun,
+              }}
+              onSelect={(id) => {
+                setSelection(id);
+                const n = nodes.find((x) => x.id === id);
+                if (n) flow.setCenter(n.position.x + 90, n.position.y + 30, { zoom: 1, duration: 300 });
+              }}
+              onFix={(op) => commit((p) => applyFix(p, op, catalog))}
+            />
+          </Paper>
+        </Box>
+
+        <Paper variant="outlined" sx={{ minHeight: 0, overflowY: 'auto' }}>
+          <Inspector
+            pkg={pkg}
+            definition={definition}
+            selection={selection}
+            catalog={catalog}
+            report={report}
+            handlers={handlers}
+          />
+        </Paper>
+      </Box>
+
+      {dialog && (
+        <GraphDialog
+          open
+          initialTab={dialog}
+          templates={templates}
+          saved={saved.items}
+          savedLoading={saved.loading}
+          savedError={saved.error}
+          onClose={() => setDialog(null)}
+          onTemplate={(t) => loadPackage(null, t.package)}
+          onOpen={(id) =>
+            apiService
+              .getModelGraph(id)
+              .then((g) => loadPackage(g.id, g.package))
+              .catch((err) => setToast({ severity: 'error', text: errorText(err) }))
+          }
+          onDelete={(id) =>
+            apiService
+              .deleteModelGraph(id)
+              .then(() => {
+                setSaved((s) => ({ ...s, items: s.items.filter((g) => g.id !== id) }));
+                if (doc.graphId === id) setHist((h) => ({ ...h, present: { ...h.present, graphId: null, dirty: true } }));
+              })
+              .catch((err) => setToast({ severity: 'error', text: errorText(err) }))
+          }
+        />
+      )}
+      <Snackbar open={Boolean(toast)} autoHideDuration={4000} onClose={() => setToast(null)}>
+        {toast ? (
+          <Alert severity={toast.severity} onClose={() => setToast(null)} variant="filled">
+            {toast.text}
+          </Alert>
+        ) : (
+          <span />
+        )}
+      </Snackbar>
+    </Box>
+  );
+}
+
+/** FastAPI 422 bodies list the failing fields; show the first one readably. */
+function formatSchemaError(err) {
+  const detail = err?.detail;
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0];
+    const where = (first.loc || []).filter((p) => p !== 'body' && p !== 'package').join('.');
+    return `${where}: ${first.msg}`;
+  }
+  return errorText(err);
+}
+
+export default function ModelStudio() {
+  return (
+    <ReactFlowProvider>
+      <Studio />
+    </ReactFlowProvider>
+  );
+}
