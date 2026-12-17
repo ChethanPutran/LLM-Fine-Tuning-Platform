@@ -87,7 +87,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status | Notes |
 |---|---|---|
 | Learning rate, batch size, epochs and max steps, gradient accumulation, seed | Done | |
-| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | Graph training (`core/model_studio/trainer.py`) honours optimizer (AdamW, SGD), schedule (cosine, constant), gradient clipping and early stopping with best-weight restore. `core/lm/trainer.py` still ignores these fields (`save_strategy="no"`). No mixed precision or mid-run checkpoints in either |
+| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Done (single process) | Both trainers honour optimizer, schedule, gradient clipping and early stopping; language models also warmup and fp16/bf16. Checkpoints on stop (and every N steps for LMs) with resume from the Runs tab (d13 §9). No distributed or async checkpoints |
 | Custom loss, custom training loop | Missing | |
 | Single CPU | Done | |
 | Single GPU | Untested | The code path exists; the development machine is CPU only |
@@ -116,7 +116,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (local mode live; shared-memory mode at step end, ISS-0040); no run comparison |
 | CPU and GPU monitoring per run | Missing |
-| Checkpoint management | Missing |
+| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab; no retention service or browser |
 | Hyperparameter comparison | Missing |
 | Reproducibility record (code version, environment, data hash, seed) | Missing (only the seed is stored) |
 | Model and dataset versioning | Missing |

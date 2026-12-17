@@ -259,7 +259,7 @@ const Controls = ({ paused, onAction, what, disabledStop }) => {
   );
 };
 
-const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperControl }) => {
+const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperControl, onResume }) => {
   const paused = step.control === 'paused';
   const status = step.status === 'running' && paused ? 'paused' : step.status;
   return (
@@ -311,6 +311,11 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
           Output: {step.outputs.model_path || step.outputs.output_path}
         </Typography>
       )}
+      {step.outputs?.checkpoint && onResume && (
+        <Button size="small" startIcon={<PlayArrow />} sx={{ mt: 0.5 }} onClick={() => onResume(step)}>
+          Resume training from its checkpoint
+        </Button>
+      )}
       {step.status === 'running' && (
         <LinearProgress
           variant={step.progress ? 'determinate' : 'indeterminate'}
@@ -336,7 +341,7 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
 };
 
 export const PipelineRunsTab = ({
-  runs, error, refresh, onOpenInBuilder, notify, collectionByJob = {}, onScraperControl,
+  runs, error, refresh, onOpenInBuilder, notify, collectionByJob = {}, onScraperControl, onResumeStep,
 }) => {
   const [selectedId, setSelectedId] = useState(null);
   const [settingsStep, setSettingsStep] = useState(null);
@@ -459,6 +464,7 @@ export const PipelineRunsTab = ({
                     onSettings={setSettingsStep}
                     collection={step.job_id ? collectionByJob[step.job_id] : null}
                     onScraperControl={onScraperControl}
+                    onResume={onResumeStep}
                   />
                 ))}
               </Stack>

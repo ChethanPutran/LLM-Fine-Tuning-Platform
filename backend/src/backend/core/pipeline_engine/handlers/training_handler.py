@@ -52,6 +52,10 @@ class TrainingHandler(BaseHandler):
                 max_length=c.max_length, validation_split=c.validation_split,
                 sample_prompts=c.sample_prompts, seed=c.seed,
                 device="cpu" if c.device == "cpu" else "auto",
+                weight_decay=c.weight_decay, warmup_ratio=c.warmup_ratio, optimizer=c.optimizer,
+                scheduler=c.scheduler, grad_clip=c.grad_clip, mixed_precision=c.mixed_precision,
+                early_stopping_patience=c.early_stopping_patience, checkpoint_steps=c.checkpoint_steps,
+                save_total_limit=c.save_total_limit, resume_from=c.resume_from or None,
             )
             control = self._control_for(job)
             result = await self._run_with_progress(
@@ -62,7 +66,7 @@ class TrainingHandler(BaseHandler):
                            "summary": f"{result['init']} {result['objective']} model, "
                                       f"{result['parameters']['total']:,} params, train loss {m['train_loss']}"
                                       + (f", validation perplexity {m['eval_perplexity']}" if 'eval_perplexity' in m else "")
-                                      + (" (stopped early)" if result["stopped_early"] else "")})
+                                      + _run_note(result)})
             c.output_model_path = result["model_path"]
             job.metrics = m
             job.result = result
@@ -89,6 +93,7 @@ class TrainingHandler(BaseHandler):
             weight_decay=c.weight_decay, batch_size=c.batch_size, num_epochs=c.num_epochs, max_steps=c.max_steps,
             scheduler=c.scheduler, grad_clip=c.grad_clip, early_stopping_patience=c.early_stopping_patience,
             validation_split=c.validation_split, seed=c.seed, device="cpu" if c.device == "cpu" else "auto",
+            resume_from=c.resume_from,
         )
         control = self._control_for(job)
         result: dict[str, Any] = await self._run_with_progress(
@@ -99,10 +104,24 @@ class TrainingHandler(BaseHandler):
             "success": True, "dataset_path": dataset, "model_graph": c.model_graph,
             "summary": f"{result['task']} graph model, {result['parameters']['total']:,} params, "
                        f"best epoch {result['best_epoch']}" + (f", {headline}" if headline else "")
-                       + (" (stopped early)" if result["stopped_early"] else ""),
+                       + _run_note(result),
         })
         c.output_model_path = result["model_path"]
         job.metrics = m
         job.result = result
         await self._mark_completed(job, result)
         return result
+
+
+def _run_note(result: dict[str, Any]) -> str:
+    """How the run ended and what it started from, for the step summary."""
+    notes = []
+    if result.get("resumed_from"):
+        notes.append("resumed")
+    if result.get("stopped_early"):
+        notes.append("stopped, checkpoint kept" if result.get("checkpoint") else "stopped early")
+    elif result.get("early_stopped"):
+        notes.append("early stopping")
+    if result.get("precision_note"):
+        notes.append(str(result["precision_note"]))
+    return f" ({'; '.join(notes)})" if notes else ""

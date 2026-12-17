@@ -178,3 +178,37 @@ def test_literal_paths_are_kept():
     p = _chain(("prep", NodeType.DATA_PROCESSING, prep))
     assert resolve_job_inputs(prep, p, "prep") == {}
     assert prep.config.input_path == "/my/data.jsonl"
+
+
+def test_stopped_lm_run_keeps_a_checkpoint_and_resumes(raw_corpus, tmp_path):
+    from backend.core.lm.tokenizer import train_tokenizer
+    from backend.core.lm.trainer import LMTrainingParams, RunHooks, latest_checkpoint, train_language_model
+
+    data = preprocess(str(raw_corpus), tmp_path / "p", PreprocessOptions(chunk_size_words=40))["output_path"]
+    tok = train_tokenizer(data, tmp_path / "tok", "bpe", vocab_size=400, min_frequency=1)["output_path"]
+
+    def params(out, **extra):
+        return LMTrainingParams(
+            dataset_path=data, output_dir=str(tmp_path / out), init="scratch", tokenizer_path=tok,
+            n_layer=1, n_embd=32, n_head=2, max_steps=12, batch_size=2, max_length=32, learning_rate=1e-3,
+            num_epochs=50, optimizer="sgd", scheduler="cosine", mixed_precision="fp16", **extra,
+        )
+
+    calls = {"n": 0}
+
+    def control():
+        calls["n"] += 1
+        return "stopped" if calls["n"] > 5 else None
+
+    first = train_language_model(params("a"), RunHooks(control=control))
+    assert first["stopped_early"] is True
+    checkpoint = latest_checkpoint(tmp_path / "a")
+    assert checkpoint is not None and first["checkpoint"] == str(checkpoint)
+    assert first["precision_note"]  # fp16 on CPU falls back to fp32 and says so
+
+    second = train_language_model(params("b", resume_from=str(tmp_path / "a")))
+    assert second["resumed_from"] == str(checkpoint)
+    assert second["stopped_early"] is False and second["metrics"]["steps"] == 12
+
+    with pytest.raises(ValueError, match="No checkpoint"):
+        train_language_model(params("c", resume_from=str(tmp_path / "p")))

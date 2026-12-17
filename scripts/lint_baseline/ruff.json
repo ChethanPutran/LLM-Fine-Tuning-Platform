@@ -87,20 +87,19 @@
   "B904": 6,
   "BLE001": 4,
   "D100": 1,
-  "F401": 3,
   "I001": 1,
   "UP006": 9,
-  "UP035": 2,
+  "UP035": 1,
   "UP045": 3
  },
  "backend/src/backend/api/routes/settings.py": {
-  "ANN201": 16,
-  "B904": 21,
-  "BLE001": 16,
+  "ANN201": 15,
+  "B904": 19,
+  "BLE001": 15,
   "D100": 1,
   "F401": 2,
   "I001": 1,
-  "UP006": 16,
+  "UP006": 15,
   "UP035": 2,
   "UP045": 1
  },
@@ -251,15 +250,14 @@
  },
  "backend/src/backend/controllers/settings_controller.py": {
   "ANN001": 1,
-  "ANN202": 6,
+  "ANN202": 5,
   "ANN204": 1,
   "BLE001": 2,
   "D100": 1,
   "E722": 1,
   "F401": 6,
   "I001": 2,
-  "PLR2004": 1,
-  "UP006": 18,
+  "UP006": 17,
   "UP015": 4,
   "UP017": 4,
   "UP035": 2
@@ -700,7 +698,7 @@
  },
  "backend/src/backend/core/lm/preprocess.py": {
   "ANN204": 1,
-  "PLR2004": 4
+  "PLR2004": 3
  },
  "backend/src/backend/core/lm/serving.py": {
   "ANN202": 1,
@@ -714,9 +712,8 @@
   "RUF005": 1
  },
  "backend/src/backend/core/lm/trainer.py": {
-  "ANN001": 14,
-  "ANN003": 2,
-  "ANN202": 6,
+  "ANN001": 6,
+  "ANN202": 3,
   "BLE001": 2,
   "PLR2004": 1
  },

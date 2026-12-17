@@ -33,11 +33,10 @@
  },
  "backend/src/backend/api/routes/preprocessing.py": {
   "attr-defined": 2,
-  "no-untyped-def": 9,
-  "type-var": 1
+  "no-untyped-def": 9
  },
  "backend/src/backend/api/routes/settings.py": {
-  "no-untyped-def": 16
+  "no-untyped-def": 15
  },
  "backend/src/backend/api/routes/tokenization.py": {
   "attr-defined": 1,
@@ -95,8 +94,8 @@
  },
  "backend/src/backend/controllers/settings_controller.py": {
   "no-any-return": 2,
-  "no-untyped-call": 9,
-  "no-untyped-def": 7,
+  "no-untyped-call": 8,
+  "no-untyped-def": 6,
   "type-arg": 1
  },
  "backend/src/backend/controllers/tokenization_controller.py": {
@@ -288,13 +287,11 @@
   "operator": 1
  },
  "backend/src/backend/core/lm/trainer.py": {
-  "arg-type": 2,
   "assignment": 2,
-  "no-untyped-call": 2,
-  "no-untyped-def": 11,
+  "no-untyped-call": 1,
+  "no-untyped-def": 8,
   "operator": 3,
-  "override": 2,
-  "union-attr": 7
+  "union-attr": 2
  },
  "backend/src/backend/core/logging_config.py": {
   "no-untyped-def": 1

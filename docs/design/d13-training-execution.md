@@ -337,6 +337,22 @@ Difficulty: Recorded and Seeded are Straightforward. Bitwise-deterministic resum
 
 Difficulty: single-process checkpointing is Straightforward. Sharded and async checkpointing with exact data-loader resume is Substantial engineering.
 
+**What is built (single process, ISS-0002):**
+
+| | Language models (`core/lm/trainer.py`) | Graph models (`core/model_studio/trainer.py`) |
+|---|---|---|
+| Optimizer | `adamw`, `sgd`, `adafactor` → `TrainingArguments.optim` | `adamw`, `sgd` (adafactor is refused) |
+| Schedule | `cosine`, `linear`, `constant` after `warmup_ratio` | `cosine`, `linear`, `constant` |
+| Gradient clip | `max_grad_norm` | `clip_grad_norm_` |
+| Mixed precision | `no`, `fp16` (GPU only; on CPU it trains in fp32 and the summary says so), `bf16` | fp32 |
+| Early stopping | evaluations without a lower eval loss (`early_stopped` in the result) | epochs without improvement; best weights restored |
+| Checkpoints | every `checkpoint_steps` (0 = only when stopped), `save_total_limit` kept; HF `checkpoint-N` folders hold optimizer, scheduler and RNG state | `checkpoint.pt` after each epoch and on stop (model, optimizer, scheduler, best state, history, graph revision); removed when the run finishes |
+| Resume | `resume_from` = output folder of a stopped step; continues from its latest `checkpoint-N` | `resume_from` = output folder or `checkpoint.pt`; refused when the graph revision differs; an interrupted epoch is repeated |
+
+A stopped training step reports `checkpoint` in its outputs; the Runs tab offers "Resume training from its checkpoint", which
+puts a training stage with `resume_from` set into the builder. Graph checkpoints are loaded with `weights_only=True`; the
+history travels as a JSON string so that holds. Not built: RNG state for graph runs, retention by the tracker, object storage.
+
 ---
 
 ## 10. Metrics streaming to the UI (live loss graphs)
