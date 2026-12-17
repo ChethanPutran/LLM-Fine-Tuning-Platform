@@ -185,7 +185,9 @@ def _load_images(root: Path, size: tuple[int, int, int]) -> tuple[np.ndarray, np
     return x, y, spec
 
 
-def load_dataset(path: Path, target: str, task: str, in_shape: list[int | None]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+def load_dataset(
+    path: Path, target: str, task: str, in_shape: list[int | None]
+) -> tuple[np.ndarray, np.ndarray, DataSpec]:
     """Read a table or an image folder (images sized to ``in_shape`` ``[B, C, H, W]``)."""
     if path.is_dir():
         if len(in_shape) != 4 or any(d is None for d in in_shape[1:]):  # noqa: PLR2004 ([B, C, H, W])
