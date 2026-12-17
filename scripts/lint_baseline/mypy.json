@@ -93,7 +93,7 @@
   "override": 1
  },
  "backend/src/backend/controllers/settings_controller.py": {
-  "no-any-return": 2,
+  "no-any-return": 1,
   "no-untyped-call": 8,
   "no-untyped-def": 6,
   "type-arg": 1

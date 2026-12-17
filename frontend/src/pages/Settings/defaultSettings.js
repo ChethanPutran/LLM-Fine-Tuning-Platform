@@ -66,7 +66,6 @@ export const DEFAULT_SETTINGS = {
     hiddenDropout: 0.1,
   },
   data: {
-    dataStoragePath: './data',
     maxFileSizeMB: 1024,
     supportedFormats: ['csv', 'json', 'parquet', 'txt'],
     autoCleanup: true,

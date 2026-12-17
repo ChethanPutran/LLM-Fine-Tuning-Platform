@@ -14,8 +14,18 @@ export const useSettings = () => {
     setLoading(true);
     try {
       const response = await settingsAPI.getSettings();
-      if (response?.data) {
-        setSettings((prev) => ({ ...prev, ...response.data }));
+      const remote = response?.settings;
+      if (remote && typeof remote === 'object') {
+        // Merge per section so fields the backend does not hold keep their defaults.
+        setSettings((prev) => {
+          const next = { ...prev, storage_locations: remote.storage_locations || null };
+          for (const [section, values] of Object.entries(prev)) {
+            if (remote[section] && typeof remote[section] === 'object' && !Array.isArray(remote[section])) {
+              next[section] = { ...values, ...remote[section] };
+            }
+          }
+          return next;
+        });
       }
     } catch (err) {
       console.error('Failed to load settings:', err);

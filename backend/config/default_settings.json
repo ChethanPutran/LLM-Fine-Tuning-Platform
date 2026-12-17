@@ -19,7 +19,13 @@
     "default_limit": 100,
     "max_limit": 10000,
     "default_search_engine": "google",
-    "supported_sources": ["web", "books", "news", "academic", "social_media"],
+    "supported_sources": [
+      "web",
+      "books",
+      "news",
+      "academic",
+      "social_media"
+    ],
     "rate_limit_per_minute": 60,
     "timeout_seconds": 300
   },
@@ -35,14 +41,23 @@
       "pdf",
       "docx"
     ],
-    "output_formats": ["parquet", "csv", "json", "avro"],
+    "output_formats": [
+      "parquet",
+      "csv",
+      "json",
+      "avro"
+    ],
     "max_parallel_jobs": 4
   },
   "tokenization": {
     "default_vocab_size": 32000,
     "min_vocab_size": 1000,
     "max_vocab_size": 100000,
-    "supported_types": ["bpe", "wordpiece", "sentencepiece"],
+    "supported_types": [
+      "bpe",
+      "wordpiece",
+      "sentencepiece"
+    ],
     "cache_enabled": true
   },
   "training": {
@@ -55,23 +70,40 @@
     "early_stopping_patience": 3
   },
   "finetuning": {
-    "strategies": ["full_finetune", "lora", "adapter", "prefix_tuning"],
+    "strategies": [
+      "full_finetune",
+      "lora",
+      "adapter",
+      "prefix_tuning"
+    ],
     "default_strategy": "lora",
     "lora_r": 8,
     "lora_alpha": 32,
     "lora_dropout": 0.1
   },
   "optimization": {
-    "types": ["pruning", "quantization", "distillation"],
+    "types": [
+      "pruning",
+      "quantization",
+      "distillation"
+    ],
     "default_type": "quantization",
     "pruning_target": 0.3,
     "quantization_bits": 8,
     "distillation_temperature": 3.0
   },
   "deployment": {
-    "targets": ["local", "cloud", "edge"],
+    "targets": [
+      "local",
+      "cloud",
+      "edge"
+    ],
     "default_target": "local",
-    "frameworks": ["torchserve", "tensorflow-serving", "onnx"],
+    "frameworks": [
+      "torchserve",
+      "tensorflow-serving",
+      "onnx"
+    ],
     "default_framework": "torchserve",
     "health_check_interval": 30,
     "auto_scale": false
@@ -87,16 +119,15 @@
     }
   },
   "storage": {
-    "data_path": "./data",
-    "model_path": "./models",
-    "temp_path": "./temp",
     "backup_enabled": true,
     "backup_interval_days": 1,
     "max_backups": 10
   },
   "security": {
     "api_key_required": false,
-    "cors_origins": ["*"],
+    "cors_origins": [
+      "*"
+    ],
     "rate_limit_per_minute": 100,
     "max_request_size_mb": 100
   },
