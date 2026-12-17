@@ -151,6 +151,14 @@ flowchart TD
 
 The constants become **defaults for stage types that have no estimator** (scraping, preprocessing). Training, fine-tuning and evaluation jobs get estimates from §2. Users can override any request in the run spec; an override below the estimate produces a warning, not a block. The table stays in the stage catalog as `default_resources` so it is visible and editable rather than hard-coded.
 
+**As built (slice 1, ISS-0005):** `core/pipeline_engine/resource_estimate.py` estimates memory for training, fine-tuning,
+evaluation and optimization from what is known before the step runs: parameter count from a local `config.json` or a
+scratch model's layer sizes, 16 bytes per parameter for full AdamW training and 4 for LoRA or inference, activations
+(batch × tokens × (layers × hidden × 20 + vocabulary) × 4 bytes) and 0.7 GB of runtime; for evaluation and optimization,
+2.5 × the weights on disk. `node_requirements` reserves the larger of the estimate and `DEFAULT_MEMORY_GB`, caches it in
+`node.metadata["resource_estimate"]` with its basis, and an explicit `memory_gb` still wins (a block, not yet a
+warning). Not yet: models wired from upstream steps (unknown at admission), GPU memory, and feedback from measured peaks.
+
 ---
 
 ## 4. Utilisation monitoring
