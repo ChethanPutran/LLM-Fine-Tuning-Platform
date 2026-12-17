@@ -176,6 +176,8 @@ var/                            runtime output (git-ignored), see Configuration
   under it. `var/` is git-ignored; never commit anything from it.
 - **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
   `SHARED_MEMORY_LEASE_SECONDS`.
+- **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres).
+- **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`.
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
 
@@ -212,7 +214,9 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- The API has no authentication (ISS-0001). The platform is for local, trusted use. Do not expose port 8000.
+- API tokens are opt-in (`API_TOKENS`, `core/auth.py`; ISS-0001 has roles and OIDC still open). With no tokens the platform
+  is for local, trusted use. Do not expose port 8000.
+- Scrapers go through `PoliteHttpClient`, which refuses non-public addresses (ISS-0023). Keep new HTTP fetching on it.
 - Quantized models are pickles; load only files the platform produced (ISS-0003).
 - The deployment stage drives the local Docker daemon. Clean up test containers (`DELETE /api/v1/deployment/containers/{id}`).
 - Scrapers must keep their rate limits and timeouts.

@@ -198,7 +198,7 @@ async def list_executions(
     controller: PipelineController = Depends(get_pipeline_controller),
 ) -> Dict[str, Any]:
     """Recent pipeline executions, newest first (for the Execution Logs tab)."""
-    return {"executions": controller.orchestrator.list_executions(limit=limit)}
+    return {"executions": await controller.orchestrator.list_executions_with_history(limit=limit)}
 
 
 @router.get("/executions/{execution_id}/logs", response_model=LogsResponse)

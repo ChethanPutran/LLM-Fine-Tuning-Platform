@@ -20,8 +20,10 @@ from __future__ import annotations
 import asyncio
 import csv
 import hashlib
+import ipaddress
 import logging
 import re
+import socket
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
@@ -32,6 +34,8 @@ from urllib import robotparser
 from urllib.parse import quote, urljoin, urlparse
 
 import aiohttp
+import yarl
+from aiohttp.abc import AbstractResolver, ResolveResult
 from bs4 import BeautifulSoup
 
 from .base import Document
@@ -129,6 +133,65 @@ class HttpError(RuntimeError):
         self.status = status
 
 
+class BlockedAddressError(aiohttp.ClientConnectionError):
+    """A URL points at a private, loopback, link-local or otherwise non-public address (SSRF guard, ISS-0023)."""
+
+
+def is_public_address(address: str) -> bool:
+    """True for globally routable unicast addresses; false for private, loopback, link-local (169.254.169.254
+    cloud metadata), shared (100.64/10), reserved, multicast and unspecified ones."""
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+class PublicOnlyResolver(AbstractResolver):
+    """DNS resolver that drops non-public addresses, so a hostname cannot lead a scraper into the local network."""
+
+    def __init__(self) -> None:
+        self._inner = aiohttp.ThreadedResolver()
+
+    async def resolve(self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET) -> list[ResolveResult]:
+        results = await self._inner.resolve(host, port, family)
+        public = [r for r in results if is_public_address(r["host"])]
+        if not public:
+            raise BlockedAddressError(f"{host} resolves only to non-public addresses; scrapers do not fetch those")
+        return public
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+def _check_literal_host(url: Any) -> None:
+    """IP-literal hosts skip the resolver, so they are checked here."""
+    host = (url.host or "").strip("[]")
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        return  # a name: the resolver checks it
+    if not is_public_address(host):
+        raise BlockedAddressError(f"{url} points at a non-public address; scrapers do not fetch those")
+
+
+async def _refuse_private_literal(
+    _session: aiohttp.ClientSession, _ctx: Any, params: aiohttp.TraceRequestStartParams
+) -> None:
+    _check_literal_host(params.url)
+
+
+async def _refuse_private_redirect(
+    _session: aiohttp.ClientSession, _ctx: Any, params: aiohttp.TraceRequestRedirectParams
+) -> None:
+    """aiohttp reports a redirect before following it: check the Location target."""
+    location = params.response.headers.get("Location")
+    if location:
+        _check_literal_host(params.url.join(yarl.URL(location)))
+
+
 class PoliteHttpClient:
     def __init__(
         self,
@@ -137,6 +200,7 @@ class PoliteHttpClient:
         max_concurrency: int,
         retries: int = 2,
         gate: Callable[[], Awaitable[None]] | None = None,
+        allow_private: bool | None = None,
     ):
         # `gate` runs before every request: it waits while the scraper is
         # paused and raises ScraperStopped once it is stopped.
@@ -148,11 +212,26 @@ class PoliteHttpClient:
         self._next_slot = 0.0
         self._retries = retries
         self._session: aiohttp.ClientSession | None = None
+        if allow_private is None:
+            from backend.core.config import settings
+
+            allow_private = settings.SCRAPER_ALLOW_PRIVATE_NETWORKS
+        self._allow_private = allow_private
 
     async def __aenter__(self) -> PoliteHttpClient:
+        connector: aiohttp.TCPConnector | None = None
+        trace_configs: list[aiohttp.TraceConfig] = []
+        if not self._allow_private:
+            connector = aiohttp.TCPConnector(resolver=PublicOnlyResolver())
+            trace = aiohttp.TraceConfig()
+            trace.on_request_start.append(_refuse_private_literal)
+            trace.on_request_redirect.append(_refuse_private_redirect)
+            trace_configs.append(trace)
         self._session = aiohttp.ClientSession(
             timeout=self._timeout,
             headers={"User-Agent": USER_AGENT, "Accept": BROWSER_ACCEPT, "Accept-Language": "en-US,en;q=0.7"},
+            connector=connector,
+            trace_configs=trace_configs,
         )
         return self
 
@@ -230,6 +309,8 @@ class PoliteHttpClient:
                         else:
                             text = await resp.text(errors="replace")
                         return text, str(resp.url)
+                except BlockedAddressError:
+                    raise  # not transient: do not retry
                 except (TimeoutError, aiohttp.ClientError) as exc:
                     last_exc = exc
                     if attempt < retries:

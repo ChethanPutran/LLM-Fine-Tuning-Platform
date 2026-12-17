@@ -28,9 +28,9 @@ Rules:
 ## CI/CD
 - [ ] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
   `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme.
-- [ ] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
+- [x] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
   Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
-- [ ] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
+- [x] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
   `backend/Dockerfile`.
 - [ ] Make the `mypy` job blocking once its baseline is stable on CI.
 - [ ] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL).
@@ -55,8 +55,10 @@ Rules:
 - [ ] Cloud and Kubernetes deployment targets, which are listed as "coming soon" in the catalog (`PLANNED_TARGETS`).
 
 ## Platform foundations (d19 phase 0)
-- [ ] Postgres run and artifact store (ISS-0004).
-- [ ] Authentication and project roles (ISS-0001).
+- [x] Run history store, SQLite or Postgres (ISS-0004 slice 1). Branch `feat/platform-foundations`.
+- [ ] Artifact, step-log and metrics tables with Alembic migrations (ISS-0004, d16).
+- [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
+- [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
 - [ ] Object storage (MinIO locally) behind an artifact store interface.
 - [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
 

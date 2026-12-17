@@ -3,20 +3,20 @@ revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
-    "python_full_version == '3.14.*' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
-    "python_full_version == '3.13.*' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
-    "python_full_version < '3.13' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
     "python_full_version >= '3.15' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version == '3.14.*' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version == '3.13.*' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version < '3.13' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
     "python_full_version >= '3.15' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version == '3.14.*' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version == '3.13.*' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
-    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
     "python_full_version >= '3.15' and extra != 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version == '3.14.*' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
+    "python_full_version == '3.14.*' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version == '3.14.*' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
     "python_full_version == '3.14.*' and extra != 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version == '3.13.*' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
+    "python_full_version == '3.13.*' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version == '3.13.*' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
     "python_full_version == '3.13.*' and extra != 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version < '3.13' and extra != 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
+    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
     "python_full_version < '3.13' and extra != 'extra-7-backend-cpu' and extra != 'extra-7-backend-cu'",
 ]
 conflicts = [[
@@ -158,6 +158,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl", hash = "sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e", size = 7490, upload-time = "2025-07-03T22:54:42.156Z" },
+]
+
+[[package]]
+name = "aiosqlite"
+version = "0.22.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/8a/64761f4005f17809769d23e518d915db74e6310474e733e3593cfc854ef1/aiosqlite-0.22.1.tar.gz", hash = "sha256:043e0bd78d32888c0a9ca90fc788b38796843360c855a7262a532813133a0650", size = 14821, upload-time = "2025-12-23T19:25:43.997Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/00/b7/e3bf5133d697a08128598c8d0abc5e16377b51465a33756de24fa7dee953/aiosqlite-0.22.1-py3-none-any.whl", hash = "sha256:21c002eb13823fad740196c5a2e9d8e62f6243bd9e7e4a1f87fb5e44ecb4fceb", size = 17405, upload-time = "2025-12-23T19:25:42.139Z" },
 ]
 
 [[package]]
@@ -336,6 +345,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
+    { name = "aiosqlite" },
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "beautifulsoup4" },
@@ -393,6 +403,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = "==3.13.3" },
+    { name = "aiosqlite", specifier = ">=0.21" },
     { name = "alembic", specifier = "==1.18.4" },
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "beautifulsoup4", specifier = "==4.14.3" },
@@ -926,7 +937,7 @@ name = "cuda-bindings"
 version = "13.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(python_full_version < '3.15' and extra != 'extra-7-backend-cpu') or extra == 'extra-7-backend-cu'" },
+    { name = "cuda-pathfinder", marker = "(python_full_version < '3.15' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/df/281aa982f033426d59c6276b6643637746b6bf0a883186443daa89717291/cuda_bindings-13.4.2-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bb2e91717c83ea550ef1b19ebafd25c9fe805478f479d04b3fc798cc6d29d453", size = 6479822, upload-time = "2026-09-17T22:06:01.3Z" },
@@ -2462,7 +2473,7 @@ name = "nvidia-cublas"
 version = "13.1.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc" },
+    { name = "nvidia-cuda-nvrtc", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a7/a1/0bd24ee8c8d03adac032fd2909426a00c88f8c57961b1277ded97f91119f/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:b7a210458267ac818974c53038fbec2e969d5c99f305ab15c72522fa9f001dd5", size = 542848918, upload-time = "2026-04-08T18:46:22.985Z" },
@@ -2505,7 +2516,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.24.0.43"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas" },
+    { name = "nvidia-cublas", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ca/30/7c257e3d5cb4fecb147b93895c66e29c93f8e76d74b45bb418ff0587c4ec/nvidia_cudnn_cu13-9.24.0.43-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:a6812a554a1ff0413e9c52b84c26c050380649ab9615f9c16bded368ce9f421f", size = 650976863, upload-time = "2026-07-02T16:23:39.248Z" },
@@ -2518,7 +2529,7 @@ name = "nvidia-cufft"
 version = "12.0.0.61"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/ae/f417a75c0259e85c1d2f83ca4e960289a5f814ed0cea74d18c353d3e989d/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:2708c852ef8cd89d1d2068bdbece0aa188813a0c934db3779b9b1faa8442e5f5", size = 214053554, upload-time = "2025-09-04T08:31:38.196Z" },
@@ -2550,9 +2561,9 @@ name = "nvidia-cusolver"
 version = "12.0.4.66"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas" },
-    { name = "nvidia-cusparse" },
-    { name = "nvidia-nvjitlink" },
+    { name = "nvidia-cublas", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "nvidia-cusparse", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c8/c3/b30c9e935fc01e3da443ec0116ed1b2a009bb867f5324d3f2d7e533e776b/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:02c2457eaa9e39de20f880f4bd8820e6a1cfb9f9a34f820eb12a155aa5bc92d2", size = 223467760, upload-time = "2025-09-04T08:33:04.222Z" },
@@ -2565,7 +2576,7 @@ name = "nvidia-cusparse"
 version = "12.6.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f8/94/5c26f33738ae35276672f12615a64bd008ed5be6d1ebcb23579285d960a9/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:80bcc4662f23f1054ee334a15c72b8940402975e0eab63178fc7e670aa59472c", size = 162155568, upload-time = "2025-09-04T08:33:42.864Z" },
@@ -4023,18 +4034,18 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
     { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
-    { name = "filelock" },
-    { name = "fsspec" },
-    { name = "jinja2" },
-    { name = "networkx" },
+    { name = "filelock", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "fsspec", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "jinja2", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "networkx", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
-    { name = "setuptools" },
-    { name = "sympy" },
+    { name = "setuptools", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
+    { name = "sympy", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
     { name = "triton", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra != 'extra-7-backend-cpu') or (extra == 'extra-7-backend-cpu' and extra == 'extra-7-backend-cu')" },
-    { name = "typing-extensions" },
+    { name = "typing-extensions", marker = "extra != 'extra-7-backend-cpu' or extra == 'extra-7-backend-cu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/76/bb4770f56cf6d8971671dbcbb7493e5a6a15ad2825f4e359b02c27c38297/torch-2.14.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:c1f844f1c750e87df4b68bc3afbc0e2b0c7ef19d7b8f666e48bdcf6a0c4f0056", size = 127303200, upload-time = "2026-09-02T13:43:20.311Z" },

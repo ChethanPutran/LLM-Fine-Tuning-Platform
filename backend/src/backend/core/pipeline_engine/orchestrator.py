@@ -16,6 +16,9 @@ from backend.core.pipeline_engine.dag_validator import DAGValidator
 from backend.core.pipeline_engine.optimizer import PipelineOptimizer
 from backend.core.pipeline_engine.code_generator import PipelineCodeGenerator
 from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.core.pipeline_engine.run_store import RunStore, default_url as run_store_url
 from backend.core.execution.resource_manager import ResourceManager
 from backend.core.execution.async_executor import AsyncExecutor
 from backend.common.job_models import JobPriority, BaseJob
@@ -37,6 +40,9 @@ def _to_uuid(value) -> UUID:
     if isinstance(value, UUID):
         return value
     return UUID(str(value))
+
+
+RUN_SAVE_INTERVAL = 2.0  # seconds between run-store saves of a running execution
 
 
 class ExecutionContext:
@@ -105,6 +111,9 @@ class PipelineOrchestrator:
         self._job_metadata: Dict[UUID, Dict[str, Any]] = {}
         self.active_jobs: Dict[UUID, BaseJob] = {}
         self.node_dispatcher = None
+        # Durable run history (ISS-0004); opened in start(). Saves are throttled per run while it runs.
+        self.run_store: RunStore | None = None
+        self._run_saved_at: dict[str, float] = {}
 
         self._register_all_handlers()
         self._setup_event_handlers()
@@ -516,24 +525,51 @@ class PipelineOrchestrator:
         return False
 
     def list_executions(self, limit: int = 20) -> List[Dict[str, Any]]:
-        """Most recent pipeline executions, newest first."""
+        """Most recent pipeline executions of this process, newest first."""
         contexts = sorted(self.active_executions.values(), key=lambda c: c.start_time, reverse=True)
-        return [
-            {
-                "execution_id": str(ctx.execution_id),
-                "pipeline_name": ctx.pipeline.name,
-                "status": ctx.status,
-                "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
-                "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
-                "nodes": len(ctx.pipeline.nodes),
-                "completed_nodes": list(ctx.completed_nodes),
-                "failed_nodes": list(ctx.failed_nodes),
-                "error": ctx.error,
-                "control": controls.get(execution_key(ctx.execution_id)),
-                "steps": [self._node_summary(ctx, node) for node in ctx.pipeline.nodes.values()],
-            }
-            for ctx in contexts[:limit]
-        ]
+        return [self._execution_entry(ctx) for ctx in contexts[:limit]]
+
+    async def list_executions_with_history(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Runs in memory plus earlier ones from the run store, newest first."""
+        current = self.list_executions(limit)
+        if self.run_store is None:
+            return current
+        stored = await self.run_store.list(limit, exclude={r["execution_id"] for r in current})
+        merged = current + stored
+        merged.sort(key=lambda r: r.get("started_at") or "", reverse=True)
+        return merged[:limit]
+
+    async def _persist_run(self, execution_id: Any, force: bool = False) -> None:
+        """Save the run's snapshot; at most every RUN_SAVE_INTERVAL seconds unless forced (start and end)."""
+        if self.run_store is None:
+            return
+        key = _to_uuid(execution_id)
+        ctx = self.active_executions.get(key)
+        if ctx is None:
+            return
+        now = asyncio.get_running_loop().time()
+        if not force and now - self._run_saved_at.get(str(key), 0.0) < RUN_SAVE_INTERVAL:
+            return
+        self._run_saved_at[str(key)] = now
+        try:
+            await self.run_store.save(self._execution_entry(ctx))
+        except Exception:  # history must never break a run
+            logger.exception("Could not persist run %s", key)
+
+    def _execution_entry(self, ctx: "ExecutionContext") -> dict[str, Any]:
+        return {
+            "execution_id": str(ctx.execution_id),
+            "pipeline_name": ctx.pipeline.name,
+            "status": ctx.status,
+            "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
+            "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
+            "nodes": len(ctx.pipeline.nodes),
+            "completed_nodes": list(ctx.completed_nodes),
+            "failed_nodes": list(ctx.failed_nodes),
+            "error": ctx.error,
+            "control": controls.get(execution_key(ctx.execution_id)),
+            "steps": [self._node_summary(ctx, node) for node in ctx.pipeline.nodes.values()],
+        }
 
     def _node_summary(self, ctx, node) -> Dict[str, Any]:
         job = node.job
@@ -698,6 +734,7 @@ class PipelineOrchestrator:
         execution_context.execution_plan = optimization_result.execution_plan
         execution_context.generated_code_path = generated_code["path"]
         self.active_executions[execution_id] = execution_context
+        await self._persist_run(execution_id, force=True)
 
         logger.info(
             "Created optimized execution %s for pipeline %s: %s",
@@ -980,6 +1017,7 @@ class PipelineOrchestrator:
             "execution_id": str(execution_id),
             "data": payload,
         }
+        await self._persist_run(execution_id, force="pipeline_status" in payload)
 
         # Keep a server-side log so the Execution Logs tab works after a
         # page reload or for runs started from another client.
@@ -1074,10 +1112,21 @@ class PipelineOrchestrator:
             self.pipeline_executor.set_node_dispatcher(self.node_dispatcher)
             logger.info("Pipeline nodes will run on shared-memory (Redis) workers")
         await self.async_executor.start()
+        try:
+            store = RunStore(run_store_url())
+            await store.start()
+            self.run_store = store
+        except (SQLAlchemyError, ImportError, OSError, ValueError) as exc:  # run without history rather than fail
+            logger.error("Run store unavailable, run history will not survive a restart: %s", exc)
         logger.info("Pipeline orchestrator started")
 
     async def stop(self):
         await self.async_executor.stop()
+        if self.run_store is not None:
+            for execution_id in list(self.active_executions):
+                await self._persist_run(execution_id, force=True)
+            await self.run_store.close()
+            self.run_store = None
         if self.node_dispatcher is not None:
             self.pipeline_executor.set_node_dispatcher(None)
             await self.node_dispatcher.stop()
