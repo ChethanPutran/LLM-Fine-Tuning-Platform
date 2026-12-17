@@ -1,7 +1,5 @@
 // src/context/SettingsContext.jsx
 import React, {
-  createContext,
-  useContext,
   useState,
   useEffect,
   useCallback,
@@ -10,15 +8,7 @@ import React, {
 } from 'react';
 import { settingsAPI } from '../services/settingsAPI';
 
-const SettingsContext = createContext(null);
-
-export const useSettingsContext = () => {
-  const context = useContext(SettingsContext);
-  if (!context) {
-    throw new Error('useSettingsContext must be used within SettingsProvider');
-  }
-  return context;
-};
+import { SettingsContext } from './useSettingsContext';
 
 /**
  * Backend response shape can vary:

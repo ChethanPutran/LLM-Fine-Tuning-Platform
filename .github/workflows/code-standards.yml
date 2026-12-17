@@ -2,8 +2,7 @@
 #
 # The code base predates these rules, so they are a ratchet (scripts/lint_ratchet.py): findings already recorded in
 # scripts/lint_baseline/*.json are tolerated, a new one fails. Make `ruff` a REQUIRED status check in the branch
-# ruleset. `mypy` is advisory (continue-on-error) until its baseline has proven stable on CI's dependency versions;
-# then remove that line to make it blocking.
+# ruleset, and `mypy` too: it is blocking now that its baseline is stable on CI's dependency versions.
 name: code-standards
 
 on:
@@ -61,7 +60,6 @@ jobs:
     name: mypy
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    continue-on-error: true   # advisory, see the header
     steps:
       - uses: actions/checkout@v7
         with:

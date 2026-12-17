@@ -1,0 +1,37 @@
+# Weekly dependency updates, grouped per ecosystem so each week is one PR per ecosystem. Titles follow the
+# Conventional Commits check (scripts/check_commit_msg.py): `build(deps): ...`. Security updates come as they appear.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "build(deps)", prefix-development: "build(deps)" }
+    groups:
+      python:
+        patterns: ["*"]
+        exclude-patterns: ["torch"]  # torch comes from the CPU/CUDA indexes; bump it by hand (backend/pyproject.toml)
+    ignore:
+      - dependency-name: torch
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "build(deps)", prefix-development: "build(deps)" }
+    groups:
+      npm:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "build(deps)" }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "build(deps)" }

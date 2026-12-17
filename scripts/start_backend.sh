@@ -48,6 +48,8 @@ echo "uv version: $(uv --version)"
 # Environment variables
 # ------------------------------------------------------------
 
+# PyTorch build: cpu (default) or cu (CUDA), the extras in backend/pyproject.toml.
+TORCH_EXTRA="${TORCH_EXTRA:-cpu}"
 export ENVIRONMENT=development
 export DEBUG=true
 
@@ -80,7 +82,7 @@ if [ ! -d "$BACKEND_DIR/.venv" ]; then
     echo "Creating backend environment with uv..."
 
     cd "$BACKEND_DIR"
-    uv sync
+    uv sync --extra "$TORCH_EXTRA"
 else
     echo "Backend virtual environment found."
 fi
@@ -100,7 +102,7 @@ echo ""
 echo "Press Ctrl+C to stop"
 echo ""
 
-uv run uvicorn backend.main:app \
+uv run --extra "$TORCH_EXTRA" uvicorn backend.main:app \
     --reload \
     --host 0.0.0.0 \
     --port 8000 \

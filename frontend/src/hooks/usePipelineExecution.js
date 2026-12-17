@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { apiService } from '../services/api';
-import { useWebSocketContext } from '../context/WebSocketContext';
+import { useWebSocketContext } from '../context/useWebSocketContext';
 import { usePersistentState } from './usePersistentState';
 
 const EXECUTE_METHOD = {

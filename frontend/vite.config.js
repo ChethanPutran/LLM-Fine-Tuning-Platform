@@ -4,16 +4,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   
-  // Better source map configuration
+  // Minified production build with source maps for debugging (ISS-0010). Routes are lazy-loaded in App.jsx.
   build: {
-    sourcemap: true, // Enable source maps
-    minify: false, // Disable minification for better debugging
-    rollupOptions: {
-      output: {
-        sourcemap: true,
-        sourcemapExcludeSources: false,
-      }
-    }
+    sourcemap: true,
   },
   
   server: {
@@ -23,11 +16,6 @@ export default defineConfig({
     hmr: {
       overlay: true, // Show errors as overlay
     },
-  },
-  
-  // Important: Tell Vite to preserve source maps
-  define: {
-    'process.env.NODE_ENV': '"development"',
   },
   
   resolve: {
