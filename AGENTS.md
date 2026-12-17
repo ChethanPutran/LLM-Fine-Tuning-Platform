@@ -39,6 +39,7 @@ assuming a feature is there.
 | Frontend lint | `cd frontend && npm run lint` (CI: `python3 scripts/eslint_ratchet.py`) |
 | Python lint / types | `backend/.venv/bin/python scripts/lint_ratchet.py ruff` / `... mypy` |
 | Frontend build | `cd frontend && npm run build` |
+| Frontend unit tests | `cd frontend && npm test` (node:test over `frontend/tests/`, pure modules only) |
 | Install backend deps | `cd backend && uv sync --extra cpu` (or `--extra cu` for CUDA PyTorch) |
 
 The API is served under `/api/v1`. Interactive docs are at `http://localhost:8000/docs`.
@@ -209,7 +210,7 @@ functions of `core/lm` or handlers where practical, so the API starts fast.
   - Mark anything else explicitly.
 - Never weaken, skip or delete an assertion to get a change through. A failing test is information.
 - Tests are deterministic: wait on events or state, not on `sleep` for ordering. Clean up temp dirs, tasks and containers.
-- UI changes: run `python3 scripts/eslint_ratchet.py` and `npm run build`. For flows that matter (run a pipeline, pause or stop, reload),
+- UI changes: run `python3 scripts/eslint_ratchet.py`, `npm test` and `npm run build`. For flows that matter (run a pipeline, pause or stop, reload),
   check them in a browser or with a headless check.
 
 ## 10. Documentation and the design record
