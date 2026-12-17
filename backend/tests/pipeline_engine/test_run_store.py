@@ -1,0 +1,63 @@
+"""ISS-0004: pipeline-run history survives a restart (SQLite here; Postgres through RUN_STORE_URL)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from backend.core.pipeline_engine.run_store import INTERRUPTED, RunStore
+
+
+def _run(execution_id: str, status: str, started: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "execution_id": execution_id,
+        "pipeline_name": f"p-{execution_id}",
+        "status": status,
+        "started_at": started,
+        "ended_at": None,
+        "steps": [{"node_id": "n1", "status": status}],
+        **extra,
+    }
+
+
+@pytest.mark.asyncio
+async def test_runs_are_kept_newest_first_and_unfinished_ones_become_interrupted(tmp_path: Path) -> None:
+    url = f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}"
+    store = RunStore(url)
+    await store.start()
+    await store.save(_run("a", "completed", "2026-12-18T10:00:00+00:00"))
+    await store.save(_run("b", "running", "2026-12-18T11:00:00+00:00"))
+    await store.save(_run("b", "running", "2026-12-18T11:00:00+00:00", completed_nodes=["n1"]))  # update in place
+    await store.save(_run("c", "failed", "2026-12-18T09:00:00+00:00", error="boom"))
+    assert [r["execution_id"] for r in await store.list(10)] == ["b", "a", "c"]
+    assert [r["execution_id"] for r in await store.list(10, exclude={"b"})] == ["a", "c"]
+    assert (await store.get("b"))["completed_nodes"] == ["n1"]
+    await store.close()
+
+    restarted = RunStore(url)  # a new server process
+    assert await restarted.start() == 1
+    runs = {r["execution_id"]: r for r in await restarted.list(10)}
+    assert runs["b"]["status"] == INTERRUPTED and runs["b"]["ended_at"]
+    assert runs["a"]["status"] == "completed" and runs["c"]["error"] == "boom"
+    assert await restarted.delete("c") and not await restarted.delete("c")
+    await restarted.close()
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_merges_memory_and_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+
+    store = RunStore(f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
+    await store.start()
+    await store.save(_run("old", "completed", "2026-12-17T10:00:00+00:00"))
+    await store.save(_run("live", "running", "2026-12-18T10:00:00+00:00"))  # stale copy of a live run
+    orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
+    orchestrator.run_store = store
+    live = _run("live", "running", "2026-12-18T10:00:00+00:00", completed_nodes=["n1"])
+    monkeypatch.setattr(orchestrator, "list_executions", lambda limit=20: [live])
+    runs = await orchestrator.list_executions_with_history(10)
+    assert [r["execution_id"] for r in runs] == ["live", "old"]
+    assert runs[0] is live and runs[1]["stored"] is True
+    await store.close()

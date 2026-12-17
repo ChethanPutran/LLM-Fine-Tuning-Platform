@@ -55,7 +55,8 @@ Rules:
 - [ ] Cloud and Kubernetes deployment targets, which are listed as "coming soon" in the catalog (`PLANNED_TARGETS`).
 
 ## Platform foundations (d19 phase 0)
-- [ ] Postgres run and artifact store (ISS-0004).
+- [x] Run history store, SQLite or Postgres (ISS-0004 slice 1). Branch `feat/platform-foundations`.
+- [ ] Artifact, step-log and metrics tables with Alembic migrations (ISS-0004, d16).
 - [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
 - [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
 - [ ] Object storage (MinIO locally) behind an artifact store interface.

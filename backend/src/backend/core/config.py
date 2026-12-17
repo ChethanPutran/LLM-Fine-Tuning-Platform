@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # Create a token with `python -m backend.core.auth`.
     API_TOKENS: str = ""
 
+    # Run history (ISS-0004): SQLAlchemy async URL; empty = SQLite at RUNTIME_PATH/runs.db.
+    # Postgres: postgresql+asyncpg://user:password@host:5432/llm_platform
+    RUN_STORE_URL: str = ""
+
     # ---------------------------------------------------------
     # Data collection
     # ---------------------------------------------------------

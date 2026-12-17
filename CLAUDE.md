@@ -176,6 +176,8 @@ var/                            runtime output (git-ignored), see Configuration
   under it. `var/` is git-ignored; never commit anything from it.
 - **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
   `SHARED_MEMORY_LEASE_SECONDS`.
+- **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres).
+- **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`.
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
 

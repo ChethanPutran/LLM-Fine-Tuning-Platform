@@ -111,7 +111,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 
 | Item | Status |
 |---|---|
-| Run history, step logs, progress | Done |
+| Run history, step logs, progress (history persists across restarts in the run store, SQLite or Postgres, ISS-0004; step logs still live in Redis or memory) | Done |
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Missing |
 | CPU and GPU monitoring per run | Missing |
