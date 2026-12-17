@@ -142,3 +142,52 @@ export const GraphOutputNode = memo(({ data, selected }) => {
   );
 });
 GraphOutputNode.displayName = 'GraphOutputNode';
+
+/** A subgraph instance shown open on the parent canvas: its inner nodes are read-only children of this frame. */
+export const SubgraphFrameNode = memo(({ data, selected, width, height }) => {
+  const { node, manifest, severity, onCollapse, onOpen } = data;
+  const inputs = manifest?.inputs || [];
+  const outputs = manifest?.outputs || [];
+  const color = manifest?.ui?.color || '#0f766e';
+  const border = severity ? severityColor[severity] : selected ? '#2563eb' : color;
+  return (
+    <Box
+      sx={{
+        width,
+        height,
+        border: 2,
+        borderStyle: 'dashed',
+        borderColor: border,
+        borderRadius: 2,
+        bgcolor: 'rgba(15, 118, 110, 0.04)',
+        position: 'relative',
+      }}
+    >
+      {inputs.map((p, i) => (
+        <Handle key={p.name} id={p.name} type="target" position={Position.Top} style={handleStyle(i, inputs.length)} />
+      ))}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+          {manifest?.label || node.op}
+        </Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace', flex: 1 }}>
+          {node.id} · read-only view
+        </Typography>
+        <Chip size="small" label="Edit" onClick={onOpen} className="nodrag" sx={{ height: 20, fontSize: 11 }} />
+        <Chip
+          size="small"
+          label="Collapse"
+          color="primary"
+          variant="outlined"
+          onClick={onCollapse}
+          className="nodrag"
+          sx={{ height: 20, fontSize: 11 }}
+        />
+      </Box>
+      {outputs.map((p, i) => (
+        <Handle key={p.name} id={p.name} type="source" position={Position.Bottom} style={handleStyle(i, outputs.length)} />
+      ))}
+    </Box>
+  );
+});
+SubgraphFrameNode.displayName = 'SubgraphFrameNode';

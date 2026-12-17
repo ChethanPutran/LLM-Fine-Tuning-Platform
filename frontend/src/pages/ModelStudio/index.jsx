@@ -49,7 +49,7 @@ import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
 import BottomPanel from './components/BottomPanel.jsx';
 import GraphDialog from './components/GraphDialog.jsx';
-import { ComponentNode, GraphInputNode, GraphOutputNode } from './components/StudioNodes.jsx';
+import { ComponentNode, GraphInputNode, GraphOutputNode, SubgraphFrameNode } from './components/StudioNodes.jsx';
 import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
 import {
   GRAPH_IN,
@@ -66,6 +66,7 @@ import {
   editingName,
   expandInstance,
   groupIntoSubgraph,
+  instancePreview,
   mainDefinitionName,
   moveNode,
   parseEndpoint,
@@ -74,6 +75,7 @@ import {
   renamePort,
   sanitizeName,
   setInputType,
+  setDefinitionParams,
   setParam,
   setSymbolExample,
   setEditing,
@@ -84,8 +86,14 @@ import { elkLayout } from './layout.js';
 
 const DOC_KEY = `${STORAGE_PREFIX}modelStudio.doc`;
 // Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
+const COLLAPSED_HEIGHT = 80; // approximate height of a closed instance node
 const FIT_VIEW = { padding: 0.15, minZoom: 0.5, maxZoom: 1 };
-const nodeTypes = { component: ComponentNode, graphInput: GraphInputNode, graphOutput: GraphOutputNode };
+const nodeTypes = {
+  component: ComponentNode,
+  graphInput: GraphInputNode,
+  graphOutput: GraphOutputNode,
+  subgraphFrame: SubgraphFrameNode,
+};
 
 const readStoredDoc = () => {
   try {
@@ -295,6 +303,28 @@ function Studio() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
+  // Switching the edited definition is a view change: no undo step, no unsaved-changes flag.
+  const showDefinition = useCallback(
+    (name) => {
+      setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: setEditing(h.present.pkg, name) } } : h));
+      setSelected([]);
+      setTimeout(() => flow.fitView(FIT_VIEW), 50);
+    },
+    [flow],
+  );
+
+  // Subgraph instances opened in place on the parent canvas (a view state per edited definition, d10 §7).
+  const [peeked, setPeeked] = useState({});
+  const openInstances = useMemo(() => new Set(peeked[defName] || []), [peeked, defName]);
+  const togglePeek = useCallback(
+    (nodeId) =>
+      setPeeked((all) => {
+        const ids = all[defName] || [];
+        return { ...all, [defName]: ids.includes(nodeId) ? ids.filter((x) => x !== nodeId) : [...ids, nodeId] };
+      }),
+    [defName],
+  );
+
   // ---- derived canvas ----------------------------------------------------------------------------------------------
   const severities = useMemo(() => {
     const out = {};
@@ -306,12 +336,35 @@ function Studio() {
     return out;
   }, [report]);
 
+  // Open instances push the nodes below them down by the extra height of their frame (display only; drags are
+  // mapped back in onNodesChange), so the parent graph stays readable around them.
+  const shifts = useMemo(() => {
+    const out = {};
+    if (!definition || !openInstances.size) return out;
+    const layout = pkg.layout?.[defName] || {};
+    const keys = [
+      ...definition.inputs.map((p) => `${GRAPH_IN}:${p.name}`),
+      ...definition.nodes.map((n) => n.id),
+      ...definition.outputs.map((p) => `${GRAPH_OUT}:${p.name}`),
+    ];
+    definition.nodes.forEach((n) => {
+      const at = layout[n.id];
+      const preview = at && openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
+      if (!preview) return;
+      const extra = preview.height - COLLAPSED_HEIGHT;
+      keys.forEach((k) => {
+        if (k !== n.id && layout[k] && layout[k][1] > at[1]) out[k] = (out[k] || 0) + extra;
+      });
+    });
+    return out;
+  }, [definition, openInstances, pkg, defName, measured]);
+
   const nodes = useMemo(() => {
     if (!definition || !studioCatalog) return [];
     const layout = pkg.layout?.[defName] || {};
     const position = (k, i) => {
       const p = layout[k];
-      return p ? { x: p[0], y: p[1] } : { x: 0, y: i * 110 };
+      return p ? { x: p[0], y: p[1] + (shifts[k] || 0) } : { x: 0, y: i * 110 };
     };
     const base = (id, type, i, data) => ({
       id,
@@ -329,22 +382,46 @@ function Studio() {
           severity: severities[`${GRAPH_IN}:${p.name}`],
         }),
       ),
-      ...definition.nodes.map((n, i) =>
-        base(n.id, 'component', i + 1, {
-          node: n,
-          manifest: studioCatalog.byId[n.op],
-          info: report?.nodes?.[n.id],
-          severity: severities[n.id],
-        }),
-      ),
+      ...definition.nodes.map((n, i) => {
+        const preview = openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
+        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id] };
+        if (!preview) return base(n.id, 'component', i + 1, data);
+        return {
+          ...base(n.id, 'subgraphFrame', i + 1, {
+            ...data,
+            onCollapse: () => togglePeek(n.id),
+            onOpen: () => showDefinition(n.op),
+          }),
+          width: preview.width,
+          height: preview.height,
+          measured: undefined,
+        };
+      }),
       ...definition.outputs.map((p, i) =>
         base(`${GRAPH_OUT}:${p.name}`, 'graphOutput', definition.nodes.length + i + 1, {
           port: p,
           described: report?.outputs?.[p.name],
         }),
       ),
+      // Children after their frames (React Flow needs parents first); read-only.
+      ...definition.nodes.flatMap((n) => {
+        const preview = openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
+        return (preview?.children || []).map((c) => ({
+          id: c.id,
+          type: c.kind,
+          parentId: n.id,
+          extent: 'parent',
+          position: c.position,
+          draggable: false,
+          selectable: false,
+          connectable: false,
+          deletable: false,
+          measured: measured[c.id],
+          data: c.node ? { node: c.node, manifest: studioCatalog.byId[c.node.op] } : { port: c.port },
+        }));
+      }),
     ];
-  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
@@ -369,8 +446,25 @@ function Studio() {
           style: { strokeWidth: 1.5 },
         };
       })
-      .filter(Boolean);
-  }, [definition, report]);
+      .filter(Boolean)
+      .concat(
+        definition.nodes.flatMap((n) => {
+          const preview = openInstances.has(n.id) ? instancePreview(pkg, n) : null;
+          return (preview?.edges || []).map((e) => ({
+            id: e.id,
+            source: e.source.node,
+            sourceHandle: e.source.handle,
+            target: e.target.node,
+            targetHandle: e.target.handle,
+            selectable: false,
+            deletable: false,
+            zIndex: 1,
+            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+            style: { strokeWidth: 1.25, strokeDasharray: '4 3' },
+          }));
+        }),
+      );
+  }, [definition, report, openInstances, pkg]);
 
   // ---- canvas events -----------------------------------------------------------------------------------------------
   const onNodesChange = useCallback(
@@ -378,14 +472,17 @@ function Studio() {
       const dims = {};
       changes.forEach((c) => {
         if (c.type === 'dimensions' && c.dimensions) dims[c.id] = c.dimensions;
-        if (c.type === 'position' && c.position) replace((p) => moveNode(p, c.id, c.position));
+        if (c.type === 'position' && c.position) {
+          const position = shifts[c.id] ? { ...c.position, y: c.position.y - shifts[c.id] } : c.position;
+          replace((p) => moveNode(p, c.id, position));
+        }
         if (c.type === 'select') {
           setSelected((s) => (c.selected ? (s.includes(c.id) ? s : [...s, c.id]) : s.filter((x) => x !== c.id)));
         }
       });
       if (Object.keys(dims).length) setMeasured((m) => ({ ...m, ...dims }));
     },
-    [replace],
+    [replace, shifts],
   );
 
   const onEdgesChange = useCallback(() => {}, []);
@@ -486,19 +583,13 @@ function Studio() {
         commit((p) => expandInstance(p, nodeId));
         setSelection(null);
       },
+      togglePeek,
+      setDefinitionParams: (name, params, rename) => commit((p) => setDefinitionParams(p, name, params, rename)),
     }),
-    // showDefinition only touches state setters and flow.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [commit, remove, setSelection],
+    [commit, remove, setSelection, showDefinition, togglePeek],
   );
 
   // ---- definitions (model, subgraphs, objective) ----------------------------------------------------------------------
-  // Switching the edited definition is a view change: no undo step, no unsaved-changes flag.
-  const showDefinition = (name) => {
-    setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: setEditing(h.present.pkg, name) } } : h));
-    setSelected([]);
-    setTimeout(() => flow.fitView(FIT_VIEW), 50);
-  };
 
   const groupSelection = () => {
     const ids = selected.filter((id) => definition.nodes.some((n) => n.id === id));
@@ -857,6 +948,7 @@ function Studio() {
             catalog={studioCatalog}
             report={report}
             handlers={handlers}
+            openInstances={openInstances}
           />
         </Paper>
       </Box>

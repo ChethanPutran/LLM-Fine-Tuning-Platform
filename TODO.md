@@ -82,7 +82,8 @@ Rules:
   `feat/live-loss-charts`.
 - [x] Subgraphs: create from selection, expand, edit in their own view, validation and codegen of definition instances
   (d09 §4, d10 §7). Branch `feat/model-studio-subgraphs`.
-- [ ] Subgraphs: collapse/expand in place on the parent canvas; edit definition parameters in the UI.
+- [x] Subgraphs: collapse/expand in place on the parent canvas; edit definition parameters in the UI. Branch
+  `feat/subgraph-collapse`.
 - [x] ELK auto-layout in a Web Worker (d10 §2.3). Branch `feat/model-studio-subgraphs`.
 - [ ] Zustand store with Immer patches for undo (d10 §2.2).
 - [x] Losses as objective graphs (five loss components, an `objective` submodel used by graph training). Branch

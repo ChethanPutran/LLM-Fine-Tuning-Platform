@@ -538,3 +538,102 @@ export const addObjective = (pkg, outputType) => {
   next.layout = { ...(next.layout || {}), [name]: { [`${GRAPH_IN}:pred`]: [-130, 0], [`${GRAPH_IN}:target`]: [130, 0], loss_fn: [0, 130], [`${GRAPH_OUT}:loss`]: [0, 260] } };
   return setEditing(next, name);
 };
+
+// ---- definition parameters (d09 §4.2, d10 §7) --------------------------------------------------------------------------
+
+export const DEFINITION_PARAM_TYPES = ['int', 'float', 'bool'];
+
+const renameWord = (text, from, to) =>
+  text.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (word) => (word === from ? to : word));
+
+/**
+ * Replace the parameters of definition `name`. With `rename` ({ from, to }), expressions (`=...`) and symbolic input
+ * shapes inside the definition follow the new name, and instances everywhere keep their argument under it. Arguments
+ * for parameters that no longer exist are dropped from the instances.
+ */
+export const setDefinitionParams = (pkg, name, params, rename = null) => {
+  if (!pkg?.definitions?.[name]) return pkg;
+  const next = clone(pkg);
+  const def = next.definitions[name];
+  def.params = params.map((p) => {
+    const out = { name: p.name, type: p.type || 'int' };
+    if (p.default !== undefined && p.default !== null && p.default !== '') out.default = p.default;
+    if (p.doc) out.doc = p.doc;
+    return out;
+  });
+  if (rename && rename.from !== rename.to) {
+    def.nodes.forEach((n) => {
+      Object.entries(n.params || {}).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.startsWith('=')) n.params[k] = renameWord(v, rename.from, rename.to);
+      });
+    });
+    def.inputs.forEach((p) => {
+      if (p.type?.shape) p.type.shape = p.type.shape.map((d) => (typeof d === 'string' ? renameWord(d, rename.from, rename.to) : d));
+    });
+  }
+  const names = new Set(def.params.map((p) => p.name));
+  Object.values(next.definitions).forEach((other) => {
+    other.nodes.forEach((n) => {
+      if (n.op !== name || !n.params) return;
+      if (rename && Object.prototype.hasOwnProperty.call(n.params, rename.from)) {
+        n.params[rename.to] = n.params[rename.from];
+        delete n.params[rename.from];
+      }
+      Object.keys(n.params).forEach((k) => {
+        if (!names.has(k)) delete n.params[k];
+      });
+    });
+  });
+  return next;
+};
+
+// ---- peek inside an instance on the parent canvas (d10 §7) --------------------------------------------------------------
+
+export const PEEK_PAD = 24;
+export const PEEK_HEADER = 44;
+const PEEK_NODE = { width: 200, height: 72 };
+
+/**
+ * A read-only view of the definition behind instance `inst`, laid out inside a frame: child nodes with positions
+ * relative to the frame (ids `<instance>/<inner id>`), the inner edges, and the frame size. Nothing in the package
+ * changes; `sizes` are measured node sizes keyed by child id.
+ */
+export const instancePreview = (pkg, inst, sizes = {}) => {
+  const sub = pkg?.definitions?.[inst.op];
+  if (!sub) return null;
+  const subLayout = pkg.layout?.[inst.op] || {};
+  const prefix = `${inst.id}/`;
+  const items = [
+    ...sub.inputs.map((p) => ({ key: `${GRAPH_IN}:${p.name}`, kind: 'graphInput', port: p })),
+    ...sub.nodes.map((n) => ({ key: n.id, kind: 'component', node: n })),
+    ...sub.outputs.map((p) => ({ key: `${GRAPH_OUT}:${p.name}`, kind: 'graphOutput', port: p })),
+  ];
+  const at = items.map((it, i) => subLayout[it.key] || [0, i * 110]);
+  const size = (it) => sizes[prefix + it.key] || PEEK_NODE;
+  const minX = Math.min(...at.map((p) => p[0]));
+  const minY = Math.min(...at.map((p) => p[1]));
+  const maxX = Math.max(...items.map((it, i) => at[i][0] + size(it).width));
+  const maxY = Math.max(...items.map((it, i) => at[i][1] + size(it).height));
+  const children = items.map((it, i) => ({
+    id: prefix + it.key,
+    kind: it.kind,
+    node: it.node,
+    port: it.port,
+    position: { x: at[i][0] - minX + PEEK_PAD, y: at[i][1] - minY + PEEK_HEADER },
+  }));
+  const local = (ep) => {
+    const e = parseEndpoint(ep);
+    if (!e) return null;
+    const boundary = e.node === GRAPH_IN || e.node === GRAPH_OUT;
+    return { node: prefix + (boundary ? `${e.node}:${e.port}` : e.node), handle: e.port };
+  };
+  const edges = sub.edges
+    .map((e) => ({ id: prefix + edgeId(e), source: local(e.src), target: local(e.dst) }))
+    .filter((e) => e.source && e.target);
+  return {
+    children,
+    edges,
+    width: Math.max(260, maxX - minX + 2 * PEEK_PAD),
+    height: maxY - minY + PEEK_HEADER + PEEK_PAD,
+  };
+};
