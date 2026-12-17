@@ -131,7 +131,7 @@ class TrainingConfig(BaseModel):
         description="Loss function for training",
     )
     optimizer: str = Field(default="adamw", description="Optimizer for training")
-    batch_size: int = Field(default=16, ge=1, le=128, description="Batch size for training")
+    batch_size: int = Field(default=8, ge=1, le=128, description="Batch size for training")
     learning_rate: float = Field(
         default=5e-5, ge=1e-6, le=1e-3, description="Learning rate for training"
     )
@@ -139,8 +139,18 @@ class TrainingConfig(BaseModel):
         default=3, ge=1, le=100, description="Number of epochs for training"
     )
     max_length: int = Field(
-        default=512, ge=128, le=4096, description="Maximum sequence length for training"
+        default=128, ge=16, le=4096, description="Tokens per training block"
     )
+    init: str = Field(default="auto", description="pretrained | scratch | auto (scratch when a tokenizer from the pipeline is given and no model name)")
+    tokenizer_path: str = Field(default="", description="Tokenizer directory (e.g. from the tokenization step)")
+    max_steps: int = Field(default=200, ge=0, description="Cap on optimisation steps (0 = epochs decide)")
+    gradient_accumulation_steps: int = Field(default=1, ge=1, le=128)
+    n_layer: int = Field(default=2, ge=1, le=48, description="Layers (scratch models)")
+    n_head: int = Field(default=4, ge=1, le=64, description="Attention heads (scratch models)")
+    n_embd: int = Field(default=128, ge=16, le=8192, description="Hidden size (scratch models)")
+    validation_split: float = Field(default=0.1, ge=0, le=0.5)
+    sample_prompts: List[str] = Field(default_factory=list, description="Prompts for sample generations after training")
+    seed: int = Field(default=42)
     additional_params: TrainingParameters = Field(
         default_factory=TrainingParameters,
         description="Additional parameters for training",

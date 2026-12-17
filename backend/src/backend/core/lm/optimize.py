@@ -1,0 +1,161 @@
+"""
+Make a trained model smaller / faster for serving:
+
+    quantization     int8 dynamic quantization of Linear layers (CPU inference)
+    pruning          L1 magnitude pruning of Linear weights (made permanent)
+    half_precision   store weights in bfloat16 (half the size on disk)
+
+Reports size and latency before/after, and perplexity on a dataset if given.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+SUPPORTED = ("quantization", "pruning", "half_precision")
+
+
+def _dir_size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+
+
+def _latency_ms(model, tok, runs: int = 5) -> float:
+    import torch
+
+    enc = tok("The quick brown fox jumps over the lazy dog " * 4, return_tensors="pt")
+    with torch.no_grad():
+        model(**enc)
+        t = time.perf_counter()
+        for _ in range(runs):
+            model(**enc)
+    return round(1000 * (time.perf_counter() - t) / runs, 2)
+
+
+def optimize_model(
+    input_model_path: str,
+    output_dir: Path,
+    optimization_type: str = "quantization",
+    target_sparsity: float = 0.5,
+    dataset_path: str | None = None,
+    report: Callable[[float, str], None] | None = None,
+) -> dict[str, Any]:
+    import torch
+    import torch.nn as nn
+
+    from .evaluate import evaluate_language_model, load_model_any
+
+    report = report or (lambda p, m: None)
+    kind = optimization_type.lower().replace("-", "_")
+    if kind in ("fp16", "bf16", "half"):
+        kind = "half_precision"
+    if kind not in SUPPORTED:
+        raise ValueError(f"Optimization {optimization_type!r} is not supported; use one of {SUPPORTED}")
+
+    report(5, f"Loading {input_model_path}")
+    model, tok, info = load_model_any(input_model_path)
+    if info.get("format"):
+        raise ValueError(f"{input_model_path} is already optimized ({info['format']})")
+    size_before = _dir_size(Path(input_model_path))
+    latency_before = _latency_ms(model, tok)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    report(30, f"Applying {kind}")
+    details: dict[str, Any] = {}
+    if kind == "quantization":
+        try:
+            from transformers.pytorch_utils import Conv1D
+        except Exception:
+            Conv1D = None
+        # GPT-2 uses Conv1D (a transposed Linear); swap to nn.Linear so it can be quantized.
+        if Conv1D is not None:
+            for name, module in list(model.named_modules()):
+                for child_name, child in list(module.named_children()):
+                    if isinstance(child, Conv1D):
+                        lin = nn.Linear(child.weight.shape[0], child.weight.shape[1])
+                        lin.weight.data = child.weight.data.t().contiguous()
+                        lin.bias.data = child.bias.data
+                        setattr(module, child_name, lin)
+        # Leave the output head (often tied to the embeddings) in full precision:
+        # quantizing it per-tensor wrecks the vocabulary distribution.
+        head = model.get_output_embeddings()
+        names = {n for n, m in model.named_modules() if isinstance(m, nn.Linear) and m is not head}
+        qmodel = torch.ao.quantization.quantize_dynamic(model, names, dtype=torch.qint8)
+        torch.save(qmodel, output_dir / "model.pt")
+        tok.save_pretrained(str(output_dir))
+        model.config.save_pretrained(str(output_dir))
+        out_info = {
+            "format": "torch_module",
+            "file": "model.pt",
+            "method": "dynamic_int8",
+            "torch_version": torch.__version__,
+        }
+        result_model = qmodel
+        details["quantized_layers"] = sum(
+            1 for m in qmodel.modules() if "Quantized" in type(m).__name__ or "quantized" in type(m).__module__
+        )
+    elif kind == "pruning":
+        import torch.nn.utils.prune as prune
+
+        layers = [(m, "weight") for m in model.modules() if isinstance(m, nn.Linear)]
+        try:
+            from transformers.pytorch_utils import Conv1D
+
+            layers += [(m, "weight") for m in model.modules() if isinstance(m, Conv1D)]
+        except Exception:
+            pass
+        layers = [(m, n) for m, n in layers if m is not model.get_output_embeddings()]
+        prune.global_unstructured(layers, pruning_method=prune.L1Unstructured, amount=float(target_sparsity))
+        for m, n in layers:
+            prune.remove(m, n)
+        zeros = sum(int((m.weight == 0).sum()) for m, _ in layers)
+        total = sum(m.weight.numel() for m, _ in layers)
+        model.save_pretrained(str(output_dir), safe_serialization=True)
+        tok.save_pretrained(str(output_dir))
+        out_info = {"format": "pruned", "method": "global_l1_unstructured", "target_sparsity": target_sparsity}
+        details["sparsity"] = round(zeros / max(1, total), 4)
+        details["pruned_layers"] = len(layers)
+        result_model = model
+    else:
+        model = model.to(torch.bfloat16)
+        model.save_pretrained(str(output_dir), safe_serialization=True)
+        tok.save_pretrained(str(output_dir))
+        out_info = {"format": "half_precision", "dtype": "bfloat16"}
+        result_model = model.float()
+
+    (output_dir / "optimization.json").write_text(json.dumps(out_info, indent=2), encoding="utf-8")
+    if (Path(input_model_path) / "training_summary.json").exists():
+        shutil.copy(Path(input_model_path) / "training_summary.json", output_dir / "source_training_summary.json")
+
+    report(70, "Measuring the optimized model")
+    size_after = _dir_size(output_dir)
+    latency_after = _latency_ms(result_model, tok)
+    metrics = {
+        "size_before_mb": round(size_before / 1e6, 2),
+        "size_after_mb": round(size_after / 1e6, 2),
+        "compression_ratio": round(size_before / max(1, size_after), 2),
+        "latency_before_ms": latency_before,
+        "latency_after_ms": latency_after,
+        "speedup": round(latency_before / max(latency_after, 1e-6), 2),
+        **details,
+    }
+    if dataset_path:
+        report(80, "Comparing perplexity before/after")
+        try:
+            before = evaluate_language_model(input_model_path, dataset_path, max_batches=10)["metrics"]
+            after = evaluate_language_model(str(output_dir), dataset_path, max_batches=10)["metrics"]
+            metrics["perplexity_before"] = before["perplexity"]
+            metrics["perplexity_after"] = after["perplexity"]
+        except Exception as exc:
+            metrics["perplexity_note"] = f"could not compare perplexity: {exc}"
+    return {
+        "model_path": str(output_dir),
+        "output_path": str(output_dir),
+        "optimization_type": kind,
+        "format": out_info["format"],
+        "metrics": metrics,
+    }

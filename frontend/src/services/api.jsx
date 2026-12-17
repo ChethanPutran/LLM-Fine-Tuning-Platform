@@ -48,9 +48,8 @@ class APIService {
       method: 'POST',
       data: this.withUser({
         config: {
-          source: data.source,
+          ...(data.source ? { source: data.source } : {}),
           topic: data.topic,
-          search_engine: data.searchEngine || data.search_engine || 'google',
           limit: Number(data.limit || 100),
           ...(data.config || {}),
         },
@@ -68,6 +67,10 @@ class APIService {
 
   getDataCollectionStatus(jobId) {
     return this.request(`/data-collection/status/${jobId}`);
+  }
+
+  getDataCollectionProgress(jobId) {
+    return this.request(`/data-collection/progress/${jobId}`);
   }
 
   cancelDataCollectionJob(jobId) {
@@ -276,8 +279,10 @@ class APIService {
       method: 'POST',
       data: this.withUser({
         base_model_config: {
-          model_type: data.modelType || data.model_type || data.config?.model_type,
-          model_name: data.modelName || data.model_name || data.config?.model_name,
+          model_type: data.modelType || data.model_type || data.config?.model_type || 'gpt',
+          model_name: data.modelName || data.model_name || data.config?.model_name || '',
+          // artifact ref (@stage:…) or a local path; empty = previous model step
+          model_path: data.modelPath || data.config?.base_model || '',
         },
         dataset_config: {
           dataset_path: data.datasetPath || data.dataset_path || data.dataset || data.config?.dataset,
@@ -291,6 +296,39 @@ class APIService {
         auto_execute: data.autoExecute !== false,
         tags: data.tags || []
       })
+    });
+  }
+
+  createEvaluationJob(data) {
+    return this.request('/evaluation/add', {
+      method: 'POST',
+      data: {
+        config: {
+          model_path: data.modelPath || '',
+          dataset_path: data.datasetPath || '',
+          additional_params: data.params || {},
+        },
+        auto_execute: data.autoExecute !== false,
+        tags: data.tags || [],
+      },
+    });
+  }
+
+  executeEvaluationJob(jobId) {
+    return this.request(`/evaluation/execute/${jobId}`, { method: 'POST' });
+  }
+
+  getEvaluationStatus(jobId) {
+    return this.request(`/evaluation/status/${jobId}`);
+  }
+
+  listModelContainers() {
+    return this.request('/deployment/containers');
+  }
+
+  removeModelContainers(deploymentId, removeImage = false) {
+    return this.request(`/deployment/containers/${deploymentId}`, {
+      method: 'DELETE', params: { remove_image: removeImage },
     });
   }
 
@@ -564,6 +602,43 @@ class APIService {
     return this.request(`/pipelines/executions/${executionId}`, {
       method: 'DELETE'
     });
+  }
+
+  // Stage catalog: fields, options and defaults for every pipeline stage.
+  getStageCatalog() {
+    return this.request('/pipelines/stages');
+  }
+
+  listAllJobs(limit = 100) {
+    return this.request('/jobs', { params: { limit } });
+  }
+
+  // ---- pause / resume / stop ----
+  controlExecution(executionId, action) {
+    return this.request(`/pipelines/executions/${executionId}/${action}`, { method: 'POST' });
+  }
+
+  controlExecutionStep(executionId, nodeId, action) {
+    return this.request(`/pipelines/executions/${executionId}/nodes/${nodeId}/${action}`, { method: 'POST' });
+  }
+
+  updateExecutionStepSettings(executionId, nodeId, settings) {
+    return this.request(`/pipelines/executions/${executionId}/nodes/${nodeId}/settings`, {
+      method: 'PATCH',
+      data: { settings },
+    });
+  }
+
+  controlJob(jobId, action) {
+    return this.request(`/jobs/${jobId}/${action}`, { method: 'POST' });
+  }
+
+  controlScraper(jobId, scraperId, action) {
+    return this.request(`/data-collection/jobs/${jobId}/scrapers/${scraperId}/${action}`, { method: 'POST' });
+  }
+
+  listExecutions(limit = 20) {
+    return this.request('/pipelines/executions', { params: { limit } });
   }
 
   getExecutionLogs(executionId, nodeId = null, tail = 100) {

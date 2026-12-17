@@ -1,142 +1,47 @@
-# app/core/pipeline_engine/handlers/preprocessing_handler.py
+# backend/core/pipeline_engine/handlers/preprocessing_handler.py
+"""Clean, filter, dedupe, chunk and split collected documents into a dataset."""
 
-"""
-Handler for preprocessing jobs
-"""
-
-from typing import Dict, Any
-import os
-import asyncio
 import logging
+from pathlib import Path
+from typing import Any, Dict
 
 from backend.common.job_models import PreprocessingJob
+from backend.core.config import settings
+from backend.core.lm.preprocess import PreprocessOptions, preprocess
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.preprocessing.spark_manager import SparkManager
-from backend.core.preprocessing.spark_processor import SparkCleaner, SparkNormalizer
-from backend.core.preprocessing.deduplicator import DocumentDeduplicator
-from backend.core.preprocessing.knowledge_extractor import KnowledgeExtractor
-from backend.core.preprocessing.pipeline import PreprocessingPipeline
-
 
 logger = logging.getLogger(__name__)
 
 
 class PreprocessingHandler(BaseHandler):
-    """Handler for preprocessing jobs"""
-    
     async def execute(self, job: PreprocessingJob) -> Dict[str, Any]:
-        """Execute preprocessing"""
-        
-        await self._mark_started(job.job_id)
-        
+        await self._mark_started(job)
+        c = job.config
         try:
-            # Get configuration
-            config = job.config 
-            
-            await self._update_progress(job.job_id, 10, "Loading data")
-            
-            # Load data with Spark
-            spark = await SparkManager.get_session()
-
-            df = await self._load_data(config.input_path, spark, config)
-            
-            await self._update_progress(job.job_id, 30, "Data loaded, starting processing")
-            
-            # Create preprocessing pipeline
-            pipeline = await PreprocessingPipeline.create(spark, config=config)
-            
-            # Add processors
-            if hasattr(config, 'clean_method') and config.clean_method == "standard":
-                pipeline.add_processor(SparkCleaner(spark))
-                job.metrics["cleaning_applied"] = True
-            
-            if hasattr(config, 'normalize_text') and config.normalize_text:
-                pipeline.add_processor(SparkNormalizer(spark))
-                job.metrics["normalization_applied"] = True
-            
-            if hasattr(config, 'dedup_threshold') and config.dedup_threshold < 1.0:
-                deduplicator = DocumentDeduplicator(spark, config.dedup_threshold)
-                pipeline.add_processor(deduplicator)
-                job.metrics["deduplication_threshold"] = config.dedup_threshold
-            
-            if hasattr(config, 'extract_entities') and config.extract_entities:
-                knowledge_extractor = KnowledgeExtractor(spark)
-                pipeline.add_processor(knowledge_extractor)
-                job.metrics["entity_extraction_applied"] = True
-            
-            await self._update_progress(job.job_id, 50, "Processing data")
-            
-            # Execute pipeline
-            processed_df = await pipeline.execute(df)
-            
-            await self._update_progress(job.job_id, 80, "Saving results")
-            
-            # Save processed data
-            os.makedirs(config.output_path, exist_ok=True)
-            
-            output_format = getattr(config, 'output_format', 'parquet')
-            if output_format == "parquet":
-                processed_df.write.parquet(config.output_path, mode="overwrite")
-            elif output_format == "csv":
-                processed_df.write.csv(config.output_path, mode="overwrite", header=True)
-            elif output_format == "json":
-                processed_df.write.json(config.output_path, mode="overwrite")
-            
-            # Calculate statistics
-            input_count = await asyncio.to_thread(df.count)
-            output_count = await asyncio.to_thread(processed_df.count)
-            
-            job.metrics.update({
-                "input_rows": input_count,
-                "output_rows": output_count,
-                "removed_rows": input_count - output_count,
-                "compression_ratio": (input_count - output_count) / input_count if input_count > 0 else 0,
-                "output_path": config.output_path,
-                "output_format": output_format
-            })
-            
-            result = {
-                "success": True,
-                "output_path": config.output_path,
-                "metrics": job.metrics,
-                "input_rows": input_count,
-                "output_rows": output_count
-            }
-            
+            if not c.input_path:
+                raise ValueError("No input data: connect a data collection step or set input_path")
+            out_dir = Path(c.output_path) if c.output_path else Path(settings.DATA_STORAGE_PATH) / "processed" / str(job.job_id)
+            opts = PreprocessOptions(
+                clean_method=c.clean_method, lowercase=c.lowercase, remove_urls=c.remove_urls,
+                remove_stopwords=c.remove_stopwords, normalize_text=c.normalize_text,
+                min_doc_length=c.min_doc_length, max_doc_length=c.max_doc_length, language=c.language,
+                dedup_threshold=c.dedup_threshold, extract_keywords=c.extract_keywords,
+                extract_entities=c.extract_entities, chunk_size_words=c.chunk_size_words,
+                chunk_overlap_words=c.chunk_overlap_words, validation_split=c.validation_split,
+                text_field=c.text_field or None,
+            )
+            result = await self._run_with_progress(
+                job, lambda report: preprocess(c.input_path, out_dir.resolve(), opts,
+                                               report=lambda p, m: report(p, m)))
+            s = result["stats"]
+            result.update({"success": True, "input_path": c.input_path,
+                           "summary": f"{s['kept_documents']}/{s['input_documents']} documents kept → "
+                                      f"{s['train_chunks']} train / {s['validation_chunks']} validation chunks"})
+            c.metrics = s
             job.result = result
-            
-            await self._mark_completed(job.job_id, result)
-            
+            await self._mark_completed(job, result)
             return result
-            
         except Exception as e:
-            logger.error(f"Preprocessing failed: {e}")
-            await self._mark_failed(job.job_id, str(e))
+            logger.error("Preprocessing failed: %s", e)
+            await self._mark_failed(job, str(e))
             raise
-    
-    async def _load_data(self, path: str, spark, config):
-        """Load data from various formats"""
-        from pyspark.sql.functions import length
-        
-        path_lower = path.lower()
-        
-        if path_lower.endswith('.csv'):
-            df = spark.read.csv(path, header=True, inferSchema=True)
-        elif path_lower.endswith('.json'):
-            df = spark.read.json(path)
-        elif path_lower.endswith('.parquet'):
-            df = spark.read.parquet(path)
-        elif path_lower.endswith('.txt'):
-            df = spark.read.text(path)
-            df = df.withColumnRenamed("value", "content")
-        else:
-            df = spark.read.format("parquet").load(path)
-        
-        # Apply length filters if content column exists
-        if "content" in df.columns:
-            min_length = getattr(config, 'min_doc_length', 50)
-            max_length = getattr(config, 'max_doc_length', 10000)
-            df = df.filter(length(df["content"]) >= min_length)
-            df = df.filter(length(df["content"]) <= max_length)
-        
-        return df

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from datetime import datetime
 from backend.api.routes import data_collection, deployment, finetuning, general as general_router, optimization, pipeline, preprocessing, settings as settings_router
+from backend.api.routes import evaluation as evaluation_routes
 from backend.core.config import settings
 from backend.core.exceptions import PlatformException
 from backend.core.logging_config import setup_logging
@@ -13,12 +14,12 @@ from backend.api.routes import (
     training
 )
 from backend.api.routes import tokenization
-from backend.api.websocket import manager as websocket_manager
+from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
 
 # Setup logging
-logger = setup_logging()
+logger = setup_logging(log_file=str(settings.LOG_PATH / "app.log"))
 
 # WebSocket connection manager
 manager = websocket_manager
@@ -35,7 +36,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"API Version: v1")
     
     # Initialize orchestrator
-    orchestrator = PipelineOrchestrator(num_workers=settings.PIPELINE_WORKERS)
+    # The same instance the API routes use (via get_orchestrator); a separate
+    # one here would be started while the routes ran pipelines on another.
+    orchestrator = get_orchestrator()
     await orchestrator.start()
     app.state.orchestrator = orchestrator
     logger.info("Pipeline orchestrator initialized and started")
@@ -93,9 +96,12 @@ app.include_router(training.router, prefix=settings.API_V1_PREFIX)
 app.include_router(finetuning.router, prefix=settings.API_V1_PREFIX)
 app.include_router(optimization.router, prefix=settings.API_V1_PREFIX)
 app.include_router(deployment.router, prefix=settings.API_V1_PREFIX)
+app.include_router(evaluation_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)
+# Live updates for the UI: /ws/client/{id}, /ws/executions/{id}, /ws/jobs/{id}
+app.include_router(websocket_router)
 
 # Global exception handlers
 

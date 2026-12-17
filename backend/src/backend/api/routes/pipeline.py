@@ -3,7 +3,7 @@
 from urllib import request
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
 from uuid import UUID
 import logging
@@ -192,6 +192,15 @@ async def cancel_execution(
     return ExecutionStatusResponse(**result)
 
 
+@router.get("/executions")
+async def list_executions(
+    limit: int = Query(20, ge=1, le=200),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> Dict[str, Any]:
+    """Recent pipeline executions, newest first (for the Execution Logs tab)."""
+    return {"executions": controller.orchestrator.list_executions(limit=limit)}
+
+
 @router.get("/executions/{execution_id}/logs", response_model=LogsResponse)
 async def get_execution_logs(
     execution_id: UUID,
@@ -335,3 +344,66 @@ async def validate_pipeline(
             nodes=len(pipeline_json.get("nodes", [])),
             edges=len(pipeline_json.get("edges", []))
         )
+
+
+# ---------------------------------------------------------------- controls
+
+def _control_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail=str(exc).strip("'\""))
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/executions/{execution_id}/{action}")
+async def control_execution(
+    execution_id: UUID,
+    action: Literal["pause", "resume", "stop"],
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> Dict[str, Any]:
+    """Pause, resume or stop a whole pipeline run."""
+    try:
+        return await controller.orchestrator.control_execution(execution_id, action)
+    except (KeyError, ValueError) as exc:
+        raise _control_error(exc)
+
+
+@router.post("/executions/{execution_id}/nodes/{node_id}/{action}")
+async def control_execution_node(
+    execution_id: UUID,
+    node_id: str,
+    action: Literal["pause", "resume", "stop"],
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> Dict[str, Any]:
+    """Pause, resume or stop one step of a pipeline run."""
+    try:
+        return await controller.orchestrator.control_node(execution_id, node_id, action)
+    except (KeyError, ValueError) as exc:
+        raise _control_error(exc)
+
+
+class NodeSettingsUpdate(BaseModel):
+    settings: Dict[str, Any] = Field(..., description="Settings to change, e.g. {\"limit\": 200}")
+
+
+@router.patch("/executions/{execution_id}/nodes/{node_id}/settings")
+async def update_execution_node_settings(
+    execution_id: UUID,
+    node_id: str,
+    body: NodeSettingsUpdate,
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> Dict[str, Any]:
+    """Change the settings of a step that hasn't started yet."""
+    try:
+        return await controller.orchestrator.update_node_settings(execution_id, node_id, body.settings)
+    except (KeyError, ValueError) as exc:
+        raise _control_error(exc)
+    except Exception as exc:  # pydantic validation of the new settings
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/stages")
+async def get_stage_catalog() -> Dict[str, Any]:
+    """Stages the builder can add, with their settings forms and options."""
+    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+
+    return {"stages": stage_catalog()}

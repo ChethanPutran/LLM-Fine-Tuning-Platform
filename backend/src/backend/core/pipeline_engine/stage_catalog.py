@@ -1,0 +1,474 @@
+"""
+The pipeline stages the UI can build, with their settings forms.
+
+Served at GET /api/v1/pipelines/stages. Options come from what is actually
+implemented (scraper registry, tokenizer types, optimization methods,
+deployment targets) and defaults come from the stage config models, so the
+builder never offers something the backend can't run. Planned-but-missing
+options are included with ``disabled: true`` so the roadmap stays visible.
+
+Field schema (what the builder renders):
+    key, label, type (text | number | select | multiselect | boolean | slider | artifact),
+    options [{value, label, disabled?, note?}], default, min, max, step,
+    required, placeholder, helperText, accept (artifact kinds), options_endpoint
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel
+
+UPSTREAM_DATA = "Empty = output of the previous data step"
+UPSTREAM_MODEL = "Empty = output of the previous model step"
+COMING_SOON = "coming soon"
+
+
+def _default(model: type[BaseModel], name: str) -> Any:
+    f = model.model_fields[name]
+    if f.default_factory is not None:
+        return f.default_factory()
+    return f.default
+
+
+def _opt(value: str, label: str, disabled: bool = False, note: str | None = None) -> dict[str, Any]:
+    o: dict[str, Any] = {"value": value, "label": label}
+    if disabled:
+        o["disabled"] = True
+        o["note"] = note or COMING_SOON
+    return o
+
+
+def _field(key: str, label: str, type_: str, **extra: Any) -> dict[str, Any]:
+    return {"key": key, "label": label, "type": type_, **{k: v for k, v in extra.items() if v is not None}}
+
+
+# ----------------------------------------------------------------- stages
+
+
+def _data_collection() -> dict[str, Any]:
+    from backend.core.data_collection.config import DataCollectionConfig
+    from backend.core.data_collection.sources import SCRAPER_CLASSES
+
+    kind_label = {
+        "encyclopedia": "encyclopedia",
+        "academic": "academic papers",
+        "web": "search + crawl",
+        "book": "books",
+    }
+    sources = [_opt(sid, f"{cls.name} ({kind_label.get(cls.kind, cls.kind)})") for sid, cls in SCRAPER_CLASSES.items()]
+    default_sources = [s for s in ("wikipedia", "arxiv", "web") if s in SCRAPER_CLASSES]
+    C = DataCollectionConfig
+    return {
+        "id": "data_collection",
+        "name": "Data Collection",
+        "color": "#2563eb",
+        "produces": [{"kind": "raw_data", "key": "output_path", "label": "Raw Data"}],
+        "fields": [
+            _field("topic", "Topic", "text", placeholder="e.g., machine learning", required=True),
+            _field(
+                "sources",
+                "Scrapers (run in parallel)",
+                "multiselect",
+                required=True,
+                options=sources,
+                default=default_sources,
+                helperText="Each selected scraper collects an equal share of the limit",
+            ),
+            _field(
+                "limit",
+                "Documents Limit",
+                "select",
+                options=[_opt(str(n), str(n)) for n in (20, 50, 100, 500, 1000)],
+                default=str(_default(C, "limit")),
+            ),
+        ],
+        "advancedFields": [
+            _field("max_depth", "Web Crawl Depth", "number", min=1, max=5, default=_default(C, "max_depth")),
+            _field("timeout", "Request Timeout (seconds)", "number", min=5, max=120, default=_default(C, "timeout")),
+            _field(
+                "max_concurrency",
+                "Parallel Requests per Scraper",
+                "number",
+                min=1,
+                max=16,
+                default=_default(C, "max_concurrency"),
+            ),
+            _field(
+                "requests_per_second",
+                "Rate Limit per Scraper (req/s)",
+                "number",
+                min=0.5,
+                max=20,
+                default=_default(C, "requests_per_second"),
+            ),
+        ],
+    }
+
+
+def _preprocessing() -> dict[str, Any]:
+    from backend.core.preprocessing.config import PreprocessingConfig as C
+
+    return {
+        "id": "preprocessing",
+        "name": "Preprocessing",
+        "color": "#7c3aed",
+        "produces": [{"kind": "clean_data", "key": "output_path", "label": "Preprocessed Data"}],
+        "fields": [
+            _field("input_path", "Input Data", "artifact", accept=["raw_data"], helperText=UPSTREAM_DATA),
+            _field(
+                "clean_method",
+                "Cleaning",
+                "select",
+                default=_default(C, "clean_method"),
+                options=[
+                    _opt("standard", "Standard (normalise, strip URLs/citations)"),
+                    _opt("advanced", "Advanced (also drop boilerplate lines)"),
+                ],
+            ),
+            _field(
+                "chunk_size_words",
+                "Chunk size (words)",
+                "number",
+                min=0,
+                max=2000,
+                default=_default(C, "chunk_size_words"),
+            ),
+            _field(
+                "validation_split",
+                "Validation split",
+                "slider",
+                min=0,
+                max=0.5,
+                step=0.05,
+                default=_default(C, "validation_split"),
+            ),
+        ],
+        "advancedFields": [
+            _field(
+                "dedup_threshold",
+                "Near-duplicate threshold (Jaccard)",
+                "slider",
+                min=0.5,
+                max=1,
+                step=0.05,
+                default=_default(C, "dedup_threshold"),
+            ),
+            _field(
+                "min_doc_length",
+                "Minimum document length (chars)",
+                "number",
+                min=0,
+                default=_default(C, "min_doc_length"),
+            ),
+            _field(
+                "chunk_overlap_words",
+                "Chunk overlap (words)",
+                "number",
+                min=0,
+                max=500,
+                default=_default(C, "chunk_overlap_words"),
+            ),
+            _field(
+                "language",
+                "Language filter",
+                "select",
+                default=_default(C, "language"),
+                options=[_opt("en", "English"), _opt("any", "Any (no filter)")],
+            ),
+            _field("lowercase", "Lowercase text", "boolean", default=_default(C, "lowercase")),
+            _field("remove_urls", "Remove URLs / e-mails", "boolean", default=_default(C, "remove_urls")),
+            _field("extract_keywords", "Extract keywords", "boolean", default=_default(C, "extract_keywords")),
+            _field("extract_entities", "Extract named entities", "boolean", default=_default(C, "extract_entities")),
+            _field(
+                "remove_stopwords",
+                "Remove stopwords (hurts LM training)",
+                "boolean",
+                default=_default(C, "remove_stopwords"),
+            ),
+        ],
+    }
+
+
+def _tokenization() -> dict[str, Any]:
+    from backend.core.lm.tokenizer import SUPPORTED
+    from backend.core.tokenization.config import TokenizationConfig as C
+
+    labels = {
+        "bpe": "Byte-level BPE (GPT-style)",
+        "wordpiece": "WordPiece (BERT-style)",
+        "unigram": "Unigram (SentencePiece-style)",
+    }
+    return {
+        "id": "tokenization",
+        "name": "Tokenization",
+        "color": "#0ea5e9",
+        "produces": [{"kind": "tokenizer", "key": "output_path", "label": "Tokenizer"}],
+        "fields": [
+            _field(
+                "tokenizer_type",
+                "Tokenizer Type",
+                "select",
+                default="bpe",
+                options=[_opt(t, labels.get(t, t)) for t in SUPPORTED],
+            ),
+            _field(
+                "vocab_size",
+                "Vocabulary Size",
+                "select",
+                default=str(_default(C, "vocab_size")),
+                options=[_opt(str(n), str(n)) for n in (2000, 4000, 8000, 16000, 32000, 50000)],
+            ),
+            _field("corpus_path", "Corpus", "artifact", accept=["clean_data", "raw_data"], helperText=UPSTREAM_DATA),
+        ],
+        "advancedFields": [
+            _field("min_frequency", "Minimum merge frequency", "number", min=1, default=_default(C, "min_frequency")),
+            _field("lowercase", "Lowercase", "boolean", default=_default(C, "lowercase")),
+        ],
+    }
+
+
+def _training() -> dict[str, Any]:
+    from backend.core.training.config import TrainingConfig as C
+
+    return {
+        "id": "training",
+        "name": "Training",
+        "color": "#ea580c",
+        "produces": [{"kind": "model", "key": "model_path", "label": "Trained Model"}],
+        "fields": [
+            _field(
+                "model_type",
+                "Model family",
+                "select",
+                default="gpt",
+                required=True,
+                options=[
+                    _opt("gpt", "GPT (causal LM, generates text)"),
+                    _opt("bert", "BERT (masked LM, encoder)"),
+                    _opt("t5", "T5 / BART (encoder-decoder)", disabled=True),
+                    _opt("vit", "Vision Transformer", disabled=True),
+                    _opt("vlm", "Vision-language model", disabled=True),
+                ],
+            ),
+            _field(
+                "init",
+                "Start from",
+                "select",
+                default=_default(C, "init"),
+                options=[
+                    _opt("auto", "Auto (scratch if a tokenizer step is upstream)"),
+                    _opt("scratch", "Scratch (new small model)"),
+                    _opt("pretrained", "Pretrained model"),
+                ],
+            ),
+            _field(
+                "model_name",
+                "Pretrained model / tokenizer",
+                "text",
+                placeholder="e.g., distilgpt2 (empty = from scratch with the pipeline tokenizer)",
+            ),
+            _field(
+                "dataset_path",
+                "Training Dataset",
+                "artifact",
+                accept=["clean_data", "raw_data"],
+                helperText=UPSTREAM_DATA,
+            ),
+        ],
+        "advancedFields": [
+            _field("max_steps", "Max steps (0 = use epochs)", "number", min=0, default=_default(C, "max_steps")),
+            _field("num_epochs", "Epochs", "number", min=1, max=100, default=_default(C, "num_epochs")),
+            _field(
+                "batch_size",
+                "Batch Size",
+                "select",
+                default=str(_default(C, "batch_size")),
+                options=[_opt(str(n), str(n)) for n in (2, 4, 8, 16, 32)],
+            ),
+            _field("learning_rate", "Learning Rate", "number", step=0.00001, default=0.0005),
+            _field("max_length", "Tokens per block", "number", min=16, max=2048, default=_default(C, "max_length")),
+            _field("n_layer", "Layers (scratch)", "number", min=1, max=24, default=_default(C, "n_layer")),
+            _field("n_head", "Attention heads (scratch)", "number", min=1, max=32, default=_default(C, "n_head")),
+            _field("n_embd", "Hidden size (scratch)", "number", min=16, max=2048, default=_default(C, "n_embd")),
+        ],
+    }
+
+
+def _finetuning() -> dict[str, Any]:
+    from backend.core.finetuning.config import FinetuningConfig as C
+
+    return {
+        "id": "finetuning",
+        "name": "Fine-tuning",
+        "color": "#db2777",
+        "produces": [{"kind": "finetuned_model", "key": "model_path", "label": "Fine-tuned Model"}],
+        "fields": [
+            _field(
+                "base_model",
+                "Base Model",
+                "artifact",
+                accept=["model", "finetuned_model"],
+                helperText="Empty = previous model step, or the model name below",
+            ),
+            _field("model_name", "…or Hugging Face model", "text", placeholder="e.g., distilgpt2"),
+            _field(
+                "strategy_type",
+                "Strategy",
+                "select",
+                default="lora",
+                options=[
+                    _opt("lora", "LoRA (small adapters, merged on save)"),
+                    _opt("full", "Full fine-tune"),
+                    _opt("qlora", "QLoRA (4-bit, needs GPU)", disabled=True),
+                    _opt("prefix_tuning", "Prefix tuning", disabled=True),
+                ],
+            ),
+            _field("dataset", "Dataset", "artifact", accept=["clean_data", "raw_data"], helperText=UPSTREAM_DATA),
+        ],
+        "advancedFields": [
+            _field("max_steps", "Max steps (0 = use epochs)", "number", min=0, default=_default(C, "max_steps")),
+            _field("learning_rate", "Learning Rate", "number", step=0.00001, default=_default(C, "learning_rate")),
+            _field("num_epochs", "Epochs", "number", min=1, max=20, default=_default(C, "num_epochs")),
+            _field(
+                "batch_size",
+                "Batch Size",
+                "select",
+                default=str(_default(C, "batch_size")),
+                options=[_opt(str(n), str(n)) for n in (2, 4, 8, 16)],
+            ),
+            _field("lora_r", "LoRA rank", "number", min=1, max=128, default=_default(C, "lora_r")),
+            _field("lora_alpha", "LoRA alpha", "number", min=1, max=256, default=_default(C, "lora_alpha")),
+        ],
+    }
+
+
+def _evaluation() -> dict[str, Any]:
+    return {
+        "id": "evaluation",
+        "name": "Evaluation",
+        "color": "#0f766e",
+        "produces": [{"kind": "report", "key": "report_path", "label": "Evaluation Report"}],
+        "fields": [
+            _field(
+                "model_path",
+                "Model",
+                "artifact",
+                accept=["model", "finetuned_model", "optimized_model"],
+                helperText=UPSTREAM_MODEL,
+            ),
+            _field(
+                "dataset_path",
+                "Dataset",
+                "artifact",
+                accept=["clean_data", "raw_data"],
+                helperText="Empty = previous data step (validation split)",
+            ),
+            _field("prompts", "Sample prompts (one per line)", "text", placeholder="e.g., Volcanoes are"),
+        ],
+        "advancedFields": [
+            _field("max_batches", "Max batches", "number", min=1, default=50),
+        ],
+    }
+
+
+def _optimization() -> dict[str, Any]:
+    from backend.core.lm.optimize import SUPPORTED
+    from backend.core.optimization.config import OptimizationConfig as C
+
+    labels = {
+        "quantization": "Int8 dynamic quantization (smaller, faster on CPU)",
+        "pruning": "Magnitude pruning",
+        "half_precision": "Half precision (bfloat16, half the size)",
+    }
+    options = [_opt(t, labels.get(t, t)) for t in SUPPORTED]
+    options += [
+        _opt("distillation", "Knowledge distillation", disabled=True),
+        _opt("onnx", "ONNX export", disabled=True),
+    ]
+    return {
+        "id": "optimization",
+        "name": "Optimization",
+        "color": "#f59e0b",
+        "produces": [{"kind": "optimized_model", "key": "model_path", "label": "Optimized Model"}],
+        "fields": [
+            _field(
+                "input_model",
+                "Model to Optimize",
+                "artifact",
+                accept=["model", "finetuned_model"],
+                helperText=UPSTREAM_MODEL,
+            ),
+            _field("optimization_type", "Optimization Type", "select", default="quantization", options=options),
+        ],
+        "advancedFields": [
+            _field(
+                "target_sparsity",
+                "Target Sparsity (pruning)",
+                "slider",
+                min=0,
+                max=0.9,
+                step=0.05,
+                default=_default(C, "target_sparsity"),
+            ),
+        ],
+    }
+
+
+def _deployment() -> dict[str, Any]:
+    from backend.core.deployment.config import DeploymentConfig as C
+    from backend.core.pipeline_engine.handlers.deployment_handler import PLANNED_TARGETS
+
+    targets = [_opt("local", "This machine (Docker)")]
+    targets += [_opt(k, v, disabled=True) for k, v in PLANNED_TARGETS.items() if k != "cloud"]
+    return {
+        "id": "deployment",
+        "name": "Deployment",
+        "color": "#10b981",
+        "produces": [{"kind": "endpoint", "key": "endpoint", "label": "Serving Endpoint"}],
+        "fields": [
+            _field(
+                "model_path",
+                "Model to Deploy",
+                "artifact",
+                accept=["model", "finetuned_model", "optimized_model"],
+                helperText=UPSTREAM_MODEL,
+            ),
+            _field("deployment_target", "Target", "select", default="local", options=targets),
+            _field(
+                "serving_framework",
+                "Serving",
+                "select",
+                default=_default(C, "serving_framework"),
+                options=[
+                    _opt("docker", "FastAPI model server in Docker (/generate)"),
+                    _opt("torchserve", "TorchServe", disabled=True),
+                    _opt("triton", "NVIDIA Triton Inference Server", disabled=True),
+                    _opt("vllm", "vLLM (OpenAI-compatible API)", disabled=True),
+                    _opt("onnxruntime", "ONNX Runtime server", disabled=True),
+                ],
+            ),
+        ],
+        "advancedFields": [
+            _field("replicas", "Containers", "number", min=1, max=8, default=_default(C, "replicas")),
+            _field("host_port", "Host port (empty = any free port)", "number", min=1024, max=65535),
+            _field("memory_limit", "Memory limit per container", "text", default=_default(C, "memory_limit")),
+            _field("cpus", "CPUs per container", "number", min=0.5, max=16, default=_default(C, "cpus")),
+        ],
+    }
+
+
+BUILDERS = [
+    _data_collection,
+    _preprocessing,
+    _tokenization,
+    _training,
+    _finetuning,
+    _evaluation,
+    _optimization,
+    _deployment,
+]
+
+
+def stage_catalog() -> list[dict[str, Any]]:
+    return [build() for build in BUILDERS]

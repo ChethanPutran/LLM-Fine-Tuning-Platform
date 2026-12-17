@@ -1,14 +1,20 @@
 # app/core/pipeline_engine/handlers/base_handler.py
 
 from abc import ABC, abstractmethod
-from typing import TypeVar, Generic, Dict, Any,Optional
+from typing import Any, Awaitable, Callable, Dict, Generic, Optional, TypeVar
+import asyncio
 import logging
+import time
 
 from backend.common.job_models import BaseJob
 from backend.api.websocket import manager
 
 
 logger = logging.getLogger(__name__)
+
+# Set by the orchestrator: async fn(execution_id, node_id, job_id, data) that
+# emits an execution_update (UI + execution logs). Absent in remote workers.
+stage_reporter: Optional[Callable[..., Awaitable[None]]] = None
 
 
 # Create a Type Variable that must be a subclass of BaseJob
@@ -22,6 +28,74 @@ class BaseHandler(ABC, Generic[T]):
         """Execute the job"""
         pass
     
+    async def _broadcast(self, message: Dict[str, Any]) -> None:
+        """
+        Send a message to every connected WebSocket client. Looks up the
+        module-level `manager` at call time, so shared-memory workers (which
+        swap it for a Redis publisher) relay it through the API.
+        """
+        try:
+            await manager.broadcast_to_all_clients(message)
+        except Exception:
+            logger.exception("Failed to broadcast %s", message.get("type"))
+
+    # ------------------------------------------------------------------
+    # Live progress for long-running stages
+    # ------------------------------------------------------------------
+
+    async def _report(self, job: T, progress: Optional[float], message: str,
+                      level: str = "info", metrics: Optional[Dict[str, Any]] = None) -> None:
+        """Record progress on the job and stream it to the UI and execution logs."""
+        if progress is not None:
+            job.progress = round(float(progress), 1)
+        status = {"progress": job.progress, "message": message, "level": level,
+                  "updated_at": time.time(), **({"metrics": metrics} if metrics else {})}
+        job.metadata["stage_status"] = status
+        data = {"node_status": "running", "progress": job.progress, "message": message, "level": level}
+        if metrics:
+            data["metrics"] = metrics
+        execution_id = getattr(job, "execution_id", None)
+        try:
+            if execution_id and stage_reporter is not None:
+                await stage_reporter(str(execution_id), getattr(job, "node_id", None), str(job.job_id), data)
+            elif execution_id:
+                await self._broadcast({"type": "execution_update", "execution_id": str(execution_id),
+                                       "data": {**data, "execution_id": str(execution_id),
+                                                "node_id": getattr(job, "node_id", None),
+                                                "job_id": str(job.job_id)}})
+            else:
+                await manager.notify_job_update(str(job.job_id), {"status": "running", **data})
+        except Exception:
+            logger.debug("Could not publish stage progress", exc_info=True)
+
+    def _control_for(self, job: T) -> Callable[[], Optional[str]]:
+        """User pause/stop state for this job's step ('paused' | 'stopped' | None)."""
+        from backend.core.pipeline_engine.control import controls, step_scope
+
+        scope = step_scope(getattr(job, "execution_id", None), getattr(job, "node_id", None), job.job_id)
+        return lambda: controls.node_state(*scope)
+
+    async def _run_with_progress(self, job: T, work: Callable[..., Any], *args: Any,
+                                 min_interval: float = 1.0, **kwargs: Any) -> Any:
+        """
+        Run blocking `work(*args, report=..., **kwargs)` in a thread. `report(progress,
+        message, metrics=None)` may be called from that thread; messages are
+        forwarded at most every `min_interval` seconds (milestones always).
+        """
+        loop = asyncio.get_running_loop()
+        last = {"t": 0.0, "p": -1.0}
+
+        def report(progress: Optional[float], message: str, metrics: Optional[Dict[str, Any]] = None) -> None:
+            now = time.monotonic()
+            milestone = progress is None or progress >= 90 or (progress - last["p"]) >= 10
+            if not milestone and now - last["t"] < min_interval:
+                job.progress = round(float(progress), 1) if progress is not None else job.progress
+                return
+            last["t"], last["p"] = now, progress if progress is not None else last["p"]
+            asyncio.run_coroutine_threadsafe(self._report(job, progress, message, metrics=metrics), loop)
+
+        return await asyncio.to_thread(work, *args, report=report, **kwargs)
+
     async def _update_progress(self, job: T, progress: float, message: Optional[str] = None):
         """Update job progress"""
         if job:

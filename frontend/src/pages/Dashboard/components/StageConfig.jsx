@@ -35,7 +35,7 @@ const toOption = (opt) => {
   }
   const value = opt?.value ?? opt?.id ?? opt?.name ?? '';
   const label = opt?.label ?? opt?.name ?? opt?.id ?? String(value);
-  return { value, label };
+  return { value, label, disabled: !!opt?.disabled, note: opt?.note };
 };
 
 const collectDescendants = (allFields, rootKey) => {
@@ -320,12 +320,53 @@ const currentOutputName = (kind) =>
               )}
               {!isLoading &&
                 normalizedOptions.map((opt) => (
-                  <MenuItem key={String(opt.value)} value={opt.value}>
+                  <MenuItem key={String(opt.value)} value={opt.value} disabled={opt.disabled}>
                     {opt.label}
+                    {opt.note && (
+                      <Chip size="small" label={opt.note} variant="outlined" sx={{ ml: 1, height: 18, fontSize: 10 }} />
+                    )}
                   </MenuItem>
                 ))}
             </Select>
             {helperText ? <FormHelperText>{helperText}</FormHelperText> : null}
+          </FormControl>
+        </Box>
+      );
+    }
+
+    if (field.type === 'multiselect') {
+      const selected = Array.isArray(value) ? value : value ? [value] : [];
+      const labelFor = (v) =>
+        normalizedOptions.find((o) => o.value === v)?.label ?? String(v);
+      return (
+        <Box key={field.key} sx={{ mb: 2 }}>
+          <FormControl fullWidth disabled={isDisabled} error={!!fieldError || (field.required && !selected.length)}>
+            <InputLabel>{field.label}</InputLabel>
+            <Select
+              multiple
+              value={selected}
+              label={field.label}
+              onChange={(e) => {
+                const next = e.target.value;
+                handleChange(field.key, typeof next === 'string' ? next.split(',') : next);
+              }}
+              renderValue={(vals) => (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                  {vals.map((v) => (
+                    <Chip key={v} label={labelFor(v)} size="small" />
+                  ))}
+                </Box>
+              )}
+            >
+              {normalizedOptions.map((opt) => (
+                <MenuItem key={String(opt.value)} value={opt.value}>
+                  {opt.label}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>
+              {helperText || field.helperText || (field.required && !selected.length ? 'Select at least one' : '')}
+            </FormHelperText>
           </FormControl>
         </Box>
       );

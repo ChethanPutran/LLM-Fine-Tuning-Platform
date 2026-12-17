@@ -1,101 +1,61 @@
-# app/core/pipeline_engine/handlers/finetuning_handler.py
+# backend/core/pipeline_engine/handlers/finetuning_handler.py
+"""Fine-tune a model (LoRA or full) on the dataset; LoRA adapters are merged before saving."""
 
-from typing import Dict, Any
-import pandas as pd
 import logging
+from pathlib import Path
+from typing import Any, Dict
 
 from backend.common.job_models import FinetuningJob
-from backend.core.finetuning.pipeline import FinetuningPipeline
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.models.model_factory import ModelFactory
-from backend.core.finetuning.strategies import FinetuningStrategyFactory
-from backend.core.finetuning.tasks import FinetuningTaskFactory
 from backend.core.config import settings
-from backend.core.training.config import TrainingConfig
-from backend.core.datasets.factory import DatasetFactory
+from backend.core.lm.trainer import (DEFAULT_CAUSAL_MODEL, LMTrainingParams, RunHooks, objective_for,
+                                     train_language_model)
+from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 
+STRATEGIES = {"lora": "lora", "qlora": "lora", "full": "full", "full_finetune": "full"}
+
 
 class FinetuningHandler(BaseHandler):
-    """Handler for fine-tuning jobs"""
-    
     async def execute(self, job: FinetuningJob) -> Dict[str, Any]:
-        """Execute fine-tuning"""
-        
-        await self._mark_started(job.job_id)
-        
+        await self._mark_started(job)
+        c = job.config
         try:
-            tuning_config = job.config
-            model_config = job.base_model_config
-            dataset_config = job.dataset_config
-
-            await self._update_progress(job.job_id, 10, "Loading dataset")
-            
-            
-            dataset = DatasetFactory.get_dataset(dataset_config.dataset_type, dataset_config)
-            
-            await self._update_progress(job.job_id, 30, "Loading model")
-            
-            # Get model
-            model = ModelFactory.get_model(model_config)
-            
-            # Apply fine-tuning strategy
-            strategy = FinetuningStrategyFactory.get_strategy(tuning_config.strategy_type, tuning_config)
-
-            await self._update_progress(job.job_id, 40, "Applying fine-tuning strategy")
-            model.model = strategy.apply(model.model)
-
-            task = FinetuningTaskFactory.get_task(tuning_config.task_type, tuning_config)
-
-            trainer_config = TrainingConfig(
-                learning_rate=tuning_config.learning_rate,
-                num_epochs=tuning_config.num_epochs,
-                batch_size=tuning_config.batch_size
+            dataset = job.dataset_config.dataset_path
+            if not dataset:
+                raise ValueError("No fine-tuning data: connect a preprocessing step or set the dataset")
+            m = job.base_model_config
+            base = (m.model_path or "").strip() or (m.model_name or "").strip()
+            if base in ("", "default_model"):
+                base = DEFAULT_CAUSAL_MODEL
+            strategy = STRATEGIES.get((c.strategy_type or "lora").lower())
+            if strategy is None:
+                raise ValueError(f"Fine-tuning strategy {c.strategy_type!r} is not supported; use lora or full")
+            out_dir = (Path(c.output_model_path) if c.output_model_path
+                       else Path(settings.MODEL_STORAGE_PATH) / "finetuned" / str(job.job_id)).resolve()
+            params = LMTrainingParams(
+                dataset_path=dataset, output_dir=str(out_dir),
+                objective=objective_for(m.model_type, c.task_type), init="pretrained", model_name=base,
+                strategy=strategy, learning_rate=c.learning_rate, num_epochs=c.num_epochs,
+                max_steps=c.max_steps, batch_size=c.batch_size, max_length=c.max_length,
+                lora_r=c.lora_r, lora_alpha=c.lora_alpha, lora_dropout=c.lora_dropout,
+                lora_target_modules=c.lora_target_modules or None, sample_prompts=c.sample_prompts, seed=c.seed,
             )
-            trainer = FinetuningPipeline(model=model,
-                                         strategy=strategy,
-                                         task=task,
-                                         trainer_config=trainer_config)
-           
-            
-            await self._update_progress(job.job_id, 50, "Preparing data")
-        
-            dataset = DatasetFactory.get_dataset(dataset_config.dataset_type, dataset_config)
-            trainer.setup(dataset)
-
-            await self._update_progress(job.job_id, 70, "Fine-tuning model")
-            # Train
-            results = trainer.train()
-            
-            await self._update_progress(job.job_id, 90, "Saving model")
-            
-            # Save fine-tuned model
-            output_path = f"{settings.MODEL_STORAGE_PATH}/finetuned/{job.job_id}"
-            model.save(output_path)
-            
-            result = {
-                "success": True,
-                "output_path": output_path,
-                "strategy": tuning_config.strategy_type,
-                "task": tuning_config.task_type,
-                "metrics": {
-                    "train_loss": results['train_losses'][-1] if results['train_losses'] else None,
-                    "eval_loss": results['eval_losses'][-1] if results['eval_losses'] else None,
-                    "train_accuracy": results['train_accuracies'][-1] if results['train_accuracies'] else None
-                },
-                "trainable_params": strategy.get_trainable_params(model.model)
-            }
-            
-            tuning_config.output_model_path = output_path
-            job.metrics = result["metrics"]
+            control = self._control_for(job)
+            result = await self._run_with_progress(
+                job, lambda report: train_language_model(
+                    params, RunHooks(report=lambda p, msg, x: report(p, msg, x), control=control)))
+            mt = result["metrics"]
+            result.update({"success": True, "dataset_path": dataset,
+                           "summary": f"{strategy} fine-tune of {base}: train loss {mt['train_loss']}"
+                                      + (f", validation perplexity {mt['eval_perplexity']}" if 'eval_perplexity' in mt else "")})
+            c.output_model_path = result["model_path"]
+            c.trainable_params = result["parameters"]["trainable"]
+            c.metrics = mt
             job.result = result
-            
-            await self._mark_completed(job.job_id, result)
-            
+            await self._mark_completed(job, result)
             return result
-            
         except Exception as e:
-            logger.error(f"Fine-tuning failed: {e}")
-            await self._mark_failed(job.job_id, str(e))
+            logger.error("Fine-tuning failed: %s", e)
+            await self._mark_failed(job, str(e))
             raise

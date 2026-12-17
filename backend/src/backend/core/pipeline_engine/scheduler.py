@@ -38,6 +38,30 @@ class PriorityScheduler(SchedulingStrategy):
         nodes_with_priority.sort(key=lambda x: x[1])
         return [node_id for node_id, _ in nodes_with_priority]
 
+# Default free memory (GB) a node needs before it starts, when its config
+# does not set `memory_gb`. Network-bound stages need little.
+DEFAULT_MEMORY_GB = {
+    "data_ingestion": 0.5,
+    "data_processing": 1.0,
+    "tokenization": 1.0,
+    "model_training": 1.5,
+    "model_finetuning": 2.0,
+    "model_evaluation": 1.0,
+    "optimization": 1.5,
+    "model_deployment": 0.5,
+}
+FALLBACK_MEMORY_GB = 2.0
+
+
+def node_requirements(node: PipelineNode) -> tuple:
+    """(cpu, memory_gb) a node needs free before it can start."""
+    resources = node.config.resources or {}
+    node_type = getattr(node.type, "value", node.type)
+    cpu = resources.get("cpu", 1)
+    memory = resources.get("memory_gb", DEFAULT_MEMORY_GB.get(node_type, FALLBACK_MEMORY_GB))
+    return float(cpu), float(memory)
+
+
 class PipelineScheduler:
     """Main scheduler orchestrating pipeline execution"""
     
@@ -52,7 +76,8 @@ class PipelineScheduler:
         
         for node_id, node in pipeline.nodes.items():
             # Skip nodes that are already completed, running, or failed
-            if node.status in [NodeStatus.COMPLETED, NodeStatus.RUNNING, NodeStatus.FAILED]:
+            if node.status in [NodeStatus.COMPLETED, NodeStatus.RUNNING, NodeStatus.FAILED,
+                               NodeStatus.CANCELLED, NodeStatus.SKIPPED]:
                 continue
             
             # Check all dependencies are completed
@@ -100,8 +125,7 @@ class PipelineScheduler:
         
         for node_id in nodes:
             node = pipeline.nodes[node_id]
-            required_cpu = node.config.resources.get("cpu", 1)
-            required_memory = node.config.resources.get("memory_gb", 2)
+            required_cpu, required_memory = node_requirements(node)
             
             if (resource_availability.cpu >= required_cpu and
                 resource_availability.memory >= required_memory):

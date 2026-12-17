@@ -6,7 +6,7 @@ import {
 } from '@mui/icons-material';
 import { JobStatusCard } from './JobStatusCard';
 
-export const ActiveJobsTab = ({ activeJobs, statistics, onCancel, onViewDetails }) => (
+export const ActiveJobsTab = ({ activeJobs, statistics, onCancel, onViewDetails, onControl }) => (
   <Grid container spacing={3}>
     <Grid item xs={12} md={8}>
       <Card>
@@ -22,6 +22,7 @@ export const ActiveJobsTab = ({ activeJobs, statistics, onCancel, onViewDetails 
                   job={job}
                   onCancel={onCancel}
                   onViewDetails={onViewDetails}
+                  onControl={onControl}
                 />
               ))}
             </Box>

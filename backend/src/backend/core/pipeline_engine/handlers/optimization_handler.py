@@ -1,76 +1,46 @@
-# app/core/pipeline_engine/handlers/optimization_handler.py
+# backend/core/pipeline_engine/handlers/optimization_handler.py
+"""Quantize, prune or halve a model; reports size/latency/perplexity before and after."""
 
-"""
-Handler for optimization jobs
-"""
-
-from typing import Dict, Any
 import logging
+from pathlib import Path
+from typing import Any, Dict
 
 from backend.common.job_models import OptimizationJob
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.optimization.optimizer_factory import OptimizerFactory
 from backend.core.config import settings
+from backend.core.lm.optimize import optimize_model
+from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 
 
 class OptimizationHandler(BaseHandler):
-    """Handler for optimization jobs"""
-    
     async def execute(self, job: OptimizationJob) -> Dict[str, Any]:
-        """Execute optimization"""
-        
-        await self._mark_started(job.job_id)
-        
+        await self._mark_started(job)
+        c = job.config
         try:
-            config = job.config
-            await self._update_progress(job.job_id, 10, "Initializing optimizer")
-            
-            # Get optimizer
-            optimizer = OptimizerFactory.get_optimizer(config)
-            
-            await self._update_progress(job.job_id, 30, "Loading model")
-            
-            # Load model
-            model = optimizer.load_model(config.input_model_path)
-            
-            await self._update_progress(job.job_id, 50, f"Applying {config.optimization_type}")
-            
-            # Apply optimization
-            optimized_model = optimizer.optimize(model)
-            
-            await self._update_progress(job.job_id, 80, "Saving optimized model")
-            
-            # Save optimized model
-            output_path = f"{settings.MODEL_STORAGE_PATH}/optimized/{job.job_id}"
-            optimizer.save_model(optimized_model, output_path)
-            
-            # Get metrics
-            metrics = optimizer.get_metrics(optimized_model)
-            
-            result = {
-                "success": True,
-                "output_path": output_path,
-                "optimization_type": config.optimization_type,
-                "metrics": metrics,
-                "original_size": optimizer.original_size,
-                "optimized_size": optimizer.optimized_size,
-                "compression_ratio": optimizer.original_size / optimizer.optimized_size if optimizer.optimized_size > 0 else 0
-            }
-            
-            config.output_model_path = output_path
-            config.original_size = optimizer.original_size
-            config.optimized_size = optimizer.optimized_size
-            config.compression_ratio = result["compression_ratio"]
-            job.metrics = metrics
+            if not c.input_model_path:
+                raise ValueError("No model to optimize: connect a training/fine-tuning step or set the model")
+            out_dir = (Path(c.output_model_path) if c.output_model_path
+                       else Path(settings.MODEL_STORAGE_PATH) / "optimized" / str(job.job_id)).resolve()
+            result = await self._run_with_progress(
+                job, lambda report: optimize_model(
+                    c.input_model_path, out_dir, c.optimization_type, c.target_sparsity,
+                    dataset_path=c.dataset_path or None, report=lambda p, m: report(p, m)))
+            mt = result["metrics"]
+            result.update({"success": True, "input_model_path": c.input_model_path,
+                           "summary": f"{result['optimization_type']}: {mt['size_before_mb']} → {mt['size_after_mb']} MB, "
+                                      f"{mt['speedup']}x speed"
+                                      + (f", perplexity {mt['perplexity_before']} → {mt['perplexity_after']}"
+                                         if 'perplexity_after' in mt else "")})
+            c.output_model_path = result["model_path"]
+            c.metrics = mt
+            c.original_size = int(mt["size_before_mb"] * 1e6)
+            c.optimized_size = int(mt["size_after_mb"] * 1e6)
+            c.compression_ratio = mt["compression_ratio"]
             job.result = result
-            
-            await self._mark_completed(job.job_id, result)
-            
+            await self._mark_completed(job, result)
             return result
-            
         except Exception as e:
-            logger.error(f"Optimization failed: {e}")
-            await self._mark_failed(job.job_id, str(e))
+            logger.error("Optimization failed: %s", e)
+            await self._mark_failed(job, str(e))
             raise

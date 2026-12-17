@@ -1,46 +1,62 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { apiService } from '../services/api';
 
+const ACTIVE = new Set(['pending', 'queued', 'running', 'paused']);
+const POLL_MS = 3000;
+
+// Jobs come from GET /jobs (every job the orchestrator knows about), polled
+// every few seconds: Active Jobs shows the unfinished ones, History the rest.
 export const useJobs = () => {
-  const [activeJobs, setActiveJobs] = useState([]);
-  const [jobHistory, setJobHistory] = useState([]);
+  const [jobs, setJobs] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [jobMetrics, setJobMetrics] = useState(null);
 
-  // Called by the WebSocket 'job_update' handler
-  const updateFromSocket = useCallback((data) => {
-    if (!data?.job_id) return;
-
-    if (data.job_status) {
-      setActiveJobs((prev) => {
-        const existing = prev.find((j) => j.id === data.job_id);
-        if (existing) {
-          return prev.map((j) =>
-            j.id === data.job_id ? { ...j, ...data.job_status } : j
-          );
-        }
-        return [...prev, { id: data.job_id, ...data.job_status }];
-      });
-    }
-
-    if (data.status) {
-      setActiveJobs((prev) => prev.filter((j) => j.id !== data.job_id));
-      setJobHistory((prev) => [data, ...prev.slice(0, 19)]);
+  const refresh = useCallback(async () => {
+    try {
+      const data = await apiService.listAllJobs(100);
+      setJobs(data?.jobs || []);
+    } catch {
+      // Backend unreachable: keep the last list.
     }
   }, []);
 
-  const cancelJob = useCallback(async (jobId) => {
-    await apiService.cancelTrainingJob(jobId);
-  }, []);
+  useEffect(() => {
+    const first = setTimeout(refresh, 0);
+    const timer = setInterval(refresh, POLL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [refresh]);
+
+  // A job update over the WebSocket means something changed: refetch now.
+  const updateFromSocket = useCallback(() => {
+    refresh();
+  }, [refresh]);
+
+  const cancelJob = useCallback(
+    async (jobId) => {
+      const job = jobs.find((j) => j.id === jobId);
+      if (job?.type === 'data_collection') await apiService.cancelDataCollectionJob(jobId);
+      else await apiService.cancelTrainingJob(jobId);
+      refresh();
+    },
+    [jobs, refresh]
+  );
+
+  const activeJobs = jobs.filter((j) => ACTIVE.has(j.status));
+  const jobHistory = jobs.filter((j) => !ACTIVE.has(j.status));
 
   return {
     activeJobs,
     jobHistory,
+    allJobs: jobs,
     selectedJob,
     setSelectedJob,
     jobMetrics,
     setJobMetrics,
     updateFromSocket,
     cancelJob,
+    refresh,
   };
 };

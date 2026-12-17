@@ -14,7 +14,10 @@ from .models import Pipeline
 class PipelineCodeGenerator:
     """Generate Python code that executes a pipeline through the engine."""
 
-    def __init__(self, output_dir: str | Path = "data/generated_pipelines"):
+    def __init__(self, output_dir: str | Path | None = None):
+        if output_dir is None:
+            from backend.core.config import settings
+            output_dir = settings.DATA_STORAGE_PATH / "generated_pipelines"
         self.output_dir = Path(output_dir)
 
     def generate(

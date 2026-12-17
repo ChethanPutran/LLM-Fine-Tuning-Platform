@@ -20,7 +20,7 @@ class SettingsController:
 
     def __init__(self, orchestrator):
         self.orchestrator = orchestrator
-        self.settings_file = settings.CONFIG_PATH / "settings.json"
+        self.settings_file = settings.USER_CONFIG_PATH / "settings.json"
         self.backup_dir = settings.BACKUP_DIR
         self._ensure_directories()
         self._load_settings()

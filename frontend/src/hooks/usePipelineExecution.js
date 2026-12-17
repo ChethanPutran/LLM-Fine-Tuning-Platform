@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { apiService } from '../services/api';
-import { wsService } from '../services/websocket';
 import { useWebSocketContext } from '../context/WebSocketContext';
+import { usePersistentState } from './usePersistentState';
 
 const EXECUTE_METHOD = {
   data_collection: 'executeDataCollectionJob',
@@ -9,6 +9,7 @@ const EXECUTE_METHOD = {
   tokenization: 'executeTokenizerJob',
   training: 'executeTrainingJob',
   finetuning: 'executeFinetuningJob',
+  evaluation: 'executeEvaluationJob',
   optimization: 'executeOptimizationJob',
   deployment: 'executeDeploymentJob',
 };
@@ -17,9 +18,16 @@ export const usePipelineExecution = (pipeline, setPipeline) => {
   const { subscribeToExecution } = useWebSocketContext();
 
   const [isRunning, setIsRunning] = useState(false);
-  const [executionId, setExecutionId] = useState(null);
+  // Remembered across refreshes so the live monitor reattaches.
+  const [executionId, setExecutionId] = usePersistentState(
+    'execution.id', null, (v) => v === null || typeof v === 'string'
+  );
   const [currentJobId, setCurrentJobId] = useState(null);
   const [executionLogs, setExecutionLogs] = useState([]);
+
+  useEffect(() => {
+    if (executionId) subscribeToExecution(executionId);
+  }, [executionId, subscribeToExecution]);
 
   const log = useCallback((level, message, timestamp = Date.now()) => {
     setExecutionLogs((prev) => [
@@ -112,7 +120,7 @@ export const usePipelineExecution = (pipeline, setPipeline) => {
 
       return { execId, raw: result };
     },
-    [setPipeline, subscribeToExecution]
+    [setPipeline, subscribeToExecution, setExecutionId]
   );
 
 
@@ -127,20 +135,9 @@ export const usePipelineExecution = (pipeline, setPipeline) => {
     clearLogs();
 
     try {
-      // Kick off each stage's job
-      for (const stage of pipeline) {
-        if (!stage.jobId) continue;
-        const method = EXECUTE_METHOD[stage.type];
-        if (!method) continue;
-
-        log('info', `Executing ${stage.name} (Job: ${stage.jobId})...`);
-        const result = await apiService[method](stage.jobId);
-        setExecutionId(result.execution_id);
-        setCurrentJobId(stage.jobId);
-        wsService.subscribeToExecution(result.execution_id);
-        log('info', `${stage.name} execution started: ${result.execution_id}`);
-      }
-
+      // Run the whole pipeline once. Each node carries its stage's job_id, so
+      // the backend executes the registered jobs in dependency order; starting
+      // them individually here as well would run every stage twice.
       const pipelineJson = {
         nodes: pipeline.map((s) => ({
           id: s.id,
@@ -167,14 +164,14 @@ export const usePipelineExecution = (pipeline, setPipeline) => {
       }
       log('info', `Pipeline execution started${execId ? `: ${execId}` : ''}`);
 
-      return { ok: true };
+      return { ok: true, executionId: execId };
     } catch (err) {
       log('error', `Execution failed: ${err.message || 'Unknown error'}`);
       return { ok: false, reason: err.message };
     } finally {
       setIsRunning(false);
     }
-  }, [pipeline, executeStageJob, subscribeToExecution, log, clearLogs]);
+  }, [pipeline, subscribeToExecution, log, clearLogs, setExecutionId]);
 
     /* ------------------------------------------------------------------ */
   /* Run a single stage — the new entry point                            */

@@ -1,0 +1,334 @@
+"""
+Deploy a model as a Docker container serving HTTP:
+
+    GET  /health      {"status": "ok"}
+    GET  /info        model details (architecture, parameters, optimization)
+    POST /generate    {"prompt", "max_new_tokens", "temperature", "top_p"} (causal models)
+    POST /fill-mask   {"text"} with the tokenizer's mask token (masked models)
+
+The image pins the same torch/transformers versions as this backend, so models
+saved here (including pickled quantized modules) load identically inside it.
+The dependency layer comes first in the Dockerfile, so Docker caches it and
+later deployments only copy the model.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import time
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+LABEL = "llm-platform.deployment"
+CONTAINER_PORT = 8000
+
+SERVER_PY = r"""
+import json, os, time
+from pathlib import Path
+
+import torch
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForMaskedLM, AutoTokenizer
+
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", "/app/model"))
+torch.set_num_threads(int(os.environ.get("NUM_THREADS", "2")))
+
+tok = AutoTokenizer.from_pretrained(MODEL_DIR)
+if tok.pad_token is None:
+    tok.pad_token = tok.eos_token or tok.unk_token
+info_path = MODEL_DIR / "optimization.json"
+info = json.loads(info_path.read_text()) if info_path.exists() else {}
+if info.get("format") == "torch_module":
+    model = torch.load(MODEL_DIR / info["file"], weights_only=False, map_location="cpu")
+else:
+    cfg = AutoConfig.from_pretrained(MODEL_DIR)
+    masked = any(a.endswith("ForMaskedLM") for a in (cfg.architectures or []))
+    model = (AutoModelForMaskedLM if masked else AutoModelForCausalLM).from_pretrained(MODEL_DIR)
+    if info.get("format") == "half_precision":
+        model = model.float()
+model.eval()
+MASKED = "MaskedLM" in type(model).__name__
+STARTED = time.time()
+summary_path = MODEL_DIR / "training_summary.json"
+if not summary_path.exists():
+    summary_path = MODEL_DIR / "source_training_summary.json"
+SUMMARY = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+
+app = FastAPI(title="LLM Platform model server")
+
+
+class GenerateRequest(BaseModel):
+    prompt: str
+    max_new_tokens: int = 50
+    temperature: float = 0.8
+    top_p: float = 0.9
+    repetition_penalty: float = 1.3
+
+
+class FillMaskRequest(BaseModel):
+    text: str
+    top_k: int = 5
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "uptime_seconds": round(time.time() - STARTED, 1)}
+
+
+@app.get("/info")
+def model_info():
+    return {
+        "architecture": type(model).__name__,
+        "objective": "masked" if MASKED else "causal",
+        "parameters": sum(p.numel() for p in model.parameters()),
+        "optimization": info or None,
+        "base_model": SUMMARY.get("base_model"),
+        "metrics": SUMMARY.get("metrics"),
+        "endpoints": ["/fill-mask"] if MASKED else ["/generate"],
+    }
+
+
+@app.post("/generate")
+def generate(req: GenerateRequest):
+    if MASKED:
+        raise HTTPException(400, "This is a masked language model; use /fill-mask")
+    enc = tok(req.prompt, return_tensors="pt")
+    t = time.time()
+    with torch.no_grad():
+        out = model.generate(**enc, max_new_tokens=min(req.max_new_tokens, 512), do_sample=req.temperature > 0,
+                             temperature=max(req.temperature, 1e-3), top_p=req.top_p,
+                             repetition_penalty=req.repetition_penalty, no_repeat_ngram_size=3,
+                             pad_token_id=tok.pad_token_id)
+    new = out[0][enc["input_ids"].shape[1]:]
+    return {"prompt": req.prompt, "completion": tok.decode(new, skip_special_tokens=True),
+            "text": tok.decode(out[0], skip_special_tokens=True), "tokens": int(new.shape[0]),
+            "seconds": round(time.time() - t, 3)}
+
+
+@app.post("/fill-mask")
+def fill_mask(req: FillMaskRequest):
+    if not MASKED:
+        raise HTTPException(400, "This is a causal language model; use /generate")
+    if tok.mask_token not in req.text:
+        raise HTTPException(400, f"Put {tok.mask_token} in the text")
+    enc = tok(req.text, return_tensors="pt")
+    with torch.no_grad():
+        logits = model(**enc).logits
+    pos = (enc["input_ids"][0] == tok.mask_token_id).nonzero()[0, 0]
+    top = logits[0, pos].softmax(-1).topk(req.top_k)
+    return {"predictions": [{"token": tok.decode([int(i)]).strip(), "score": round(float(s), 4)}
+                            for s, i in zip(top.values, top.indices)]}
+"""
+
+DOCKERFILE = """FROM python:3.12-slim
+ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu \\
+ && pip install transformers=={transformers} safetensors fastapi==0.* "uvicorn[standard]"==0.*
+WORKDIR /app
+COPY server.py /app/server.py
+COPY model /app/model
+EXPOSE {port}
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{port}/health')"
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
+"""
+
+
+class DeploymentError(RuntimeError):
+    pass
+
+
+def _client():
+    try:
+        import docker
+
+        client = docker.from_env()
+        client.ping()
+        return client
+    except Exception as exc:
+        raise DeploymentError(
+            f"Docker is not reachable: {exc}. Start Docker and make sure this user can use it."
+        ) from exc
+
+
+def _free_port(preferred: int | None = None) -> int:
+    if preferred:
+        with socket.socket() as s:
+            try:
+                s.bind(("0.0.0.0", preferred))
+                return preferred
+            except OSError:
+                raise DeploymentError(f"Port {preferred} is already in use")
+    with socket.socket() as s:
+        s.bind(("0.0.0.0", 0))
+        return s.getsockname()[1]
+
+
+def _versions() -> dict[str, str]:
+    import torch
+    import transformers
+
+    return {"torch": torch.__version__.split("+")[0], "transformers": transformers.__version__}
+
+
+def build_context(model_path: str, context_dir: Path) -> Path:
+    src = Path(model_path)
+    if not src.is_dir():
+        raise DeploymentError(f"Model directory not found: {model_path}")
+    if not any((src / f).exists() for f in ("config.json", "optimization.json")):
+        raise DeploymentError(f"{model_path} is not a saved model (no config.json)")
+    if context_dir.exists():
+        shutil.rmtree(context_dir)
+    context_dir.mkdir(parents=True)
+    shutil.copytree(src, context_dir / "model", ignore=shutil.ignore_patterns("checkpoints", "lora_adapter", "*.part"))
+    (context_dir / "server.py").write_text(SERVER_PY.lstrip(), encoding="utf-8")
+    (context_dir / "Dockerfile").write_text(DOCKERFILE.format(port=CONTAINER_PORT, **_versions()), encoding="utf-8")
+    (context_dir / ".dockerignore").write_text("**/__pycache__\n", encoding="utf-8")
+    return context_dir
+
+
+def deploy_model(
+    model_path: str,
+    deployment_id: str,
+    context_root: Path,
+    replicas: int = 1,
+    host_port: int | None = None,
+    memory_limit: str = "2g",
+    cpus: float = 2.0,
+    report: Callable[[float, str], None] | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
+    health_timeout: float = 180.0,
+) -> dict[str, Any]:
+    report = report or (lambda p, m: None)
+    client = _client()
+    short = deployment_id.replace("-", "")[:12]
+    tag = f"llm-platform/model-{short}:latest"
+
+    report(5, "Preparing Docker build context")
+    ctx = build_context(model_path, context_root / deployment_id)
+
+    report(10, f"Building image {tag} (first build downloads torch; later builds reuse the cached layer)")
+    log_tail: list[str] = []
+    last = time.time()
+    for chunk in client.api.build(path=str(ctx), tag=tag, rm=True, decode=True, labels={LABEL: deployment_id}):
+        if should_stop():
+            raise DeploymentError("Deployment stopped by the user during the image build")
+        if "error" in chunk:
+            raise DeploymentError(f"Image build failed: {chunk['error'].strip()}\n" + "".join(log_tail[-15:]))
+        line = (chunk.get("stream") or chunk.get("status") or "").rstrip()
+        if line:
+            log_tail.append(line + "\n")
+            if line.startswith("Step") or time.time() - last > 5:
+                last = time.time()
+                report(None, f"build: {line[:160]}")
+    image = client.images.get(tag)
+
+    containers = []
+    ports = []
+    for i in range(max(1, replicas)):
+        if should_stop():
+            break
+        port = _free_port(host_port + i if host_port else None)
+        name = f"llm-model-{short}-{i}"
+        try:
+            client.containers.get(name).remove(force=True)
+        except Exception:
+            pass
+        report(60 + 10 * i / max(1, replicas), f"Starting container {name} on port {port}")
+        c = client.containers.run(
+            tag,
+            detach=True,
+            name=name,
+            ports={f"{CONTAINER_PORT}/tcp": port},
+            labels={LABEL: deployment_id, f"{LABEL}.replica": str(i)},
+            mem_limit=memory_limit,
+            nano_cpus=int(cpus * 1e9),
+            environment={"NUM_THREADS": str(max(1, int(cpus)))},
+            restart_policy={"Name": "unless-stopped"},
+        )
+        containers.append(c)
+        ports.append(port)
+
+    report(75, "Waiting for the model server to become healthy")
+    deadline = time.time() + health_timeout
+    endpoints = [f"http://localhost:{p}" for p in ports]
+    pending = set(endpoints)
+    while pending and time.time() < deadline:
+        if should_stop():
+            raise DeploymentError("Deployment stopped by the user while waiting for health")
+        for ep in list(pending):
+            try:
+                with urllib.request.urlopen(ep + "/health", timeout=3) as r:
+                    if r.status == 200:
+                        pending.discard(ep)
+            except Exception:
+                pass
+        for c in containers:
+            c.reload()
+            if c.status in ("exited", "dead"):
+                logs = c.logs(tail=30).decode(errors="replace")
+                raise DeploymentError(f"Container {c.name} exited while starting:\n{logs}")
+        time.sleep(2)
+    if pending:
+        raise DeploymentError(f"Model server did not become healthy within {health_timeout:.0f}s: {sorted(pending)}")
+
+    info = {}
+    try:
+        with urllib.request.urlopen(endpoints[0] + "/info", timeout=10) as r:
+            info = json.loads(r.read())
+    except Exception:
+        pass
+    return {
+        "endpoint": endpoints[0],
+        "endpoints": endpoints,
+        "deployment_id": deployment_id,
+        "image": tag,
+        "image_id": image.id,
+        "image_size_mb": round(image.attrs.get("Size", 0) / 1e6, 1),
+        "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports)],
+        "model_info": info,
+        "usage": {
+            "generate": f"curl -X POST {endpoints[0]}/generate -H 'Content-Type: application/json' "
+            f'-d \'{{"prompt": "Hello", "max_new_tokens": 40}}\'',
+            "health": f"curl {endpoints[0]}/health",
+        },
+        "build_context": str(ctx),
+    }
+
+
+def list_deployments() -> list[dict[str, Any]]:
+    client = _client()
+    out = []
+    for c in client.containers.list(all=True, filters={"label": LABEL}):
+        ports = (c.attrs.get("NetworkSettings", {}).get("Ports") or {}).get(f"{CONTAINER_PORT}/tcp") or []
+        port = ports[0]["HostPort"] if ports else None
+        out.append(
+            {
+                "deployment_id": c.labels.get(LABEL),
+                "container": c.name,
+                "id": c.id[:12],
+                "status": c.status,
+                "image": (c.image.tags or [c.image.id])[0],
+                "endpoint": f"http://localhost:{port}" if port else None,
+            }
+        )
+    return out
+
+
+def undeploy(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
+    client = _client()
+    removed = []
+    for c in client.containers.list(all=True, filters={"label": f"{LABEL}={deployment_id}"}):
+        c.remove(force=True)
+        removed.append(c.name)
+    if remove_image:
+        short = deployment_id.replace("-", "")[:12]
+        try:
+            client.images.remove(f"llm-platform/model-{short}:latest", force=True)
+        except Exception:
+            pass
+    return {"deployment_id": deployment_id, "removed_containers": removed}

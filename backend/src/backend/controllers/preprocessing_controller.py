@@ -43,7 +43,8 @@ class PreprocessingController(BaseController):
         """
         # Validate input path — unless it's an artifact reference, in which
         # case resolution happens later at execution time.
-        if not is_artifact_ref(config.input_path):
+        # An empty input is filled from the upstream step when the pipeline runs.
+        if config.input_path and not is_artifact_ref(config.input_path):
             if not os.path.exists(config.input_path):
                 raise ValueError(f"Input path not found: {config.input_path}")
 

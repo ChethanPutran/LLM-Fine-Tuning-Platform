@@ -4,6 +4,8 @@ from datetime import datetime
 
 from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends, HTTPException
 import logging
+from typing import Any, Dict, Literal, Optional
+from uuid import UUID
 
 
 from backend.core.config import settings
@@ -70,6 +72,42 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str,
     except WebSocketDisconnect:
         manager.disconnect(websocket, client_id)
         logger.info(f"Client {client_id} disconnected")
+
+
+def _job_summary(job) -> Dict[str, Any]:
+    """Compact, JSON-safe view of a job for the Active Jobs and History tabs."""
+    data = job.model_dump(mode="json", exclude={"result", "metadata"})
+    config = getattr(job, "config", None)
+    topic = getattr(config, "topic", None) if config is not None else None
+    job_type = data.get("job_type") or "job"
+    name = job_type.replace("_", " ").capitalize() + (f": {topic}" if topic else "")
+    result = job.result or {}
+    from backend.core.pipeline_engine.control import controls, step_scope
+
+    try:
+        control = controls.node_state(*step_scope(job.execution_id, job.node_id, job.job_id))
+    except Exception:
+        control = None
+    data.update({
+        "control": control,
+        "id": data["job_id"],
+        "name": name,
+        "type": job_type,
+        "summary": {k: result[k] for k in ("count", "output_path", "total_characters", "elapsed_seconds") if k in result},
+    })
+    return data
+
+
+@router.get("/jobs")
+async def list_all_jobs(
+    status: Optional[str] = None,
+    limit: int = 100,
+) -> Dict[str, Any]:
+    """Every registered job of every type, newest first."""
+    from backend.dependencies.controller import get_orchestrator
+
+    listing = get_orchestrator().list_jobs(status=status, limit=limit)
+    return {"total": listing["total"], "jobs": [_job_summary(j) for j in listing["jobs"]]}
 
 
 # Root endpoint
@@ -327,10 +365,11 @@ async def system_logs(tail: int = 100):
     """
     from pathlib import Path
 
+    from backend.core.config import settings as app_settings
+
     candidates = [
-        Path("logs/app.log"),
-        Path("app.log"),
-        Path("logs/platform.log"),
+        app_settings.LOG_PATH / "app.log",
+        app_settings.LOG_PATH / "platform.log",
     ]
     for path in candidates:
         if path.exists():
@@ -349,3 +388,16 @@ async def system_logs(tail: int = 100):
         "status": "success",
         "message": "No local log file found",
     }
+
+
+@router.post("/jobs/{job_id}/{action}")
+async def control_job(job_id: UUID, action: Literal["pause", "resume", "stop"]) -> Dict[str, Any]:
+    """Pause, resume or stop the step running a job."""
+    from backend.dependencies.controller import get_orchestrator
+
+    try:
+        return await get_orchestrator().control_job(job_id, action)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip("'\""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

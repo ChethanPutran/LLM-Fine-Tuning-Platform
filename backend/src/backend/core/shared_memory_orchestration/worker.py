@@ -10,10 +10,12 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import uuid4
 
-from .models import OrchestrationEvent, OrchestrationTask, WorkerHeartbeat
+from .models import OrchestrationEvent, OrchestrationTask, TaskState, WorkerHeartbeat
 from .shared_memory import SharedMemoryStore
 
 logger = logging.getLogger(__name__)
+
+TERMINAL_STATES = {TaskState.SUCCEEDED, TaskState.FAILED, TaskState.CANCELLED}
 
 TaskHandler = Callable[[OrchestrationTask], Awaitable[Dict[str, Any]] | Dict[str, Any]]
 
@@ -86,48 +88,118 @@ class SharedMemoryWorker:
 
     async def _process_messages(self, messages: list[tuple[str, Dict[str, str]]]) -> None:
         for message_id, payload in messages:
+            payload = payload or {}
             task_payload = payload.get("task") or payload.get("value")
             if not task_payload:
                 await self.store.acknowledge_task(message_id)
                 continue
 
             task = OrchestrationTask.model_validate_json(task_payload)
-            task.mark_running(self.worker_id)
+
+            # The stored record is the source of truth: the task may have been
+            # cancelled while queued, or finished by a worker that crashed
+            # before acknowledging the message.
+            stored = await self.store.load_task(task.task_id)
+            if stored is not None:
+                if stored.state in TERMINAL_STATES:
+                    await self.store.acknowledge_task(message_id)
+                    continue
+                task = stored
+
+            await self._run_task(message_id, task)
+
+    async def _run_task(self, message_id: str, task: OrchestrationTask) -> None:
+        task.mark_running(self.worker_id)
+        await self.store.update_task(task)
+        self._active_tasks += 1
+
+        cancel_requested = asyncio.Event()
+        handler_task: Optional[asyncio.Task] = None
+        lease_task: Optional[asyncio.Task] = None
+        try:
+            handler = self._handlers.get(task.name) or self._handlers.get(task.payload.get("handler", ""))
+            if handler is None:
+                raise LookupError(f"No handler registered for task '{task.name}'")
+
+            handler_task = asyncio.create_task(self._call_handler(handler, task))
+            lease_task = asyncio.create_task(
+                self._keep_lease(message_id, task.task_id, handler_task, cancel_requested)
+            )
+            result = await handler_task
+            if not isinstance(result, dict):
+                result = {"value": result}
+
+            task.mark_succeeded(result)
             await self.store.update_task(task)
-            self._active_tasks += 1
-
-            try:
-                handler = self._handlers.get(task.name) or self._handlers.get(task.payload.get("handler", ""))
-                if handler is None:
-                    result: Dict[str, Any] = {"message": f"No handler registered for task '{task.name}'"}
-                else:
-                    output = handler(task)
-                    result = await output if inspect.isawaitable(output) else output
-
-                task.mark_succeeded(result)
+            await self.store.record_event(
+                OrchestrationEvent(
+                    event_type="task_succeeded",
+                    task_id=task.task_id,
+                    worker_id=self.worker_id,
+                    data={"task_id": str(task.task_id), "result_keys": list(result.keys())},
+                )
+            )
+            await self.store.acknowledge_task(message_id)
+        except asyncio.CancelledError:
+            if not cancel_requested.is_set():
+                # The worker itself is shutting down: leave the message
+                # unacknowledged so another worker reclaims it.
+                raise
+            logger.info("Task %s was cancelled while running", task.task_id)
+            await self.store.acknowledge_task(message_id)
+        except Exception as exc:
+            task.mark_failed(str(exc))
+            if task.should_retry():
+                await self.store.schedule_retry(task)
+            else:
                 await self.store.update_task(task)
                 await self.store.record_event(
                     OrchestrationEvent(
-                        event_type="task_succeeded",
+                        event_type="task_failed",
                         task_id=task.task_id,
                         worker_id=self.worker_id,
-                        data={"task_id": str(task.task_id), "result_keys": list(result.keys())},
+                        data={"task_id": str(task.task_id), "error": str(exc)},
                     )
                 )
-            except Exception as exc:
-                task.mark_failed(str(exc))
-                if task.should_retry():
-                    await self.store.schedule_retry(task)
-                else:
-                    await self.store.update_task(task)
-                    await self.store.record_event(
-                        OrchestrationEvent(
-                            event_type="task_failed",
-                            task_id=task.task_id,
-                            worker_id=self.worker_id,
-                            data={"task_id": str(task.task_id), "error": str(exc)},
-                        )
-                    )
-            finally:
-                self._active_tasks = max(0, self._active_tasks - 1)
-                await self.store.acknowledge_task(message_id)
+            await self.store.acknowledge_task(message_id)
+        finally:
+            if lease_task is not None:
+                lease_task.cancel()
+                try:
+                    await lease_task
+                except asyncio.CancelledError:
+                    pass
+            if handler_task is not None and not handler_task.done():
+                handler_task.cancel()
+            self._active_tasks = max(0, self._active_tasks - 1)
+
+    @staticmethod
+    async def _call_handler(handler: TaskHandler, task: OrchestrationTask) -> Any:
+        output = handler(task)
+        return await output if inspect.isawaitable(output) else output
+
+    async def _keep_lease(
+        self,
+        message_id: str,
+        task_id,
+        handler_task: asyncio.Task,
+        cancel_requested: asyncio.Event,
+    ) -> None:
+        """
+        Renew the stream lease while the handler runs, so long jobs are not
+        reclaimed by other workers, and stop the handler if the task is cancelled.
+        """
+        interval = max(1.0, self.lease_timeout_seconds / 3)
+        while not handler_task.done():
+            await asyncio.sleep(interval)
+            try:
+                await self.store.renew_lease(self.worker_id, message_id)
+                current = await self.store.load_task(task_id)
+                if current is not None and current.state == TaskState.CANCELLED:
+                    cancel_requested.set()
+                    handler_task.cancel()
+                    return
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Failed to renew lease for task %s", task_id)
