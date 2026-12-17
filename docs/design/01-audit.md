@@ -129,7 +129,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | LM evaluation | Done |
 | Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view |
 | Model registry | Missing |
-| Export formats | Partial: Hugging Face and torch formats work; the ONNX exporter in `core/deployment/onnx.py` is legacy and untested |
+| Export formats | Partial: Hugging Face and torch formats work; graph models export to ONNX from the optimization stage, checked with onnxruntime, and deploy; no ONNX for language models |
 | API deployment (Docker) | Done |
 | Batch inference | Missing |
 | Cloud targets (SageMaker, Azure ML, Vertex AI, HF Endpoints, Kubernetes) and edge | Listed in the UI as "coming soon", not implemented |

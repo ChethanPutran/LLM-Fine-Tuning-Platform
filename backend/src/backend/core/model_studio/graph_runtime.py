@@ -11,6 +11,7 @@ standardisation) and ``metrics.json``. An optimized copy adds ``optimization.jso
     half_precision       weights.safetensors in bfloat16 (run in float32)
     quantized_state_dict weights.quantized.pt: the state dict of a dynamically int8-quantized model, loaded with
                          ``torch.load(weights_only=True)`` into a freshly quantized module (no pickled classes)
+    onnx                 model.onnx (batch dimension dynamic), run with onnxruntime when it is installed
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ SPEC_FILE = "spec.json"
 MODEL_FILE = "model.py"
 WEIGHTS_FILE = "weights.safetensors"
 QUANTIZED_FILE = "weights.quantized.pt"
+ONNX_FILE = "model.onnx"
 OPTIMIZATION_FILE = "optimization.json"
 METRICS_FILES = ("metrics.json", "source_metrics.json")
 GRAYSCALE_CHANNELS = 1
@@ -105,6 +107,8 @@ class GraphModel:
         return str(self.spec.get("kind", "tabular"))
 
     def parameters(self) -> int:
+        if isinstance(self.model, OnnxModule):
+            return int(self.info.get("parameters", 0))
         return sum(p.numel() for p in self.model.parameters()) + sum(
             int(w.numel()) for _, w in _packed_weights(self.model)
         )
@@ -187,6 +191,30 @@ class GraphModel:
         return self.predictions(self.forward(self.image_array(images)), top_k)
 
 
+class OnnxModule:
+    """An ONNX Runtime session behind the small part of the ``nn.Module`` interface this file uses."""
+
+    def __init__(self, path: Path) -> None:
+        try:
+            import onnxruntime as ort
+        except ImportError as exc:
+            raise GraphInputError("This model was exported to ONNX; install onnxruntime to run it") from exc
+        self.session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        self.input_name = self.session.get_inputs()[0].name
+
+    def __call__(self, x: Any) -> Any:
+        import torch
+
+        out = self.session.run(None, {self.input_name: x.detach().cpu().numpy().astype(np.float32)})[0]
+        return torch.from_numpy(out)
+
+    def eval(self) -> OnnxModule:
+        return self
+
+    def named_modules(self) -> list[tuple[str, Any]]:
+        return []
+
+
 def _packed_weights(model: Any) -> list[tuple[str, Any]]:
     """Weights of dynamically quantized Linear layers (they are not ``parameters()``)."""
     out = []
@@ -207,6 +235,8 @@ def load(model_dir: str | Path) -> GraphModel:
         raise GraphInputError(f"{model_dir} is not a Model Studio graph model (no {SPEC_FILE} / {MODEL_FILE})")
     spec = read_json(model_dir / SPEC_FILE)
     info = read_json(model_dir / OPTIMIZATION_FILE)
+    if info.get("format") == "onnx":
+        return GraphModel(OnnxModule(model_dir / info.get("file", ONNX_FILE)), spec, info, model_dir)
     model = build_model(model_dir)
     if info.get("format") == "quantized_state_dict":
         model = quantize_dynamic(model, info.get("layers") or [])

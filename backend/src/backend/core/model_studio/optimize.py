@@ -3,6 +3,8 @@
     quantization     dynamic int8 of the Linear layers; saved as a quantized state dict (no pickled classes)
     pruning          global L1 magnitude pruning of Linear and Conv weights, made permanent
     half_precision   weights stored in bfloat16
+    onnx             ``model.onnx`` from the ``torch.export``-based exporter, batch dimension dynamic, checked
+                     against the PyTorch model with onnxruntime
 
 The output folder is a complete graph model (``model.py``, ``spec.json``, ``graph.json``, weights,
 ``optimization.json``); the source's ``metrics.json`` is kept as ``source_metrics.json``. With a dataset, the task
@@ -33,6 +35,43 @@ def _prunable(model: Any) -> list[tuple[Any, str]]:
 
     kinds = (nn.Linear, nn.Conv1d, nn.Conv2d, nn.Conv3d)
     return [(m, "weight") for m in model.modules() if isinstance(m, kinds)]
+
+
+ONNX_TOLERANCE = 1e-3
+
+
+def export_onnx(gm: graph_runtime.GraphModel, path: Path) -> dict[str, Any]:
+    """Export with a dynamic batch dimension and check the ONNX model gives the same outputs (ISS-0006)."""
+    import numpy as np
+    import onnxruntime as ort
+    import torch
+
+    model = gm.model.eval()
+    example = gm.example_input(2)
+    batch = torch.export.Dim("batch", min=1)
+    try:
+        program = torch.onnx.export(model, (example,), dynamo=True, dynamic_shapes=({0: batch},),
+                                    input_names=["x"], output_names=["y"])
+    except Exception as exc:  # the exporter raises many types; the message says which operator failed
+        raise ValueError(f"ONNX export failed: {exc}") from exc
+    if program is None:  # only when exporting to a file directly, which this does not do
+        raise ValueError("ONNX export produced no program")
+    program.save(str(path))
+    check = gm.example_input(5)  # a batch size the export did not see
+    with torch.no_grad():
+        expected = model(check).float().numpy()
+    got = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"]).run(None, {"x": check.numpy()})[0]
+    diff = float(np.abs(got - expected).max())
+    if diff > ONNX_TOLERANCE:
+        raise ValueError(f"The ONNX model differs from the PyTorch model by up to {diff:.2e}; not saved")
+    return {
+        "format": "onnx",
+        "file": graph_runtime.ONNX_FILE,
+        "opset": int(program.model.opset_imports.get("", 0)),
+        "max_abs_diff": round(diff, 8),
+        "parameters": gm.parameters(),
+        "torch_version": torch.__version__,
+    }
 
 
 def optimize_graph_model(
@@ -93,6 +132,10 @@ def optimize_graph_model(
         )
         info = {"format": "pruned", "method": "global_l1_unstructured", "target_sparsity": target_sparsity}
         details.update({"sparsity": round(zeros / max(1, total), 4), "pruned_layers": len(layers_p)})
+    elif kind == "onnx":
+        info = export_onnx(gm, output_dir / graph_runtime.ONNX_FILE)
+        details["onnx_max_abs_diff"] = info["max_abs_diff"]
+        details["opset"] = info["opset"]
     else:
         state = {
             k: (v.to(torch.bfloat16) if v.is_floating_point() else v).contiguous()
