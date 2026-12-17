@@ -83,6 +83,7 @@ import {
   withDefinitions,
 } from './mgirOps.js';
 import { elkLayout } from './layout.js';
+import { createStudioStore } from './store.js';
 
 const DOC_KEY = `${STORAGE_PREFIX}modelStudio.doc`;
 // Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
@@ -103,6 +104,9 @@ const readStoredDoc = () => {
     return null;
   }
 };
+
+// Module-level store: the document and its history survive leaving the page and coming back.
+const useStudioStore = createStudioStore(readStoredDoc());
 
 const semanticKey = (pkg) => {
   if (!pkg) return '';
@@ -132,9 +136,11 @@ function Studio() {
   const [loadError, setLoadError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
 
-  // History of {graphId, pkg, dirty}; only `present` is persisted.
-  const [hist, setHist] = useState(() => ({ past: [], present: readStoredDoc(), future: [] }));
-  const doc = hist.present;
+  // The document {graphId, pkg, dirty} and its patch history (store.js); only the document is persisted.
+  const doc = useStudioStore((s) => s.doc);
+  const canUndo = useStudioStore((s) => s.past.length > 0);
+  const canRedo = useStudioStore((s) => s.future.length > 0);
+  const { load, commit, replace, beginGesture, endGesture, view, setMeta, undo, redo } = useStudioStore.getState();
   const pkg = doc?.pkg;
   const definition = useMemo(() => (pkg ? editingDefinition(pkg) : null), [pkg]);
   const defName = pkg ? editingName(pkg) : null;
@@ -170,9 +176,9 @@ function Studio() {
         setCatalog({ ...components, byId });
         setTemplates(tmpl);
         setLoadError(null);
-        setHist((h) =>
-          h.present ? h : { past: [], present: { graphId: null, pkg: structuredClone(tmpl[1]?.package || tmpl[0].package), dirty: true }, future: [] },
-        );
+        if (!useStudioStore.getState().doc) {
+          load({ graphId: null, pkg: structuredClone(tmpl[1]?.package || tmpl[0].package), dirty: true });
+        }
       })
       .catch((err) => alive && setLoadError(errorText(err)));
     return () => {
@@ -182,12 +188,12 @@ function Studio() {
 
   // Open the graph named in the URL (/studio/models/:graphId).
   useEffect(() => {
-    if (!routeGraphId || routeGraphId === hist.present?.graphId) return undefined;
+    if (!routeGraphId || routeGraphId === useStudioStore.getState().doc?.graphId) return undefined;
     let alive = true;
     apiService
       .getModelGraph(routeGraphId)
       .then((g) => {
-        if (alive) setHist({ past: [], present: { graphId: g.id, pkg: g.package, dirty: false }, future: [] });
+        if (alive) load({ graphId: g.id, pkg: g.package, dirty: false });
       })
       .catch((err) => alive && setToast({ severity: 'error', text: `Could not open ${routeGraphId}: ${errorText(err)}` }));
     return () => {
@@ -199,11 +205,11 @@ function Studio() {
 
   useEffect(() => {
     try {
-      if (hist.present) window.localStorage.setItem(DOC_KEY, JSON.stringify(hist.present));
+      if (doc) window.localStorage.setItem(DOC_KEY, JSON.stringify(doc));
     } catch {
       // storage full or disabled: keep working in memory
     }
-  }, [hist.present]);
+  }, [doc]);
 
   // ---- validation (debounced; layout changes do not trigger it) ------------------------------------------------------
   useEffect(() => {
@@ -256,37 +262,7 @@ function Studio() {
         : null;
   const codeLoading = tab === 'code' && !codeError && codeState.key !== key;
 
-  // ---- history ---------------------------------------------------------------------------------------------------
-  const commit = useCallback(
-    (fn) =>
-      setHist((h) => {
-        if (!h.present) return h;
-        const next = fn(h.present.pkg);
-        if (next === h.present.pkg) return h;
-        return { past: [...h.past.slice(-99), h.present], present: { ...h.present, pkg: next, dirty: true }, future: [] };
-      }),
-    [],
-  );
-  const replace = useCallback(
-    (fn) => setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: fn(h.present.pkg), dirty: true } } : h)),
-    [],
-  );
-  const checkpoint = useCallback(
-    () => setHist((h) => (h.present ? { past: [...h.past.slice(-99), h.present], present: h.present, future: [] } : h)),
-    [],
-  );
-  const undo = useCallback(
-    () =>
-      setHist((h) =>
-        h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h,
-      ),
-    [],
-  );
-  const redo = useCallback(
-    () => setHist((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h)),
-    [],
-  );
-
+  // ---- history (store.js: Immer patches; a node drag is one gesture, one entry) ----------------------------------
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
@@ -306,7 +282,7 @@ function Studio() {
   // Switching the edited definition is a view change: no undo step, no unsaved-changes flag.
   const showDefinition = useCallback(
     (name) => {
-      setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: setEditing(h.present.pkg, name) } } : h));
+      view((p) => setEditing(p, name));
       setSelected([]);
       setTimeout(() => flow.fitView(FIT_VIEW), 50);
     },
@@ -632,7 +608,7 @@ function Studio() {
 
   // ---- toolbar actions -----------------------------------------------------------------------------------------------
   const loadPackage = (graphId, newPkg) => {
-    setHist({ past: [], present: { graphId, pkg: structuredClone(newPkg), dirty: !graphId }, future: [] });
+    load({ graphId, pkg: structuredClone(newPkg), dirty: !graphId });
     setSelection(null);
     setDialog(null);
     navigate(graphId ? `/studio/models/${graphId}` : '/studio/models', { replace: true });
@@ -656,7 +632,7 @@ function Studio() {
       const result = doc.graphId
         ? await apiService.saveModelGraph(doc.graphId, doc.pkg)
         : await apiService.createModelGraph(doc.pkg);
-      setHist((h) => ({ ...h, present: { ...h.present, graphId: result.id, dirty: false } }));
+      setMeta({ graphId: result.id, dirty: false });
       navigate(`/studio/models/${result.id}`, { replace: true });
       setToast({
         severity: 'success',
@@ -836,14 +812,14 @@ function Studio() {
         <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
         <Tooltip title="Undo (Ctrl+Z)">
           <span>
-            <IconButton size="small" onClick={undo} disabled={!hist.past.length}>
+            <IconButton size="small" onClick={undo} disabled={!canUndo}>
               <Undo fontSize="small" />
             </IconButton>
           </span>
         </Tooltip>
         <Tooltip title="Redo (Ctrl+Shift+Z)">
           <span>
-            <IconButton size="small" onClick={redo} disabled={!hist.future.length}>
+            <IconButton size="small" onClick={redo} disabled={!canRedo}>
               <Redo fontSize="small" />
             </IconButton>
           </span>
@@ -896,7 +872,8 @@ function Studio() {
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
-              onNodeDragStart={checkpoint}
+              onNodeDragStart={beginGesture}
+              onNodeDragStop={endGesture}
               onNodesDelete={(deleted) => remove(deleted.map((n) => n.id))}
               onEdgesDelete={(deleted) => remove([], deleted.map((e) => e.id))}
               onPaneClick={() => setSelection(null)}
@@ -974,7 +951,7 @@ function Studio() {
               .deleteModelGraph(id)
               .then(() => {
                 setSaved((s) => ({ ...s, items: s.items.filter((g) => g.id !== id) }));
-                if (doc.graphId === id) setHist((h) => ({ ...h, present: { ...h.present, graphId: null, dirty: true } }));
+                if (doc.graphId === id) setMeta({ graphId: null, dirty: true });
               })
               .catch((err) => setToast({ severity: 'error', text: errorText(err) }))
           }

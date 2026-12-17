@@ -85,7 +85,7 @@ Rules:
 - [x] Subgraphs: collapse/expand in place on the parent canvas; edit definition parameters in the UI. Branch
   `feat/subgraph-collapse`.
 - [x] ELK auto-layout in a Web Worker (d10 §2.3). Branch `feat/model-studio-subgraphs`.
-- [ ] Zustand store with Immer patches for undo (d10 §2.2).
+- [x] Zustand store with Immer patches for undo (d10 §2.2). Branch `feat/studio-store`.
 - [x] Losses as objective graphs (five loss components, an `objective` submodel used by graph training). Branch
   `feat/model-studio-subgraphs`.
 - [ ] Component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9); metrics as graph outputs.

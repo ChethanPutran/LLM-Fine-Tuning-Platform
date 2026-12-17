@@ -41,6 +41,10 @@ jobs:
       - name: ESLint ratchet
         run: python3 scripts/eslint_ratchet.py
 
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test
+
       - name: Build
         working-directory: frontend
         run: npm run build

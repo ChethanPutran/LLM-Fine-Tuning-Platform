@@ -33,7 +33,7 @@ cd backend && .venv/bin/python -m pytest tests -q
 cd backend && .venv/bin/python -m pytest tests/pipeline_engine -q          # one area
 
 # Frontend checks (lint ratchet: no new ESLint errors)
-python3 scripts/eslint_ratchet.py && (cd frontend && npm run build)
+python3 scripts/eslint_ratchet.py && (cd frontend && npm test && npm run build)
 
 # Python lint / types / format (ratchets: no new findings; baselines in scripts/lint_baseline/)
 backend/.venv/bin/python scripts/lint_ratchet.py ruff
