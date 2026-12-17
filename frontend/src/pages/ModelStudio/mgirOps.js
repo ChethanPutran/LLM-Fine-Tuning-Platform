@@ -637,3 +637,51 @@ export const instancePreview = (pkg, inst, sizes = {}) => {
     height: maxY - minY + PEEK_HEADER + PEEK_PAD,
   };
 };
+
+/**
+ * Add a discriminator for GAN training (gan.py): its input is typed like the model's (generator's) first output and
+ * a small MLP maps it to one logit per row. Opens it for editing.
+ */
+export const addDiscriminator = (pkg, sampleType) => {
+  if (pkg.submodels?.discriminator) return setEditing(pkg, pkg.submodels.discriminator.definition);
+  const next = clone(pkg);
+  const name = uniqueDefinitionName(next, 'Discriminator');
+  const sample = typeSpec(sampleType) || { dtype: 'float32', shape: ['B', 2] };
+  const dims = sample.shape.slice(1);
+  const features = dims.every((d) => typeof d === 'number') ? dims.reduce((a, b) => a * b, 1) : 1;
+  const nodes = [];
+  const edges = [];
+  let prev = `${GRAPH_IN}:x`;
+  if (dims.length > 1) {
+    nodes.push({ id: 'flat', uid: 'flat', op: 'core.tensor.Flatten@1', params: {} });
+    edges.push({ src: prev, dst: 'flat:x' });
+    prev = 'flat:out';
+  }
+  nodes.push(
+    { id: 'fc1', uid: 'fc1', op: 'core.nn.Linear@1', params: { in_features: features, out_features: 128 } },
+    { id: 'act', uid: 'act', op: 'core.act.LeakyReLU@1', params: { negative_slope: 0.2 } },
+    { id: 'fc2', uid: 'fc2', op: 'core.nn.Linear@1', params: { in_features: 128, out_features: 1 } },
+  );
+  edges.push(
+    { src: prev, dst: 'fc1:x' },
+    { src: 'fc1:out', dst: 'act:x' },
+    { src: 'act:out', dst: 'fc2:x' },
+    { src: 'fc2:out', dst: `${GRAPH_OUT}:logit` },
+  );
+  next.definitions[name] = {
+    doc: 'GAN discriminator: one logit per row, high for real samples (training task "gan").',
+    params: [],
+    inputs: [{ name: 'x', type: { ...sample, dtype: 'float32' } }],
+    outputs: [{ name: 'logit' }],
+    nodes,
+    edges,
+  };
+  next.submodels = { ...next.submodels, discriminator: { definition: name } };
+  const layout = { [`${GRAPH_IN}:x`]: [0, 0] };
+  nodes.forEach((n, i) => {
+    layout[n.id] = [0, 120 * (i + 1)];
+  });
+  layout[`${GRAPH_OUT}:logit`] = [0, 120 * (nodes.length + 1)];
+  next.layout = { ...(next.layout || {}), [name]: layout };
+  return setEditing(next, name);
+};

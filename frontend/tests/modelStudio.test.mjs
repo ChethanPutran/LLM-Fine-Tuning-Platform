@@ -120,3 +120,18 @@ test('an instance preview lays out the definition inside a frame', () => {
   assert.deepEqual(preview.edges.map((e) => [e.source.node, e.target.node]), [['blk/$in:x', 'blk/fc'], ['blk/fc', 'blk/$out:y']]);
   assert.equal(instancePreview(pkg, { id: 'n', op: 'Missing' }), null);
 });
+
+test('a discriminator is typed from the generator output and flattens images', async () => {
+  const { addDiscriminator, editingName } = await import('../src/pages/ModelStudio/mgirOps.js');
+  const table = addDiscriminator(basePackage(), { dtype: 'float32', shape: ['B', '5'] });
+  const d = table.definitions[table.submodels.discriminator.definition];
+  assert.equal(editingName(table), 'Discriminator');
+  assert.deepEqual(d.inputs[0].type.shape, ['B', 5]);
+  assert.deepEqual(d.nodes.map((n) => n.op), ['core.nn.Linear@1', 'core.act.LeakyReLU@1', 'core.nn.Linear@1']);
+  assert.equal(d.nodes[0].params.in_features, 5);
+  const image = addDiscriminator(basePackage(), { dtype: 'float32', shape: ['B', '1', '8', '8'] });
+  const di = image.definitions.Discriminator;
+  assert.equal(di.nodes[0].op, 'core.tensor.Flatten@1');
+  assert.equal(di.nodes[1].params.in_features, 64);
+  assert.equal(editingName(addDiscriminator(table, null)), 'Discriminator', 'reopens the existing discriminator');
+});

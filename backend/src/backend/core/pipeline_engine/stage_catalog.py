@@ -307,6 +307,7 @@ def _training() -> dict[str, Any]:
                     _opt("auto", "Auto (from the target column)"),
                     _opt("classification", "Classification (cross-entropy)"),
                     _opt("regression", "Regression (MSE)"),
+                    _opt("gan", "GAN (this graph generates; needs a 'discriminator' submodel)"),
                 ],
             ),
             _field(
