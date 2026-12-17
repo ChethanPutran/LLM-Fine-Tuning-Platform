@@ -67,7 +67,7 @@ frontend/src/
 ```
 
 Legacy code that the live pipeline does not use: `core/models/`, `core/training/trainer.py`, `core/rag/`, `core/tasks/`,
-`old/`. Do not build new features on it. Ask before deleting it.
+Do not build new features on it. Ask before deleting it. (The `old/` experiments were removed on 2026-12-17; see ISS-0007.)
 
 ## 4. Working rules
 

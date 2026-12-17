@@ -147,7 +147,7 @@ Only the pipeline is validated (dependencies, input wiring, config values). Ther
 
 ## Known technical debt
 
-- Legacy packages that the live pipeline doesn't use: `core/models`, `core/training/trainer.py`, `core/rag`, `core/tasks`, `old/`. Decide whether to keep them or delete them.
+- Legacy packages that the live pipeline doesn't use: `core/models`, `core/training/trainer.py`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
 - Lint errors that predate this work: `PipelineStatsBar`, `SavePipelineDialog`, `usePipelineHistory`, `useStatistics`, contexts.
 - Job state is held in memory or Redis; there is no persistent database of runs and artifacts.
 - `backend/.env` contains secrets. It is git-ignored, and the keys should be rotated.

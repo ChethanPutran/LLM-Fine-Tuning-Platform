@@ -116,9 +116,7 @@ modular system with:
 │   │   │   └── config.py, exceptions.py, logging_config.py
 │   │   ├── config/                 # Settings provider + JSON settings/backups
 │   │   ├── dependencies/           # FastAPI dependency injection wiring
-│   │   ├── utils/                  # Validators, helpers, artifact reference utils
-│   │   └── old/                    # Legacy experiments (classical NLP, scratch
-│   │                               # transformer/attention, word2vec, notebooks)
+│   │   └── utils/                  # Validators, helpers, artifact reference utils
 │   ├── tests/                      # pytest suite (execution, pipeline_engine)
 │   ├── Dockerfile
 │   ├── pyproject.toml              # uv-managed dependencies (Python 3.12+)
@@ -288,9 +286,9 @@ The codebase follows SOLID principles and common design patterns (see
 
 - Backend dependencies are managed with uv only: `backend/pyproject.toml` and
   `backend/uv.lock` are the source of truth.
-- `backend/src/backend/old/` contains legacy experiments (classical NLP,
-  from-scratch attention/transformer, word2vec, notebooks) kept for reference —
-  it is not part of the active platform.
+- The legacy experiments that used to live in `backend/src/backend/old/` (classical
+  NLP, from-scratch attention/transformer, word2vec, notebooks) were removed; they
+  remain in the git history.
 - All runtime output (collected data, generated pipeline scripts, models, logs,
   UI settings) is written to `var/` at the repo root, which is git-ignored.
 - Known issues and planned work: `docs/design/ISSUES.md` and `TODO.md`.

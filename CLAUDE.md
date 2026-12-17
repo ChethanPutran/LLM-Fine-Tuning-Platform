@@ -124,7 +124,7 @@ backend/
     core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
-    (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks, old/)
+    (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
   config/                       shipped defaults (default_settings.json, pipeline_config.yaml)
   tests/                        data_collection, pipeline_engine, shared_memory, execution
 frontend/src/

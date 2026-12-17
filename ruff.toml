@@ -2,7 +2,7 @@
 # so they are enforced as a ratchet: scripts/lint_ratchet.py (see AGENTS.md "Tools and enforcement").
 line-length = 120
 target-version = "py312"
-extend-exclude = ["frontend", "var", "backend/src/backend/old"]  # old/ is unused legacy code (ISS-0007)
+extend-exclude = ["frontend", "var"]
 
 [format]
 # Enforced on NEW files only (CI `format-new`); existing files are not reformatted.
