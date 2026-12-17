@@ -28,7 +28,7 @@ STORAGE_LOCATIONS_KEY = "storage_locations"
 LEGACY_STORAGE_KEYS = ("data_path", "model_path", "temp_path")
 
 
-def storage_locations() -> Dict[str, str]:
+def storage_locations() -> dict[str, str]:
     """Where runs read and write, as resolved from backend/.env (RUNTIME_PATH and friends)."""
     return {
         "runtime": str(settings.RUNTIME_PATH),
