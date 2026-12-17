@@ -1,5 +1,6 @@
 import psutil
-import GPUtil
+
+from backend.core.execution.gpus import gpu_devices
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
@@ -57,21 +58,16 @@ class ResourceManager:
             allocated=0.0
         )
         
-        # GPU
-        try:
-            gpus = GPUtil.getGPUs()
-            if gpus:
-                gpu_count = len(gpus)
-                self._resources[ResourceType.GPU] = Resource(
-                    type=ResourceType.GPU,
-                    total=float(gpu_count),
-                    available=float(gpu_count),
-                    allocated=0.0,
-                    metadata={"gpu_details": [{"id": gpu.id, "memory": gpu.memoryTotal} for gpu in gpus]}
-                )
-        except:
-            # No GPUs available
-            pass
+        # GPU (NVML, else torch.cuda; ISS-0005)
+        gpus = gpu_devices()
+        if gpus:
+            self._resources[ResourceType.GPU] = Resource(
+                type=ResourceType.GPU,
+                total=float(len(gpus)),
+                available=float(len(gpus)),
+                allocated=0.0,
+                metadata={"gpu_details": [gpu.to_dict() for gpu in gpus]},
+            )
     
     async def allocate_resources(self, job_id: str, requirements: Dict[str, float]) -> bool:
         """

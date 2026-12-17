@@ -288,7 +288,8 @@ async def system_metrics():
     Get CPU, memory, disk, and optional GPU metrics.
     """
     import psutil
-    import torch
+
+    from backend.core.execution.gpus import gpu_devices
 
     metrics = {
         "cpu_percent": psutil.cpu_percent(interval=0.1),
@@ -306,21 +307,8 @@ async def system_metrics():
         "timestamp": datetime.now().isoformat(),
     }
 
-    if torch.cuda.is_available():
-        metrics["gpu"] = {
-            "count": torch.cuda.device_count(),
-            "devices": [
-                {
-                    "index": index,
-                    "name": torch.cuda.get_device_name(index),
-                    "memory_allocated_gb": round(torch.cuda.memory_allocated(index) / (1024 ** 3), 2),
-                    "memory_reserved_gb": round(torch.cuda.memory_reserved(index) / (1024 ** 3), 2),
-                }
-                for index in range(torch.cuda.device_count())
-            ],
-        }
-    else:
-        metrics["gpu"] = {"count": 0, "devices": []}
+    devices = [d.to_dict() for d in gpu_devices()]  # NVML: memory used by every process, not just this one
+    metrics["gpu"] = {"count": len(devices), "devices": devices}
 
     return metrics
 
@@ -331,7 +319,10 @@ async def system_resources():
     Get available compute resources.
     """
     import psutil
-    import torch
+
+    from backend.core.execution.gpus import gpu_devices
+
+    gpus = gpu_devices()
 
     return {
         "cpu": {
@@ -343,8 +334,9 @@ async def system_resources():
             "total_gb": round(psutil.virtual_memory().total / (1024 ** 3), 2),
         },
         "gpu": {
-            "available": torch.cuda.is_available(),
-            "count": torch.cuda.device_count() if torch.cuda.is_available() else 0,
+            "available": bool(gpus),
+            "count": len(gpus),
+            "free_memory_gb": [g.memory_free_gb for g in gpus],
         },
         "workers": settings.PIPELINE_WORKERS,
     }
