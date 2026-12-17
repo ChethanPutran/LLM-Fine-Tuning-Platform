@@ -69,7 +69,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Compose file is valid
-        # The stack refuses to start without a runner token (ISS-0028); any value checks the file.
+        # The stack refuses to start without a runner token and S3 keys; any value checks the file.
         env:
           DEPLOY_RUNNER_TOKEN: ci-placeholder
+          S3_ACCESS_KEY_ID: ci-placeholder
+          S3_SECRET_ACCESS_KEY: ci-placeholder
         run: docker compose config -q

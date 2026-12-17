@@ -14,6 +14,11 @@
 #
 # The runner uses the host network so the model servers it starts on 127.0.0.1 are reachable for health checks; it
 # listens on the Docker bridge address (172.17.0.1 by default), which other machines cannot reach.
+#
+# Step outputs are also stored in the object-store service (SeaweedFS's S3 API; MinIO and AWS S3 work the same way),
+# so workers that do not share ./var can fetch their inputs (d16). It needs S3 keys you choose:
+#
+#   S3_ACCESS_KEY_ID=platform S3_SECRET_ACCESS_KEY=$(openssl rand -hex 24) DEPLOY_RUNNER_TOKEN=... docker compose up
 
 services:
   redis:
@@ -26,6 +31,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  object-store:
+    image: chrislusf/seaweedfs:4.58
+    # One S3 identity from the environment; the file stays inside the container.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        printf '{"identities":[{"name":"platform","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+        "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" > /tmp/s3.json && exec weed server -s3 -s3.config=/tmp/s3.json -dir=/data
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID (see the top of this file)}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY (see the top of this file)}
+    volumes:
+      - object_data:/data
     restart: unless-stopped
 
   coordinator:
@@ -52,6 +72,10 @@ services:
       REDIS_URL: redis://redis:6379/0
       DEPLOY_RUNNER_URL: http://host.docker.internal:8100
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+      ARTIFACT_STORE: s3
+      S3_ENDPOINT_URL: http://object-store:8333
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID (see the top of this file)}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY (see the top of this file)}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -90,6 +114,10 @@ services:
       API_TOKENS: ${API_TOKENS:-}  # token hashes; empty = no authentication (python -m backend.core.auth)
       DEPLOY_RUNNER_URL: http://host.docker.internal:8100
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+      ARTIFACT_STORE: s3
+      S3_ENDPOINT_URL: http://object-store:8333
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID (see the top of this file)}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY (see the top of this file)}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -114,3 +142,4 @@ services:
 
 volumes:
   redis_data:
+  object_data:

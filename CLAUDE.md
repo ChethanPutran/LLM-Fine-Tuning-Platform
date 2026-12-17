@@ -49,6 +49,7 @@ cd backend && uv add <package>          # never pip install into the venv
 
 # Full stack in Docker: frontend (nginx) + API + coordinator + workers + Redis
 docker compose up --build --scale worker=2     # root docker-compose.yml; UI :3000, API :8000
+#   needs DEPLOY_RUNNER_TOKEN, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY in the environment (see the file's header)
 
 # Commit message check (also runs as the commit-msg hook)
 python3 scripts/check_commit_msg.py --title "feat(training): add early stopping"
@@ -125,6 +126,7 @@ backend/
     core/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
     core/inference/             batch inference: a stored model over a dataset → predictions.jsonl
     core/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
+    core/storage/               artifact store (local or S3) and the upload/download hook around every stage handler
     core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)
                                 graph_runtime (standalone loader, copied into the server image), evaluate, optimize
@@ -184,6 +186,8 @@ var/                            runtime output (git-ignored), see Configuration
   are Alembic revisions in `core/pipeline_engine/migrations/`, applied when the orchestrator starts.
 - **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
   `INPUT_PATH_ROOTS` / `INPUT_PATH_CHECK` (folders stage inputs may read besides `var/`).
+- **Artifacts:** `ARTIFACT_STORE` (`local` | `s3`), `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
+  (d16; Compose uses its `object-store` service).
 - **Deployments:** `DEPLOY_RUNNER_URL` / `DEPLOY_RUNNER_TOKEN` send Docker work to the deploy runner
   (`python -m backend.core.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket.
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit

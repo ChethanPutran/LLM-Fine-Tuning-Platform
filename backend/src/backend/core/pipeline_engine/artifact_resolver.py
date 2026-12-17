@@ -160,6 +160,19 @@ def _output_of(node, kind: str) -> Optional[str]:
     return value if isinstance(value, str) and value else None
 
 
+def _stored_uri(pipeline: Any, ref_id: str | None, ancestors: list[str], value: str) -> str | None:
+    """The object-store URI of the upstream output whose local path is ``value``, if it was uploaded."""
+    for nid in ([ref_id] if ref_id else []) + ancestors:
+        node = pipeline.nodes.get(nid)
+        result = (node.metadata or {}).get("output") if node is not None else None
+        if not isinstance(result, dict) or not isinstance(result.get("artifacts"), dict):
+            continue
+        for key, uri in result["artifacts"].items():
+            if result.get(key) == value and isinstance(uri, str):
+                return uri
+    return None
+
+
 def _ancestors_nearest_first(pipeline, node_id: str) -> List[str]:
     seen, order, frontier = set(), [], [node_id]
     while frontier:
@@ -214,6 +227,10 @@ def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
             continue
         _set(job, path, value)
         resolved[path] = value
+        stored = _stored_uri(pipeline, ref.stage_id if ref else None, ancestors, value)
+        meta = getattr(job, "metadata", None)
+        if stored and isinstance(meta, dict):  # a worker without the file downloads it from the store (d16 §8)
+            meta.setdefault("input_artifacts", {})[path] = stored
     for path in PATH_ONLY_FIELDS.get(job_type or "", []):
         current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
         if current:
