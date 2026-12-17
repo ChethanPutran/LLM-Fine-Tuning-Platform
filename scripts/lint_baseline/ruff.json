@@ -135,9 +135,6 @@
   "UP006": 12,
   "UP035": 2
  },
- "backend/src/backend/common/database.py": {
-  "D100": 1
- },
  "backend/src/backend/common/enums.py": {
   "D100": 1,
   "I001": 1,
@@ -152,9 +149,6 @@
   "UP017": 1,
   "UP035": 2,
   "UP045": 12
- },
- "backend/src/backend/common/redis_client.py": {
-  "D100": 1
  },
  "backend/src/backend/config/config_provider.py": {
   "D100": 1,
@@ -331,9 +325,6 @@
   "UP035": 2,
   "UP045": 8
  },
- "backend/src/backend/core/data_collection/pipeline.py": {
-  "D100": 1
- },
  "backend/src/backend/core/data_collection/progress.py": {
   "ANN204": 1
  },
@@ -386,15 +377,6 @@
   "UP006": 1,
   "UP035": 1
  },
- "backend/src/backend/core/datasets/factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
  "backend/src/backend/core/datasets/main.py": {
   "ANN001": 6,
   "ANN204": 3,
@@ -406,15 +388,6 @@
   "F841": 3,
   "I001": 1
  },
- "backend/src/backend/core/deployment/base.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 5,
-  "UP015": 1,
-  "UP035": 1
- },
  "backend/src/backend/core/deployment/config.py": {
   "D100": 1,
   "I001": 1,
@@ -422,77 +395,12 @@
   "UP035": 1,
   "UP045": 3
  },
- "backend/src/backend/core/deployment/factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "I001": 1,
-  "RUF012": 1
- },
- "backend/src/backend/core/deployment/onnx.py": {
-  "ANN202": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 5,
-  "F541": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 1
- },
- "backend/src/backend/core/deployment/pipeline.py": {
-  "ANN204": 1,
-  "BLE001": 2,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 10,
-  "UP035": 2
- },
- "backend/src/backend/core/deployment/tensorflow_serving.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "E722": 1,
-  "F401": 2,
-  "I001": 1,
-  "PLR2004": 2,
-  "S110": 1,
-  "UP006": 3,
-  "UP032": 4,
-  "UP035": 1
- },
- "backend/src/backend/core/deployment/torchserve.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "E722": 1,
-  "F401": 3,
-  "F541": 1,
-  "I001": 1,
-  "PLR2004": 2,
-  "S110": 1,
-  "UP006": 3,
-  "UP035": 1
- },
  "backend/src/backend/core/evaluation/config.py": {
   "D100": 1,
   "I001": 1,
   "UP006": 5,
   "UP035": 2,
   "UP045": 1
- },
- "backend/src/backend/core/evaluation/eval.py": {
-  "ANN001": 10,
-  "ANN201": 4,
-  "ANN204": 1,
-  "B007": 1,
-  "B905": 1,
-  "BLE001": 3,
-  "D100": 1,
-  "E722": 1,
-  "F401": 1,
-  "F841": 2,
-  "I001": 1,
-  "RUF005": 2,
-  "T201": 3
  },
  "backend/src/backend/core/exceptions.py": {
   "ANN204": 6,
@@ -506,20 +414,6 @@
   "F401": 3,
   "I001": 1,
   "UP006": 8,
-  "UP035": 2,
-  "UP045": 2
- },
- "backend/src/backend/core/execution/config.py": {
-  "D100": 1
- },
- "backend/src/backend/core/execution/distributed_coordinator.py": {
-  "ANN202": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "PLR2004": 1,
-  "UP006": 7,
   "UP035": 2,
   "UP045": 2
  },
@@ -561,19 +455,6 @@
   "UP041": 2,
   "UP045": 3
  },
- "backend/src/backend/core/finetuning/__init__.py": {
-  "I001": 1,
-  "RUF022": 1
- },
- "backend/src/backend/core/finetuning/base.py": {
-  "ANN204": 2,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 5,
-  "UP007": 1,
-  "UP035": 2
- },
  "backend/src/backend/core/finetuning/config.py": {
   "ANN204": 1,
   "D100": 1,
@@ -581,109 +462,6 @@
   "UP006": 4,
   "UP035": 2,
   "UP045": 2
- },
- "backend/src/backend/core/finetuning/datasets.py": {
-  "D100": 1
- },
- "backend/src/backend/core/finetuning/pipeline.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 3,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2
- },
- "backend/src/backend/core/finetuning/strategies/__init__.py": {
-  "F401": 1
- },
- "backend/src/backend/core/finetuning/strategies/adapter.py": {
-  "ANN001": 1,
-  "ANN201": 1,
-  "ANN204": 2,
-  "B007": 1,
-  "B010": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/finetuning/strategies/factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "F811": 1,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/finetuning/strategies/full_finetune.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/finetuning/strategies/lora.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1
- },
- "backend/src/backend/core/finetuning/strategies/prefix_tuning.py": {
-  "ANN002": 1,
-  "ANN003": 1,
-  "ANN202": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/finetuning/tasks/__init__.py": {
-  "F401": 1
- },
- "backend/src/backend/core/finetuning/tasks/classification.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/finetuning/tasks/factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/finetuning/tasks/generation.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/finetuning/tasks/qa.py": {
-  "ANN204": 1,
-  "B905": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/finetuning/tasks/summarization.py": {
-  "ANN204": 1,
-  "B905": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
  },
  "backend/src/backend/core/lm/evaluate.py": {
   "ANN201": 1,
@@ -722,31 +500,6 @@
   "I001": 1,
   "UP045": 1
  },
- "backend/src/backend/core/models/bart_model.py": {
-  "ANN003": 2,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1
- },
- "backend/src/backend/core/models/base.py": {
-  "ANN003": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP007": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/models/bert_model.py": {
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
  "backend/src/backend/core/models/config.py": {
   "D100": 1,
   "I001": 1,
@@ -754,50 +507,11 @@
   "UP035": 1,
   "UP045": 1
  },
- "backend/src/backend/core/models/gpt_model.py": {
-  "ANN003": 2,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1
- },
  "backend/src/backend/core/models/main.py": {
   "ANN205": 1,
   "D100": 1,
   "F401": 2,
   "I001": 1
- },
- "backend/src/backend/core/models/model_factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/models/vit_model.py": {
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 3,
-  "I001": 3
- },
- "backend/src/backend/core/models/vlm_model.py": {
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "RUF013": 1
- },
- "backend/src/backend/core/optimization/base.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 2,
-  "UP007": 1,
-  "UP035": 1
  },
  "backend/src/backend/core/optimization/config.py": {
   "D100": 1,
@@ -805,53 +519,6 @@
   "UP006": 2,
   "UP035": 1,
   "UP045": 4
- },
- "backend/src/backend/core/optimization/distillation.py": {
-  "ANN001": 4,
-  "ANN202": 1,
-  "ANN204": 2,
-  "B007": 1,
-  "D100": 1,
-  "F401": 3,
-  "F841": 1,
-  "I001": 1,
-  "T201": 1,
-  "UP006": 2,
-  "UP007": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/optimization/optimizer_factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/optimization/pipeline.py": {
-  "D100": 1
- },
- "backend/src/backend/core/optimization/pruning.py": {
-  "ANN204": 1,
-  "B007": 3,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP007": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/optimization/quantization.py": {
-  "ANN204": 1,
-  "B007": 2,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "PLR2004": 1,
-  "UP006": 2,
-  "UP007": 1,
-  "UP035": 1
  },
  "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
   "ANN001": 4,
@@ -1001,9 +668,6 @@
   "UP035": 2,
   "UP045": 17
  },
- "backend/src/backend/core/pipeline_engine/result_mapper.py": {
-  "D100": 1
- },
  "backend/src/backend/core/pipeline_engine/retry_handler.py": {
   "ANN204": 1,
   "D100": 1,
@@ -1047,21 +711,6 @@
   "UP006": 3,
   "UP035": 1,
   "UP045": 1
- },
- "backend/src/backend/core/rag/rag.py": {
-  "ANN001": 2,
-  "ANN201": 5,
-  "ANN204": 1,
-  "B007": 1,
-  "B905": 2,
-  "D100": 1,
-  "F401": 1,
-  "F821": 4,
-  "I001": 1,
-  "RUF013": 1,
-  "T201": 2,
-  "UP006": 6,
-  "UP035": 2
  },
  "backend/src/backend/core/shared_memory_orchestration/coordinator.py": {
   "ANN204": 1,
@@ -1172,9 +821,6 @@
   "UP006": 6,
   "UP035": 2
  },
- "backend/src/backend/core/training/base.py": {
-  "D100": 1
- },
  "backend/src/backend/core/training/config.py": {
   "D100": 1,
   "I001": 1,
@@ -1182,96 +828,6 @@
   "UP035": 2,
   "UP042": 3,
   "UP045": 2
- },
- "backend/src/backend/core/training/metrics.py": {
-  "ANN201": 4,
-  "ANN204": 2,
-  "B905": 1,
-  "D100": 1,
-  "E741": 1,
-  "I001": 2,
-  "UP006": 14,
-  "UP007": 2,
-  "UP035": 2
- },
- "backend/src/backend/core/training/pipeline.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 3,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2
- },
- "backend/src/backend/core/training/tasks/__init__.py": {
-  "F401": 1
- },
- "backend/src/backend/core/training/tasks/base.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1
- },
- "backend/src/backend/core/training/tasks/captionaning.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/training/tasks/classification.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/training/tasks/factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/training/tasks/generation.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/training/tasks/qa.py": {
-  "ANN204": 1,
-  "B905": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/training/tasks/summarization.py": {
-  "ANN204": 1,
-  "B905": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
- },
- "backend/src/backend/core/training/trainer.py": {
-  "ANN001": 3,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "F841": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1
  },
  "backend/src/backend/dependencies/controller.py": {
   "D100": 1,
@@ -1289,25 +845,6 @@
  "backend/src/backend/utils/artifact_refs.py": {
   "I001": 1,
   "UP045": 3
- },
- "backend/src/backend/utils/helpers.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 3,
-  "I001": 1,
-  "PLR2004": 3,
-  "UP006": 3,
-  "UP015": 2,
-  "UP035": 2
- },
- "backend/src/backend/utils/validators.py": {
-  "D100": 1,
-  "E722": 2,
-  "F401": 3,
-  "I001": 1,
-  "PLR2004": 7,
-  "UP006": 9,
-  "UP035": 2
  },
  "backend/tests/conftest.py": {
   "F401": 5,

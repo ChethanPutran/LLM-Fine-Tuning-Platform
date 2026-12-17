@@ -130,7 +130,7 @@ backend/
                                 graph_runtime (standalone loader, copied into the server image), evaluate, optimize
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
-    (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
+    core/tasks, core/models/main.py   task and model lists behind GET /tasks/* (not used by the pipeline)
   config/                       shipped defaults (default_settings.json, pipeline_config.yaml)
   tests/                        data_collection, pipeline_engine, shared_memory, execution
 frontend/src/
