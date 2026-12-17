@@ -68,11 +68,8 @@ export SPARK_CONF_DIR="$BACKEND_DIR"
 echo "Creating required directories..."
 
 mkdir -p \
-    "$PROJECT_ROOT/data/raw" \
-    "$PROJECT_ROOT/data/processed" \
-    "$PROJECT_ROOT/data/uploads" \
-    "$PROJECT_ROOT/models/cache" \
-    "$PROJECT_ROOT/logs"
+    "$PROJECT_ROOT/var" \
+    "$PROJECT_ROOT/var/logs"
 
 # ------------------------------------------------------------
 # Check backend Python environment

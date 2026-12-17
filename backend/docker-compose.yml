@@ -10,8 +10,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - SPARK_MASTER=spark://spark-master:7077
     volumes:
-      - ./models:/app/models
-      - ./data:/app/data
+      - ../var:/app/var
     depends_on:
       - db
       - redis
