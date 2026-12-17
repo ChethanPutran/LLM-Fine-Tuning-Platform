@@ -525,8 +525,10 @@ The validator never executes user code in the API process. Declarative and expre
 > `pack.metric.MeanAbsoluteError`. Each lowers to a helper module (`HELPERS`) that code generation copies into the
 > generated file only when the graph uses it, so the file stays self-contained for the model server, the project
 > export and the dry-run. Metrics as graph outputs: an objective graph may have more outputs after the loss; each must
-> be a scalar and the graph trainer logs it as `val_<name>`. GAN training needs a second optimiser loop and stays a
-> training-recipe item; its networks use the existing layers. The plugin entry-point group below is not implemented.
+> be a scalar and the graph trainer logs it as `val_<name>`. GAN training (`gan.py`, `feat/gan-recipe`): the training
+> stage's task `gan` trains the graph as a generator (input `z: [B, Z]`) against a `discriminator` submodel (sample to
+> one logit per row), alternating BCE steps with Adam(β1 = 0.5), on a table or an image folder, and logs D/G losses and
+> a moment gap between generated and real data. The plugin entry-point group below is not implemented.
 
 A component is described by a manifest. Core components ship in the platform (`mgir-core`); plugins ship more as Python packages registered in the `platform.plugins` entry-point group, whose items have manifest `kind: model_component` ([d18](d18-api-and-plugins.md) §6). For the MVP the backend serves the merged catalog at `GET /api/v1/model-studio/components`, mirroring `GET /pipelines/stages`. In the v2 API it becomes `GET /api/v2/components?kind=model_component`.
 

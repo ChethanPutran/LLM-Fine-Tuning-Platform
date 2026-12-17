@@ -39,6 +39,7 @@ import {
   Undo,
   CenterFocusStrong,
   GroupWork,
+  CompareArrows,
   Flag,
 } from '@mui/icons-material';
 
@@ -56,6 +57,7 @@ import {
   GRAPH_OUT,
   addGraphPort,
   addNode,
+  addDiscriminator,
   addObjective,
   applyFix,
   applyPositions,
@@ -596,6 +598,19 @@ function Studio() {
     setTimeout(() => flow.fitView(FIT_VIEW), 50);
   };
 
+  const openDiscriminator = () => {
+    const main = pkg.definitions[mainDefinitionName(pkg)];
+    const firstOut = main.outputs[0]?.name;
+    const outType = isMain && firstOut ? report?.outputs?.[firstOut] : null;
+    if (!pkg.submodels?.discriminator && isMain && !outType) {
+      setToast({ severity: 'warning', text: 'Fix the model first: the discriminator is typed from its output' });
+      return;
+    }
+    commit((p) => addDiscriminator(p, outType));
+    setSelected([]);
+    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+  };
+
   const autoLayout = () => {
     const sizes = Object.fromEntries(
       Object.entries(measured).filter(([, m]) => m?.width && m?.height).map(([k, m]) => [k, { width: m.width, height: m.height }]),
@@ -756,7 +771,7 @@ function Studio() {
             return (
               <MenuItem key={name} value={name}>
                 {name}
-                {role === 'model' ? ' (model)' : role === 'objective' ? ' (loss)' : ' (subgraph)'}
+                {role === 'model' ? ' (model)' : role === 'objective' ? ' (loss)' : role ? ` (${role})` : ' (subgraph)'}
               </MenuItem>
             );
           })}
@@ -776,6 +791,17 @@ function Studio() {
         <Tooltip title={pkg.submodels?.objective ? 'Edit the loss graph used for training' : 'Add a loss graph used for training (otherwise cross-entropy or MSE)'}>
           <Button size="small" startIcon={<Flag />} onClick={openObjective}>
             Loss
+          </Button>
+        </Tooltip>
+        <Tooltip
+          title={
+            pkg.submodels?.discriminator
+              ? 'Edit the GAN discriminator'
+              : 'Add a GAN discriminator: train with the task "GAN" and this graph becomes the generator'
+          }
+        >
+          <Button size="small" startIcon={<CompareArrows />} onClick={openDiscriminator}>
+            Discriminator
           </Button>
         </Tooltip>
         <Tooltip title="New from template">

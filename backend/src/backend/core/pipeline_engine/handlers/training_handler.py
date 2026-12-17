@@ -78,6 +78,31 @@ class TrainingHandler(BaseHandler):
             await self._mark_failed(job, str(e))
             raise
 
+    async def _train_gan(self, job: TrainingJob, c: Any, package: dict[str, Any], dataset: str, out_dir: Path,
+                         control: Any) -> dict[str, Any]:
+        """Adversarial training of the graph (generator) against its 'discriminator' submodel (gan.py)."""
+        from backend.core.model_studio.gan import GanTrainingParams, train_gan
+
+        params = GanTrainingParams(
+            package=package, dataset_path=dataset, output_dir=str(out_dir), learning_rate=c.learning_rate,
+            batch_size=c.batch_size, num_epochs=c.num_epochs, max_steps=c.max_steps, seed=c.seed,
+            device="cpu" if c.device == "cpu" else "auto",
+        )
+        result: dict[str, Any] = await self._run_with_progress(
+            job, lambda report: train_gan(params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
+        m = result["metrics"]
+        result.update({
+            "success": True, "dataset_path": dataset, "model_graph": c.model_graph,
+            "summary": f"GAN generator, {result['parameters']['generator']:,} params "
+                       f"(discriminator {result['parameters']['discriminator']:,}), D loss {m['d_loss']}, "
+                       f"G loss {m['g_loss']}" + (" (stopped)" if result["stopped_early"] else ""),
+        })
+        c.output_model_path = result["model_path"]
+        job.metrics = m
+        job.result = result
+        await self._mark_completed(job, result)
+        return result
+
     async def _train_graph(self, job: TrainingJob, dataset: str) -> dict[str, Any]:
         """Train a saved Model Studio graph (supervised tabular / image-folder training)."""
         c = job.config
@@ -99,6 +124,8 @@ class TrainingHandler(BaseHandler):
             resume_from=c.resume_from,
         )
         control = self._control_for(job)
+        if c.graph_task == "gan":
+            return await self._train_gan(job, c, package, dataset, out_dir, control)
         result: dict[str, Any] = await self._run_with_progress(
             job, lambda report: train_graph(params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
         m = result["metrics"]

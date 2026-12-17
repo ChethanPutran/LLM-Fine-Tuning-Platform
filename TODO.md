@@ -89,7 +89,8 @@ Rules:
 - [x] Losses as objective graphs (five loss components, an `objective` submodel used by graph training). Branch
   `feat/model-studio-subgraphs`.
 - [x] Component packs for SSM, diffusion, VAE, GNN (d09 §9); metrics as graph outputs. Branch `feat/component-packs`.
-- [ ] GAN training recipe (two optimisers, alternating generator and discriminator steps) for graph training.
+- [x] GAN training recipe (two optimisers, alternating generator and discriminator steps) for graph training.
+  Branch `feat/gan-recipe`.
 - [x] Validation passes P4 (backend capability) and P5 (device and precision) (d09 §11): run target selects in the
   Problems panel. Branch `feat/validation-p4-p5`.
 - [x] Standalone project export (model, training script, requirements) (d12 §9): "Export" in Model Studio. Branch
