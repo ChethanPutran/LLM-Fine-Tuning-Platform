@@ -39,7 +39,7 @@ assuming a feature is there.
 | Frontend lint | `cd frontend && npm run lint` (CI: `python3 scripts/eslint_ratchet.py`) |
 | Python lint / types | `backend/.venv/bin/python scripts/lint_ratchet.py ruff` / `... mypy` |
 | Frontend build | `cd frontend && npm run build` |
-| Install backend deps | `cd backend && uv sync` |
+| Install backend deps | `cd backend && uv sync --extra cpu` (or `--extra cu` for CUDA PyTorch) |
 
 The API is served under `/api/v1`. Interactive docs are at `http://localhost:8000/docs`.
 

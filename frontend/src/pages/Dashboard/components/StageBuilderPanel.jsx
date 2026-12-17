@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { peekBuilderPrefill, clearBuilderPrefill } from '../../../utils/builderPrefill';
 import {
   Card, CardContent, Typography, FormControl, InputLabel,
   Select, MenuItem, Box, Button, Tooltip, Chip,
@@ -90,8 +91,15 @@ export const StageBuilderPanel = ({
   isRunning,
   notify,
 }) => {
-  const [selectedType, setSelectedType] = useState('');
-  const [currentConfig, setCurrentConfig] = useState({});
+  // Another page (Model Studio "Train") may have left a stage to start from.
+  const [prefill] = useState(peekBuilderPrefill);
+  const [selectedType, setSelectedType] = useState(() => (
+    prefill && STAGE_DEFINITIONS.some((s) => s.id === prefill.type) ? prefill.type : ''
+  ));
+  const [currentConfig, setCurrentConfig] = useState(() => (prefill?.config ? { ...prefill.config } : {}));
+  useEffect(() => {
+    if (prefill) clearBuilderPrefill();
+  }, [prefill]);
   const [validationErrors, setValidationErrors] = useState({});
   const [loading, setLoading] = useState(false);
 

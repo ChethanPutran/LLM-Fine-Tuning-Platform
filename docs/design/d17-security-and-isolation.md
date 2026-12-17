@@ -2,7 +2,11 @@
 
 Purpose: define the threat model, isolation tiers, identity and access control, secrets handling and supply-chain rules for a platform whose core feature is running other people's code.
 
-Status: draft
+Status: draft. First slice implemented 2026-12-18 (`feat/platform-foundations`):
+- **API tokens (`core/auth.py`):** `API_TOKENS` holds sha256 hashes. HTTP sends `Authorization: Bearer`; WebSockets send the token as a second subprotocol after `llm-platform.bearer`, which keeps it out of access logs. `/health` and CORS preflight stay open, and a malformed setting fails closed. With the setting empty, authentication is off and a startup warning says so.
+- **Scraper SSRF guard (`core/data_collection/sources.py`):** a resolver drops non-public addresses, and trace hooks check IP-literal hosts on the first request and on every redirect target.
+- **Removed endpoint:** `POST /settings/env` is gone.
+Not yet: OIDC, users, project roles, token management in the UI, audit log, sandboxing.
 
 Related: [01-audit.md](01-audit.md), [d06-high-level-architecture.md](d06-high-level-architecture.md), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md), [d13-training-execution.md](d13-training-execution.md), [d14-distributed-orchestration.md](d14-distributed-orchestration.md), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md), [d16-storage-and-experiments.md](d16-storage-and-experiments.md), [d18-api-and-plugins.md](d18-api-and-plugins.md), [d19-mvp-and-roadmap.md](d19-mvp-and-roadmap.md).
 
@@ -147,7 +151,7 @@ Peer-to-peer traffic between workers of the same distributed run is allowed (NCC
 
 Required changes to current code (flagged, not done here):
 
-- `core/lm/optimize.py` quantization branch: replace `torch.save(qmodel, "model.pt")` with saving the quantized **state dict** (safetensors where tensor types allow, otherwise `torch.save(state_dict)` loaded with `weights_only=True`), plus a recipe (`{"method": "dynamic_int8", "modules": [...]}`) that reconstructs the module by re-running `quantize_dynamic` on the base architecture and loading the state dict. Update `evaluate.load_model_any` and `SERVER_PY` to that path and drop `weights_only=False`. Whether quantized packed-parameter tensors serialise through safetensors needs a spike; the `weights_only=True` state-dict route is the fallback.
+- `core/lm/optimize.py` quantization branch: replace `torch.save(qmodel, "model.pt")` with saving the quantized **state dict** (safetensors where tensor types allow, otherwise `torch.save(state_dict)` loaded with `weights_only=True`), plus a recipe (`{"method": "dynamic_int8", "modules": [...]}`) that reconstructs the module by re-running `quantize_dynamic` on the base architecture and loading the state dict. Update `evaluate.load_model_any` and `SERVER_PY` to that path and drop `weights_only=False`. Whether quantized packed-parameter tensors serialise through safetensors needs a spike; the `weights_only=True` state-dict route is the fallback. Models trained from Model Studio graphs already use that route (`core/model_studio/optimize.py`, `graph_runtime.load`, 2026-12-18), which shows it works with torch 2.14 dynamic int8.
 - Delete or fix legacy `torch.load` calls in `core/optimization/base.py`, `core/deployment/onnx.py`, `core/deployment/torchserve.py`.
 - Imports of third-party checkpoints: scan with a pickle scanner (e.g. ProtectAI `modelscan`, `picklescan`; these are heuristics and can be bypassed, so scanning supplements sandboxing, not replaces it), then convert to safetensors inside a sandbox; only the converted artifact enters the registry.
 - MGIR graphs themselves are JSON plus referenced code blobs; custom-code nodes are source text, executed only in jobs (see [d09](d09-graph-ir.md), [d12](d12-codegen-and-sync.md)).

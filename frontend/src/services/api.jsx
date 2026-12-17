@@ -1,5 +1,6 @@
 // src/services/api.js
 import axios from 'axios';
+import { getToken, signalAuthRequired } from './auth.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -11,6 +12,18 @@ class APIService {
         'Content-Type': 'application/json',
       },
     });
+    this.client.interceptors.request.use((config) => {
+      const token = getToken();
+      if (token) config.headers.Authorization = `Bearer ${token}`;
+      return config;
+    });
+    this.client.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error.response?.status === 401) signalAuthRequired();
+        return Promise.reject(error);
+      },
+    );
   }
 
   withUser(data = {}) {
@@ -38,7 +51,12 @@ class APIService {
       return response.data;
     } catch (error) {
       console.error(`API Error (${endpoint}):`, error.response?.data || error.message);
-      throw error.response?.data || error;
+      const payload = error.response?.data || error;
+      if (payload && typeof payload === 'object' && error.response) {
+        // Non-enumerable, so it does not show up where the error body is printed.
+        Object.defineProperty(payload, 'httpStatus', { value: error.response.status, configurable: true });
+      }
+      throw payload;
     }
   }
 
@@ -618,10 +636,10 @@ class APIService {
     return this.request('/model-studio/templates');
   }
 
-  validateModelGraph(pkg, { dryRun = false } = {}) {
+  validateModelGraph(pkg, { dryRun = false, definition = null } = {}) {
     return this.request('/model-studio/validate', {
       method: 'POST',
-      data: { package: pkg, dry_run: dryRun },
+      data: { package: pkg, dry_run: dryRun, definition },
     });
   }
 
@@ -772,12 +790,6 @@ class APIService {
     return this.request('/settings/env');
   }
 
-  updateEnvironmentVariable(key, value) {
-    return this.request('/settings/env', {
-      method: 'POST',
-      data: { key, value }
-    });
-  }
 
 
   // =========================== General routes ===========================

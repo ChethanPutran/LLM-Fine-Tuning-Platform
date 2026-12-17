@@ -24,7 +24,7 @@ NODE_OUTPUTS: Dict[str, Dict[str, str]] = {
     "data_ingestion": {"data": "output_path", "raw_data": "output_path"},
     "data_processing": {"data": "output_path", "clean_data": "output_path"},
     "tokenization": {"tokenizer": "output_path"},
-    "model_training": {"model": "model_path"},
+    "model_training": {"model": "model_path", "data": "dataset_path"},
     "model_finetuning": {"model": "model_path", "finetuned_model": "model_path"},
     "optimization": {"model": "model_path", "optimized_model": "model_path"},
     "model_evaluation": {"report": "report_path"},

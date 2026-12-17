@@ -21,8 +21,10 @@ import {
   CircularProgress,
   Divider,
   IconButton,
+  MenuItem,
   Paper,
   Snackbar,
+  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -30,14 +32,18 @@ import {
   AccountTree,
   FolderOpen,
   NoteAdd,
+  PlayArrow,
   Redo,
   Save,
   Undo,
   CenterFocusStrong,
+  GroupWork,
+  Flag,
 } from '@mui/icons-material';
 
 import { apiService } from '../../services/api.jsx';
 import { STORAGE_PREFIX } from '../../hooks/usePersistentState.js';
+import { setBuilderPrefill } from '../../utils/builderPrefill.js';
 import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
 import BottomPanel from './components/BottomPanel.jsx';
@@ -49,10 +55,16 @@ import {
   GRAPH_OUT,
   addGraphPort,
   addNode,
+  addObjective,
   applyFix,
+  applyPositions,
   connect,
+  definitionRole,
   edgeId,
-  mainDefinition,
+  editingDefinition,
+  editingName,
+  expandInstance,
+  groupIntoSubgraph,
   mainDefinitionName,
   moveNode,
   parseEndpoint,
@@ -63,8 +75,11 @@ import {
   setInputType,
   setParam,
   setSymbolExample,
+  setEditing,
   tidyLayout,
+  withDefinitions,
 } from './mgirOps.js';
+import { elkLayout } from './layout.js';
 
 const DOC_KEY = `${STORAGE_PREFIX}modelStudio.doc`;
 // Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
@@ -109,10 +124,14 @@ function Studio() {
   const [hist, setHist] = useState(() => ({ past: [], present: readStoredDoc(), future: [] }));
   const doc = hist.present;
   const pkg = doc?.pkg;
-  const definition = useMemo(() => (pkg ? mainDefinition(pkg) : null), [pkg]);
-  const defName = pkg ? mainDefinitionName(pkg) : null;
+  const definition = useMemo(() => (pkg ? editingDefinition(pkg) : null), [pkg]);
+  const defName = pkg ? editingName(pkg) : null;
+  const isMain = pkg ? defName === mainDefinitionName(pkg) : true;
 
-  const [selection, setSelection] = useState(null);
+  // Selected canvas keys; the inspector shows the selection when exactly one is selected.
+  const [selected, setSelected] = useState([]);
+  const selection = selected.length === 1 ? selected[0] : null;
+  const setSelection = useCallback((id) => setSelected(id ? [id] : []), []);
   const [measured, setMeasured] = useState({});
   const [reportState, setReportState] = useState({ key: null, report: null });
   const [codeState, setCodeState] = useState({ key: null, code: null, error: null });
@@ -123,7 +142,9 @@ function Studio() {
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const key = useMemo(() => semanticKey(pkg), [pkg]);
+  // The edited definition is part of the key: switching definitions re-validates.
+  const key = useMemo(() => `${semanticKey(pkg)}|${pkg ? editingName(pkg) : ''}`, [pkg]);
+  const studioCatalog = useMemo(() => withDefinitions(catalog, pkg), [catalog, pkg]);
   const report = reportState.report;
   const validating = reportState.key !== key;
 
@@ -178,7 +199,7 @@ function Studio() {
     let alive = true;
     const timer = setTimeout(() => {
       apiService
-        .validateModelGraph(pkg)
+        .validateModelGraph(pkg, { definition: isMain ? null : defName })
         .then((r) => alive && setReportState({ key, report: r }))
         .catch((err) =>
           alive &&
@@ -282,7 +303,7 @@ function Studio() {
   }, [report]);
 
   const nodes = useMemo(() => {
-    if (!definition || !catalog) return [];
+    if (!definition || !studioCatalog) return [];
     const layout = pkg.layout?.[defName] || {};
     const position = (k, i) => {
       const p = layout[k];
@@ -293,7 +314,7 @@ function Studio() {
       type,
       position: position(id, i),
       data,
-      selected: selection === id,
+      selected: selected.includes(id),
       measured: measured[id],
     });
     return [
@@ -307,7 +328,7 @@ function Studio() {
       ...definition.nodes.map((n, i) =>
         base(n.id, 'component', i + 1, {
           node: n,
-          manifest: catalog.byId[n.op],
+          manifest: studioCatalog.byId[n.op],
           info: report?.nodes?.[n.id],
           severity: severities[n.id],
         }),
@@ -319,7 +340,7 @@ function Studio() {
         }),
       ),
     ];
-  }, [definition, catalog, pkg, defName, selection, measured, report, severities]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
@@ -354,7 +375,9 @@ function Studio() {
       changes.forEach((c) => {
         if (c.type === 'dimensions' && c.dimensions) dims[c.id] = c.dimensions;
         if (c.type === 'position' && c.position) replace((p) => moveNode(p, c.id, c.position));
-        if (c.type === 'select') setSelection((s) => (c.selected ? c.id : s === c.id ? null : s));
+        if (c.type === 'select') {
+          setSelected((s) => (c.selected ? (s.includes(c.id) ? s : [...s, c.id]) : s.filter((x) => x !== c.id)));
+        }
       });
       if (Object.keys(dims).length) setMeasured((m) => ({ ...m, ...dims }));
     },
@@ -366,7 +389,7 @@ function Studio() {
   const remove = useCallback(
     (nodeIds, edgeIds = []) => {
       commit((p) => removeElements(p, nodeIds, edgeIds));
-      setSelection((s) => (nodeIds.includes(s) ? null : s));
+      setSelected((s) => s.filter((x) => !nodeIds.includes(x)));
     },
     [commit],
   );
@@ -389,8 +412,8 @@ function Studio() {
       commit((p) => {
         let next = connect(p, src, dst);
         // Fill parameters that follow the incoming shape (x-infer-from) unless the user changed them.
-        const node = mainDefinition(next).nodes.find((n) => n.id === conn.target);
-        const schema = node && catalog?.byId[node.op]?.params_schema;
+        const node = editingDefinition(next).nodes.find((n) => n.id === conn.target);
+        const schema = node && studioCatalog?.byId[node.op]?.params_schema;
         if (node && schema && example) {
           Object.entries(schema.properties).forEach(([name, prop]) => {
             const [port, axisText] = (prop['x-infer-from'] || '').split(':');
@@ -406,12 +429,12 @@ function Studio() {
         return next;
       });
     },
-    [commit, sourceExample, catalog],
+    [commit, sourceExample, studioCatalog],
   );
 
   const addAt = useCallback(
     (componentId, position) => {
-      const manifest = catalog?.byId[componentId];
+      const manifest = studioCatalog?.byId[componentId];
       if (!manifest) return;
       let created = null;
       commit((p) => {
@@ -421,7 +444,7 @@ function Studio() {
       });
       if (created) setSelection(created);
     },
-    [catalog, commit],
+    [studioCatalog, commit, setSelection],
   );
 
   const centerPosition = useCallback(() => {
@@ -454,9 +477,63 @@ function Studio() {
       setSymbol: (name, example) => commit((p) => setSymbolExample(p, name, example)),
       renameModel: (name) => commit((p) => ({ ...p, name: sanitizeName(name) || p.name })),
       remove: (ids) => remove(ids),
+      openDefinition: (name) => showDefinition(name),
+      expand: (nodeId) => {
+        commit((p) => expandInstance(p, nodeId));
+        setSelection(null);
+      },
     }),
-    [commit, remove],
+    // showDefinition only touches state setters and flow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commit, remove, setSelection],
   );
+
+  // ---- definitions (model, subgraphs, objective) ----------------------------------------------------------------------
+  // Switching the edited definition is a view change: no undo step, no unsaved-changes flag.
+  const showDefinition = (name) => {
+    setHist((h) => (h.present ? { ...h, present: { ...h.present, pkg: setEditing(h.present.pkg, name) } } : h));
+    setSelected([]);
+    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+  };
+
+  const groupSelection = () => {
+    const ids = selected.filter((id) => definition.nodes.some((n) => n.id === id));
+    if (!ids.length) return;
+    const types = Object.fromEntries((report?.edges || []).map((e) => [`${e.src}->${e.dst}`, e.type]));
+    let created = null;
+    commit((p) => {
+      const r = groupIntoSubgraph(p, ids, types);
+      created = r;
+      return r.pkg;
+    });
+    if (created?.instance) {
+      setSelection(created.instance);
+      setToast({ severity: 'success', text: `Grouped ${ids.length} node(s) into subgraph ${created.name}` });
+    }
+  };
+
+  const openObjective = () => {
+    const main = pkg.definitions[mainDefinitionName(pkg)];
+    const firstOut = main.outputs[0]?.name;
+    const outType = isMain && firstOut ? report?.outputs?.[firstOut] : null;
+    if (!pkg.submodels?.objective && isMain && !outType) {
+      setToast({ severity: 'warning', text: 'Fix the model first: the loss graph is typed from its output' });
+      return;
+    }
+    commit((p) => addObjective(p, outType));
+    setSelected([]);
+    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+  };
+
+  const autoLayout = () => {
+    const sizes = Object.fromEntries(
+      Object.entries(measured).filter(([, m]) => m?.width && m?.height).map(([k, m]) => [k, { width: m.width, height: m.height }]),
+    );
+    elkLayout(definition, sizes)
+      .then((positions) => commit((p) => applyPositions(p, positions)))
+      .catch(() => commit(tidyLayout))
+      .finally(() => setTimeout(() => flow.fitView(FIT_VIEW), 50));
+  };
 
   // ---- toolbar actions -----------------------------------------------------------------------------------------------
   const loadPackage = (graphId, newPkg) => {
@@ -476,8 +553,9 @@ function Studio() {
       .catch((err) => setSaved({ items: [], loading: false, error: errorText(err) }));
   };
 
+  /** Save the working copy; resolves to the saved graph's summary, or null on failure. */
   const save = async () => {
-    if (!doc) return;
+    if (!doc) return null;
     setSaving(true);
     try {
       const result = doc.graphId
@@ -489,11 +567,21 @@ function Studio() {
         severity: 'success',
         text: result.new_revision ? `Saved ${result.id} (revision ${result.revision_count})` : `Saved ${result.id}`,
       });
+      return result;
     } catch (err) {
       setToast({ severity: 'error', text: `Save failed: ${formatSchemaError(err)}` });
+      return null;
     } finally {
       setSaving(false);
     }
+  };
+
+  // Save, then open the pipeline builder with a training stage for this graph.
+  const train = async () => {
+    const result = doc.dirty || !doc.graphId ? await save() : { id: doc.graphId };
+    if (!result) return;
+    setBuilderPrefill('training', { model_type: 'graph', model_graph: result.id });
+    navigate('/dashboard');
   };
 
   const runDryRun = () => {
@@ -522,7 +610,7 @@ function Studio() {
       </Alert>
     );
   }
-  if (!catalog || !pkg || !definition) {
+  if (!studioCatalog || !pkg || !definition) {
     return (
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
         <CircularProgress size={18} /> <Typography>Loading Model Studio…</Typography>
@@ -557,6 +645,42 @@ function Studio() {
           </Typography>
         )}
         <Box sx={{ flex: 1 }} />
+        <TextField
+          select
+          size="small"
+          label="Editing"
+          value={defName}
+          onChange={(e) => showDefinition(e.target.value)}
+          sx={{ minWidth: 170 }}
+          slotProps={{ htmlInput: { 'data-testid': 'definition-select' } }}
+        >
+          {Object.keys(pkg.definitions).map((name) => {
+            const role = definitionRole(pkg, name);
+            return (
+              <MenuItem key={name} value={name}>
+                {name}
+                {role === 'model' ? ' (model)' : role === 'objective' ? ' (loss)' : ' (subgraph)'}
+              </MenuItem>
+            );
+          })}
+        </TextField>
+        <Tooltip title="Move the selected nodes into a reusable subgraph (Shift-drag or Ctrl-click to select several)">
+          <span>
+            <Button
+              size="small"
+              startIcon={<GroupWork />}
+              onClick={groupSelection}
+              disabled={!selected.some((id) => definition.nodes.some((n) => n.id === id))}
+            >
+              Group
+            </Button>
+          </span>
+        </Tooltip>
+        <Tooltip title={pkg.submodels?.objective ? 'Edit the loss graph used for training' : 'Add a loss graph used for training (otherwise cross-entropy or MSE)'}>
+          <Button size="small" startIcon={<Flag />} onClick={openObjective}>
+            Loss
+          </Button>
+        </Tooltip>
         <Tooltip title="New from template">
           <Button size="small" startIcon={<NoteAdd />} onClick={() => openDialog('templates')}>
             New
@@ -574,6 +698,13 @@ function Studio() {
         >
           Save
         </Button>
+        <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : 'Fix the errors first'}>
+          <span>
+            <Button size="small" startIcon={<PlayArrow />} onClick={train} disabled={saving || !isMain || !report?.valid}>
+              Train
+            </Button>
+          </span>
+        </Tooltip>
         <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
         <Tooltip title="Undo (Ctrl+Z)">
           <span>
@@ -589,14 +720,8 @@ function Studio() {
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title="Tidy layout">
-          <IconButton
-            size="small"
-            onClick={() => {
-              commit(tidyLayout);
-              setTimeout(() => flow.fitView(FIT_VIEW), 50);
-            }}
-          >
+        <Tooltip title="Automatic layout (ELK)">
+          <IconButton size="small" onClick={autoLayout} data-testid="auto-layout">
             <AccountTree fontSize="small" />
           </IconButton>
         </Tooltip>
@@ -610,7 +735,7 @@ function Studio() {
       <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '220px 1fr 320px', gap: 1, minHeight: 0 }}>
         <Paper variant="outlined" sx={{ minHeight: 0, overflow: 'hidden' }}>
           <Palette
-            catalog={catalog}
+            catalog={studioCatalog}
             onAdd={(id) => addAt(id, centerPosition())}
             onAddPort={(kind) => {
               let created = null;
@@ -647,6 +772,7 @@ function Studio() {
               onNodesDelete={(deleted) => remove(deleted.map((n) => n.id))}
               onEdgesDelete={(deleted) => remove([], deleted.map((e) => e.id))}
               onPaneClick={() => setSelection(null)}
+              multiSelectionKeyCode={['Control', 'Meta']}
               deleteKeyCode={['Delete', 'Backspace']}
               fitView
               fitViewOptions={FIT_VIEW}
@@ -677,7 +803,7 @@ function Studio() {
                 const n = nodes.find((x) => x.id === id);
                 if (n) flow.setCenter(n.position.x + 90, n.position.y + 30, { zoom: 1, duration: 300 });
               }}
-              onFix={(op) => commit((p) => applyFix(p, op, catalog))}
+              onFix={(op) => commit((p) => applyFix(p, op, studioCatalog))}
             />
           </Paper>
         </Box>
@@ -687,7 +813,8 @@ function Studio() {
             pkg={pkg}
             definition={definition}
             selection={selection}
-            catalog={catalog}
+            multiple={selected.length > 1 ? selected.length : 0}
+            catalog={studioCatalog}
             report={report}
             handlers={handlers}
           />

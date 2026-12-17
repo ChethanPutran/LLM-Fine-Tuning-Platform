@@ -61,6 +61,28 @@ const STAGE_API = {
  */
 export const STAGE_DEFINITIONS = [];
 
+/*
+ * A catalog field may name an API path (`optionsUrl`) that lists its options,
+ * with `optionsValue` / `optionsLabel` naming the item keys. It becomes the
+ * `fetch_endpoint` that StageConfig already knows how to load.
+ */
+const withOptionsUrl = (field) => {
+  if (!field.optionsUrl) return field;
+  const valueKey = field.optionsValue || "value";
+  const labelKey = field.optionsLabel || "label";
+  return {
+    ...field,
+    fetch_endpoint: async () => {
+      const data = await apiService.request(field.optionsUrl);
+      const items = Array.isArray(data) ? data : [];
+      return items.map((item) => ({
+        value: item[valueKey],
+        label: item[labelKey] ?? String(item[valueKey]),
+      }));
+    },
+  };
+};
+
 let loading = null;
 
 export function loadStageDefinitions({ force = false } = {}) {
@@ -74,10 +96,10 @@ export function loadStageDefinitions({ force = false } = {}) {
         // A stage the frontend cannot start is not offered.
         .filter((s) => STAGE_API[s.id])
         .map((s) => ({
-          fields: [],
-          advancedFields: [],
           produces: [],
           ...s,
+          fields: (s.fields || []).map(withOptionsUrl),
+          advancedFields: (s.advancedFields || []).map(withOptionsUrl),
           ...STAGE_API[s.id],
         }));
       STAGE_DEFINITIONS.splice(0, STAGE_DEFINITIONS.length, ...defs);

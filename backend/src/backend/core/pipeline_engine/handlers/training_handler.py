@@ -8,11 +8,14 @@ from typing import Any, Dict
 from backend.common.job_models import TrainingJob
 from backend.core.config import settings
 from backend.core.lm.trainer import LMTrainingParams, RunHooks, objective_for, train_language_model
+from backend.core.model_studio.store import ModelGraphStore
+from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 
 PLACEHOLDER_NAMES = {"", "default_model", "default", "none"}
+GRAPH_MODEL_TYPE = "graph"  # a Model Studio graph instead of a language model
 
 
 def _model_name(job: TrainingJob) -> str:
@@ -29,6 +32,8 @@ class TrainingHandler(BaseHandler):
             dataset = job.dataset_config.dataset_path
             if not dataset:
                 raise ValueError("No training data: connect a preprocessing step or set dataset_path")
+            if job.train_model_config.model_type == GRAPH_MODEL_TYPE:
+                return await self._train_graph(job, dataset)
             model_name = _model_name(job)
             init = c.init
             if init == "auto":
@@ -67,3 +72,37 @@ class TrainingHandler(BaseHandler):
             logger.error("Training failed: %s", e)
             await self._mark_failed(job, str(e))
             raise
+
+    async def _train_graph(self, job: TrainingJob, dataset: str) -> dict[str, Any]:
+        """Train a saved Model Studio graph (supervised tabular / image-folder training)."""
+        c = job.config
+        if not c.model_graph:
+            raise ValueError("Choose a Model Studio graph to train (model_graph)")
+        store = ModelGraphStore(Path(settings.MODEL_STORAGE_PATH) / "graphs")
+        package = (store.revision(c.model_graph, c.graph_revision) if c.graph_revision
+                   else store.get(c.model_graph)["package"])
+        out_dir = (Path(c.output_model_path) if c.output_model_path
+                   else Path(settings.MODEL_STORAGE_PATH) / "training" / str(job.job_id)).resolve()
+        params = GraphTrainingParams(
+            package=package, dataset_path=dataset, output_dir=str(out_dir), task=c.graph_task,
+            target_column=c.target_column, optimizer=c.optimizer, learning_rate=c.learning_rate,
+            weight_decay=c.weight_decay, batch_size=c.batch_size, num_epochs=c.num_epochs, max_steps=c.max_steps,
+            scheduler=c.scheduler, grad_clip=c.grad_clip, early_stopping_patience=c.early_stopping_patience,
+            validation_split=c.validation_split, seed=c.seed, device="cpu" if c.device == "cpu" else "auto",
+        )
+        control = self._control_for(job)
+        result: dict[str, Any] = await self._run_with_progress(
+            job, lambda report: train_graph(params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
+        m = result["metrics"]
+        headline = ", ".join(f"{k} {v}" for k, v in m.items() if k in ("val_accuracy", "val_r2", "val_loss"))
+        result.update({
+            "success": True, "dataset_path": dataset, "model_graph": c.model_graph,
+            "summary": f"{result['task']} graph model, {result['parameters']['total']:,} params, "
+                       f"best epoch {result['best_epoch']}" + (f", {headline}" if headline else "")
+                       + (" (stopped early)" if result["stopped_early"] else ""),
+        })
+        c.output_model_path = result["model_path"]
+        job.metrics = m
+        job.result = result
+        await self._mark_completed(job, result)
+        return result

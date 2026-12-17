@@ -13,9 +13,31 @@ export const mainDefinitionName = (pkg) => {
 
 export const mainDefinition = (pkg) => pkg?.definitions?.[mainDefinitionName(pkg)];
 
+// The definition shown on the canvas is kept in `layout.$editing` (layout is outside the content hash).
+const EDITING = '$editing';
+
+export const editingName = (pkg) => {
+  const name = pkg?.layout?.[EDITING];
+  return name && pkg.definitions?.[name] ? name : mainDefinitionName(pkg);
+};
+
+export const editingDefinition = (pkg) => pkg?.definitions?.[editingName(pkg)];
+
+export const setEditing = (pkg, name) => {
+  const next = clone(pkg);
+  next.layout = next.layout || {};
+  if (!name || name === mainDefinitionName(next)) delete next.layout[EDITING];
+  else next.layout[EDITING] = name;
+  return next;
+};
+
+/** The submodel role of a definition: "model", "objective" or null for a reusable subgraph. */
+export const definitionRole = (pkg, name) =>
+  Object.entries(pkg?.submodels || {}).find(([, sub]) => sub.definition === name)?.[0] || null;
+
 const withDef = (pkg, edit) => {
   const next = clone(pkg);
-  const name = mainDefinitionName(next);
+  const name = editingName(next);
   next.layout = next.layout || {};
   next.layout[name] = next.layout[name] || {};
   edit(next.definitions[name], next.layout[name], next);
@@ -182,7 +204,7 @@ export const setSymbolExample = (pkg, name, example) => {
 export const applyFix = (pkg, op, catalog) => {
   if (op.type === 'set_param') return setParam(pkg, op.node, op.param, op.value);
   if (op.type === 'set_input_dtype') {
-    const def = mainDefinition(pkg);
+    const def = editingDefinition(pkg);
     const source = def.edges.find((e) => e.dst === `${op.node}:x`);
     const from = source && parseEndpoint(source.src);
     if (from?.node === GRAPH_IN) return setInputType(pkg, from.port, { dtype: op.value });
@@ -191,10 +213,10 @@ export const applyFix = (pkg, op, catalog) => {
   if (op.type === 'insert_before') {
     const manifest = catalog?.byId?.[op.op];
     if (!manifest) return pkg;
-    const def = mainDefinition(pkg);
+    const def = editingDefinition(pkg);
     const dst = `${op.node}:${op.port}`;
     const incoming = def.edges.find((e) => e.dst === dst);
-    const layout = pkg.layout?.[mainDefinitionName(pkg)]?.[op.node] || [0, 0];
+    const layout = pkg.layout?.[editingName(pkg)]?.[op.node] || [0, 0];
     const { pkg: withNode, id } = addNode(pkg, manifest, { x: layout[0] + 220, y: layout[1] - 60 });
     let next = withNode;
     Object.entries(op.params || {}).forEach(([k, v]) => {
@@ -208,7 +230,15 @@ export const applyFix = (pkg, op, catalog) => {
   return pkg;
 };
 
-/** Simple layered layout: depth = longest path from a graph input (until ELK lands, d10 §2.3). */
+/** Positions from an automatic layout ({key: {x, y}}) applied to the edited definition. */
+export const applyPositions = (pkg, positions) =>
+  withDef(pkg, (_def, layout) => {
+    Object.entries(positions).forEach(([k, p]) => {
+      layout[k] = [Math.round(p.x), Math.round(p.y)];
+    });
+  });
+
+/** Fallback layered layout (longest path from a graph input) when ELK is unavailable. */
 export const tidyLayout = (pkg) =>
   withDef(pkg, (def, layout) => {
     const keys = [
@@ -253,3 +283,258 @@ export const tidyLayout = (pkg) =>
   });
 
 export const sanitizeName = (name) => snake(name).slice(0, 64);
+
+// ---- subgraphs (d09 §4, d10 §7) ---------------------------------------------------------------------------------------
+
+const SUBGRAPH_COLOR = '#0f766e';
+const PARAM_TYPES = { int: 'integer', float: 'number', bool: 'boolean' };
+
+/** A palette/inspector manifest for a definition used as a node (`op` = the definition name). */
+export const definitionManifest = (pkg, name) => {
+  const def = pkg.definitions[name];
+  const params = (def.params || []).filter((p) => typeof p?.name === 'string');
+  return {
+    id: name,
+    category: 'subgraph',
+    label: name,
+    summary: def.doc || `Subgraph with ${def.nodes.length} node(s)`,
+    inputs: def.inputs.map((p) => ({ name: p.name, dtype: 'any', shape: '' })),
+    outputs: def.outputs.map((p) => ({ name: p.name })),
+    params_schema: {
+      type: 'object',
+      required: params.filter((p) => p.default === undefined).map((p) => p.name),
+      properties: Object.fromEntries(
+        params.map((p) => [
+          p.name,
+          {
+            type: PARAM_TYPES[p.type] || 'integer',
+            'x-kind': p.type || 'int',
+            description: p.doc || '',
+            ...(p.default !== undefined ? { default: p.default } : { 'x-suggested': 1 }),
+          },
+        ]),
+      ),
+      'x-order': params.map((p) => p.name),
+    },
+    ui: { color: SUBGRAPH_COLOR, inline_params: params.map((p) => p.name) },
+    subgraph: true,
+  };
+};
+
+/** The component catalog plus the package's reusable definitions (not the model or the objective itself). */
+export const withDefinitions = (catalog, pkg) => {
+  if (!catalog || !pkg) return catalog;
+  const editing = editingName(pkg);
+  const manifests = Object.keys(pkg.definitions)
+    .filter((name) => !definitionRole(pkg, name) && name !== editing)
+    .map((name) => definitionManifest(pkg, name));
+  // Every definition stays resolvable by id, so instances of it render even while it is being edited.
+  const all = Object.keys(pkg.definitions).map((name) => definitionManifest(pkg, name));
+  return {
+    ...catalog,
+    categories: [...catalog.categories, { id: 'subgraph', label: 'Subgraphs (this package)' }],
+    components: [...catalog.components, ...manifests],
+    byId: { ...catalog.byId, ...Object.fromEntries(all.map((m) => [m.id, m])) },
+  };
+};
+
+const uniqueDefinitionName = (pkg, base) => {
+  if (!pkg.definitions[base]) return base;
+  for (let i = 2; ; i += 1) if (!pkg.definitions[`${base}${i}`]) return `${base}${i}`;
+};
+
+const keyOfEndpoint = (ep) => {
+  const e = parseEndpoint(ep);
+  if (!e) return null;
+  return e.node === GRAPH_IN || e.node === GRAPH_OUT ? `${e.node}:${e.port}` : e.node;
+};
+
+const centroid = (points) => {
+  if (!points.length) return [0, 0];
+  const sum = points.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1]], [0, 0]);
+  return [Math.round(sum[0] / points.length), Math.round(sum[1] / points.length)];
+};
+
+const typeSpec = (described) =>
+  described ? { dtype: described.dtype, shape: described.shape.map((d) => (/^\d+$/.test(d) ? Number(d) : d)) } : undefined;
+
+/**
+ * Move the selected nodes of the edited definition into a new definition and put one instance in their place.
+ * Each distinct outside source feeding the selection becomes an input (typed from `edgeTypes`, the validator's
+ * edge types keyed by edge id), and each inside output used outside becomes an output.
+ */
+export const groupIntoSubgraph = (pkg, nodeIds, edgeTypes = {}, baseName = 'Block') => {
+  const inside = new Set(nodeIds);
+  const outer = editingDefinition(pkg);
+  if (!outer || !outer.nodes.some((n) => inside.has(n.id))) return { pkg, name: null };
+  const next = clone(pkg);
+  const outerName = editingName(next);
+  const def = next.definitions[outerName];
+  next.layout = next.layout || {};
+  const outerLayout = (next.layout[outerName] = next.layout[outerName] || {});
+  const name = uniqueDefinitionName(next, baseName);
+  const sub = { doc: '', params: [], inputs: [], outputs: [], nodes: [], edges: [] };
+  const subLayout = {};
+  const isInside = (ep) => inside.has(keyOfEndpoint(ep));
+
+  sub.nodes = def.nodes.filter((n) => inside.has(n.id));
+  const used = new Set(sub.nodes.map((n) => n.id));
+  const portName = (base) => {
+    let stem = snake(base);
+    if (!/^[a-z_]/.test(stem)) stem = `p_${stem}`;
+    let candidate = stem;
+    for (let i = 1; used.has(candidate); i += 1) candidate = `${stem}${i}`;
+    used.add(candidate);
+    return candidate;
+  };
+
+  const inputFor = new Map(); // outside source -> input name
+  const outputFor = new Map(); // inside source -> output name
+  const outerEdges = [];
+  def.edges.forEach((e) => {
+    const srcIn = isInside(e.src);
+    const dstIn = isInside(e.dst);
+    if (srcIn && dstIn) sub.edges.push(e);
+    else if (!srcIn && dstIn) {
+      if (!inputFor.has(e.src)) {
+        const port = portName(parseEndpoint(e.dst)?.port || 'x');
+        inputFor.set(e.src, port);
+        const type = typeSpec(edgeTypes[edgeId(e)]);
+        sub.inputs.push(type ? { name: port, type } : { name: port });
+      }
+      sub.edges.push({ src: `${GRAPH_IN}:${inputFor.get(e.src)}`, dst: e.dst });
+    } else if (srcIn && !dstIn) {
+      if (!outputFor.has(e.src)) {
+        const port = portName(outputFor.size ? `y${outputFor.size}` : 'y');
+        outputFor.set(e.src, port);
+        sub.outputs.push({ name: port });
+        sub.edges.push({ src: e.src, dst: `${GRAPH_OUT}:${port}` });
+      }
+      outerEdges.push({ src: `@:${outputFor.get(e.src)}`, dst: e.dst });
+    } else outerEdges.push(e);
+  });
+
+  const points = sub.nodes.map((n) => outerLayout[n.id]).filter(Boolean);
+  const [cx, cy] = centroid(points);
+  const ys = points.map((p) => p[1]);
+  sub.nodes.forEach((n) => {
+    if (outerLayout[n.id]) subLayout[n.id] = outerLayout[n.id];
+    delete outerLayout[n.id];
+  });
+  sub.inputs.forEach((p, i) => {
+    subLayout[`${GRAPH_IN}:${p.name}`] = [cx + (i - (sub.inputs.length - 1) / 2) * 220, Math.min(cy, ...ys) - 120];
+  });
+  sub.outputs.forEach((p, i) => {
+    subLayout[`${GRAPH_OUT}:${p.name}`] = [cx + (i - (sub.outputs.length - 1) / 2) * 220, Math.max(cy, ...ys) + 120];
+  });
+
+  def.nodes = def.nodes.filter((n) => !inside.has(n.id));
+  const instance = uniqueId(def, snake(name));
+  def.nodes.push({ id: instance, uid: instance, op: name, params: {} });
+  def.edges = [
+    ...outerEdges.map((e) => (e.src.startsWith('@:') ? { src: `${instance}:${e.src.slice(2)}`, dst: e.dst } : e)),
+    ...[...inputFor].map(([src, port]) => ({ src, dst: `${instance}:${port}` })),
+  ];
+  outerLayout[instance] = [cx, cy];
+  next.definitions[name] = sub;
+  next.layout[name] = subLayout;
+  return { pkg: next, name, instance };
+};
+
+const substituteParams = (value, bindings) => {
+  if (typeof value !== 'string' || !value.startsWith('=') || !Object.keys(bindings).length) return value;
+  return value.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (word) =>
+    Object.prototype.hasOwnProperty.call(bindings, word) ? `(${JSON.stringify(bindings[word])})` : word,
+  );
+};
+
+/** Replace an instance with a copy of its definition's nodes (ids prefixed with the instance id). */
+export const expandInstance = (pkg, instanceId) => {
+  const outer = editingDefinition(pkg);
+  const inst = outer?.nodes.find((n) => n.id === instanceId);
+  const sub = inst && pkg.definitions[inst.op];
+  if (!sub) return pkg;
+  const bindings = {};
+  (sub.params || []).forEach((p) => {
+    if (inst.params?.[p.name] !== undefined) bindings[p.name] = inst.params[p.name];
+    else if (p.default !== undefined) bindings[p.name] = p.default;
+  });
+  return withDef(pkg, (def, layout, next) => {
+    const taken = new Set(def.nodes.map((n) => n.id));
+    const rename = new Map();
+    sub.nodes.forEach((n) => {
+      let id = `${inst.id}_${n.id}`.slice(0, 64);
+      for (let i = 2; taken.has(id); i += 1) id = `${inst.id}_${n.id}${i}`.slice(0, 64);
+      taken.add(id);
+      rename.set(n.id, id);
+    });
+    const inner = (ep) => {
+      const e = parseEndpoint(ep);
+      return e && rename.has(e.node) ? `${rename.get(e.node)}:${e.port}` : ep;
+    };
+    const feeding = Object.fromEntries(
+      def.edges.filter((e) => parseEndpoint(e.dst)?.node === inst.id).map((e) => [parseEndpoint(e.dst).port, e.src]),
+    );
+    const consumers = def.edges.filter((e) => parseEndpoint(e.src)?.node === inst.id);
+    const resolveSrc = (ep) => {
+      const e = parseEndpoint(ep);
+      return e?.node === GRAPH_IN ? feeding[e.port] : inner(ep);
+    };
+    const edges = def.edges.filter((e) => parseEndpoint(e.src)?.node !== inst.id && parseEndpoint(e.dst)?.node !== inst.id);
+    sub.edges.forEach((e) => {
+      const dst = parseEndpoint(e.dst);
+      if (dst?.node === GRAPH_OUT) {
+        const src = resolveSrc(e.src);
+        consumers
+          .filter((c) => parseEndpoint(c.src).port === dst.port)
+          .forEach((c) => src && edges.push({ src, dst: c.dst }));
+      } else {
+        const src = resolveSrc(e.src);
+        if (src) edges.push({ src, dst: inner(e.dst) });
+      }
+    });
+    def.edges = edges;
+    def.nodes = def.nodes.filter((n) => n.id !== inst.id);
+    sub.nodes.forEach((n) => {
+      const params = Object.fromEntries(Object.entries(n.params || {}).map(([k, v]) => [k, substituteParams(v, bindings)]));
+      def.nodes.push({ ...clone(n), id: rename.get(n.id), uid: rename.get(n.id), params });
+    });
+    const subLayout = next.layout?.[inst.op] || {};
+    const [cx, cy] = centroid(sub.nodes.map((n) => subLayout[n.id]).filter(Boolean));
+    const [ix, iy] = layout[inst.id] || [0, 0];
+    sub.nodes.forEach((n, i) => {
+      const p = subLayout[n.id] || [0, i * 110];
+      layout[rename.get(n.id)] = [p[0] - cx + ix, p[1] - cy + iy];
+    });
+    delete layout[inst.id];
+  });
+};
+
+/**
+ * Add an objective (loss) graph for the model: `pred` typed like the model's first output and a `target` matching
+ * the usual task (class indices for [B, C] logits, otherwise the same shape), connected through a default loss.
+ */
+export const addObjective = (pkg, outputType) => {
+  if (pkg.submodels?.objective) return setEditing(pkg, pkg.submodels.objective.definition);
+  const next = clone(pkg);
+  const name = uniqueDefinitionName(next, 'Objective');
+  const pred = typeSpec(outputType) || { dtype: 'float32', shape: ['B', 1] };
+  const classes = pred.shape.length === 2 && typeof pred.shape[1] === 'number' && pred.shape[1] > 1;
+  const target = classes ? { dtype: 'int64', shape: [pred.shape[0]] } : { ...pred, dtype: 'float32' };
+  const loss = classes ? 'core.loss.CrossEntropy@1' : 'core.loss.MSE@1';
+  next.definitions[name] = {
+    doc: 'Training loss: compares the model prediction with the target.',
+    params: [],
+    inputs: [{ name: 'pred', type: { ...pred, dtype: 'float32' } }, { name: 'target', type: target }],
+    outputs: [{ name: 'loss' }],
+    nodes: [{ id: 'loss_fn', uid: 'loss_fn', op: loss, params: {} }],
+    edges: [
+      { src: `${GRAPH_IN}:pred`, dst: 'loss_fn:pred' },
+      { src: `${GRAPH_IN}:target`, dst: 'loss_fn:target' },
+      { src: 'loss_fn:out', dst: `${GRAPH_OUT}:loss` },
+    ],
+  };
+  next.submodels = { ...next.submodels, objective: { definition: name } };
+  next.layout = { ...(next.layout || {}), [name]: { [`${GRAPH_IN}:pred`]: [-130, 0], [`${GRAPH_IN}:target`]: [130, 0], loss_fn: [0, 130], [`${GRAPH_OUT}:loss`]: [0, 260] } };
+  return setEditing(next, name);
+};

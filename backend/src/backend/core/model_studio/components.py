@@ -692,6 +692,65 @@ def _call_self(p: Params, ins: dict[str, str], ref: str) -> str:
     return f"{ref}({ins['x']})"
 
 
+REDUCTIONS = ["mean", "sum", "none"]
+CLASS_LOGITS_RANK = 2  # cross-entropy logits are [N, C]
+
+
+def _reduced(t: TensorType, p: Params) -> TensorType:
+    return t if p["reduction"] == "none" else t.with_shape([])
+
+
+def _cross_entropy(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
+    pred, target = i["pred"], i["target"]
+    expect_rank(pred, (CLASS_LOGITS_RANK,), "pred", "[N, classes]")
+    expect_floating(pred, "pred", "Cross-entropy")
+    if target.dtype not in INTEGRAL:
+        raise ShapeError(
+            "E-DTYPE-001", f"Cross-entropy needs class indices (int64) on target, got {target.dtype}", port="target"
+        )
+    expect_rank(target, (1,), "target", "[N]")
+    if env.equal(pred.shape[0], target.shape[0], "cross-entropy batch") is False:
+        raise ShapeError(
+            "E-SHAPE-002",
+            f"pred has {fmt_shape(pred)} but target has {fmt_shape(target)}: the batch sizes differ",
+            port="target",
+        )
+    return {"out": _reduced(target.with_shape(target.shape, "float32"), p)}
+
+
+def _same_shape_loss(label: str) -> Rule:
+    def rule(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
+        pred, target = i["pred"], i["target"]
+        expect_floating(pred, "pred", label)
+        expect_floating(target, "target", label)
+        if pred.rank != target.rank or any(
+            env.equal(a, b, f"{label} shape") is False for a, b in zip(pred.shape, target.shape, strict=True)
+        ):
+            raise ShapeError(
+                "E-SHAPE-002",
+                f"{label} needs pred and target of the same shape; got {fmt_shape(pred)} and {fmt_shape(target)}",
+                port="target",
+            )
+        return {"out": _reduced(pred, p)}
+
+    return rule
+
+
+def _loss_member(cls: str, defaults: dict[str, Any]) -> Callable[[Params], str]:
+    def member(p: Params) -> str:
+        return f"nn.{cls}({_kwargs(p, defaults).removeprefix(', ')})"
+
+    return member
+
+
+def _loss_call(p: Params, ins: dict[str, str], ref: str) -> str:
+    return f"{ref}({ins['pred']}, {ins['target']})"
+
+
+def _reduction() -> Param:
+    return Param("reduction", "enum", default="mean", options=REDUCTIONS, description="How to combine per-item losses")
+
+
 def _plain_member(name: str) -> Callable[[Params], str]:
     def member(p: Params) -> str:
         return f"nn.{name}()"
@@ -1369,6 +1428,88 @@ def _build() -> list[Component]:
             color="#ca8a04",
             inline=["dim"],
         ),
+        # ---- Losses (used in objective graphs) ---------------------------------------------------------------------
+        Component(
+            id="core.loss.CrossEntropy",
+            version=1,
+            category="loss",
+            label="Cross-entropy loss",
+            summary="Classification loss: logits [N, C] and class indices [N] → scalar",
+            inputs=[PortSpec("pred", rank="[N, classes]"), PortSpec("target", dtype="integral", rank="[N]")],
+            outputs=["out"],
+            params=[
+                Param("label_smoothing", "float", default=0.0, minimum=0, maximum=1, description="Soften targets"),
+                _reduction(),
+            ],
+            rule=_cross_entropy,
+            member=_loss_member("CrossEntropyLoss", {"label_smoothing": 0.0, "reduction": "mean"}),
+            call=_loss_call,
+            docs_url="https://pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html",
+            color="#be123c",
+        ),
+        Component(
+            id="core.loss.MSE",
+            version=1,
+            category="loss",
+            label="MSE loss",
+            summary="Regression loss: mean squared error of same-shaped pred and target",
+            inputs=[PortSpec("pred"), PortSpec("target")],
+            outputs=["out"],
+            params=[_reduction()],
+            rule=_same_shape_loss("MSE"),
+            member=_loss_member("MSELoss", {"reduction": "mean"}),
+            call=_loss_call,
+            docs_url="https://pytorch.org/docs/stable/generated/torch.nn.MSELoss.html",
+            color="#be123c",
+        ),
+        Component(
+            id="core.loss.L1",
+            version=1,
+            category="loss",
+            label="L1 loss",
+            summary="Regression loss: mean absolute error, less sensitive to outliers",
+            inputs=[PortSpec("pred"), PortSpec("target")],
+            outputs=["out"],
+            params=[_reduction()],
+            rule=_same_shape_loss("L1"),
+            member=_loss_member("L1Loss", {"reduction": "mean"}),
+            call=_loss_call,
+            docs_url="https://pytorch.org/docs/stable/generated/torch.nn.L1Loss.html",
+            color="#be123c",
+        ),
+        Component(
+            id="core.loss.Huber",
+            version=1,
+            category="loss",
+            label="Huber loss",
+            summary="Squared error near zero, absolute error beyond delta",
+            inputs=[PortSpec("pred"), PortSpec("target")],
+            outputs=["out"],
+            params=[
+                Param("delta", "float", default=1.0, minimum=0.0001, description="Where it switches to L1"),
+                _reduction(),
+            ],
+            rule=_same_shape_loss("Huber"),
+            member=_loss_member("HuberLoss", {"delta": 1.0, "reduction": "mean"}),
+            call=_loss_call,
+            docs_url="https://pytorch.org/docs/stable/generated/torch.nn.HuberLoss.html",
+            color="#be123c",
+        ),
+        Component(
+            id="core.loss.BCEWithLogits",
+            version=1,
+            category="loss",
+            label="Binary cross-entropy (logits)",
+            summary="Binary or multi-label loss on raw logits and 0/1 float targets of the same shape",
+            inputs=[PortSpec("pred"), PortSpec("target")],
+            outputs=["out"],
+            params=[_reduction()],
+            rule=_same_shape_loss("Binary cross-entropy"),
+            member=_loss_member("BCEWithLogitsLoss", {"reduction": "mean"}),
+            call=_loss_call,
+            docs_url="https://pytorch.org/docs/stable/generated/torch.nn.BCEWithLogitsLoss.html",
+            color="#be123c",
+        ),
     ]
 
 
@@ -1383,6 +1524,7 @@ CATEGORIES = [
     {"id": "regularization", "label": "Regularisation"},
     {"id": "tensor", "label": "Tensor ops"},
     {"id": "math", "label": "Math"},
+    {"id": "loss", "label": "Losses (objective graphs)"},
 ]
 
 COMPONENTS: dict[str, Component] = {c.ref: c for c in _build()}

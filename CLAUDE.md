@@ -43,7 +43,7 @@ backend/.venv/bin/python scripts/lint_ratchet.py format-new --staged
 python3 scripts/check_pr_body.py --file body.md
 
 # Install / update backend dependencies (uv; the lock file is backend/uv.lock)
-cd backend && uv sync
+cd backend && uv sync --extra cpu      # or --extra cu for CUDA PyTorch (several GB)
 cd backend && uv add <package>          # never pip install into the venv
 
 # Full stack in Docker: frontend (nginx) + API + coordinator + workers + Redis
@@ -122,7 +122,9 @@ backend/
                                 handlers/ (one per stage, registry.py)
     core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
     core/data_collection/       sources.py (scrapers + polite HTTP client), collector.py, progress.py
-    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store
+    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
+                                trainer (supervised training of a graph: tabular / image folder)
+                                graph_runtime (standalone loader, copied into the server image), evaluate, optimize
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     core/<stage>/config.py      stage config models
     (legacy, unused by the pipeline: core/models, core/training/trainer.py, core/rag, core/tasks)
@@ -153,7 +155,7 @@ var/                            runtime output (git-ignored), see Configuration
 | `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
 | `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
 | Model graph (MGIR) | `core/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
-| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
+| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
 
 ---
 
@@ -175,6 +177,8 @@ var/                            runtime output (git-ignored), see Configuration
   under it. `var/` is git-ignored; never commit anything from it.
 - **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
   `SHARED_MEMORY_LEASE_SECONDS`.
+- **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres).
+- **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`.
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
 
@@ -211,7 +215,9 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- The API has no authentication (ISS-0001). The platform is for local, trusted use. Do not expose port 8000.
+- API tokens are opt-in (`API_TOKENS`, `core/auth.py`; ISS-0001 has roles and OIDC still open). With no tokens the platform
+  is for local, trusted use. Do not expose port 8000.
+- Scrapers go through `PoliteHttpClient`, which refuses non-public addresses (ISS-0023). Keep new HTTP fetching on it.
 - Quantized models are pickles; load only files the platform produced (ISS-0003).
 - The deployment stage drives the local Docker daemon. Clean up test containers (`DELETE /api/v1/deployment/containers/{id}`).
 - Scrapers must keep their rate limits and timeouts.

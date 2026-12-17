@@ -29,7 +29,7 @@ cd LLM-Fine-Tuning-Platform
 
 # Backend
 cd backend
-uv sync
+uv sync --extra cpu         # CPU PyTorch; use --extra cu for CUDA wheels
 cp .env.example .env        # then fill in your own values; never commit .env
 cd ..
 scripts/start_backend.sh    # http://localhost:8000/docs

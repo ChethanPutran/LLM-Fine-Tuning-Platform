@@ -2,7 +2,7 @@
 
 Purpose: define where the platform keeps metadata, datasets, models, checkpoints and metrics, how they are versioned and linked, and how experiments are tracked, compared and reproduced.
 
-Status: draft
+Status: draft. Migration step 1 started 2026-12-18 (`core/pipeline_engine/run_store.py`): a `pipeline_runs` table through SQLAlchemy's async engine holds a JSON snapshot per execution, written at creation, at most every 2 s while running and at the end. The default is SQLite at `RUNTIME_PATH/runs.db`; set `RUN_STORE_URL=postgresql+asyncpg://…` for Postgres. `/pipelines/executions` merges live runs with stored history, and runs left unfinished by a stopped process are marked `interrupted`. Not yet: normalised steps/artifacts/metrics tables, Alembic migrations, object storage, experiment comparison.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (graph versions and hashes), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md) (dataset production), [d13-training-execution.md](d13-training-execution.md) (recipes, checkpoints, metric emission), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md) (attempts, artifact commit, usage), [d17-security-and-isolation.md](d17-security-and-isolation.md) (access control, secrets), [d18-api-and-plugins.md](d18-api-and-plugins.md) (tracker plugin interface).
 

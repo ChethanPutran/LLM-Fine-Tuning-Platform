@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   Alert,
   Box,
+  Button,
   Chip,
   Divider,
   FormControlLabel,
@@ -14,7 +15,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { AutoFixHigh, DeleteOutline, Functions, OpenInNew } from '@mui/icons-material';
+import { AutoFixHigh, DeleteOutline, Functions, OpenInNew, Edit as EditIcon, UnfoldMore } from '@mui/icons-material';
 import { IDENTIFIER, GRAPH_IN, GRAPH_OUT } from '../mgirOps.js';
 import { formatBytes } from '../format.js';
 
@@ -167,7 +168,7 @@ const ShapeList = ({ outputs }) =>
     </Box>
   ));
 
-const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRename, onDelete }) => {
+const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRename, onDelete, onOpen, onExpand }) => {
   const schema = manifest?.params_schema || { properties: {}, required: [] };
   const order = schema['x-order'] || Object.keys(schema.properties || {});
   const info = report?.nodes?.[node.id];
@@ -192,6 +193,18 @@ const NodeInspector = ({ node, manifest, report, problems, taken, onParam, onRen
           <Link href={manifest.docs_url} target="_blank" rel="noreferrer" variant="caption">
             PyTorch docs <OpenInNew sx={{ fontSize: 12, verticalAlign: 'middle' }} />
           </Link>
+        )}
+        {manifest?.subgraph && (
+          <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+            <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={onOpen}>
+              Edit {node.op}
+            </Button>
+            <Tooltip title="Replace this instance with a copy of the subgraph's nodes">
+              <Button size="small" startIcon={<UnfoldMore />} onClick={onExpand}>
+                Expand
+              </Button>
+            </Tooltip>
+          </Box>
         )}
       </Box>
       <DraftField
@@ -399,12 +412,24 @@ const GraphSummary = ({ pkg, report, onRename }) => {
   );
 };
 
-const Inspector = ({ pkg, definition, selection, catalog, report, handlers }) => {
+const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, handlers }) => {
   const taken = new Set([
     ...definition.nodes.map((n) => n.id),
     ...definition.inputs.map((p) => p.name),
     ...definition.outputs.map((p) => p.name),
   ]);
+  if (multiple) {
+    return (
+      <Box sx={{ p: 1.5 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+          {multiple} items selected
+        </Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          Use Group in the toolbar to move the selected nodes into a reusable subgraph, or Delete to remove them.
+        </Typography>
+      </Box>
+    );
+  }
   if (!selection) return <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} />;
 
   if (selection.startsWith(`${GRAPH_IN}:`)) {
@@ -453,6 +478,8 @@ const Inspector = ({ pkg, definition, selection, catalog, report, handlers }) =>
       onParam={(name, value) => handlers.setParam(node.id, name, value)}
       onRename={(n) => handlers.renameNode(node.id, n)}
       onDelete={() => handlers.remove([node.id])}
+      onOpen={() => handlers.openDefinition(node.op)}
+      onExpand={() => handlers.expand(node.id)}
     />
   );
 };

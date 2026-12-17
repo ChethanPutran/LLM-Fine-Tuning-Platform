@@ -11,14 +11,25 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.core.model_studio.components import Component, ParamError, get_component, normalize_params
+from backend.core.model_studio.components import (
+    REQUIRED,
+    Component,
+    Param,
+    ParamError,
+    PortSpec,
+    get_component,
+    normalize_params,
+)
 from backend.core.model_studio.config import MODEL_STUDIO, ModelStudioConfig
 from backend.core.model_studio.expressions import ExpressionError, evaluate, is_expression
 from backend.core.model_studio.mgir import Definition, ModelPackage, Node, content_hash
-from backend.core.model_studio.shapes import DTYPES, ShapeEnv, ShapeError, TensorType, describe
+from backend.core.model_studio.shapes import DTYPES, FLOATING, ShapeEnv, ShapeError, TensorType, describe
 
 GRAPH_IN = "$in"
 GRAPH_OUT = "$out"
+SUBGRAPH_CATEGORY = "subgraph"  # category of the component made for a node that instantiates a definition
+MAX_SUBGRAPH_DEPTH = 8
+_DEF_PARAM_KINDS = {"int": "int", "float": "float", "bool": "bool"}
 
 
 @dataclass
@@ -62,6 +73,14 @@ class Analysis:
     edges: list[tuple[Endpoint, Endpoint] | None] = field(default_factory=list)
     diagnostics: list[Diagnostic] = field(default_factory=list)
     param_counts: dict[str, int] = field(default_factory=dict)
+    config: ModelStudioConfig = field(default_factory=lambda: MODEL_STUDIO)
+    stack: tuple[str, ...] = ()  # enclosing definitions while analysing a subgraph instance
+    subgraphs: dict[str, Analysis] = field(default_factory=dict)  # instance node id -> analysis of its body
+    definition_of: dict[str, str] = field(default_factory=dict)  # instance node id -> definition name
+
+    @property
+    def nested(self) -> bool:
+        return bool(self.stack)
 
     @property
     def errors(self) -> list[Diagnostic]:
@@ -72,24 +91,40 @@ class Analysis:
         self.diagnostics.append(Diagnostic(code, message, severity=severity, **where))
 
 
-def analyze(package: ModelPackage, config: ModelStudioConfig = MODEL_STUDIO) -> Analysis:
-    a = Analysis(package=package)
+def analyze(package: ModelPackage, config: ModelStudioConfig = MODEL_STUDIO, definition: str | None = None) -> Analysis:
+    """Analyse the main definition, or ``definition`` on its own (declared input types, parameter defaults)."""
+    a = Analysis(package=package, config=config)
     try:
-        a.definition_name, a.definition = package.main_definition()
+        main_name, main = package.main_definition()
     except ValueError as exc:
         a.add("E-STRUCT-000", str(exc))
         return a
-    definition = a.definition
-    if len(definition.nodes) > config.max_nodes or len(definition.edges) > config.max_edges:
+    if definition is None or definition == main_name:
+        a.definition_name, a.definition = main_name, main
+        sub = package.submodels.get("model") or next(iter(package.submodels.values()))
+        args: dict[str, Any] = dict(sub.args)
+    elif definition in package.definitions:
+        a.definition_name, a.definition = definition, package.definitions[definition]
+        args = {}
+    else:
+        a.add("E-STRUCT-000", f"The package has no definition '{definition}'")
+        return a
+    total_nodes = sum(len(d.nodes) for d in package.definitions.values())
+    total_edges = sum(len(d.edges) for d in package.definitions.values())
+    if total_nodes > config.max_nodes or total_edges > config.max_edges:
         a.add("E-LIMIT-001", f"Graphs are limited to {config.max_nodes} nodes and {config.max_edges} edges")
         return a
     a.env = ShapeEnv.from_symbols(package.symbols, config.default_batch_example)
-    bindings = _bind_definition_params(a, package, definition)
-    _check_structure(a, definition)
-    _resolve_params(a, definition, bindings)
-    _infer(a, definition)
+    bindings = _bind_definition_params(a, a.definition, args)
+    _run(a, a.definition, bindings)
     _summarise(a)
     return a
+
+
+def _run(a: Analysis, definition: Definition, bindings: dict[str, Any], input_types: dict[str, TensorType] | None = None) -> None:
+    _check_structure(a, definition)
+    _resolve_params(a, definition, bindings)
+    _infer(a, definition, input_types)
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -97,16 +132,15 @@ def analyze(package: ModelPackage, config: ModelStudioConfig = MODEL_STUDIO) -> 
 # ------------------------------------------------------------------------------------------------------------------
 
 
-def _bind_definition_params(a: Analysis, package: ModelPackage, definition: Definition) -> dict[str, Any]:
-    sub = package.submodels.get("model") or next(iter(package.submodels.values()))
+def _bind_definition_params(a: Analysis, definition: Definition, args: dict[str, Any]) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for decl in definition.params:
         name = decl.get("name")
         if not isinstance(name, str):
             a.add("E-PARAM-001", "A definition parameter has no name")
             continue
-        if name in sub.args:
-            values[name] = sub.args[name]
+        if name in args:
+            values[name] = args[name]
         elif "default" in decl:
             values[name] = decl["default"]
         else:
@@ -127,7 +161,8 @@ def _check_structure(a: Analysis, definition: Definition) -> None:
     output_names = {p.name for p in definition.outputs}
     for p in definition.inputs:
         if p.type is None:
-            a.add("E-STRUCT-009", f"Graph input '{p.name}' needs a declared dtype and shape", port=p.name)
+            if not a.nested:
+                a.add("E-STRUCT-009", f"Graph input '{p.name}' needs a declared dtype and shape", port=p.name)
         elif p.type.dtype not in DTYPES:
             a.add("E-DTYPE-002", f"Graph input '{p.name}' has unknown dtype '{p.type.dtype}'", port=p.name)
     for node in definition.nodes:
@@ -138,9 +173,12 @@ def _check_structure(a: Analysis, definition: Definition) -> None:
             a.add("E-STRUCT-006", f"Node '{node.id}' has the same name as a graph input or output", node=node.id)
         nodes[node.id] = node
         component = get_component(node.op)
+        if component is None and node.op in a.package.definitions:
+            component = _subgraph_component(a, node)
+            if component is None:
+                continue
         if component is None:
-            hint = " (subgraph instances arrive in a later version)" if node.op in a.package.definitions else ""
-            a.add("E-STRUCT-007", f"Unknown component '{node.op}'{hint}", node=node.id)
+            a.add("E-STRUCT-007", f"Unknown component '{node.op}'", node=node.id)
             continue
         a.components[node.id] = component
         if node.enabled_if or node.shares:
@@ -254,6 +292,70 @@ def _dead_nodes(a: Analysis, definition: Definition) -> None:
             a.add("W-STRUCT-101", f"{node.id} does not contribute to any graph output", node=node.id)
 
 
+def _subgraph_component(a: Analysis, node: Node) -> Component | None:
+    """A component for a node whose op names another definition of the package (d09 §4)."""
+    name = node.op
+    if name == a.definition_name or name in a.stack:
+        a.add("E-STRUCT-010", f"{node.id} uses '{name}' inside itself; subgraphs cannot be recursive", node=node.id)
+        return None
+    if len(a.stack) >= MAX_SUBGRAPH_DEPTH:
+        a.add("E-STRUCT-010", f"Subgraphs are nested more than {MAX_SUBGRAPH_DEPTH} deep at {node.id}", node=node.id)
+        return None
+    definition = a.package.definitions[name]
+    params = [
+        Param(
+            decl["name"],
+            _DEF_PARAM_KINDS.get(str(decl.get("type", "int")), "int"),
+            default=decl.get("default", REQUIRED),
+            description=str(decl.get("doc", "")),
+        )
+        for decl in definition.params
+        if isinstance(decl.get("name"), str)
+    ]
+
+    def body() -> Analysis:
+        return Analysis(
+            package=a.package,
+            definition_name=name,
+            definition=definition,
+            env=a.env,
+            config=a.config,
+            stack=(*a.stack, a.definition_name),
+        )
+
+    def count(p: dict[str, Any]) -> int:
+        inner = body()
+        _check_structure(inner, definition)
+        _resolve_params(inner, definition, p)
+        return sum(inner.param_counts.values())
+
+    def rule(env: ShapeEnv, p: dict[str, Any], inputs: dict[str, TensorType]) -> dict[str, TensorType]:
+        inner = body()
+        _run(inner, definition, p, inputs)
+        a.subgraphs[node.id] = inner
+        if inner.errors:
+            first = inner.errors[0]
+            raise ShapeError("E-SUBGRAPH-001", f"inside {name}: {first.message}")
+        missing = [o.name for o in definition.outputs if o.name not in inner.output_sources]
+        if missing:
+            raise ShapeError("E-SUBGRAPH-001", f"inside {name}: output '{missing[0]}' is not connected")
+        return {o.name: inner.types[inner.output_sources[o.name].key] for o in definition.outputs}
+
+    a.definition_of[node.id] = name
+    return Component(
+        id=f"{SUBGRAPH_CATEGORY}.{name}",
+        version=1,
+        category=SUBGRAPH_CATEGORY,
+        label=name,
+        summary=definition.doc,
+        inputs=[PortSpec(p.name, "any") for p in definition.inputs],
+        outputs=[p.name for p in definition.outputs],
+        params=params,
+        rule=rule,
+        count=count,
+    )
+
+
 # ------------------------------------------------------------------------------------------------------------------
 # P2 parameters
 # ------------------------------------------------------------------------------------------------------------------
@@ -297,8 +399,11 @@ def _resolve_params(a: Analysis, definition: Definition, bindings: dict[str, Any
 # ------------------------------------------------------------------------------------------------------------------
 
 
-def _infer(a: Analysis, definition: Definition) -> None:
+def _infer(a: Analysis, definition: Definition, input_types: dict[str, TensorType] | None = None) -> None:
     for port in definition.inputs:
+        if input_types is not None:
+            _bind_instance_input(a, port.name, port.type, input_types.get(port.name))
+            continue
         if port.type is None or port.type.dtype not in DTYPES:
             continue
         try:
@@ -332,6 +437,24 @@ def _infer(a: Analysis, definition: Definition) -> None:
                     f"{node.id}: assumed {lhs} == {rhs} ({where}); it cannot be checked statically",
                     node=node.id,
                 )
+
+
+def _bind_instance_input(a: Analysis, name: str, declared: Any, actual: TensorType | None) -> None:
+    """Inside a subgraph instance the incoming type is used; a declared type only fixes rank and dtype family."""
+    if actual is None:
+        return
+    if declared is not None and declared.dtype in DTYPES:
+        if declared.shape and len(declared.shape) != actual.rank:
+            a.add(
+                "E-SHAPE-002",
+                f"Input '{name}' expects rank {len(declared.shape)} but receives {describe(a.env, actual)['label']}",
+                port=name,
+            )
+            return
+        if (declared.dtype in FLOATING) != (actual.dtype in FLOATING):
+            a.add("E-DTYPE-001", f"Input '{name}' expects {declared.dtype} but receives {actual.dtype}", port=name)
+            return
+    a.types[(GRAPH_IN, name)] = actual
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -370,6 +493,8 @@ def report(a: Analysis, config: ModelStudioConfig = MODEL_STUDIO) -> dict[str, A
             "outputs": outputs,
             "resolved_params": _jsonable(a.params.get(node_id)),
         }
+        if node_id in a.definition_of:
+            node_info[node_id]["definition"] = a.definition_of[node_id]
     edges = []
     for index, pair in enumerate(a.edges):
         if pair is None:

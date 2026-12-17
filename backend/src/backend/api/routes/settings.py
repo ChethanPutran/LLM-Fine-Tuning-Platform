@@ -24,12 +24,6 @@ class ImportSettingsRequest(BaseModel):
     settings: Dict[str, Any] = Field(..., description="Settings to import")
 
 
-class EnvironmentVariableRequest(BaseModel):
-    """Request model for updating environment variable"""
-    key: str = Field(..., description="Environment variable key")
-    value: str = Field(..., description="Environment variable value")
-
-
 class SettingsResponse(BaseModel):
     """Response model for settings"""
     settings: Dict[str, Any]
@@ -222,26 +216,6 @@ async def get_environment_variables(
         return result
     except Exception as e:
         logger.error(f"Failed to get environment variables: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.post("/env", response_model=Dict[str, Any])
-async def update_environment_variable(
-    request: EnvironmentVariableRequest,
-    controller: SettingsController = Depends(get_settings_controller)
-):
-    """
-    Update an environment variable (runtime only)
-    
-    Sets or updates an environment variable for the current session.
-    """
-    try:
-        result = await controller.update_environment_variable(request.key, request.value)
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.error(f"Failed to update environment variable: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

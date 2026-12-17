@@ -28,9 +28,9 @@ Rules:
 ## CI/CD
 - [ ] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
   `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme.
-- [ ] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
+- [x] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
   Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
-- [ ] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
+- [x] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
   `backend/Dockerfile`.
 - [ ] Make the `mypy` job blocking once its baseline is stable on CI.
 - [ ] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL).
@@ -55,8 +55,10 @@ Rules:
 - [ ] Cloud and Kubernetes deployment targets, which are listed as "coming soon" in the catalog (`PLANNED_TARGETS`).
 
 ## Platform foundations (d19 phase 0)
-- [ ] Postgres run and artifact store (ISS-0004).
-- [ ] Authentication and project roles (ISS-0001).
+- [x] Run history store, SQLite or Postgres (ISS-0004 slice 1). Branch `feat/platform-foundations`.
+- [ ] Artifact, step-log and metrics tables with Alembic migrations (ISS-0004, d16).
+- [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
+- [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
 - [ ] Object storage (MinIO locally) behind an artifact store interface.
 - [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
 
@@ -65,11 +67,20 @@ Rules:
   activations; losses still to come as objective graphs). Branch `feat/model-studio`.
 - [x] Canvas page on `@xyflow/react` with a palette, an inspector and shape badges on edges. Branch `feat/model-studio`.
 - [x] PyTorch code generation from MGIR and a meta-device dry-run. Branch `feat/model-studio`.
-- [ ] "Train this graph": a `model_graph` artifact kind, a "Custom graph (Model Studio)" option in the training stage
-  (d10 §14) and a generic supervised training program for image and tabular data (d13).
-- [ ] Subgraphs: create from selection, expand/collapse, validation of definition instances (d09 §4, d10 §7).
-- [ ] ELK auto-layout in a Web Worker (d10 §2.3); Zustand store with Immer patches for undo (d10 §2.2).
-- [ ] Losses as objective graphs; component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9).
+- [x] "Train this graph": a "Custom graph (Model Studio)" option in the training stage, a "Train" button that opens the
+  builder pre-filled, and a supervised trainer for tabular and image-folder data (d13 status). Branch `feat/train-graph`.
+- [ ] A `model_graph` artifact kind, so the graph can come from an upstream step through `ArtifactSelect` (d10 §14
+  item 2; today the training stage picks a saved graph).
+- [x] Evaluation, optimization and deployment of trained graph models (ISS-0037). Branch `feat/graph-model-stages`.
+- [ ] Live loss chart for training runs from the per-epoch history the trainer already reports (d13 §10).
+- [x] Subgraphs: create from selection, expand, edit in their own view, validation and codegen of definition instances
+  (d09 §4, d10 §7). Branch `feat/model-studio-subgraphs`.
+- [ ] Subgraphs: collapse/expand in place on the parent canvas; edit definition parameters in the UI.
+- [x] ELK auto-layout in a Web Worker (d10 §2.3). Branch `feat/model-studio-subgraphs`.
+- [ ] Zustand store with Immer patches for undo (d10 §2.2).
+- [x] Losses as objective graphs (five loss components, an `objective` submodel used by graph training). Branch
+  `feat/model-studio-subgraphs`.
+- [ ] Component packs for SSM, diffusion, GAN/VAE, GNN (d09 §9); metrics as graph outputs.
 - [ ] Validation passes P4 (backend capability) and P5 (device and precision) (d09 §11).
 - [ ] Standalone project export (model, training script, requirements) (d12 §9).
 

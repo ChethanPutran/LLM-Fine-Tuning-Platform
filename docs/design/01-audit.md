@@ -12,7 +12,7 @@ collect → clean → tokenize → train / fine-tune → evaluate → optimize �
 - **Hardware:** it runs on one machine on the CPU.
 - **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
 - **Coverage:** it covers part of modules A, E, F, G and H of the spec.
-- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. Training a drawn graph is not wired in yet.
+- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. A drawn graph can be trained on tabular data or an image folder from the training stage ("Custom graph (Model Studio)"); the trained model can then be evaluated (accuracy, macro F1, confusion matrix or R², RMSE), optimized (int8, pruning, bf16) and deployed as a `/predict` server.
 
 Status legend:
 
@@ -31,6 +31,7 @@ Status legend:
 | Evaluation: loss, perplexity, token accuracy, samples | `core/lm/evaluate.py` | smoke run |
 | Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
 | Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
+| Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
 | Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline_engine/` | tests |
 | Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.yml` | tests |
 | Stage catalog served by the backend (fields, options, defaults) | `core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
@@ -43,7 +44,7 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Item | Status | Notes |
 |---|---|---|
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
-| Image, video, audio, tabular, time-series, graph, 3D datasets | Missing | |
+| Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
 | Upload local datasets | Partial | `POST /preprocessing/upload` exists; there is no upload screen |
 | Import from public repositories | Missing | No Hugging Face Hub, Kaggle or other importer |
 | Connect external storage | Missing | No S3, GCS or Azure Blob |
@@ -63,15 +64,15 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 
 | Item | Status | Notes |
 |---|---|---|
-| Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, simple layered layout. No ELK layout, no subgraph collapse yet |
-| Component library | Partial | 35 core components: Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud, losses (objective graphs) |
-| Branching, merging and residual connections; reusable subgraphs | Partial | Branching, merging and residuals work; definitions-as-subgraphs are in the schema but not yet editable or validated |
+| Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, multi-select, ELK layered layout in a Web Worker. Subgraphs open in their own view; no in-place collapse yet |
+| Component library | Partial | 40 core components (35 layers and ops, 5 losses): Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Losses: cross-entropy, MSE, L1, Huber, BCE-with-logits, used through an objective graph. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud |
+| Branching, merging and residual connections; reusable subgraphs | Done | Branching, merging and residuals work. Definitions are reusable subgraphs: group a selection, edit, reuse from the palette, expand; validated with the instance's arguments and incoming types; generated as their own `nn.Module` classes |
 | Tensor shape inspection and intermediate outputs | Partial | Every edge shows its inferred shape (symbolic and at example sizes); intermediate values are not captured |
 | Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
 | Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004) |
 
-Training a drawn graph ("Train ▸", d10 §14) is the next slice. Until then, training still uses GPT-2-style and BERT-style models built from config numbers.
+Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the builder with a training stage set to "Custom graph (Model Studio)", and `core/model_studio/trainer.py` trains it on tabular data or an image folder (d13 status note). Language models still use the GPT-2-style and BERT-style path.
 
 ## Module C: Tensor and graph validation (about 35%)
 
@@ -86,7 +87,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status | Notes |
 |---|---|---|
 | Learning rate, batch size, epochs and max steps, gradient accumulation, seed | Done | |
-| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | The fields exist in `core/training/config.py`, but `core/lm/trainer.py` ignores them (`save_strategy="no"`) |
+| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | Graph training (`core/model_studio/trainer.py`) honours optimizer (AdamW, SGD), schedule (cosine, constant), gradient clipping and early stopping with best-weight restore. `core/lm/trainer.py` still ignores these fields (`save_strategy="no"`). No mixed precision or mid-run checkpoints in either |
 | Custom loss, custom training loop | Missing | |
 | Single CPU | Done | |
 | Single GPU | Untested | The code path exists; the development machine is CPU only |
@@ -111,7 +112,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 
 | Item | Status |
 |---|---|
-| Run history, step logs, progress | Done |
+| Run history, step logs, progress (history persists across restarts in the run store, SQLite or Postgres, ISS-0004; step logs still live in Redis or memory) | Done |
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Missing |
 | CPU and GPU monitoring per run | Missing |
@@ -126,7 +127,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status |
 |---|---|
 | LM evaluation | Done |
-| Metrics for other task types, error analysis, model comparison | Missing |
+| Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view |
 | Model registry | Missing |
 | Export formats | Partial: Hugging Face and torch formats work; the ONNX exporter in `core/deployment/onnx.py` is legacy and untested |
 | API deployment (Docker) | Done |
@@ -139,11 +140,11 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 |---|---|
 | Use existing frameworks (PyTorch, Hugging Face, PEFT) | Met |
 | Not limited to image classification or traditional ML | Not met: the platform is limited to text LMs |
-| Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library; they cannot be trained yet |
+| Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library and trains them on tabular or image-folder data |
 | Arbitrary custom Python/PyTorch code | Not met |
 | Visual and code development treated as equals | Partly met: graph → code only |
 | Data graphs separate from model graphs | Partly met (data stages are separate; model graphs live in Model Studio) |
-| Model architecture separate from training config | Not met: architecture is part of the training config |
+| Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage; LM architectures are still part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls; no checkpoints or lineage) |
