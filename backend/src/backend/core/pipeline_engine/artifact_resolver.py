@@ -103,6 +103,31 @@ def check_input_path(value: str, field: str = "input") -> None:
             "Upload the data on the Datasets page, or add its folder to INPUT_PATH_ROOTS in backend/.env")
 
 
+# Where each stage writes when the user names a folder; must stay under RUNTIME_PATH (ISS-0043).
+OUTPUT_FIELDS: dict[str, list[str]] = {
+    "data_processing": ["config.output_path"],
+    "tokenization": ["config.output_path"],
+    "training": ["config.output_model_path"],
+    "finetuning": ["config.output_model_path"],
+    "optimization": ["config.output_model_path"],
+    "batch_inference": ["config.output_path"],
+}
+
+
+def check_output_path(value: str, field: str = "output") -> None:
+    """Refuse an output folder outside the runtime folder (ISS-0043); symlinks of existing parents are followed."""
+    from backend.core.config import settings
+
+    if not settings.INPUT_PATH_CHECK or not value:
+        return
+    target = Path(value).expanduser().resolve()
+    root = Path(settings.RUNTIME_PATH).resolve()
+    if not (target == root or target.is_relative_to(root)):
+        raise ArtifactResolutionError(
+            f"'{field}' writes to {value}, outside the runtime folder {root}. Leave it empty to use the default "
+            "folder, or choose one under the runtime folder")
+
+
 def _get(obj: Any, path: str) -> Any:
     for part in path.split("."):
         obj = getattr(obj, part, None) if not isinstance(obj, dict) else obj.get(part)
@@ -190,6 +215,10 @@ def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
         current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
         if current:
             check_input_path(str(current), path)
+    for path in OUTPUT_FIELDS.get(job_type or "", []):
+        current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
+        if current:
+            check_output_path(str(current), path)
     return resolved
 
 
