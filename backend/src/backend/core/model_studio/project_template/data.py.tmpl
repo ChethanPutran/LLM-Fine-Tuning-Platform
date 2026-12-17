@@ -1,0 +1,101 @@
+"""Load a table (CSV, Parquet, JSONL) or an image folder (one sub-folder per class) as float32 arrays."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+MAX_AUTO_CLASSES = 20  # an integer target with at most this many values is treated as classes
+
+
+@dataclass
+class DataSpec:
+    kind: str  # tabular | image_folder
+    task: str  # classification | regression
+    classes: list[str] = field(default_factory=list)
+    features: list[str] = field(default_factory=list)
+    target: str = ""
+    mean: list[float] = field(default_factory=list)
+    std: list[float] = field(default_factory=list)
+    image_size: list[int] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _read_table(path: Path):
+    import pandas as pd
+
+    if path.suffix == ".parquet":
+        return pd.read_parquet(path)
+    if path.suffix in (".jsonl", ".json"):
+        return pd.read_json(path, lines=path.suffix == ".jsonl")
+    return pd.read_csv(path)
+
+
+def load_table(path: Path, target: str, task: str) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    import pandas as pd
+
+    frame = _read_table(path)
+    target = target or str(frame.columns[-1])
+    if target not in frame.columns:
+        raise SystemExit(f"Target column '{target}' is not in {path.name} (columns: {', '.join(frame.columns)})")
+    features = frame.drop(columns=[target])
+    y_raw = frame[target]
+    if task == "auto":
+        is_class = not pd.api.types.is_numeric_dtype(y_raw) or (
+            pd.api.types.is_integer_dtype(y_raw) and y_raw.nunique() <= MAX_AUTO_CLASSES
+        )
+        task = "classification" if is_class else "regression"
+    spec = DataSpec(kind="tabular", task=task, target=target, features=[str(c) for c in features.columns])
+    x = features.to_numpy(dtype=np.float32)
+    if task == "classification":
+        spec.classes = sorted(y_raw.astype(str).unique().tolist())
+        index = {c: i for i, c in enumerate(spec.classes)}
+        y = y_raw.astype(str).map(index).to_numpy(dtype=np.int64)
+    else:
+        y = y_raw.to_numpy(dtype=np.float32)
+    return x, y, spec
+
+
+def image_array(img, size: list[int]) -> np.ndarray:
+    """A PIL image as a float32 [C, H, W] array in [0, 1], resized to size [C, H, W]."""
+    channels, height, width = size
+    arr = np.asarray(img.convert("L" if channels == 1 else "RGB").resize((width, height)), dtype=np.float32) / 255.0
+    return arr[None] if channels == 1 else arr.transpose(2, 0, 1)
+
+
+def load_images(root: Path, size: list[int]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    from PIL import Image
+
+    items = [
+        (f, d.name)
+        for d in sorted(p for p in root.iterdir() if p.is_dir())
+        for f in sorted(d.rglob("*"))
+        if f.suffix.lower() in IMAGE_SUFFIXES
+    ]
+    classes = sorted({c for _, c in items})
+    index = {c: i for i, c in enumerate(classes)}
+    x = np.empty((len(items), *size), dtype=np.float32)
+    for i, (f, _) in enumerate(items):
+        with Image.open(f) as img:
+            x[i] = image_array(img, size)
+    y = np.array([index[c] for _, c in items], dtype=np.int64)
+    return x, y, DataSpec(kind="image_folder", task="classification", classes=classes, image_size=list(size))
+
+
+def load_dataset(path: str, target: str, task: str, input_shape: list[int]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    p = Path(path)
+    if p.is_dir():
+        return load_images(p, input_shape[1:])
+    return load_table(p, target, task)
+
+
+def split_indices(n: int, validation_split: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """(validation, train) row indices."""
+    order = np.random.RandomState(seed).permutation(n)
+    n_val = max(1, int(n * validation_split)) if validation_split > 0 else 0
+    return order[:n_val], order[n_val:]

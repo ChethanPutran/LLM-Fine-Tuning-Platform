@@ -11,6 +11,7 @@ from backend.core.model_studio.codegen import CodegenError, generate
 from backend.core.model_studio.components import catalog
 from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
 from backend.core.model_studio.dryrun import dry_run
+from backend.core.model_studio.export import export_project
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
@@ -124,3 +125,13 @@ class ModelStudioController:
         else:
             data = (await self.get_graph(graph_id))["package"]
         return await self.generate_code(ModelPackage.model_validate(data))
+
+    async def export_project(
+        self, graph_id: str, digest: str | None, overrides: dict[str, Any] | None = None
+    ) -> tuple[str, bytes]:
+        """A zip of the standalone project (d12 §9) for the working copy or one revision."""
+        if digest:
+            data = await self.revision(graph_id, digest)
+        else:
+            data = (await self.get_graph(graph_id))["package"]
+        return await asyncio.to_thread(export_project, ModelPackage.model_validate(data), overrides)
