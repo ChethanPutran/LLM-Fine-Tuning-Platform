@@ -1,0 +1,37 @@
+# Lint and format settings for all Python in the repo (backend, tests, scripts). The code base predates these rules,
+# so they are enforced as a ratchet: scripts/lint_ratchet.py (see AGENTS.md "Tools and enforcement").
+line-length = 120
+target-version = "py312"
+extend-exclude = ["frontend", "var", "backend/src/backend/old"]  # old/ is unused legacy code (ISS-0007)
+
+[format]
+# Enforced on NEW files only (CI `format-new`); existing files are not reformatted.
+docstring-code-format = true
+
+[lint]
+select = [
+    "E4", "E7", "E9", "F",   # pycodestyle errors and pyflakes: syntax, undefined names, unused imports/variables
+    "B",                     # flake8-bugbear: likely bugs (raise without `from`, mutable defaults, ...)
+    "I",                     # isort: import order
+    "UP",                    # pyupgrade: `X | None`, `list[str]`
+    "T20",                   # print() in application code: use logging
+    "BLE",                   # blind `except Exception`: only at a documented boundary
+    "S110", "S112",          # `except: pass` / `except: continue` swallow errors silently
+    "ANN",                   # annotations on every parameter and return value
+    "D100",                  # module docstring
+    "PLR2004",               # magic numbers in comparisons
+    "RUF",                   # ruff-specific correctness checks
+]
+ignore = [
+    "B008",     # FastAPI `Depends(...)` / `File(...)` as a default is the framework's idiom
+    "ANN401",   # `Any`: reported by review instead; AGENTS.md requires a documented reason, not a ban
+    "RUF001", "RUF002", "RUF003",  # docs and comments use typographic characters on purpose
+]
+
+[lint.per-file-ignores]
+"backend/tests/**" = ["ANN", "D100", "PLR2004", "T20", "BLE", "B011", "RUF012", "F811", "E402", "E731"]
+# Command line tools talk to the user through stdout.
+"scripts/**" = ["T20", "PLR2004"]
+
+[lint.isort]
+known-first-party = ["backend"]

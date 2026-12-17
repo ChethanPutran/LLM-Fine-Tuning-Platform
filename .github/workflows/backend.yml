@@ -1,0 +1,71 @@
+# Backend tests. Installs the locked environment with uv (torch included, so the first run is slow; the uv cache makes
+# later runs fast) and runs pytest against a real Redis for the shared-memory tests.
+name: backend
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend.yml", "!**/*.md"]
+  pull_request:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend.yml", "!**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.12.17"
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # torch from PyPI brings CUDA wheels (several GB); make room on the runner.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+
+      - name: Run tests
+        env:
+          REDIS_TEST_URL: redis://localhost:6379/15
+          RUNTIME_PATH: ${{ runner.temp }}/var
+        run: uv run --frozen pytest tests -q -p no:cacheprovider
+
+      - name: Shrink the uv cache
+        if: always()
+        run: uv cache prune --ci
