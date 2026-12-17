@@ -12,7 +12,7 @@ collect → clean → tokenize → train / fine-tune → evaluate → optimize �
 - **Hardware:** it runs on one machine on the CPU.
 - **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
 - **Coverage:** it covers part of modules A, E, F, G and H of the spec.
-- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. Training a drawn graph is not wired in yet.
+- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec. A first slice of each exists (2026-12-18, `feat/model-studio`): a canvas editor over a 35-component core library, symbolic shape validation with fix suggestions, and one-way PyTorch generation. A drawn graph can be trained on tabular data or an image folder from the training stage ("Custom graph (Model Studio)"); the trained model is not yet usable by evaluation, optimization or deployment (ISS-0037).
 
 Status legend:
 
@@ -43,7 +43,7 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Item | Status | Notes |
 |---|---|---|
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
-| Image, video, audio, tabular, time-series, graph, 3D datasets | Missing | |
+| Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
 | Upload local datasets | Partial | `POST /preprocessing/upload` exists; there is no upload screen |
 | Import from public repositories | Missing | No Hugging Face Hub, Kaggle or other importer |
 | Connect external storage | Missing | No S3, GCS or Azure Blob |
@@ -71,7 +71,7 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 | Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004) |
 
-Training a drawn graph ("Train ▸", d10 §14) is the next slice. Until then, training still uses GPT-2-style and BERT-style models built from config numbers.
+Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the builder with a training stage set to "Custom graph (Model Studio)", and `core/model_studio/trainer.py` trains it on tabular data or an image folder (d13 status note). Language models still use the GPT-2-style and BERT-style path.
 
 ## Module C: Tensor and graph validation (about 35%)
 
@@ -86,7 +86,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status | Notes |
 |---|---|---|
 | Learning rate, batch size, epochs and max steps, gradient accumulation, seed | Done | |
-| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | The fields exist in `core/training/config.py`, but `core/lm/trainer.py` ignores them (`save_strategy="no"`) |
+| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | Graph training (`core/model_studio/trainer.py`) honours optimizer (AdamW, SGD), schedule (cosine, constant), gradient clipping and early stopping with best-weight restore. `core/lm/trainer.py` still ignores these fields (`save_strategy="no"`). No mixed precision or mid-run checkpoints in either |
 | Custom loss, custom training loop | Missing | |
 | Single CPU | Done | |
 | Single GPU | Untested | The code path exists; the development machine is CPU only |
@@ -139,11 +139,11 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 |---|---|
 | Use existing frameworks (PyTorch, Hugging Face, PEFT) | Met |
 | Not limited to image classification or traditional ML | Not met: the platform is limited to text LMs |
-| Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library; they cannot be trained yet |
+| Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library and trains them on tabular or image-folder data |
 | Arbitrary custom Python/PyTorch code | Not met |
 | Visual and code development treated as equals | Partly met: graph → code only |
 | Data graphs separate from model graphs | Partly met (data stages are separate; model graphs live in Model Studio) |
-| Model architecture separate from training config | Not met: architecture is part of the training config |
+| Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage; LM architectures are still part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls; no checkpoints or lineage) |

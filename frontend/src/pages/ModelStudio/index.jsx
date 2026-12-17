@@ -30,6 +30,7 @@ import {
   AccountTree,
   FolderOpen,
   NoteAdd,
+  PlayArrow,
   Redo,
   Save,
   Undo,
@@ -38,6 +39,7 @@ import {
 
 import { apiService } from '../../services/api.jsx';
 import { STORAGE_PREFIX } from '../../hooks/usePersistentState.js';
+import { setBuilderPrefill } from '../../utils/builderPrefill.js';
 import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
 import BottomPanel from './components/BottomPanel.jsx';
@@ -476,8 +478,9 @@ function Studio() {
       .catch((err) => setSaved({ items: [], loading: false, error: errorText(err) }));
   };
 
+  /** Save the working copy; resolves to the saved graph's summary, or null on failure. */
   const save = async () => {
-    if (!doc) return;
+    if (!doc) return null;
     setSaving(true);
     try {
       const result = doc.graphId
@@ -489,11 +492,21 @@ function Studio() {
         severity: 'success',
         text: result.new_revision ? `Saved ${result.id} (revision ${result.revision_count})` : `Saved ${result.id}`,
       });
+      return result;
     } catch (err) {
       setToast({ severity: 'error', text: `Save failed: ${formatSchemaError(err)}` });
+      return null;
     } finally {
       setSaving(false);
     }
+  };
+
+  // Save, then open the pipeline builder with a training stage for this graph.
+  const train = async () => {
+    const result = doc.dirty || !doc.graphId ? await save() : { id: doc.graphId };
+    if (!result) return;
+    setBuilderPrefill('training', { model_type: 'graph', model_graph: result.id });
+    navigate('/dashboard');
   };
 
   const runDryRun = () => {
@@ -574,6 +587,13 @@ function Studio() {
         >
           Save
         </Button>
+        <Tooltip title={report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : 'Fix the errors first'}>
+          <span>
+            <Button size="small" startIcon={<PlayArrow />} onClick={train} disabled={saving || !report?.valid}>
+              Train
+            </Button>
+          </span>
+        </Tooltip>
         <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
         <Tooltip title="Undo (Ctrl+Z)">
           <span>

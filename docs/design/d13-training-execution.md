@@ -2,7 +2,7 @@
 
 Purpose: define how a model graph, a training recipe and a run spec become a running training job, on one CPU up to many GPUs, with standard and custom training loops.
 
-Status: draft
+Status: draft. Slice 1 implemented 2026-12-18 in `core/model_studio/trainer.py` (`train_graph`): a fixed supervised program (not yet the `TrainingProgram` abstraction of §3) that trains a saved Model Studio graph with one input and one output on tabular files (CSV, Parquet, JSONL; numeric features standardised on the training split) or an image folder (`root/<class>/<image>`, resized to the graph's `[C, H, W]`). Classification uses cross-entropy, regression MSE. AdamW or SGD, cosine or constant schedule, gradient clipping, early stopping on validation loss with the best weights kept, pause and stop through `RunHooks` (§4). The output folder holds the generated `model.py`, the trained `graph.json` revision, `weights.safetensors`, `spec.json` (input preprocessing and class names) and `metrics.json`. The training stage runs it when the model family is `graph` (`TrainingHandler._train_graph`). Not yet: the recipe/run-spec split (§2), custom losses, mixed precision, mid-run checkpoints and resume, multi-GPU, live loss charts.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (generated `nn.Module`), [d14-distributed-orchestration.md](d14-distributed-orchestration.md) (where jobs run), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md) (placement, checkpoint restart), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (metrics, checkpoints, reproducibility record), [d17-security-and-isolation.md](d17-security-and-isolation.md) (user code sandbox).
 
