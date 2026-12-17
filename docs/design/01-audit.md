@@ -1,0 +1,157 @@
+# Audit: current system vs. the Universal Visual ML Platform spec
+
+Date: 2026-12-17 · Branch: `feat/distributed-shared-memory-orchestration` · Spec: [00-spec.md](00-spec.md)
+
+## Summary
+
+The repository today is an **end-to-end language-model pipeline platform**:
+
+collect → clean → tokenize → train / fine-tune → evaluate → optimize → deploy as a Docker container
+
+- **Data and models:** text only, with GPT-2-style and BERT-style models.
+- **Hardware:** it runs on one machine on the CPU.
+- **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
+- **Coverage:** it covers part of modules A, E, F, G and H of the spec.
+- **Gaps:** Model Studio, tensor and graph validation, and code generation (modules **B, C and D**) are the core of the spec, and **none of them exists yet**.
+
+Status legend:
+
+- **Done**: implemented and exercised end to end.
+- **Partial**: some of it works, or the code exists but isn't wired in or tested.
+- **Missing**: not started.
+
+## What exists (verified)
+
+| Area | Where | Verified by |
+|---|---|---|
+| Multi-source scraping (Wikipedia, arXiv, web crawler, Gutenberg, Open Library), with pause/stop per scraper and a live monitor | `backend/src/backend/core/data_collection/` | tests plus a live run |
+| Text preprocessing: normalisation, URL and citation stripping, exact and MinHash/LSH near-duplicate removal, language filter, keywords and entities, chunking, train/validation split | `core/lm/preprocess.py` | tests |
+| Tokenizer training (BPE, WordPiece, Unigram) | `core/lm/tokenizer.py` | tests |
+| LM training: causal or masked objective, from scratch or pretrained, full or LoRA, with pause/stop | `core/lm/trainer.py` | tests and a smoke run |
+| Evaluation: loss, perplexity, token accuracy, samples | `core/lm/evaluate.py` | smoke run |
+| Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
+| Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
+| Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline_engine/` | tests |
+| Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.yml` | tests |
+| Stage catalog served by the backend (fields, options, defaults) | `core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
+| UI: pipeline builder, pipeline runs, history, active jobs, execution logs; survives reload | `frontend/src/pages/Dashboard/` | headless UI check |
+
+A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s. The Docker endpoint answered `/generate`.
+
+## Module A: Data Studio (about 20%)
+
+| Item | Status | Notes |
+|---|---|---|
+| Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
+| Image, video, audio, tabular, time-series, graph, 3D datasets | Missing | |
+| Upload local datasets | Partial | `POST /preprocessing/upload` exists; there is no upload screen |
+| Import from public repositories | Missing | No Hugging Face Hub, Kaggle or other importer |
+| Connect external storage | Missing | No S3, GCS or Azure Blob |
+| Synthetic data generation | Missing | |
+| Annotation and labeling | Missing | |
+| Cleaning and preprocessing | Done (text) | |
+| Augmentation | Missing | |
+| Train/validation/test split | Partial | Train and validation only |
+| Visualization and analysis | Partial | A `stats.json` file is written; nothing is shown in the UI |
+| Dataset versioning | Missing | |
+| Quality validation and leakage detection | Missing | Duplicate removal only |
+| Node-based data pipeline editor | Partial | The builder is a stage list with dependencies, not a node canvas |
+
+## Module B: Model Studio (0%)
+
+| Item | Status |
+|---|---|
+| Visual graph editor (drag, drop, connect) | Missing |
+| Component library (MLP, CNN, RNN, attention, SSM, diffusion, flow, GAN/VAE, GNN, point cloud, normalisation, activations, losses, math ops) | Missing |
+| Branching, merging and residual connections; reusable subgraphs | Missing |
+| Tensor shape inspection and intermediate outputs | Missing |
+| Import existing models | Partial: Hugging Face model names can be fine-tuned, but not shown as graphs |
+| Custom Python/PyTorch components | Missing |
+
+Architectures are limited to GPT-2-style and BERT-style models built from config numbers (`n_layer`, `n_head`, `n_embd`). Legacy model classes (`core/models/`: BART, ViT, VLM) exist, but no current pipeline path uses them.
+
+## Module C: Tensor and graph validation (0%)
+
+Only the pipeline is validated (dependencies, input wiring, config values). There are no checks on model graphs for shape, data type, device or memory.
+
+## Module D: Code generation and synchronization (0%)
+
+## Module E: Training Studio (about 30%)
+
+| Item | Status | Notes |
+|---|---|---|
+| Learning rate, batch size, epochs and max steps, gradient accumulation, seed | Done | |
+| Optimizer and scheduler choice, mixed precision, gradient clipping, early stopping, checkpointing | Partial | The fields exist in `core/training/config.py`, but `core/lm/trainer.py` ignores them (`save_strategy="no"`) |
+| Custom loss, custom training loop | Missing | |
+| Single CPU | Done | |
+| Single GPU | Untested | The code path exists; the development machine is CPU only |
+| Multi-GPU, multi-node, DDP, FSDP, tensor and pipeline parallelism | Missing | |
+| Federated learning | Missing | |
+
+## Module F: Compute and resource orchestration (about 25%)
+
+| Item | Status |
+|---|---|
+| Local execution with a worker pool | Done |
+| Multiple processes or hosts coordinated through Redis | Partial: covered by tests, not run on real separate hosts |
+| Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
+| Resource estimation | Partial: fixed memory figures per job type |
+| Scheduling, allocation and release | Done (memory based) |
+| Utilisation monitoring | Partial: `/system/resources`, not tracked per run |
+| Failed or disconnected workers, checkpoint recovery | Missing |
+| Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing |
+| Cost tracking | Missing |
+
+## Module G: Experiment management (about 20%)
+
+| Item | Status |
+|---|---|
+| Run history, step logs, progress | Done |
+| Final metrics (loss, perplexity, samples) | Done |
+| Live loss graphs | Missing |
+| CPU and GPU monitoring per run | Missing |
+| Checkpoint management | Missing |
+| Hyperparameter comparison | Missing |
+| Reproducibility record (code version, environment, data hash, seed) | Missing (only the seed is stored) |
+| Model and dataset versioning | Missing |
+| MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
+
+## Module H: Evaluation and deployment (about 40%)
+
+| Item | Status |
+|---|---|
+| LM evaluation | Done |
+| Metrics for other task types, error analysis, model comparison | Missing |
+| Model registry | Missing |
+| Export formats | Partial: Hugging Face and torch formats work; the ONNX exporter in `core/deployment/onnx.py` is legacy and untested |
+| API deployment (Docker) | Done |
+| Batch inference | Missing |
+| Cloud targets (SageMaker, Azure ML, Vertex AI, HF Endpoints, Kubernetes) and edge | Listed in the UI as "coming soon", not implemented |
+
+## Architectural principles and constraints
+
+| Constraint | Status |
+|---|---|
+| Use existing frameworks (PyTorch, Hugging Face, PEFT) | Met |
+| Not limited to image classification or traditional ML | Not met: the platform is limited to text LMs |
+| Model designer not restricted to predefined architectures | Not met: there is no designer |
+| Arbitrary custom Python/PyTorch code | Not met |
+| Visual and code development treated as equals | Not met |
+| Data graphs separate from model graphs | Partly met (data stages are separate; there are no model graphs) |
+| Model architecture separate from training config | Not met: architecture is part of the training config |
+| Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
+| Plugin/component system | Not met (stage handlers are registered in code) |
+| Reproducibility and fault tolerance | Partly met (pause/stop and controls; no checkpoints or lineage) |
+| Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
+| Security and isolation of user code | Not met: no sandbox and no API authentication |
+
+## Known technical debt
+
+- Legacy packages that the live pipeline doesn't use: `core/models`, `core/training/trainer.py`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
+- Lint errors that predate this work: `PipelineStatsBar`, `SavePipelineDialog`, `usePipelineHistory`, `useStatistics`, contexts.
+- Job state is held in memory or Redis; there is no persistent database of runs and artifacts.
+- `backend/.env` contains secrets. It is git-ignored, and the keys should be rotated.
+
+## Design documents
+
+The documents that answer each of the spec's 20 deliverables are listed in the [index](README.md).

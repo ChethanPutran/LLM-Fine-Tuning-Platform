@@ -20,6 +20,14 @@ from backend.core.execution.resource_manager import ResourceManager
 from backend.core.execution.async_executor import AsyncExecutor
 from backend.common.job_models import JobPriority, BaseJob
 from backend.api.websocket import manager
+from backend.core.config import settings
+
+from backend.core.pipeline_engine.control import (
+    controls, execution_key, node_key, scraper_key, step_scope,
+)
+
+# Step types that pause/stop themselves and keep partial results.
+GRACEFUL_NODE_TYPES = {"data_ingestion"}
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +76,7 @@ class PipelineOrchestrator:
     """
 
     def __init__(self, num_workers: int = 4):
-        self.redis = RedisStateStorage()
+        self.redis = RedisStateStorage(url=settings.REDIS_URL)
         self.state_manager = PipelineStateManager(self.redis)
         self.scheduler = PipelineScheduler(PriorityScheduler())
         self.resource_manager = ResourceManager()
@@ -85,6 +93,7 @@ class PipelineOrchestrator:
             state_manager=self.state_manager,
             scheduler=self.scheduler,
             retry_handler=self.retry_handler,
+            resource_provider=self.resource_manager.get_available_resources,
         )
 
         self.async_executor = AsyncExecutor(
@@ -95,6 +104,7 @@ class PipelineOrchestrator:
         self._jobs: Dict[UUID, BaseJob] = {}
         self._job_metadata: Dict[UUID, Dict[str, Any]] = {}
         self.active_jobs: Dict[UUID, BaseJob] = {}
+        self.node_dispatcher = None
 
         self._register_all_handlers()
         self._setup_event_handlers()
@@ -114,35 +124,15 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------------
 
     def _register_all_handlers(self):
-        from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler
-        from backend.core.pipeline_engine.handlers.preprocessing_handler import PreprocessingHandler
-        from backend.core.pipeline_engine.handlers.training_handler import TrainingHandler
-        from backend.core.pipeline_engine.handlers.finetuning_handler import FinetuningHandler
-        from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
-        from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
-        from backend.core.pipeline_engine.handlers.tokenization_handler import TokenizationHandler
-        from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
+        from backend.core.pipeline_engine.handlers.registry import (
+            JOB_TYPE_TO_NODE_TYPE,
+            build_node_handlers,
+        )
 
-        self.handlers = {
-            NodeType.DATA_INGESTION.value: DataCollectionHandler(),
-            NodeType.DATA_PROCESSING.value: PreprocessingHandler(),
-            NodeType.MODEL_TRAINING.value: TrainingHandler(),
-            NodeType.MODEL_FINETUNING.value: FinetuningHandler(),
-            NodeType.MODEL_EVALUATION.value: EvaluationHandler(),
-            NodeType.OPTIMIZATION.value: OptimizationHandler(),
-            NodeType.MODEL_DEPLOYMENT.value: DeploymentHandler(),
-            NodeType.TOKENIZATION.value: TokenizationHandler(),
-        }
-
+        self.handlers = build_node_handlers()
         worker_handler_aliases = {
-            "data_collection": self.handlers[NodeType.DATA_INGESTION.value],
-            "data_processing": self.handlers[NodeType.DATA_PROCESSING.value],
-            "training": self.handlers[NodeType.MODEL_TRAINING.value],
-            "finetuning": self.handlers[NodeType.MODEL_FINETUNING.value],
-            "evaluation": self.handlers[NodeType.MODEL_EVALUATION.value],
-            "optimization": self.handlers[NodeType.OPTIMIZATION.value],
-            "deployment": self.handlers[NodeType.MODEL_DEPLOYMENT.value],
-            "tokenization": self.handlers[NodeType.TOKENIZATION.value],
+            job_type: self.handlers[node_type]
+            for job_type, node_type in JOB_TYPE_TO_NODE_TYPE.items()
         }
 
         for node_type, handler in self.handlers.items():
@@ -169,6 +159,14 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------------
 
     def _setup_event_handlers(self):
+        # Long-running handlers stream progress through this hook.
+        from backend.core.pipeline_engine.handlers import base_handler as _base_handler
+
+        async def stage_report(execution_id, node_id, job_id, data):
+            await self._emit_execution_update(
+                {"execution_id": execution_id, "node_id": node_id, **data}, job_id=job_id)
+
+        _base_handler.stage_reporter = stage_report
 
         @self.pipeline_executor.on(ExecutionEvent.NODE_STARTED)
         async def on_node_started(data: Dict[str, Any]):
@@ -263,6 +261,25 @@ class PipelineOrchestrator:
                 node_id_str, execution_id, error,
             )
 
+            if data.get("stopped"):
+                ctx = self.active_executions.get(execution_id)
+                if ctx is not None:
+                    if node_id_str not in ctx.failed_nodes:
+                        ctx.failed_nodes.append(node_id_str)
+                    ctx.errors[node_id_str] = str(error)
+                await self._emit_execution_update(
+                    {
+                        "execution_id": str(execution_id),
+                        "node_id": node_id_str,
+                        "node_status": "cancelled",
+                        "error": str(error),
+                        "message": str(error),
+                        "level": "warning",
+                    },
+                    job_id=job_id,
+                )
+                return
+
             ctx = self.active_executions.get(execution_id)
             if ctx is not None:
                 if node_id_str not in ctx.failed_nodes:
@@ -309,6 +326,30 @@ class PipelineOrchestrator:
                 "level": "info",
             })
 
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_PAUSED)
+        async def on_pipeline_paused(data: Dict[str, Any]):
+            execution_id = _to_uuid(data["execution_id"])
+            if execution_id in self.active_executions:
+                self.active_executions[execution_id].status = "paused"
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "paused",
+                "message": "Pipeline paused: no new step will start until it is resumed",
+                "level": "warning",
+            })
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_RESUMED)
+        async def on_pipeline_resumed(data: Dict[str, Any]):
+            execution_id = _to_uuid(data["execution_id"])
+            if execution_id in self.active_executions:
+                self.active_executions[execution_id].status = "running"
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "running",
+                "message": "Pipeline resumed",
+                "level": "info",
+            })
+
         @self.pipeline_executor.on(ExecutionEvent.PIPELINE_COMPLETED)
         async def on_pipeline_completed(data: Dict[str, Any]):
             execution_id = data.get("execution_id")
@@ -344,17 +385,18 @@ class PipelineOrchestrator:
             execution_id_str = _to_uuid(execution_id)
             logger.error("Pipeline %s failed: %s", execution_id_str, error)
 
+            cancelled = bool(data.get("cancelled"))
             if execution_id_str in self.active_executions:
-                self.active_executions[execution_id_str].status = "failed"
+                self.active_executions[execution_id_str].status = "cancelled" if cancelled else "failed"
                 self.active_executions[execution_id_str].end_time = datetime.now(timezone.utc)
                 self.active_executions[execution_id_str].error = str(error)
 
             await self._emit_execution_update({
                 "execution_id": str(execution_id_str),
-                "pipeline_status": "failed",
+                "pipeline_status": "cancelled" if cancelled else "failed",
                 "error": str(error),
-                "message": f"Pipeline failed: {error}",
-                "level": "error",
+                "message": str(error) if cancelled else f"Pipeline failed: {error}",
+                "level": "warning" if cancelled else "error",
             })
 
     # ==================== Job Management ====================
@@ -472,6 +514,86 @@ class PipelineOrchestrator:
             job.updated_at = datetime.now(timezone.utc)
             return True
         return False
+
+    def list_executions(self, limit: int = 20) -> List[Dict[str, Any]]:
+        """Most recent pipeline executions, newest first."""
+        contexts = sorted(self.active_executions.values(), key=lambda c: c.start_time, reverse=True)
+        return [
+            {
+                "execution_id": str(ctx.execution_id),
+                "pipeline_name": ctx.pipeline.name,
+                "status": ctx.status,
+                "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
+                "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
+                "nodes": len(ctx.pipeline.nodes),
+                "completed_nodes": list(ctx.completed_nodes),
+                "failed_nodes": list(ctx.failed_nodes),
+                "error": ctx.error,
+                "control": controls.get(execution_key(ctx.execution_id)),
+                "steps": [self._node_summary(ctx, node) for node in ctx.pipeline.nodes.values()],
+            }
+            for ctx in contexts[:limit]
+        ]
+
+    def _node_summary(self, ctx, node) -> Dict[str, Any]:
+        job = node.job
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        config = getattr(job, "config", None)
+        if config is not None and hasattr(config, "model_dump"):
+            settings_view = config.model_dump(mode="json")
+        else:
+            settings_view = dict(node.config.parameters or {})
+        progress = getattr(job, "progress", None) if job is not None else None
+        meta = getattr(job, "metadata", None) or {}
+        live = meta.get("stage_status") or {}
+        output = (node.metadata or {}).get("output") or getattr(job, "result", None) or {}
+        if not isinstance(output, dict):
+            output = {}
+        return {
+            "message": live.get("message"),
+            "summary": output.get("summary"),
+            "outputs": {k: output[k] for k in ("output_path", "model_path", "endpoint", "report_path")
+                        if isinstance(output.get(k), str)},
+            "resolved_inputs": meta.get("resolved_inputs"),
+            "node_id": node.id,
+            "name": node.name,
+            "type": node.type.value,
+            "status": status,
+            "job_id": str(job.job_id) if job is not None else None,
+            "progress": progress,
+            "error": node.error,
+            "control": controls.node_state(ctx.execution_id, node.id),
+            "depends_on": ctx.pipeline.get_dependencies(node.id),
+            "settings": settings_view,
+            "editable": status == "pending",
+            "graceful": node.type.value in GRACEFUL_NODE_TYPES,
+        }
+
+    async def update_node_settings(self, execution_id: UUID, node_id: str,
+                                   changes: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Change the settings of a step that has not started yet. A running or
+        finished step can't change; re-run the pipeline for that.
+        """
+        ctx, node = self._find_node(execution_id, node_id)
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        if status != "pending":
+            raise ValueError(f"Step '{node.name}' is {status}; only steps that haven't started can be edited")
+        job = node.job
+        config = getattr(job, "config", None)
+        if config is not None and hasattr(config, "model_dump"):
+            merged = {**config.model_dump(), **changes}
+            job.config = type(config)(**merged)  # validates
+            node.config.parameters = {**(node.config.parameters or {}), **changes}
+        else:
+            node.config.parameters = {**(node.config.parameters or {}), **changes}
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "node_id": node_id,
+            "message": f"{node.name}: settings changed ({', '.join(sorted(changes))})",
+            "level": "info",
+        }, job_id=str(job.job_id) if job is not None else None)
+        return self._node_summary(ctx, node)
 
     def list_jobs(
         self,
@@ -723,6 +845,101 @@ class PipelineOrchestrator:
                 return cancelled
         return False
 
+    # ==================== Pause / resume / stop ====================
+
+    async def control_execution(self, execution_id: UUID, action: str) -> Dict[str, Any]:
+        """Pause or resume a whole pipeline (stop is cancel_execution)."""
+        if action == "stop":
+            ok = await self.cancel_execution(execution_id)
+            return {"execution_id": str(execution_id), "action": action, "applied": ok}
+        ctx = self.active_executions.get(execution_id)
+        if ctx is None:
+            raise KeyError(f"Execution {execution_id} not found")
+        if ctx.status not in ("running", "paused", "created", "pending"):
+            raise ValueError(f"Execution is {ctx.status}; nothing to {action}")
+        state = controls.apply(execution_key(execution_id), action)
+        # Running steps that support it pause themselves; reflect that now.
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "message": "Pause requested: running steps pause where they can; no new step starts"
+            if action == "pause" else "Resume requested",
+            "level": "warning" if action == "pause" else "info",
+        })
+        return {"execution_id": str(execution_id), "action": action, "state": state}
+
+    def _find_node(self, execution_id: UUID, node_id: str):
+        ctx = self.active_executions.get(execution_id)
+        if ctx is None:
+            raise KeyError(f"Execution {execution_id} not found")
+        node = ctx.pipeline.nodes.get(node_id)
+        if node is None:
+            raise KeyError(f"Step {node_id} not found in execution {execution_id}")
+        return ctx, node
+
+    async def control_node(self, execution_id: UUID, node_id: str, action: str) -> Dict[str, Any]:
+        """
+        Pause, resume or stop one step. Data collection pauses/stops
+        cooperatively (a stopped collection keeps its documents and the
+        pipeline continues). Other steps: stop cancels a running step;
+        pause holds a step that has not started yet.
+        """
+        ctx, node = self._find_node(execution_id, node_id)
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        if status in ("completed", "failed", "cancelled", "skipped"):
+            raise ValueError(f"Step '{node.name}' is already {status}")
+        graceful = node.type.value in GRACEFUL_NODE_TYPES
+        running = self.pipeline_executor.is_node_running(execution_id, node_id)
+        if action == "stop":
+            self.pipeline_executor.stop_node(execution_id, node_id, graceful=graceful)
+            note = ("Stopping: keeping what it collected so far" if graceful and running
+                    else "Stopping" if running else "Will be skipped")
+        else:
+            controls.apply(node_key(execution_id, node_id), action)
+            if action == "pause":
+                note = ("Pausing" if graceful or not running
+                        else "This step can't pause mid-run; the pause only holds steps that haven't started")
+            else:
+                note = "Resumed"
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "node_id": node_id,
+            "message": f"{node.name}: {note}",
+            "level": "warning" if action != "resume" else "info",
+        }, job_id=str(node.job.job_id) if node.job is not None else None)
+        return {"execution_id": str(execution_id), "node_id": node_id, "action": action,
+                "running": running, "graceful": graceful, "note": note}
+
+    async def control_job(self, job_id: UUID, action: str) -> Dict[str, Any]:
+        """Pause/resume/stop the step that runs a job (or a standalone job)."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise KeyError(f"Job {job_id} not found")
+        execution_id = getattr(job, "execution_id", None)
+        node_id = getattr(job, "node_id", None)
+        if execution_id and node_id and _to_uuid(execution_id) in self.active_executions:
+            return await self.control_node(_to_uuid(execution_id), node_id, action)
+        # Standalone job (not part of a pipeline run): only cooperative control.
+        scope = step_scope(None, None, job_id)
+        controls.apply(node_key(*scope), action)
+        return {"job_id": str(job_id), "action": action}
+
+    async def control_scraper(self, job_id: UUID, scraper_id: str, action: str) -> Dict[str, Any]:
+        """Pause/resume/stop one scraper of a data collection job."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise KeyError(f"Job {job_id} not found")
+        execution_id = getattr(job, "execution_id", None)
+        scope = step_scope(execution_id, getattr(job, "node_id", None), job_id)
+        state = controls.apply(scraper_key(*scope, scraper_id), action)
+        if execution_id:
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "node_id": getattr(job, "node_id", None),
+                "message": f"Scraper {scraper_id}: {action} requested",
+                "level": "warning" if action != "resume" else "info",
+            }, job_id=str(job_id))
+        return {"job_id": str(job_id), "scraper_id": scraper_id, "action": action, "state": state}
+
     # ==================== Logs ====================
 
     async def get_execution_logs(
@@ -763,6 +980,16 @@ class PipelineOrchestrator:
             "execution_id": str(execution_id),
             "data": payload,
         }
+
+        # Keep a server-side log so the Execution Logs tab works after a
+        # page reload or for runs started from another client.
+        if payload.get("message"):
+            try:
+                node = payload.get("node_id")
+                prefix = f"[{payload['level']}]" + (f" [{node}]" if node else "")
+                await self.state_manager.append_log(_to_uuid(execution_id), f"{prefix} {payload['message']}")
+            except Exception:
+                logger.debug("Could not store execution log line", exc_info=True)
 
         logger.debug("Emitting execution update: %s", envelope)
 
@@ -836,9 +1063,23 @@ class PipelineOrchestrator:
     # ==================== Lifecycle ====================
 
     async def start(self):
+        if settings.ORCHESTRATION_BACKEND == "shared_memory":
+            from backend.core.shared_memory_orchestration.pipeline_bridge import (
+                SharedMemoryNodeDispatcher,
+            )
+
+            controls.enable_redis(settings.REDIS_URL)
+            self.node_dispatcher = SharedMemoryNodeDispatcher()
+            await self.node_dispatcher.start()
+            self.pipeline_executor.set_node_dispatcher(self.node_dispatcher)
+            logger.info("Pipeline nodes will run on shared-memory (Redis) workers")
         await self.async_executor.start()
         logger.info("Pipeline orchestrator started")
 
     async def stop(self):
         await self.async_executor.stop()
+        if self.node_dispatcher is not None:
+            self.pipeline_executor.set_node_dispatcher(None)
+            await self.node_dispatcher.stop()
+            self.node_dispatcher = None
         logger.info("Pipeline orchestrator stopped")

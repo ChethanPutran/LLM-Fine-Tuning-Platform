@@ -1,0 +1,389 @@
+"""
+Train or fine-tune a language model on a text dataset, on CPU or GPU.
+
+    objective "causal"  next-token prediction (GPT-style; can generate text)
+    objective "masked"  masked-token prediction (BERT-style encoders)
+
+    init "pretrained"   start from a Hugging Face model name or local model dir
+    init "scratch"      build a small model from a config, using a tokenizer
+                        from the tokenization stage (or the base model's)
+
+    strategy "full"     update all weights
+    strategy "lora"     train low-rank adapters (peft), merged before saving
+
+Progress, pause and stop go through a `RunHooks` object so the caller (the
+pipeline handler) can report live metrics and honour user controls.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .corpus import load_texts, resolve_split
+
+CAUSAL_TYPES = {"gpt", "gpt2", "causal", "llama", "opt", "generation", "clm"}
+MASKED_TYPES = {"bert", "roberta", "distilbert", "masked", "mlm", "encoder"}
+DEFAULT_CAUSAL_MODEL = "distilgpt2"
+DEFAULT_MASKED_MODEL = "distilbert-base-uncased"
+
+
+class TrainingStopped(Exception):
+    """Raised when the user stops a run before any checkpoint was useful."""
+
+
+@dataclass
+class RunHooks:
+    """Callbacks from the training loop (all optional, called from the training thread)."""
+
+    report: Callable[[float, str, dict[str, Any]], None] = lambda p, m, metrics: None
+    control: Callable[[], str | None] = lambda: None  # "paused" | "stopped" | None
+
+
+@dataclass
+class LMTrainingParams:
+    dataset_path: str
+    output_dir: str
+    objective: str = "causal"  # causal | masked
+    init: str = "pretrained"  # pretrained | scratch
+    model_name: str = ""  # HF id or local dir (pretrained), or tokenizer source (scratch)
+    tokenizer_path: str | None = None  # tokenizer stage output (scratch, or override)
+    strategy: str = "full"  # full | lora
+    # scratch model size (GPT-2 / BERT config)
+    n_layer: int = 2
+    n_head: int = 4
+    n_embd: int = 128
+    # optimisation
+    learning_rate: float = 5e-4
+    num_epochs: float = 1.0
+    max_steps: int = 200  # 0 = no cap (epochs decide)
+    batch_size: int = 8
+    gradient_accumulation_steps: int = 1
+    max_length: int = 128
+    weight_decay: float = 0.0
+    warmup_ratio: float = 0.05
+    seed: int = 42
+    # lora
+    lora_r: int = 8
+    lora_alpha: int = 16
+    lora_dropout: float = 0.05
+    lora_target_modules: list[str] | None = None
+    # data
+    text_field: str | None = None
+    validation_split: float = 0.1  # used when the dataset has no validation file
+    sample_prompts: list[str] = field(default_factory=list)
+    device: str = "auto"  # auto | cpu | cuda
+
+
+def objective_for(model_type: str | None, task_type: str | None = None) -> str:
+    t = (model_type or "").lower()
+    task = (task_type or "").lower()
+    if t in MASKED_TYPES or task in {"masked", "mlm", "fill_mask"}:
+        return "masked"
+    return "causal"
+
+
+def _lora_targets(model) -> list[str]:
+    """Attention/MLP projection names present in this model (works for GPT-2, LLaMA, BERT...)."""
+    import torch.nn as nn
+
+    try:
+        from transformers.pytorch_utils import Conv1D
+
+        linear_types = (nn.Linear, Conv1D)
+    except Exception:
+        linear_types = (nn.Linear,)
+    preferred = ["c_attn", "q_proj", "k_proj", "v_proj", "o_proj", "query", "key", "value", "q_lin", "v_lin"]
+    names = {n.split(".")[-1] for n, m in model.named_modules() if isinstance(m, linear_types)}
+    found = [p for p in preferred if p in names]
+    if found:
+        return found
+    # fall back to every linear layer except the output head
+    return sorted(n for n in names if n not in {"lm_head", "classifier", "cls", "pooler"})[:8]
+
+
+def _param_count(model) -> dict[str, int]:
+    total = sum(p.numel() for p in model.parameters())
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    return {"total": total, "trainable": trainable}
+
+
+def _load_tokenizer(params: LMTrainingParams):
+    from transformers import AutoTokenizer
+
+    source = (
+        params.tokenizer_path
+        or params.model_name
+        or (DEFAULT_MASKED_MODEL if params.objective == "masked" else DEFAULT_CAUSAL_MODEL)
+    )
+    tok = AutoTokenizer.from_pretrained(source)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token or tok.unk_token
+    if params.objective == "masked" and tok.mask_token is None:
+        raise ValueError(f"Tokenizer {source!r} has no mask token; masked LM needs a WordPiece/BERT tokenizer")
+    return tok, source
+
+
+def _build_model(params: LMTrainingParams, tok):
+    import torch
+    from transformers import AutoModelForCausalLM, AutoModelForMaskedLM, BertConfig, GPT2Config
+
+    auto = AutoModelForMaskedLM if params.objective == "masked" else AutoModelForCausalLM
+    if params.init == "scratch":
+        vocab = len(tok)
+        if params.objective == "masked":
+            cfg = BertConfig(
+                vocab_size=vocab,
+                hidden_size=params.n_embd,
+                num_hidden_layers=params.n_layer,
+                num_attention_heads=params.n_head,
+                intermediate_size=params.n_embd * 4,
+                max_position_embeddings=max(512, params.max_length),
+                pad_token_id=tok.pad_token_id,
+            )
+        else:
+            cfg = GPT2Config(
+                vocab_size=vocab,
+                n_positions=max(256, params.max_length),
+                n_embd=params.n_embd,
+                n_layer=params.n_layer,
+                n_head=params.n_head,
+                bos_token_id=tok.bos_token_id if tok.bos_token_id is not None else tok.eos_token_id,
+                eos_token_id=tok.eos_token_id,
+                pad_token_id=tok.pad_token_id,
+            )
+        torch.manual_seed(params.seed)
+        return auto.from_config(cfg), "scratch"
+    source = params.model_name or (DEFAULT_MASKED_MODEL if params.objective == "masked" else DEFAULT_CAUSAL_MODEL)
+    try:
+        model = auto.from_pretrained(source)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Could not load model {source!r} for {params.objective} LM: {exc}") from exc
+    if len(tok) > model.get_input_embeddings().num_embeddings:
+        model.resize_token_embeddings(len(tok))
+    return model, source
+
+
+def _tokenized_dataset(texts: list[str], tok, max_length: int, objective: str):
+    """Concatenate texts and cut into fixed blocks (standard LM packing)."""
+    from datasets import Dataset
+
+    sep = [tok.eos_token_id] if (objective == "causal" and tok.eos_token_id is not None) else []
+    ids: list[int] = []
+    for t in texts:
+        enc = tok(t, add_special_tokens=objective == "masked", truncation=False)["input_ids"]
+        ids.extend(enc + sep)
+    block = max_length
+    n_blocks = len(ids) // block
+    if n_blocks == 0 and ids:
+        ids = ids + [tok.pad_token_id] * (block - len(ids))
+        n_blocks = 1
+    blocks = [ids[i * block : (i + 1) * block] for i in range(n_blocks)]
+    return Dataset.from_dict({"input_ids": blocks, "attention_mask": [[1] * block for _ in blocks]}), len(ids)
+
+
+def generate_samples(model, tok, prompts: list[str], max_new_tokens: int = 40) -> list[dict[str, str]]:
+    import torch
+
+    out = []
+    model.eval()
+    for prompt in prompts[:3]:
+        enc = tok(prompt, return_tensors="pt").to(model.device)
+        with torch.no_grad():
+            gen = model.generate(
+                **enc,
+                max_new_tokens=max_new_tokens,
+                do_sample=True,
+                top_p=0.9,
+                temperature=0.8,
+                repetition_penalty=1.3,
+                no_repeat_ngram_size=3,
+                pad_token_id=tok.pad_token_id,
+            )
+        out.append({"prompt": prompt, "output": tok.decode(gen[0], skip_special_tokens=True)})
+    return out
+
+
+def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None) -> dict[str, Any]:
+    import torch
+    from transformers import DataCollatorForLanguageModeling, Trainer, TrainerCallback, TrainingArguments, set_seed
+
+    hooks = hooks or RunHooks()
+    set_seed(params.seed)
+    out_dir = Path(params.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    use_cpu = params.device == "cpu" or (params.device == "auto" and not torch.cuda.is_available())
+
+    hooks.report(2, "Loading dataset", {})
+    train_texts = load_texts(params.dataset_path, split="train", field=params.text_field, min_chars=20)
+    val_texts: list[str] = []
+    if resolve_split(params.dataset_path, "validation"):
+        val_texts = load_texts(params.dataset_path, split="validation", field=params.text_field, min_chars=20)
+    if not train_texts:
+        raise ValueError(f"No training text in {params.dataset_path}")
+    if not val_texts and params.validation_split > 0 and len(train_texts) >= 5:
+        n_val = max(1, int(len(train_texts) * params.validation_split))
+        val_texts, train_texts = train_texts[:n_val], train_texts[n_val:]
+
+    hooks.report(5, "Loading tokenizer and model", {})
+    tok, tok_source = _load_tokenizer(params)
+    model, model_source = _build_model(params, tok)
+
+    lora_info = None
+    if params.strategy == "lora":
+        from peft import LoraConfig, TaskType, get_peft_model
+
+        targets = params.lora_target_modules or _lora_targets(model)
+        task = TaskType.CAUSAL_LM if params.objective == "causal" else TaskType.FEATURE_EXTRACTION
+        lcfg = LoraConfig(
+            r=params.lora_r,
+            lora_alpha=params.lora_alpha,
+            lora_dropout=params.lora_dropout,
+            target_modules=targets,
+            task_type=task,
+            fan_in_fan_out=any(t == "c_attn" for t in targets),
+        )
+        model = get_peft_model(model, lcfg)
+        lora_info = {"target_modules": targets, "r": params.lora_r, "alpha": params.lora_alpha}
+    counts = _param_count(model)
+
+    hooks.report(8, f"Tokenizing {len(train_texts)} train / {len(val_texts)} validation texts", {})
+    train_ds, train_tokens = _tokenized_dataset(train_texts, tok, params.max_length, params.objective)
+    val_ds, _ = _tokenized_dataset(val_texts, tok, params.max_length, params.objective) if val_texts else (None, 0)
+    collator = DataCollatorForLanguageModeling(tok, mlm=params.objective == "masked", mlm_probability=0.15)
+
+    steps_per_epoch = max(1, math.ceil(len(train_ds) / (params.batch_size * params.gradient_accumulation_steps)))
+    planned = math.ceil(steps_per_epoch * params.num_epochs)
+    max_steps = min(planned, params.max_steps) if params.max_steps and params.max_steps > 0 else planned
+    eval_every = max(1, max_steps // 5)
+
+    history: list[dict[str, Any]] = []
+    state = {"stopped": False, "paused_seconds": 0.0}
+
+    class Live(TrainerCallback):
+        def _wait_if_paused(self, control):
+            signal = hooks.control()
+            if signal == "stopped":
+                state["stopped"] = True
+                control.should_training_stop = True
+                return
+            if signal == "paused":
+                t0 = time.time()
+                hooks.report(None, "Training paused", {})
+                while signal == "paused":
+                    time.sleep(0.5)
+                    signal = hooks.control()
+                state["paused_seconds"] += time.time() - t0
+                if signal == "stopped":
+                    state["stopped"] = True
+                    control.should_training_stop = True
+                else:
+                    hooks.report(None, "Training resumed", {})
+
+        def on_step_end(self, args, st, control, **kw):
+            self._wait_if_paused(control)
+
+        def on_log(self, args, st, control, logs=None, **kw):
+            logs = dict(logs or {})
+            entry = {"step": st.global_step, **{k: round(v, 4) if isinstance(v, float) else v for k, v in logs.items()}}
+            if "eval_loss" in logs:
+                entry["eval_perplexity"] = round(math.exp(min(20, logs["eval_loss"])), 2)
+            history.append(entry)
+            pct = 10 + 80 * st.global_step / max(1, st.max_steps)
+            msg = f"Step {st.global_step}/{st.max_steps}"
+            if "loss" in logs:
+                msg += f" · loss {logs['loss']:.3f}"
+            if "eval_loss" in logs:
+                msg += f" · eval loss {logs['eval_loss']:.3f} (ppl {entry['eval_perplexity']})"
+            hooks.report(pct, msg, {"step": st.global_step, "max_steps": st.max_steps, "last": entry})
+
+    args = TrainingArguments(
+        output_dir=str(out_dir / "checkpoints"),
+        per_device_train_batch_size=params.batch_size,
+        per_device_eval_batch_size=params.batch_size,
+        gradient_accumulation_steps=params.gradient_accumulation_steps,
+        learning_rate=params.learning_rate,
+        weight_decay=params.weight_decay,
+        warmup_steps=int(max_steps * params.warmup_ratio),
+        num_train_epochs=params.num_epochs,
+        max_steps=max_steps,
+        logging_steps=max(1, min(10, max_steps // 20 or 1)),
+        eval_strategy="steps" if val_ds is not None else "no",
+        eval_steps=eval_every,
+        save_strategy="no",
+        report_to=[],
+        use_cpu=use_cpu,
+        seed=params.seed,
+        dataloader_num_workers=0,
+        disable_tqdm=True,
+    )
+    trainer = Trainer(
+        model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds, data_collator=collator, callbacks=[Live()]
+    )
+
+    hooks.report(
+        10,
+        f"Training {model_source} ({counts['trainable']:,} trainable of {counts['total']:,} "
+        f"params) for {max_steps} steps on {'CPU' if use_cpu else 'GPU'}",
+        {},
+    )
+    started = time.time()
+    train_out = trainer.train()
+    train_seconds = time.time() - started - state["paused_seconds"]
+
+    metrics: dict[str, Any] = {
+        "train_loss": round(train_out.training_loss, 4),
+        "steps": trainer.state.global_step,
+        "train_seconds": round(train_seconds, 1),
+        "train_tokens": train_tokens,
+    }
+    if val_ds is not None:
+        hooks.report(92, "Evaluating on the validation split", {})
+        ev = trainer.evaluate()
+        metrics["eval_loss"] = round(ev["eval_loss"], 4)
+        metrics["eval_perplexity"] = round(math.exp(min(20, ev["eval_loss"])), 2)
+
+    hooks.report(95, "Saving model", {})
+    model = trainer.model
+    if lora_info is not None:
+        adapter_dir = out_dir / "lora_adapter"
+        model.save_pretrained(str(adapter_dir))
+        model = model.merge_and_unload()
+        lora_info["adapter_path"] = str(adapter_dir)
+    model.save_pretrained(str(out_dir), safe_serialization=True)
+    tok.save_pretrained(str(out_dir))
+
+    samples: list[dict[str, str]] = []
+    if params.objective == "causal":
+        prompts = params.sample_prompts or [" ".join(train_texts[0].split()[:6])]
+        try:
+            samples = generate_samples(model, tok, prompts)
+        except Exception as exc:  # generation is a nice-to-have
+            samples = [{"prompt": prompts[0], "output": f"(generation failed: {exc})"}]
+
+    summary = {
+        "model_path": str(out_dir),
+        "output_path": str(out_dir),
+        "objective": params.objective,
+        "init": params.init,
+        "base_model": model_source,
+        "tokenizer": tok_source,
+        "strategy": params.strategy,
+        "lora": lora_info,
+        "parameters": counts,
+        "metrics": metrics,
+        "stopped_early": state["stopped"],
+        "history": history[-200:],
+        "samples": samples,
+        "params": {k: v for k, v in asdict(params).items() if k not in ("sample_prompts",)},
+    }
+    (out_dir / "training_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+    import shutil
+
+    shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
+    return summary

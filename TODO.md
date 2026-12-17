@@ -1,0 +1,71 @@
+# TODO: planned work and improvements
+
+Planned work that is not a defect. Defects and debt are tracked in
+[`docs/design/ISSUES.md`](docs/design/ISSUES.md). The long-term plan and phases are in
+[`docs/design/d19-mvp-and-roadmap.md`](docs/design/d19-mvp-and-roadmap.md).
+
+Rules:
+- Tick an item (`[x]`) when it is done, with the commit or PR, and remove it at the next clean-up. Done items don't
+  pile up here.
+- Link the design document or `ISS-NNNN` an item comes from. A code comment `TODO` must point to an item here or to an
+  issue.
+
+## Owner actions (repository settings, not code)
+- [ ] Rotate every credential in `backend/.env` (ISS-0014).
+- [ ] Turn on GitHub private vulnerability reporting (Settings → Code security). `SECURITY.md` and the conduct
+  reporting rely on it.
+- [ ] Branch ruleset on `main`: require these checks: `commits`, `pr-title`, `pr-body`, `ruff`, `tests` (backend),
+  `lint-build` (frontend) and `build` (docker). Allow squash merges only. Leave `mypy` advisory until its baseline is stable
+  on CI.
+- [ ] Each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
+
+## Verify recent changes
+- [ ] Build the new backend image and run `docker compose up --build` end to end (ISS-0017): UI, API, coordinator and
+  two workers sharing `../var`.
+- [ ] Run the full pipeline once on a GPU machine (training, fine-tuning, optimization, Docker deploy with a CUDA base
+  image).
+
+## CI/CD
+- [ ] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
+  `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme.
+- [ ] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
+  Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
+- [ ] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
+  `backend/Dockerfile`.
+- [ ] Make the `mypy` job blocking once its baseline is stable on CI.
+- [ ] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL).
+- [ ] Burn down the lint baselines (`scripts/lint_baseline/`), starting with the files added on this branch
+  (`core/lm/*`: missing annotations and docstrings).
+
+## Training (d13)
+- [ ] Wire optimizer, scheduler, gradient clipping, mixed precision, checkpointing and early stopping into
+  `core/lm/trainer.py` (ISS-0002).
+- [ ] Live loss and metric charts in the Pipeline Runs tab (the stage reporter already sends metrics).
+- [ ] Resume a stopped training step from its last checkpoint.
+
+## Data (d11)
+- [ ] Test split in preprocessing (ISS-0013).
+- [ ] Dataset upload screen (the `POST /preprocessing/upload` endpoint exists).
+- [ ] Import from the Hugging Face Hub as a data-collection source.
+- [ ] Show `stats.json` (document counts, duplicates removed, lengths) in the step details.
+
+## Evaluation and deployment (d07, d18)
+- [ ] Batch inference stage (run a deployed or stored model over a dataset).
+- [ ] Export stage: `torch.export` / ONNX (ISS-0006).
+- [ ] Cloud and Kubernetes deployment targets, which are listed as "coming soon" in the catalog (`PLANNED_TARGETS`).
+
+## Platform foundations (d19 phase 0)
+- [ ] Postgres run and artifact store (ISS-0004).
+- [ ] Authentication and project roles (ISS-0001).
+- [ ] Object storage (MinIO locally) behind an artifact store interface.
+- [ ] Decide on the legacy packages (ISS-0007, ISS-0008).
+
+## Model Studio MVP (d09, d10, d12; d19 phase 1)
+- [ ] MGIR schema and validator with shape inference for the first component set (MLP, CNN, RNN, attention, norms,
+  activations, losses).
+- [ ] Canvas page on `@xyflow/react` with a palette, an inspector and shape badges on edges.
+- [ ] PyTorch code generation from MGIR, plus a "train this graph" path through the existing training stage.
+
+## Frontend
+- [ ] Code-split the bundle (ISS-0010).
+- [ ] Fix the lint errors that predate the current work (ISS-0009).

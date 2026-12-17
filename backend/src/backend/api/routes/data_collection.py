@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import Field
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Literal, Optional
 import logging
 
 from backend.dependencies.controller import get_data_collection_controller
@@ -96,17 +96,21 @@ async def remove_collection_job(
 
 
 @router.get("/sources", response_model=ListResourcesResponse)
-async def get_available_sources(
-):
-    """Get available data sources"""
+async def get_available_sources():
+    """Scrapers that can run together in one data collection job."""
+    from backend.core.data_collection.sources import SCRAPER_CLASSES
 
+    descriptions = {
+        "wikipedia": "Wikipedia articles (plain text)",
+        "arxiv": "arXiv paper titles and abstracts",
+        "web": "Web pages cited by Wikipedia on the topic, crawled up to max_depth",
+        "gutenberg": "Full public-domain books from Project Gutenberg",
+        "openlibrary": "Book descriptions from Open Library",
+    }
     return ListResourcesResponse(
         items=[
-            {"name": "web", "description": "Web scraping"},
-            {"name": "books", "description": "Book collection"},
-            {"name": "news", "description": "News articles"},
-            {"name": "academic", "description": "Academic papers"},
-            {"name": "social_media", "description": "Social media posts"}
+            {"name": name, "kind": cls.kind, "label": cls.name, "description": descriptions.get(name, "")}
+            for name, cls in SCRAPER_CLASSES.items()
         ],
         user_id=None,
         status="success",
@@ -114,6 +118,26 @@ async def get_available_sources(
         error=None,
         tags=[]
     )
+
+
+@router.get("/progress/{job_id}")
+async def get_collection_progress(
+    job_id: str,
+    controller: DataCollectionController = Depends(get_data_collection_controller),
+) -> Dict[str, Any]:
+    """Latest live status of every scraper in a collection job."""
+    try:
+        job = controller._get_job(UUID(job_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid job ID")
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {
+        "job_id": job_id,
+        "status": getattr(job.status, "value", job.status),
+        "progress": job.progress,
+        "collection": job.metadata.get("collection_status"),
+    }
 
 
 @router.get("/jobs", response_model=ListJobsResponse)
@@ -156,3 +180,21 @@ async def get_collection_statistics(
     except Exception as e:
         logger.error(f"Failed to get collection statistics: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/jobs/{job_id}/scrapers/{scraper_id}/{action}")
+async def control_scraper(
+    job_id: UUID,
+    scraper_id: str,
+    action: Literal["pause", "resume", "stop"],
+) -> Dict[str, Any]:
+    """
+    Pause, resume or stop one scraper of a running collection. A stopped
+    scraper keeps the documents it collected; its unused share of the limit
+    goes to the other scrapers.
+    """
+    from backend.dependencies.controller import get_orchestrator
+
+    try:
+        return await get_orchestrator().control_scraper(job_id, scraper_id, action)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip("'\""))

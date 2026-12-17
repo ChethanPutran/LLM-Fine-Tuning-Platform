@@ -87,11 +87,23 @@ class WebSocketService {
     });
   }
 
-  buildWebSocketUrl(executionId, jobId, clientId) {
+  // Backend origin for WebSockets: VITE_WS_URL, else the origin of
+  // VITE_API_URL (the backend usually runs on another port than the UI),
+  // else the page's own origin.
+  getWebSocketBase() {
+    const explicit = import.meta.env.VITE_WS_URL;
+    if (explicit) return explicit.replace(/\/+$/, '').replace(/\/ws$/, '');
+    const api = import.meta.env.VITE_API_URL;
+    if (api && /^https?:\/\//.test(api)) {
+      const url = new URL(api);
+      return `${url.protocol === 'https:' ? 'wss:' : 'ws:'}//${url.host}`;
+    }
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.hostname;
-    const port = window.location.port ? `:${window.location.port}` : '';
-    
+    return `${protocol}//${window.location.host}`;
+  }
+
+  buildWebSocketUrl(executionId, jobId, clientId) {
+
     let endpoint;
     if (executionId) {
       endpoint = `/ws/executions/${executionId}`;
@@ -101,7 +113,7 @@ class WebSocketService {
       endpoint = `/ws/client/${clientId || this.clientId}`;
     }
     
-    return `${protocol}//${host}${port}${endpoint}`;
+    return `${this.getWebSocketBase()}${endpoint}`;
   }
 
   attemptReconnect(options) {
@@ -152,6 +164,10 @@ class WebSocketService {
       case 'job_update':
         this.dispatchEvent('job_update', data.data);
         this.dispatchEvent(`job_${data.job_id}_update`, data.data);
+        break;
+      case 'collection_progress':
+        // Full envelope: { job_id, execution_id, node_id, data: snapshot }
+        this.dispatchEvent('collection_progress', data);
         break;
       case 'pong':
         this.dispatchEvent('pong', data);

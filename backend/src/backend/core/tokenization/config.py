@@ -25,7 +25,11 @@ class TokenizationModelConfig(BaseModel):
 class TokenizationConfig(BaseModel):
     """Tokenization configuration model"""
     tokenizer_type: str = Field(default="bpe", description="Type of tokenizer to train (bpe, wordpiece, unigram)")
-    vocab_size: int = Field(default=32000, ge=1000, le=100000, description="Vocabulary size for the tokenizer")
+    vocab_size: int = Field(default=8000, ge=100, le=200000, description="Vocabulary size for the tokenizer")
+    min_frequency: int = Field(default=2, ge=1, description="Minimum pair frequency for BPE/WordPiece merges")
+    lowercase: bool = Field(default=False, description="Lowercase text before tokenizing")
+    text_field: str = Field(default="", description="Field holding the text (default: content/text)")
+    output_path: str = Field(default="", description="Where to save the tokenizer (default: MODEL_STORAGE_PATH/tokenizers/<job id>)")
     dataset_path: str = Field(default="", description="Path to the dataset for training the tokenizer")
     tokenizer_path: Optional[str] = Field(default=None)
     default_tokens: DefaultTokens = Field(default_factory=DefaultTokens, description="Default tokens for the tokenizer")

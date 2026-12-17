@@ -62,6 +62,14 @@ async def run_worker(worker_id: str) -> None:
     await worker.start()
 
 
+async def run_pipeline_worker(worker_id: str) -> None:
+    from .pipeline_bridge import build_pipeline_worker
+
+    store = SharedMemoryStore()
+    worker = build_pipeline_worker(store=store, worker_id=worker_id or socket.gethostname())
+    await worker.start()
+
+
 async def submit_demo_task() -> None:
     store = SharedMemoryStore()
     coordinator = DistributedOrchestrationCoordinator(store=store)
@@ -80,7 +88,7 @@ async def submit_demo_task() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Shared-memory orchestration runtime")
-    parser.add_argument("mode", choices=["coordinator", "worker", "submit-demo"], help="Runtime mode")
+    parser.add_argument("mode", choices=["coordinator", "worker", "pipeline-worker", "submit-demo"], help="Runtime mode")
     parser.add_argument("--worker-id", default=None, help="Worker identifier")
     args = parser.parse_args()
 
@@ -88,6 +96,8 @@ def main() -> None:
         asyncio.run(run_coordinator())
     elif args.mode == "worker":
         asyncio.run(run_worker(args.worker_id))
+    elif args.mode == "pipeline-worker":
+        asyncio.run(run_pipeline_worker(args.worker_id))
     else:
         asyncio.run(submit_demo_task())
 

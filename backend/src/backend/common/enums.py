@@ -85,6 +85,7 @@ class NodeStatus(Enum):
     FAILED = "failed"
     SKIPPED = "skipped"
     RETRYING = "retrying"
+    CANCELLED = "cancelled"
 
 class ExecutionStatus(Enum):
     CREATED = "created"
@@ -104,6 +105,8 @@ class ExecutionEvent(Enum):
     PIPELINE_STARTED = "pipeline_started"
     PIPELINE_COMPLETED = "pipeline_completed"
     PIPELINE_FAILED = "pipeline_failed"
+    PIPELINE_PAUSED = "pipeline_paused"
+    PIPELINE_RESUMED = "pipeline_resumed"
     DEPLOYMENT_STARTED = "deployment_started"
     DEPLOYMENT_COMPLETED = "deployment_completed"
     DATA_INGESTION_COMPLETED = "data_ingestion_completed"

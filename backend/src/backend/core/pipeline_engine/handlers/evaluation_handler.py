@@ -1,44 +1,44 @@
-"""
-Handler for evaluation nodes.
-"""
+# backend/core/pipeline_engine/handlers/evaluation_handler.py
+"""Evaluate a language model on a dataset: loss, perplexity, token accuracy, samples."""
 
+import json
+import logging
+from pathlib import Path
 from typing import Any, Dict
 
-from backend.core.evaluation.eval import LLMEvaluation
+from backend.common.job_models import EvaluationJob
+from backend.core.config import settings
+from backend.core.lm.evaluate import evaluate_language_model
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+
+logger = logging.getLogger(__name__)
 
 
 class EvaluationHandler(BaseHandler):
-    """Execute lightweight evaluation from node/job configuration."""
-
-    async def execute(self, job) -> Dict[str, Any]:
+    async def execute(self, job: EvaluationJob) -> Dict[str, Any]:
         await self._mark_started(job)
-
+        c = job.config
+        p = c.additional_params or {}
         try:
-            config = getattr(job, "config", {}) or {}
-            if hasattr(config, "model_dump"):
-                config = config.model_dump()
-
-            node_config = getattr(job, "metadata", {}).get("node_config", {})
-            if isinstance(node_config, dict):
-                config = {**config, **node_config}
-
-            predictions = config.get("predictions", [])
-            references = config.get("references", [])
-            evaluator = LLMEvaluation()
-
-            metrics: Dict[str, Any] = {}
-            if predictions and references:
-                metrics = evaluator.traditional_metrics(predictions, references)
-
-            result = {
-                "success": True,
-                "metrics": metrics,
-                "message": "Evaluation completed" if metrics else "Evaluation node completed without prediction/reference inputs",
-            }
-
+            if not c.model_path or not c.dataset_path:
+                raise ValueError("Evaluation needs a model and a dataset: connect upstream steps or set them")
+            result = await self._run_with_progress(
+                job, lambda report: evaluate_language_model(
+                    c.model_path, c.dataset_path, max_length=int(p.get("max_length", 128)),
+                    batch_size=int(p.get("batch_size", 8)), max_batches=int(p.get("max_batches", 50)),
+                    prompts=p.get("prompts") or None, report=lambda pr, m: report(pr, m)))
+            report_dir = Path(settings.DATA_STORAGE_PATH) / "evaluations"
+            report_dir.mkdir(parents=True, exist_ok=True)
+            report_path = (report_dir / f"{job.job_id}.json").resolve()
+            report_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            mt = result["metrics"]
+            result.update({"success": True, "report_path": str(report_path),
+                           "summary": f"perplexity {mt['perplexity']}, token accuracy {mt['token_accuracy']}"})
+            c.evaluation_results = mt
+            job.result = result
             await self._mark_completed(job, result)
             return result
-        except Exception as exc:
-            await self._mark_failed(job, str(exc))
+        except Exception as e:
+            logger.error("Evaluation failed: %s", e)
+            await self._mark_failed(job, str(e))
             raise

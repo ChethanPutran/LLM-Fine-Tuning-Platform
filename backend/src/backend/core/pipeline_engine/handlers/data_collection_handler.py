@@ -1,112 +1,92 @@
-# app/core/pipeline_engine/handlers/data_collection_handler.py
+# backend/core/pipeline_engine/handlers/data_collection_handler.py
 
-from typing import Dict, Any
 import logging
+from pathlib import Path
+from typing import Any, Dict
 
 from backend.common.job_models import DataCollectionJob
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.data_collection import ScraperFactory
 from backend.core.config import settings
+from backend.core.data_collection.collector import MultiSourceCollector, save_documents
+from backend.core.pipeline_engine.control import controls, step_scope
+from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 
+PREVIEW_DOCUMENTS = 10
+PREVIEW_CHARS = 500
+
 
 class DataCollectionHandler(BaseHandler):
-    """Handler for data collection jobs"""
-    
-    async def get_job_config(self, source: str, scraper_config: Dict[str, Any]) -> Dict[str, Any]:
-        if source == 'web':
-            scraper_config = {
-                "num_workers": scraper_config.get("num_workers", 4),
-                "rate_limit": scraper_config.get("rate_limit", 1),
-                "timeout": scraper_config.get("timeout", 10),
-                "search_engine": scraper_config.get("search_engine", "wikipedia"),
-
-            }
-        elif source == 'social_media':
-            scraper_config = {
-                "num_workers": scraper_config.get("num_workers", 4),
-                "rate_limit": scraper_config.get("rate_limit", 1),
-                "timeout": scraper_config.get("timeout", 10),
-                "platform": scraper_config.get("platform", "twitter"),
-            }
-        elif source == 'api':
-            scraper_config = {
-                "num_workers": scraper_config.get("num_workers", 4),
-                "rate_limit": scraper_config.get("rate_limit", 1),
-                "timeout": scraper_config.get("timeout", 10),
-                "api_endpoint": scraper_config.get("api_endpoint"),
-                "api_key": scraper_config.get("api_key"),
-            }
-        elif source == 'file':
-            scraper_config = {
-                "file_path": scraper_config.get("file_path"),
-                "file_type": scraper_config.get("file_type", "csv"),
-            }
-        else:
-            scraper_config = {
-                "num_workers": scraper_config.get("num_workers", 4),
-                "rate_limit": scraper_config.get("rate_limit", 1),
-                "timeout": scraper_config.get("timeout", 10),
-            }
-        return scraper_config
+    """
+    Runs several scrapers at once for the job's topic and streams their live
+    status (state, current activity, documents collected) to the UI as
+    `collection_progress` WebSocket messages.
+    """
 
     async def execute(self, job: DataCollectionJob) -> Dict[str, Any]:
-        """Execute data collection"""
-        
         await self._mark_started(job)
-        
+        config = job.config
+        job_id = str(job.job_id)
+        execution_id = str(job.execution_id) if job.execution_id else None
+        node_id = job.node_id
+
+        async def publish(snapshot: Dict[str, Any]) -> None:
+            job.progress = snapshot["progress"]
+            job.metadata["collection_status"] = snapshot
+            await self._broadcast({
+                "type": "collection_progress",
+                "job_id": job_id,
+                "execution_id": execution_id,
+                "node_id": node_id,
+                "data": snapshot,
+            })
+
         try:
-            config = job.config
-            scraper_config = config.scraper_config 
-            # scraper_config = await self.get_job_config(config.source, scraper_config)
-            
-            await self._update_progress(job.job_id, 10, "Initializing crawler")
-            
-            # Get scraper
-            scraper = ScraperFactory.get_scraper(config.source, scraper_config)
-            
-            await self._update_progress(job.job_id, 30, f"Scraping {config.topic} from {config.source}")
-            
-            # Start scraping
-            await scraper.scrape(config.topic, num_workers=scraper_config.num_workers, save=False)
-            
-            await self._update_progress(job.job_id, 80, f"Saving {len(scraper.documents)} documents")
-            
-            # Save documents
-            output_path = f"{settings.DATA_STORAGE_PATH}/raw/{job.job_id}.json"
+            scope_exec, scope_node = step_scope(execution_id, node_id, job_id)
 
-            await scraper.save_documents(output_path)
-            
-            documents = [{
-                    "id": str(doc.id),
-                    "content": f"{doc.content[:1000]}...",  # Clean truncation
-                    "metadata": doc.metadata,
-                    "source": getattr(doc, 'source', 'web'), # Safe access
-                    "timestamp": doc.timestamp.isoformat() if hasattr(doc.timestamp, 'isoformat') else str(doc.timestamp)
-                } 
-                for doc in scraper.documents]
-            
+            def control(scraper_id):
+                if scraper_id is None:
+                    return controls.node_state(scope_exec, scope_node)
+                return controls.scraper_state(scope_exec, scope_node, scraper_id)
 
-            result = {
+            collector = MultiSourceCollector(config, on_snapshot=publish, control=control)
+            result = await collector.run()
+
+            if not result.documents:
+                errors = "; ".join(
+                    f"{s['source']}: {s['last_error'] or s['state']}" for s in result.per_source
+                )
+                raise RuntimeError(f"No documents collected for '{config.topic}' ({errors})")
+
+            output_path = (Path(settings.DATA_STORAGE_PATH) / "raw" / f"{job_id}.json").resolve()
+            save_documents(result.documents, output_path)
+
+            result_payload = {
                 "success": True,
-                "count": len(scraper.documents),
-                "output_path": output_path,
-                "source": config.source,
+                "count": len(result.documents),
+                "output_path": str(output_path),
                 "topic": config.topic,
-                "scraper_config": scraper_config,
-                 "documents": documents
+                "source": ",".join(collector.sources),
+                "sources": result.per_source,
+                "total_characters": result.snapshot["total_characters"],
+                "elapsed_seconds": result.snapshot["elapsed_seconds"],
+                "documents": [
+                    {
+                        "id": d.id,
+                        "source": d.source,
+                        "title": d.metadata.get("title"),
+                        "url": d.metadata.get("url"),
+                        "characters": len(d.content),
+                        "content": d.content[:PREVIEW_CHARS],
+                    }
+                    for d in result.documents[:PREVIEW_DOCUMENTS]
+                ],
             }
-            
-            
-            # Update job with results
-            job.result = result
-            
-            await self._mark_completed(job.job_id, result)
-            
-            return result
-            
+            job.result = result_payload
+            await self._mark_completed(job, result_payload)
+            return result_payload
+
         except Exception as e:
-            logger.error(f"Data collection failed: {e}")
-            await self._mark_failed(job.job_id, str(e))
+            logger.error("Data collection failed: %s", e)
+            await self._mark_failed(job, str(e))
             raise

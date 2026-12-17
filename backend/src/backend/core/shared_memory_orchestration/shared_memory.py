@@ -26,7 +26,8 @@ class SharedMemoryStore:
     consumer_group = "shared-memory-workers"
 
     def __init__(self, redis_url: Optional[str] = None):
-        self.redis = Redis.from_url(redis_url or settings.REDIS_URL, decode_responses=True)
+        self.redis_url = redis_url or settings.REDIS_URL
+        self.redis = Redis.from_url(self.redis_url, decode_responses=True)
         self._connected = False
 
     async def ping(self) -> None:
@@ -42,7 +43,7 @@ class SharedMemoryStore:
 
     async def close(self) -> None:
         if self._connected:
-            await self.redis.close()
+            await self.redis.aclose()
             self._connected = False
 
     async def record_event(self, event: OrchestrationEvent) -> None:
@@ -106,10 +107,22 @@ class SharedMemoryStore:
             count=count,
         )
 
-        if isinstance(response, tuple) and len(response) >= 2:
+        # redis-py returns [next_start_id, messages, deleted_ids] (a list).
+        if isinstance(response, (list, tuple)) and len(response) >= 2:
             messages = response[1]
             return self._normalize_stream_entries([(self.task_stream_name, messages)])
         return []
+
+    async def renew_lease(self, consumer_name: str, message_id: str) -> None:
+        """Reset the message's idle time so other workers do not reclaim it."""
+        await self.redis.xclaim(
+            self.task_stream_name,
+            self.consumer_group,
+            consumer_name,
+            min_idle_time=0,
+            message_ids=[message_id],
+            justid=True,
+        )
 
     async def acknowledge_task(self, message_id: str) -> None:
         await self.redis.xack(self.task_stream_name, self.consumer_group, message_id)
@@ -215,5 +228,6 @@ class SharedMemoryStore:
         normalized: List[Tuple[str, Dict[str, str]]] = []
         for _, stream_entries in entries:
             for message_id, payload in stream_entries:
-                normalized.append((message_id, payload))
+                # XAUTOCLAIM returns None payloads for deleted entries.
+                normalized.append((message_id, payload or {}))
         return normalized

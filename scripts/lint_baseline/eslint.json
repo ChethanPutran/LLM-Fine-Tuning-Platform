@@ -1,0 +1,8 @@
+{
+  "src/context/SettingsContext.jsx::react-refresh/only-export-components": 1,
+  "src/context/WebSocketContext.jsx::react-refresh/only-export-components": 1,
+  "src/hooks/usePipelineHistory.js::react-hooks/set-state-in-effect": 1,
+  "src/hooks/useStatistics.js::react-hooks/set-state-in-effect": 1,
+  "src/pages/Dashboard/components/PipelineStatsBar.jsx::react-hooks/static-components": 4,
+  "src/pages/Dashboard/components/SavePipelineDialog.jsx::react-hooks/set-state-in-effect": 1
+}

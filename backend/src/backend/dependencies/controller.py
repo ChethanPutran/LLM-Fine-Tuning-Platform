@@ -21,7 +21,9 @@ def get_orchestrator() -> PipelineOrchestrator:
     """Get or create orchestrator instance"""
     global _orchestrator
     if _orchestrator is None:
-        _orchestrator = PipelineOrchestrator(num_workers=4)
+        from backend.core.config import settings
+
+        _orchestrator = PipelineOrchestrator(num_workers=settings.PIPELINE_WORKERS)
     return _orchestrator
 
 

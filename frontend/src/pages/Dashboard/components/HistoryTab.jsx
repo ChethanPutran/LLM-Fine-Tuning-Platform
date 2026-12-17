@@ -1,4 +1,4 @@
-import { Grid, Card, CardContent, Typography, Box, Paper } from '@mui/material';
+import { Grid, Card, CardContent, Typography, Box, Paper, Chip } from '@mui/material';
 import { HistoryItem } from './HistoryItem';
 
 export const HistoryTab = ({
@@ -37,14 +37,27 @@ export const HistoryTab = ({
             <Typography color="text.disabled" textAlign="center" py={2}>No recent jobs</Typography>
           ) : (
             <Box sx={{ maxHeight: 400, overflow: 'auto' }}>
-              {jobHistory.slice(0, 10).map((job, idx) => (
+              {jobHistory.slice(0, 30).map((job, idx) => (
                 <Paper
-                  key={idx}
+                  key={job.id || idx}
                   sx={{ p: 1, mb: 1, cursor: 'pointer' }}
                   onClick={() => onViewJobDetails(job)}
                 >
-                  <Typography variant="caption" display="block">{job.job_id}</Typography>
-                  <Typography variant="caption" color="text.secondary">Status: {job.status}</Typography>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                    <Typography variant="body2" noWrap>{job.name || job.job_id}</Typography>
+                    <Chip
+                      size="small"
+                      label={job.status}
+                      color={job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'default'}
+                    />
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {job.created_at ? new Date(job.created_at).toLocaleString() : ''}
+                    {job.summary?.count !== undefined ? ` · ${job.summary.count} documents` : ''}
+                  </Typography>
+                  {job.error && (
+                    <Typography variant="caption" color="error" display="block" noWrap>{job.error}</Typography>
+                  )}
                 </Paper>
               ))}
             </Box>

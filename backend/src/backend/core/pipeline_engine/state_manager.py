@@ -89,10 +89,13 @@ class RedisStateStorage(StateStorage):
     """Redis-based state storage with async support"""
 
     def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0,
-                 password: Optional[str] = None, ttl: int = 3600):
-        self.redis = AsyncRedis(
-            host=host, port=port, db=db, password=password, decode_responses=True,
-        )
+                 password: Optional[str] = None, ttl: int = 3600, url: str | None = None):
+        if url:
+            self.redis = AsyncRedis.from_url(url, decode_responses=True)
+        else:
+            self.redis = AsyncRedis(
+                host=host, port=port, db=db, password=password, decode_responses=True,
+            )
         self.prefix = "pipeline:state:"
         self.checkpoint_prefix = "pipeline:checkpoint:"
         self.ttl = ttl

@@ -158,7 +158,9 @@ class BaseController(ABC):
                 execution_status = await self.orchestrator.get_execution_status(job.execution_id)
             
             return {
-                **job.model_dump(),
+                # JSON mode: UUIDs, datetimes and enums as strings, which is
+                # what JobStatusResponse declares.
+                **job.model_dump(mode="json"),
                 "execution_details": execution_status
             }
             

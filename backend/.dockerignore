@@ -1,0 +1,29 @@
+# The Dockerfile copies only pyproject.toml, uv.lock, .python-version, README.md, config/ and src/. This file keeps
+# secrets, local environments and bulky files out of the build context and out of those copies.
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.venv/
+
+# Caches and bytecode
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime output (the container writes to RUNTIME_PATH=/app/var, mounted from the host)
+data/
+models/
+logs/
+mlruns/
+temp/
+*.db
+
+# Not needed at runtime
+tests/
+log4j2.properties
+**/*.zip
+**/*.ipynb

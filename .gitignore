@@ -1,10 +1,20 @@
-*.zip
-frontend/node_modules
-backend/venv
-backend/__pycache__
+# Secrets (backend/.env.example with placeholders IS tracked)
+.env
 backend/.env
-backend/.env.example
-backend/.venv
-backend/requirements.txt --- IGNORE ---
+
+# Runtime output: data, models, logs, MLflow runs, UI settings, temp files
+var/
+
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/venv/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editors and archives
 .vscode/
-.env.example
+*.zip

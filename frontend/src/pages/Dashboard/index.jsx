@@ -10,6 +10,8 @@ import {
   History as HistoryIcon,
   Assessment as AssessmentIcon,
   PlayArrow as PlayArrowIcon,
+  DirectionsRun as RunsIcon,
+  TravelExplore as TravelExploreIcon,
   Work as WorkIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
@@ -17,6 +19,7 @@ import {
 } from '@mui/icons-material';
 
 import { ExecutionMonitor } from './components/ExecutionMonitor';
+import { DataCollectionMonitor } from './components/DataCollectionMonitor';
 
 import { TabPanel } from './components/TabPanel';
 import { StatsCards } from './components/StatsCards';
@@ -25,6 +28,9 @@ import { BuilderTab } from './components/BuilderTab';
 import { HistoryTab } from './components/HistoryTab';
 import { ActiveJobsTab } from './components/ActiveJobsTab';
 import { ExecutionLogsTab } from './components/ExecutionLogsTab';
+import { PipelineRunsTab } from './components/PipelineRunsTab';
+import { NODE_TO_STAGE } from '../../constants/nodeTypes';
+import { SectionBoundary } from '../../components/SectionBoundary';
 import { SavePipelineDialog } from './components/SavePipelineDialog';
 import { JobDetailsDialog } from './components/JobDetailsDialog';
 import { rehydrateJobs } from '../../utils/rehydrateJobs';
@@ -34,13 +40,23 @@ import { useStatistics } from '../../hooks/useStatistics';
 import { usePipelineHistory } from '../../hooks/usePipelineHistory';
 import { useJobs } from '../../hooks/useJobs';
 import { usePipelineExecution } from '../../hooks/usePipelineExecution';
+import { useCollectionProgress } from '../../hooks/useCollectionProgress';
+import { usePersistentState } from '../../hooks/usePersistentState';
+import { usePipelineRuns } from '../../hooks/usePipelineRuns';
+import { apiService } from '../../services/api';
+import { STAGE_DEFINITIONS } from '../../constants/pipelineStages';
 
 const TABS = [
   { label: 'Pipeline Builder', icon: <TimelineIcon /> },
+  { label: 'Pipeline Runs', icon: <RunsIcon /> },
   { label: 'History', icon: <HistoryIcon /> },
   { label: 'Active Jobs', icon: <WorkIcon /> },
   { label: 'Execution Logs', icon: <AssessmentIcon /> },
 ];
+
+const isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const isStageList = (v) =>
+  Array.isArray(v) && v.every((s) => isPlainObject(s) && typeof s.id === 'string' && typeof s.type === 'string');
 
 const Dashboard = () => {
   const theme = useTheme();
@@ -48,8 +64,14 @@ const Dashboard = () => {
   // Single source of truth for connection state — comes from WebSocketProvider
   const { isConnected: wsConnected, subscribe } = useWebSocketContext();
 
-  const [currentTab, setCurrentTab] = useState(0);
-  const [pipeline, setPipeline] = useState([]);
+  // Builder state survives a page refresh.
+  const [currentTab, setCurrentTab] = usePersistentState(
+    'dashboard.tab', 0, (v) => Number.isInteger(v) && v >= 0 && v < TABS.length
+  );
+  const [pipeline, setPipeline] = usePersistentState('builder.pipeline', [], isStageList);
+  // Builder stages of each run, to reopen a run in the builder.
+  const [runStages, setRunStages] = usePersistentState('runs.stages', {}, isPlainObject);
+  const runs = usePipelineRuns();
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [jobDetailsDialog, setJobDetailsDialog] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -76,6 +98,20 @@ const Dashboard = () => {
   // so Dashboard just passes pipeline + setter.
   const execution = usePipelineExecution(pipeline, setPipeline);
 
+  // Live per-scraper status of data collection stages.
+  const collection = useCollectionProgress([
+    ...pipeline.filter((s) => s.type === 'data_collection').map((s) => s.jobId),
+    ...runs.runs.flatMap((r) => (r.steps || []).filter((st) => st.type === 'data_ingestion').map((st) => st.job_id)),
+  ]);
+  const [hiddenCollectionJob, setHiddenCollectionJob] = useState(null);
+  const collectionRunKey = collection.latest
+    ? `${collection.latest.jobId}:${collection.latest.snapshot.started_at}`
+    : null;
+  const collectionSnapshot =
+    collection.latest && collectionRunKey !== hiddenCollectionJob
+      ? collection.latest.snapshot
+      : null;
+
   // -------------------- WebSocket event subscriptions --------------------
   // The provider already handles connect/disconnect. We only register listeners.
   useEffect(() => {
@@ -99,11 +135,22 @@ const Dashboard = () => {
   // -------------------- Handlers --------------------
   const handleRun = useCallback(async () => {
     const result = await execution.run();
-    if (result.ok) notify('Pipeline execution started successfully!', 'success');
+    if (result.ok) {
+      notify('Pipeline execution started successfully!', 'success');
+      if (result.executionId) {
+        setRunStages((prev) => {
+          // keep the 30 most recent runs
+          const entries = Object.entries({ ...prev, [result.executionId]: pipeline }).slice(-30);
+          return Object.fromEntries(entries);
+        });
+      }
+      runs.refresh();
+      setCurrentTab(1);
+    }
     else if (result.reason === 'empty')
       notify('Please add stages to the pipeline first', 'warning');
     else notify('Pipeline execution failed', 'error');
-  }, [execution, notify]);
+  }, [execution, notify, pipeline, runs, setRunStages, setCurrentTab]);
 
   const handleSave = useCallback(
     (name) => {
@@ -158,8 +205,94 @@ const Dashboard = () => {
       notify(`Failed to load "${item.name}"`, 'error');
     }
   },
-  [setPipeline, notify]
+  [setPipeline, notify, setCurrentTab]
 );
+
+  const handleScraperControl = useCallback(
+    async (jobIdOrNull, scraperId, action) => {
+      const jobId = jobIdOrNull || collection.latest?.jobId;
+      if (!jobId) return;
+      try {
+        if (scraperId) await apiService.controlScraper(jobId, scraperId, action);
+        else await apiService.controlJob(jobId, action);
+        notify(`${scraperId || 'Data collection'}: ${action} requested`, action === 'resume' ? 'success' : 'warning');
+      } catch (err) {
+        notify(err?.detail || err?.message || `Could not ${action}`, 'error');
+      }
+    },
+    [collection.latest, notify]
+  );
+
+  const handleJobControl = useCallback(
+    async (jobId, action) => {
+      try {
+        const res = await apiService.controlJob(jobId, action);
+        notify(res?.note || `${action} requested`, action === 'resume' ? 'success' : 'warning');
+        jobs.refresh();
+      } catch (err) {
+        notify(err?.detail || err?.message || `Could not ${action}`, 'error');
+      }
+    },
+    [jobs, notify]
+  );
+
+  // Load a run's steps back into the builder (to change settings and re-run).
+  const handleOpenRunInBuilder = useCallback(
+    async (run) => {
+      const saved = runStages[run.execution_id];
+      const stages = Array.isArray(saved) && saved.length
+        ? saved
+        : (run.steps || []).map((step) => {
+            const type = NODE_TO_STAGE[step.type] || step.type;
+            const def = STAGE_DEFINITIONS.find((d) => d.id === type);
+            return {
+              id: step.node_id,
+              type,
+              name: step.name || def?.name || type,
+              description: `${def?.name || type} stage`,
+              config: step.settings || {},
+              color: def?.color,
+            };
+          });
+      notify('Opening run in the builder…', 'info');
+      try {
+        const rehydrated = await rehydrateJobs(stages.map((s) => ({ ...s, status: 'pending', progress: 0 })));
+        setPipeline(rehydrated);
+        setCurrentTab(0);
+        notify('Loaded into the builder: change settings and run again', 'success');
+      } catch (err) {
+        notify(`Could not open run: ${err.message}`, 'error');
+      }
+    },
+    [runStages, notify, setPipeline, setCurrentTab]
+  );
+
+  // After a refresh (or backend restart) make sure every stage's job still
+  // exists on the backend; re-create the ones that don't and sync statuses.
+  const reconciled = React.useRef(false);
+  useEffect(() => {
+    if (reconciled.current || pipeline.length === 0) return;
+    reconciled.current = true;
+    (async () => {
+      let known;
+      try {
+        known = new Map(((await apiService.listAllJobs(500))?.jobs || []).map((j) => [String(j.id), j]));
+      } catch {
+        return; // backend down: keep what we have
+      }
+      const missing = pipeline.filter((s) => !s.jobId || !known.has(String(s.jobId)));
+      const fresh = missing.length ? await rehydrateJobs(missing) : [];
+      const freshById = new Map(fresh.map((s) => [s.id, s]));
+      setPipeline((prev) =>
+        prev.map((s) => {
+          if (freshById.has(s.id)) return freshById.get(s.id);
+          const job = known.get(String(s.jobId));
+          return job ? { ...s, status: job.status, progress: job.progress ?? s.progress, error: job.error || null } : s;
+        })
+      );
+      if (missing.length) notify(`Re-registered ${missing.length} stage job(s) with the backend`, 'info');
+    })();
+  }, [pipeline, setPipeline, notify]);
 
   // -------------------- Render --------------------
   return (
@@ -211,12 +344,18 @@ const Dashboard = () => {
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
           {TABS.map((t) => (
-            <Tab key={t.label} label={t.label} icon={t.icon} iconPosition="start" />
+            <Tab
+              key={t.label}
+              label={t.label === 'Pipeline Runs' && runs.liveCount ? `${t.label} (${runs.liveCount} live)` : t.label}
+              icon={t.icon}
+              iconPosition="start"
+            />
           ))}
         </Tabs>
       </Box>
 
       <TabPanel value={currentTab} index={0}>
+        <SectionBoundary name="Pipeline builder" onReset={() => setPipeline([])} resetLabel="Clear pipeline">
         <BuilderTab
           pipeline={pipeline}
           setPipeline={setPipeline}
@@ -228,9 +367,25 @@ const Dashboard = () => {
           notify={notify}
           runStage={execution.runStage}
         />
+        </SectionBoundary>
       </TabPanel>
 
       <TabPanel value={currentTab} index={1}>
+        <SectionBoundary name="Pipeline runs">
+          <PipelineRunsTab
+            runs={runs.runs}
+            error={runs.error}
+            refresh={runs.refresh}
+            onOpenInBuilder={handleOpenRunInBuilder}
+            notify={notify}
+            collectionByJob={collection.byJob}
+            onScraperControl={handleScraperControl}
+          />
+        </SectionBoundary>
+      </TabPanel>
+
+      <TabPanel value={currentTab} index={2}>
+        <SectionBoundary name="History">
         <HistoryTab
           pipelineHistory={pipelineHistory}
           onLoad={handleLoadFromHistory}
@@ -242,23 +397,25 @@ const Dashboard = () => {
           jobHistory={jobs.jobHistory}
           onViewJobDetails={handleViewJobDetails}
         />
+        </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={2}>
+      <TabPanel value={currentTab} index={3}>
+        <SectionBoundary name="Active jobs">
         <ActiveJobsTab
           activeJobs={jobs.activeJobs}
           statistics={statistics}
           onCancel={handleCancelJob}
           onViewDetails={handleViewJobDetails}
+          onControl={handleJobControl}
         />
+        </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={3}>
-        <ExecutionLogsTab
-          logs={execution.executionLogs}
-          onClear={execution.clearLogs}
-          executionId={execution.executionId}
-        />
+      <TabPanel value={currentTab} index={4}>
+        <SectionBoundary name="Execution logs">
+          <ExecutionLogsTab executionId={execution.executionId} />
+        </SectionBoundary>
       </TabPanel>
 
       {/* Dialogs */}
@@ -301,19 +458,52 @@ const Dashboard = () => {
         </Zoom>
       )}
 
-      {/* Execution Monitor */}
-      {execution.executionId && (
+      {/* Reopen the data collection monitor after it was closed */}
+      {currentTab !== 1 && collection.latest && !collectionSnapshot && (
+        <Chip
+          icon={<TravelExploreIcon />}
+          label={`Data collection: ${collection.latest.snapshot.total_collected}/${collection.latest.snapshot.limit}`}
+          color={collection.latest.snapshot.state === 'running' ? 'info' : 'default'}
+          onClick={() => setHiddenCollectionJob(null)}
+          sx={{ position: 'fixed', bottom: 32, right: 96, zIndex: 1000, boxShadow: 3 }}
+        />
+      )}
+
+      {/* Live monitors: data collection + execution */}
+      {/* The runs tab shows these inline, so the floating panel stays out of the way there. */}
+      {currentTab !== 1 && (execution.executionId || collectionSnapshot) && (
         <Zoom in>
           <Box
             sx={{
               position: 'fixed',
               bottom: 80,
               right: 24,
-              width: 400,
+              width: { xs: 'calc(100vw - 48px)', sm: 520 },
+              // Stay below the 64px app bar: 80px bottom offset + 16px gap.
+              maxHeight: 'calc(100vh - 160px)',
+              overflowY: 'auto',
               zIndex: 1000,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1.5,
+              // Keep cards at full height so the panel scrolls; otherwise
+              // flex shrinks them and their content is clipped.
+              '& > *': { flexShrink: 0 },
+              overscrollBehavior: 'contain',
             }}
           >
-            <ExecutionMonitor executionId={execution.executionId} />
+            <SectionBoundary name="Live monitor">
+              {collectionSnapshot && (
+                <DataCollectionMonitor
+                  snapshot={collectionSnapshot}
+                  onClose={() => setHiddenCollectionJob(collectionRunKey)}
+                  onControl={(scraperId, action) => handleScraperControl(null, scraperId, action)}
+                />
+              )}
+              {execution.executionId && (
+                <ExecutionMonitor executionId={execution.executionId} />
+              )}
+            </SectionBoundary>
           </Box>
         </Zoom>
       )}

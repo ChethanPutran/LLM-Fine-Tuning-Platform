@@ -1,0 +1,46 @@
+# Frontend checks: ESLint ratchet (no new errors; existing ones are in scripts/lint_baseline/eslint.json) and a
+# production build.
+name: frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", "scripts/eslint_ratchet.py", "scripts/lint_baseline/**", ".github/workflows/frontend.yml", "!**/*.md"]
+  pull_request:
+    branches: [main]
+    paths: ["frontend/**", "scripts/eslint_ratchet.py", "scripts/lint_baseline/**", ".github/workflows/frontend.yml", "!**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-build:
+    name: lint-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: ESLint ratchet
+        run: python3 scripts/eslint_ratchet.py
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build

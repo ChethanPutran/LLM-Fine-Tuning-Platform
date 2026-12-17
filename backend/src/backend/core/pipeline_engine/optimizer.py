@@ -28,6 +28,12 @@ class PipelineOptimizer:
 
     def optimize(self, pipeline: Pipeline) -> PipelineOptimizationResult:
         optimized = deepcopy(pipeline)
+        # Keep the original job objects: they are the registered jobs whose
+        # status, progress and result the API reports. Executing deep copies
+        # would leave the registered jobs "pending" with no result.
+        for node_id, node in pipeline.nodes.items():
+            if node_id in optimized.nodes:
+                optimized.nodes[node_id].job = node.job
         original_edges = len(optimized.edges)
 
         self._validate(optimized)

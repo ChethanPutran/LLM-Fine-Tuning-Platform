@@ -42,8 +42,8 @@ modular system with:
   (`execution/`).
 - Retry policies with backoff, pipeline state persistence, and artifact resolution
   between stages.
-- An alternative **shared-memory orchestration** mode (`docker-compose.shared-memory.yml`)
-  for coordinated multi-process runs.
+- An alternative **shared-memory orchestration** mode (Redis-coordinated workers, used by
+  `docker-compose.yml`) for coordinated multi-process runs.
 - Real-time progress, metrics, and logs streamed to the UI over WebSockets.
 
 ### Fine-Tuning & Models
@@ -116,16 +116,11 @@ modular system with:
 │   │   │   └── config.py, exceptions.py, logging_config.py
 │   │   ├── config/                 # Settings provider + JSON settings/backups
 │   │   ├── dependencies/           # FastAPI dependency injection wiring
-│   │   ├── utils/                  # Validators, helpers, artifact reference utils
-│   │   └── old/                    # Legacy experiments (classical NLP, scratch
-│   │                               # transformer/attention, word2vec, notebooks)
-│   ├── data/                       # raw/processed data, generated pipeline scripts
+│   │   └── utils/                  # Validators, helpers, artifact reference utils
 │   ├── tests/                      # pytest suite (execution, pipeline_engine)
 │   ├── Dockerfile
-│   ├── docker-compose.yml          # backend + frontend + postgres + redis + spark
-│   ├── docker-compose.shared-memory.yml
 │   ├── pyproject.toml              # uv-managed dependencies (Python 3.12+)
-│   └── requirements.txt
+│   └── uv.lock
 ├── frontend/
 │   ├── src/
 │   │   ├── pages/
@@ -197,11 +192,12 @@ npm run dev
 ### Full stack with Docker
 
 ```bash
-docker-compose up --build
+docker compose up --build                     # UI: http://localhost:3000, API: http://localhost:8000/docs
+docker compose up --build --scale worker=3    # more pipeline workers
 ```
 
-This starts the backend, frontend (Nginx), PostgreSQL, Redis, and a Spark
-master/worker cluster.
+This starts the frontend (nginx, which proxies `/api` and `/ws` to the backend), the backend API, the shared-memory
+coordinator and pipeline workers, and Redis. Runtime output (data, models, logs) is written to `./var`.
 
 ---
 
@@ -288,15 +284,14 @@ The codebase follows SOLID principles and common design patterns (see
 
 ## Notes & Known Gaps
 
-- `requirements.txt` and `pyproject.toml` are not fully in sync: heavy ML deps
-  (`torch`, `transformers`, `onnx`, `mlflow`) are commented out in
-  `requirements.txt` but present in `pyproject.toml` — use **uv/pypyroject** as
-  the source of truth.
-- `backend/src/backend/old/` contains legacy experiments (classical NLP,
-  from-scratch attention/transformer, word2vec, notebooks) kept for reference —
-  it is not part of the active platform.
-- `backend/data/generated_pipelines/` holds auto-generated pipeline scripts from
-  past runs; `backend/data/raw|processed` holds sample run data.
+- Backend dependencies are managed with uv only: `backend/pyproject.toml` and
+  `backend/uv.lock` are the source of truth.
+- The legacy experiments that used to live in `backend/src/backend/old/` (classical
+  NLP, from-scratch attention/transformer, word2vec, notebooks) were removed; they
+  remain in the git history.
+- All runtime output (collected data, generated pipeline scripts, models, logs,
+  UI settings) is written to `var/` at the repo root, which is git-ignored.
+- Known issues and planned work: `docs/design/ISSUES.md` and `TODO.md`.
 - `docs/DEPLOYMENT.md` and `docs/USER_GUIDE.md` are placeholders (empty);
   `docs/INFO.md` contains additional platform notes.
 

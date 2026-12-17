@@ -1,6 +1,6 @@
 import { Card, CardContent, Box, Typography, Chip, LinearProgress, Alert, Button } from '@mui/material';
 
-export const JobStatusCard = ({ job, onCancel, onViewDetails }) => (
+export const JobStatusCard = ({ job, onCancel, onViewDetails, onControl }) => (
   <Card sx={{ mb: 1 }}>
     <CardContent>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -10,7 +10,7 @@ export const JobStatusCard = ({ job, onCancel, onViewDetails }) => (
         </Box>
         <Chip
           size="small"
-          label={job.status}
+          label={job.control === 'paused' && job.status === 'running' ? 'paused' : job.status}
           color={
             job.status === 'completed' ? 'success' :
             job.status === 'running' ? 'info' :
@@ -33,7 +33,15 @@ export const JobStatusCard = ({ job, onCancel, onViewDetails }) => (
 
       <Box sx={{ mt: 1, display: 'flex', gap: 1 }}>
         <Button size="small" onClick={() => onViewDetails(job)}>Details</Button>
-        {job.status === 'running' && (
+        {['running', 'pending', 'queued'].includes(job.status) && onControl && (
+          <>
+            <Button size="small" onClick={() => onControl(job.id, job.control === 'paused' ? 'resume' : 'pause')}>
+              {job.control === 'paused' ? 'Resume' : 'Pause'}
+            </Button>
+            <Button size="small" color="error" onClick={() => onControl(job.id, 'stop')}>Stop</Button>
+          </>
+        )}
+        {job.status === 'running' && !onControl && (
           <Button size="small" color="error" onClick={() => onCancel(job.id)}>Cancel</Button>
         )}
       </Box>

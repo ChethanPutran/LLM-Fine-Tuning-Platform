@@ -175,3 +175,30 @@ async def get_serving_frameworks(
         error=None,
         tags=[]
     )
+
+# ---------------------------------------------------------------- containers
+
+@router.get("/containers")
+async def list_model_containers() -> Dict[str, Any]:
+    """Model server containers started by deployment steps."""
+    import asyncio
+
+    from backend.core.lm.serving import DeploymentError, list_deployments
+
+    try:
+        return {"containers": await asyncio.to_thread(list_deployments)}
+    except DeploymentError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.delete("/containers/{deployment_id}")
+async def remove_model_containers(deployment_id: str, remove_image: bool = False) -> Dict[str, Any]:
+    """Stop and remove a deployment's containers (and optionally its image)."""
+    import asyncio
+
+    from backend.core.lm.serving import DeploymentError, undeploy
+
+    try:
+        return await asyncio.to_thread(undeploy, deployment_id, remove_image)
+    except DeploymentError as e:
+        raise HTTPException(status_code=503, detail=str(e))

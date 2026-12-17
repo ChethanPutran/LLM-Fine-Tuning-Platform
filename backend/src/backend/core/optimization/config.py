@@ -12,4 +12,6 @@ class OptimizationConfig(BaseModel):
     optimized_size: Optional[int] = Field(default=None)
     compression_ratio: Optional[float] = Field(default=None)
     input_model_path: str = Field(default="")
+    target_sparsity: float = Field(default=0.5, ge=0, le=0.95, description="Fraction of weights to prune (pruning)")
+    dataset_path: str = Field(default="", description="Optional data to compare perplexity before/after")
     output_model_path: Optional[str] = Field(default=None)

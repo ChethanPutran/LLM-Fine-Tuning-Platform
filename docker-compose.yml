@@ -1,0 +1,77 @@
+# Full stack: frontend (nginx) + backend API + shared-memory coordinator and workers + Redis.
+#
+#   docker compose up --build                       # http://localhost:3000 (UI), http://localhost:8000/docs (API)
+#   docker compose up --build --scale worker=3      # more pipeline workers
+#
+# All runtime output (data, models, logs, settings) is written to ./var, shared by the API and every worker because
+# stage outputs are passed between steps as file paths. Ports are bound to 127.0.0.1: the API has no authentication
+# yet (SECURITY.md, ISS-0001). Redis is not published to the host (ISS-0025).
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  coordinator:
+    build:
+      context: ./backend
+    command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "coordinator"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    # Runs pipeline nodes. Scale with --scale worker=N.
+    command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "pipeline-worker"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./var:/app/var
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      PIPELINE_WORKERS: "4"
+      ORCHESTRATION_BACKEND: shared_memory
+    volumes:
+      - ./var:/app/var
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      coordinator:
+        condition: service_started
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis_data:

@@ -2,7 +2,7 @@ from enum import Enum
 from pathlib import Path
 from typing import ClassVar, List, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,7 +16,15 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------
     # Base paths
     # ---------------------------------------------------------
+    # backend/ (code, defaults) and the repository root.
     ROOT: ClassVar[Path] = Path(__file__).resolve().parents[3]
+    REPO_ROOT: ClassVar[Path] = ROOT.parent
+
+    # Everything a run writes (data, models, logs, MLflow runs, user settings,
+    # temp files) lives under one git-ignored directory. Relative storage
+    # paths below are resolved against it, so output never depends on the
+    # directory the server was started from.
+    RUNTIME_PATH: Path = REPO_ROOT / "var"
 
     # ---------------------------------------------------------
     # Application
@@ -34,6 +42,17 @@ class Settings(BaseSettings):
     PIPELINE_WORKERS: int = 4
     PIPELINE_QUEUE_MAX_SIZE: int = 100
     PIPELINE_EXECUTION_TIMEOUT: int = 3600
+
+    # Where pipeline nodes run:
+    #   "local"         - in the API process (default)
+    #   "shared_memory" - on Redis-backed workers started with
+    #                     `python -m backend.core.shared_memory_orchestration.runner pipeline-worker`
+    ORCHESTRATION_BACKEND: Literal["local", "shared_memory"] = "local"
+    # Max seconds the API waits for one remote node; 0 = no limit.
+    SHARED_MEMORY_NODE_TIMEOUT_SECONDS: int = 0
+    # A worker that stops renewing its lease this long is presumed dead and
+    # its node is reclaimed by another worker.
+    SHARED_MEMORY_LEASE_SECONDS: int = 30
 
     # ---------------------------------------------------------
     # Database
@@ -58,21 +77,25 @@ class Settings(BaseSettings):
     # Configuration paths
     # ---------------------------------------------------------
 
+    # Shipped defaults (tracked in git).
     CONFIG_PATH: Path = ROOT / "config"
 
     DEFAULT_SETTINGS_FILE_PATH: Path = (
         CONFIG_PATH / "default_settings.json"
     )
 
-    BACKUP_DIR: Path = CONFIG_PATH / "backups"
+    # Settings edited from the UI, and their backups (runtime, not tracked).
+    USER_CONFIG_PATH: Path = Path("config")
+    BACKUP_DIR: Path = Path("config/backups")
 
     # ---------------------------------------------------------
     # Model / Data Storage
     # ---------------------------------------------------------
 
-    MODEL_STORAGE_PATH: Path = ROOT / "models"
-    DATA_STORAGE_PATH: Path = ROOT / "data"
-    TEMP_PATH: Path = ROOT / "temp"
+    MODEL_STORAGE_PATH: Path = Path("models")
+    DATA_STORAGE_PATH: Path = Path("data")
+    TEMP_PATH: Path = Path("temp")
+    LOG_PATH: Path = Path("logs")
 
     # ---------------------------------------------------------
     # API
@@ -90,7 +113,8 @@ class Settings(BaseSettings):
     # MLflow
     # ---------------------------------------------------------
 
-    MLFLOW_TRACKING_URI: str = "./mlruns"
+    # A plain relative path is resolved under RUNTIME_PATH; URIs are kept.
+    MLFLOW_TRACKING_URI: str = "mlruns"
 
     # ---------------------------------------------------------
     # Model Settings
@@ -119,8 +143,26 @@ class Settings(BaseSettings):
     # Pydantic Settings
     # ---------------------------------------------------------
 
+    @model_validator(mode="after")
+    def _resolve_runtime_paths(self) -> "Settings":
+        """Make relative runtime paths absolute under RUNTIME_PATH."""
+        runtime = self.RUNTIME_PATH
+        if not runtime.is_absolute():
+            runtime = (self.REPO_ROOT / runtime).resolve()
+        self.RUNTIME_PATH = runtime
+        for name in ("USER_CONFIG_PATH", "BACKUP_DIR", "MODEL_STORAGE_PATH",
+                     "DATA_STORAGE_PATH", "TEMP_PATH", "LOG_PATH"):
+            path = Path(getattr(self, name))
+            if not path.is_absolute():
+                setattr(self, name, (runtime / path).resolve())
+        uri = self.MLFLOW_TRACKING_URI
+        if "://" not in uri and not Path(uri).is_absolute():
+            self.MLFLOW_TRACKING_URI = str((runtime / uri).resolve())
+        return self
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Absolute, so .env is found whatever the working directory is.
+        env_file=str(ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -148,12 +190,13 @@ def ensure_directories() -> None:
         settings.DATA_STORAGE_PATH / "processed",
         settings.DATA_STORAGE_PATH / "uploads",
         settings.MODEL_STORAGE_PATH / "cache",
-        settings.CONFIG_PATH,
+        settings.USER_CONFIG_PATH,
         settings.BACKUP_DIR,
         settings.TEMP_PATH,
-        settings.ROOT / "logs",
-        settings.ROOT / "mlruns",
+        settings.LOG_PATH,
     ]
+    if "://" not in settings.MLFLOW_TRACKING_URI:
+        directories.append(Path(settings.MLFLOW_TRACKING_URI))
 
     for directory in directories:
         Path(directory).mkdir(parents=True, exist_ok=True)
@@ -171,6 +214,7 @@ if settings.DEBUG:
     print(f"  Environment : {settings.ENVIRONMENT}")
     print(f"  Debug       : {settings.DEBUG}")
     print(f"  Root dir    : {settings.ROOT}")
+    print(f"  Runtime dir : {settings.RUNTIME_PATH}")
     print(f"  Config      : {settings.CONFIG_PATH}")
     print(f"  Models      : {settings.MODEL_STORAGE_PATH}")
     print(f"  Data        : {settings.DATA_STORAGE_PATH}")

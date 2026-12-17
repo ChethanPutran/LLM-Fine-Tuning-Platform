@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Fast local checks on staged files (bypassable with --no-verify; CI enforces the same rules).
+ROOT="$(git rev-parse --show-toplevel)"
+PY="$ROOT/backend/.venv/bin/python"
+[ -x "$PY" ] || { echo "pre-commit: backend/.venv missing, run 'cd backend && uv sync'"; exit 0; }
+FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(backend/src|backend/tests|scripts)/.*\.py$' || true)
+if [ -n "$FILES" ]; then
+  # shellcheck disable=SC2086
+  "$PY" "$ROOT/scripts/lint_ratchet.py" ruff --files $FILES || exit 1
+  "$PY" "$ROOT/scripts/lint_ratchet.py" format-new --staged || exit 1
+fi
+exit 0
