@@ -3,7 +3,8 @@
 // GET /automations/catalog.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
+import { PreviewBadge } from '../../components/ui';
+import PageHeading from '../../components/ui/PageHeading';
 import { isPreview } from '../../services/contractPreview.js';
 import { errorText, runAction } from '../../utils/plannedAction';
 import * as api from './api';
@@ -107,37 +108,37 @@ export default function Automations() {
   const showPreview = Object.values(preview).some(Boolean);
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '290px minmax(0, 1fr)' }, maxWidth: 1500 }}>
-      <ToolbarActions>
+    <Box sx={{ minWidth: 0 }}>
+      <PageHeading
+        title={draft?.name || 'Automations'}
+        subtitle={draft ? [draft.created_by && `Created by ${draft.created_by.name}`, draft.run_as && `runs as the ${draft.run_as}`].filter(Boolean).join(' · ') : ''}
+      >
         <PreviewBadge show={showPreview} />
         <Button variant="outlined" onClick={runNow} disabled={busy || !draft?.id}>Run Now</Button>
         <Button variant="outlined" onClick={duplicate} disabled={busy || !draft}>Duplicate</Button>
         <Button variant="contained" onClick={save} disabled={busy || !draft || !draft.name?.trim()}>Save</Button>
-      </ToolbarActions>
+      </PageHeading>
 
       <AutomationList automations={list.items} selectedId={selectedId} onSelect={select} onToggle={toggle} onNew={createNew} />
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0, mt: '-2px', lineHeight: 'normal', '& .MuiTypography-root': { lineHeight: 'normal' } }}>
         {(!catalog || !list.loaded) && <LinearProgress />}
         {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
         {draft && catalog && (
           <>
-            <Box>
+            {!draft.id && (
               <TextField
-                variant="standard"
-                fullWidth
+                size="small"
+                label="Name"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                slotProps={{ input: { disableUnderline: true, sx: { fontSize: 15, fontWeight: 700 } }, htmlInput: { 'aria-label': 'Automation name' } }}
+                sx={{ maxWidth: 480 }}
               />
-              {(draft.created_by || draft.run_as) && (
-                <Typography variant="caption">
-                  {[draft.created_by && `Created by ${draft.created_by.name}`, draft.run_as && `runs as the ${draft.run_as}`].filter(Boolean).join(' · ')}
-                </Typography>
-              )}
-            </Box>
+            )}
             <StepCards automation={draft} catalog={catalog} optionsFor={optionsFor} onChange={setDraft} />
-            {actionNotes.map((text) => <Alert key={text} severity="info" icon={false}>{text}</Alert>)}
+            {actionNotes.map((text) => (
+              <Box key={text} sx={{ p: '9px 12px', borderRadius: '8px', bgcolor: 'background.tint', color: 'info.main', fontSize: 12 }}>{text}</Box>
+            ))}
             {draft.id && <RunHistory runs={runs.items} error={runs.error} />}
           </>
         )}

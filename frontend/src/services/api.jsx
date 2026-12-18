@@ -949,8 +949,9 @@ class APIService {
   }
 
   // Projects (ISS-0045): runs, graphs and datasets belong to the project sent as X-Project-Id
-  listProjects() {
-    return this.request('/projects');
+  // `{ include: 'stats' }` asks for each project's runs, artifacts, last change and last run (ProjectStats).
+  listProjects(params) {
+    return this.request('/projects', params ? { params } : {});
   }
   // Ways to start a new project: label, description, icon key, the page it opens on and an optional builder stage.
   listProjectTemplates() {

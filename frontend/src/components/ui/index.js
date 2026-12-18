@@ -51,6 +51,7 @@ export { default as ComparisonTable } from './ComparisonTable';
 export { PageChromeContext } from './pageChrome';
 export { default as ListPane, LIST_PANE_WIDTH } from './ListPane';
 export { default as LinkListPane } from './LinkListPane';
+export { default as InspectorPane, INSPECTOR_WIDTH } from './InspectorPane';
 export { default as Pill } from './Pill';
 export { compactTableSx, compactInputSx, designPageSx, fieldLabelSx, smallButtonSx } from './compactStyles';
 export { default as Callout } from './Callout';

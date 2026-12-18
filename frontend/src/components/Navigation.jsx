@@ -46,10 +46,19 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [listWidth, setListWidth] = useState(0);
   // Controls a heading shows right after the title (<PageHeading beside>), e.g. a view switcher.
   const [besideSlot, setBesideSlot] = useState(null);
-  const chrome = useMemo(() => ({ setHeading, listSlot, setListWidth, besideSlot }), [listSlot, besideSlot]);
+  // The inspector pane on the right of a screen (<InspectorPane>), full height like the list pane.
+  const [inspectorSlot, setInspectorSlot] = useState(null);
+  const [inspectorWidth, setInspectorWidth] = useState(0);
+  const chrome = useMemo(
+    () => ({ setHeading, listSlot, setListWidth, besideSlot, inspectorSlot, setInspectorWidth }),
+    [listSlot, besideSlot, inspectorSlot],
+  );
   // As in the designs, the list pane's width (250 px) excludes its 1 px right border.
   const paneWidth = listWidth ? listWidth + 1 : 0;
   const contentLeft = SIDEBAR_WIDTH + paneWidth;
+  // The inspector pane's width likewise excludes its 1 px left border.
+  const inspectorOuter = inspectorWidth ? inspectorWidth + 1 : 0;
+  const contentWidth = `calc(100% - ${contentLeft + inspectorOuter}px)`;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
@@ -132,8 +141,9 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
       <AppBar
         position="fixed"
         sx={{
-          width: { sm: `calc(100% - ${contentLeft}px)` },
+          width: { sm: contentWidth },
           ml: { sm: `${contentLeft}px` },
+          right: { sm: inspectorOuter },
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
@@ -202,6 +212,25 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         }}
       />
 
+      {/* The inspector pane of a screen; empty (0 px) on other screens. */}
+      <Box
+        ref={setInspectorSlot}
+        aria-label="Inspector"
+        sx={{
+          display: inspectorWidth ? 'block' : 'none',
+          position: { xs: 'static', sm: 'fixed' },
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: { xs: '100%', sm: inspectorOuter },
+          bgcolor: 'background.inspector',
+          borderLeft: 1,
+          borderColor: 'divider',
+          boxSizing: 'border-box',
+          zIndex: theme.zIndex.drawer,
+        }}
+      />
+
       <Box
         component="main"
         sx={{
@@ -211,7 +240,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           minHeight: `calc(100vh - ${TOOLBAR_HEIGHT}px)`,
           boxSizing: 'border-box',
           bgcolor: 'background.paper',
-          width: { sm: `calc(100% - ${contentLeft}px)` },
+          width: { sm: contentWidth },
           ml: { sm: `${contentLeft}px` },
           mt: { xs: listWidth ? 0 : `${TOOLBAR_HEIGHT}px`, sm: `${TOOLBAR_HEIGHT}px` },
         }}

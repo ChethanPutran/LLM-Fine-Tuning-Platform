@@ -2,13 +2,9 @@
 // project's actions, runs, models, datasets and people from GET /search. ↑↓ move, ↵ opens, esc closes.
 import { useEffect, useMemo, useState } from 'react';
 import { Box, Dialog, InputBase, LinearProgress, Typography } from '@mui/material';
-import {
-  Article as PageIcon, Bolt as ActionIcon, Dataset as DataIcon, Hub as ModelIcon, Person as PersonIcon,
-  PlayArrow as RunIcon, Search as SearchIcon,
-} from '@mui/icons-material';
+import { Person as PersonIcon } from '@mui/icons-material';
+import DesignIcon from '../ui/DesignIcon.jsx';
 import { useNavigate } from 'react-router-dom';
-import PreviewBadge from '../ui/PreviewBadge.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { PAGES, itemHref } from '../../navigation/sections.js';
 import { OPEN_PALETTE_EVENT } from './openPalette.js';
 import { objectPath } from '../../navigation/objectRoutes';
@@ -17,14 +13,13 @@ import { runPipeline, search } from './api';
 import { matchPages, parseQuery } from './paletteQuery';
 
 const DEBOUNCE_MS = 180;
-// Icons per result kind (presentation only).
+// The design's icon per result kind (presentation only).
 const KIND_ICON = {
-  action: ActionIcon, run: RunIcon, model_version: ModelIcon, model_graph: ModelIcon, dataset: DataIcon,
-  person: PersonIcon, pipeline: RunIcon, template: PageIcon, evaluation_report: PageIcon, page: PageIcon,
+  action: 'bolt', run: 'runs', pipeline: 'runs', model_version: 'cubeOutline', model_graph: 'cubeOutline', dataset: 'database',
+  template: 'page', page: 'page', evaluation_report: 'shieldCheck',
 };
 
 function Row({ item, active, onHover, onOpen }) {
-  const Icon = KIND_ICON[item.kind] || PageIcon;
   return (
     <Box
       role="option"
@@ -36,9 +31,11 @@ function Row({ item, active, onHover, onOpen }) {
         fontSize: 13, bgcolor: active ? 'primary.main' : 'transparent', color: active ? 'primary.contrastText' : 'text.primary',
       }}
     >
-      <Icon sx={{ fontSize: 16, color: active ? 'inherit' : 'primary.main' }} />
-      <Typography noWrap sx={{ fontSize: 13, flexGrow: 1 }}>{item.label}</Typography>
-      {item.hint && <Typography sx={{ fontSize: 11, color: active ? 'inherit' : 'text.secondary' }}>{item.hint}</Typography>}
+      {item.kind === 'person'
+        ? <PersonIcon sx={{ fontSize: 16, color: active ? 'inherit' : 'primary.main' }} />
+        : <DesignIcon name={KIND_ICON[item.kind] || 'page'} size={16} sx={{ color: active ? 'inherit' : 'primary.main' }} />}
+      <Typography noWrap sx={{ fontSize: 13, lineHeight: 'normal', flexGrow: 1 }}>{item.label}</Typography>
+      {item.hint && <Typography sx={{ fontSize: 11, lineHeight: 'normal', color: active ? 'inherit' : 'text.secondary' }}>{item.hint}</Typography>}
     </Box>
   );
 }
@@ -46,7 +43,7 @@ function Row({ item, active, onHover, onOpen }) {
 function Palette({ onClose, isDarkMode, onToggleTheme }) {
   const navigate = useNavigate();
   const [text, setText] = useState('');
-  const [result, setResult] = useState({ key: '', groups: [], preview: false, error: null });
+  const [result, setResult] = useState({ key: '', groups: [], error: null });
   const [active, setActive] = useState(0);
   const [notice, setNotice] = useState(null);
   const { q, scope } = parseQuery(text);
@@ -58,8 +55,8 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
     let cancelled = false;
     const timer = setTimeout(() => {
       search(q, scope)
-        .then((groups) => { if (!cancelled) setResult({ key, groups: Array.isArray(groups) ? groups : [], preview: isPreview(groups), error: null }); })
-        .catch((e) => { if (!cancelled) setResult({ key, groups: [], preview: false, error: errorText(e) }); });
+        .then((groups) => { if (!cancelled) setResult({ key, groups: Array.isArray(groups) ? groups : [], error: null }); })
+        .catch((e) => { if (!cancelled) setResult({ key, groups: [], error: errorText(e) }); });
     }, DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [q, scope, key, searching]);
@@ -68,7 +65,7 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
     const out = searching && result.key === key ? result.groups.filter((g) => g.items.length) : [];
     const pages = scope === 'all' ? matchPages(PAGES, q) : [];
     if (pages.length) {
-      out.push({ kind: 'pages', label: 'Go to', items: pages.map((p) => ({ id: `page:${p.id}`, kind: 'page', label: p.label, href: itemHref(p) })) });
+      out.push({ kind: 'goto', label: 'Go to', items: pages.map((p) => ({ id: `page:${p.id}`, kind: 'page', label: p.label, href: itemHref(p) })) });
     }
     // Appearance has no control on screen (the designs show none); it is switched from here.
     const appearance = isDarkMode ? 'Use light appearance' : 'Use dark appearance';
@@ -80,10 +77,10 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
   const flat = groups.flatMap((g) => g.items);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
-  const perform = async (item) => {
+  const perform = async (item, newTab = false) => {
     if (item.run) { onClose(); item.run(); return; }
-    if (item.href) { onClose(); navigate(item.href); return; }
-    const path = objectPath(item.target);
+    const path = item.href || objectPath(item.target);
+    if (path && newTab) { window.open(path, '_blank', 'noopener'); return; }
     if (path) { onClose(); navigate(path); return; }
     const act = item.action;
     if (act?.action === 'new_project') { onClose(); navigate('/projects?new=1'); return; }
@@ -99,7 +96,7 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(current + 1, flat.length - 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(current - 1, 0)); }
-    if (e.key === 'Enter' && flat[current]) { e.preventDefault(); perform(flat[current]); }
+    if (e.key === 'Enter' && flat[current]) { e.preventDefault(); perform(flat[current], e.metaKey || e.ctrlKey); }
   };
 
   // Index in `flat` of each group's first item, for keyboard selection.
@@ -107,7 +104,7 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
   return (
     <Box role="dialog" aria-label="Command palette" onKeyDown={onKeyDown}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2.25, py: 1.75, borderBottom: 1, borderColor: 'divider' }}>
-        <SearchIcon sx={{ color: 'text.secondary' }} />
+        <DesignIcon name="search" size={18} strokeWidth={2} sx={{ color: 'text.secondary' }} />
         <InputBase
           autoFocus
           fullWidth
@@ -115,18 +112,17 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
           placeholder="Search or jump to…"
           onChange={(e) => { setText(e.target.value); setActive(0); setNotice(null); }}
           inputProps={{ 'aria-label': 'Search', role: 'combobox', 'aria-expanded': true }}
-          sx={{ fontSize: 18 }}
+          sx={{ fontSize: 18, lineHeight: 'normal', '& input': { p: 0, height: 'auto', lineHeight: 'normal' } }}
         />
-        <PreviewBadge show={searching && result.preview} />
-        <Box component="kbd" sx={{ fontSize: 11, color: 'text.secondary', border: 1, borderColor: 'divider', borderRadius: '4px', px: 0.75 }}>esc</Box>
+        <Box component="kbd" sx={{ fontSize: 11, lineHeight: 'normal', fontFamily: 'inherit', color: 'text.secondary', border: 1, borderColor: 'control', borderRadius: '4px', px: 0.75, py: '1px' }}>esc</Box>
       </Box>
       {searching && result.key !== key && <LinearProgress sx={{ height: 2 }} />}
-      <Box role="listbox" aria-label="Results" sx={{ px: 1, pt: 0.75, pb: 1, maxHeight: 420, overflowY: 'auto' }}>
+      <Box role="listbox" aria-label="Results" sx={{ px: 1, pt: 0.75, pb: 1, maxHeight: 'min(480px, calc(100vh - 260px))', overflowY: 'auto' }}>
         {notice && <Typography variant="caption" component="div" sx={{ px: 1.25, py: 0.75, color: notice.severity === 'error' ? 'error.main' : 'text.secondary' }}>{notice.text}</Typography>}
         {result.error && result.key === key && <Typography variant="caption" component="div" color="error.main" sx={{ px: 1.25, py: 0.75 }}>{result.error}</Typography>}
         {groups.map((g, gi) => (
           <Box key={g.kind}>
-            <Typography variant="overline" component="div" color="text.secondary" sx={{ px: 1.25, pt: 1.25, pb: 0.5 }}>{g.label}</Typography>
+            <Typography variant="overline" component="div" color="text.secondary" sx={{ px: 1.25, pt: 1.25, pb: 0.5, lineHeight: 'normal' }}>{g.label}</Typography>
             {g.items.map((item, j) => {
               const i = starts[gi] + j;
               return <Row key={item.id} item={item} active={i === current} onHover={() => setActive(i)} onOpen={() => perform(item)} />;
@@ -137,8 +133,8 @@ function Palette({ onClose, isDarkMode, onToggleTheme }) {
           <Typography variant="body2" color="text.secondary" sx={{ px: 1.25, py: 1.5 }}>No matches.</Typography>
         )}
       </Box>
-      <Box sx={{ display: 'flex', gap: 2, px: 2.25, py: 1.1, borderTop: 1, borderColor: 'divider', bgcolor: 'action.hover', fontSize: 11, color: 'text.secondary' }}>
-        <span>↑↓ move</span><span>↵ open</span><Box sx={{ flexGrow: 1 }} /><span>Type &gt; for actions, # for runs, @ for people</span>
+      <Box sx={{ display: 'flex', gap: 2, px: 2.25, py: '9px', borderTop: 1, borderColor: 'divider', bgcolor: 'background.listPane', fontSize: 11, color: 'text.secondary' }}>
+        <span>↑↓ move</span><span>↵ open</span><span>⌘↵ open in new tab</span><Box sx={{ flexGrow: 1 }} /><span>Type &gt; for actions, # for runs, @ for people</span>
       </Box>
     </Box>
   );
@@ -168,7 +164,7 @@ export default function CommandPalette({ isDarkMode = false, onToggleTheme }) {
       fullWidth
       maxWidth={false}
       sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
-      slotProps={{ paper: { sx: { width: 640, maxWidth: '90vw', mt: '110px', borderRadius: '14px' } } }}
+      slotProps={{ paper: { sx: { width: 642, maxWidth: '90vw', mt: '110px', borderRadius: '14px', borderColor: 'line.frame', boxShadow: '0 30px 80px rgba(0,0,0,0.30)' } } }}
     >
       {open && <Palette onClose={() => setOpen(false)} isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}
     </Dialog>

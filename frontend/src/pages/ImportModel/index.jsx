@@ -2,9 +2,7 @@
 // its weights, see how much of it stays editable and which weights bind, then import. Sources, analysis and import
 // are the backend's (GET /model-studio/import-sources, POST /model-studio/imports/analyses, POST /model-studio/imports).
 import { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Divider, FormControlLabel, LinearProgress, Paper, Switch, TextField, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, ButtonBase, Dialog, InputBase, LinearProgress, Paper, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
@@ -13,12 +11,30 @@ import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes, formatCount } from '../../utils/format';
 import { errorText, runAction } from '../../utils/plannedAction';
 import { analyse, getGraph, listSources, startImport } from './api';
+import { MONO_STACK } from '../../components/Theme.jsx';
+
+const MONO = { fontFamily: MONO_STACK };
+
+// Text with `backticks` around code: the code parts in the monospace font.
+const WithCode = ({ text }) => String(text).split('`').map((part, i) => (i % 2
+  ? <Box key={part + i} component="span" sx={{ ...MONO, fontSize: 11 }}>{part}</Box>
+  : part));
+
+// The design's small switch: a 30 × 18 track with a 14 px knob.
+function Toggle({ on, label, onChange }) {
+  return (
+    <ButtonBase role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+      sx={{ width: 30, height: 18, flex: '0 0 30px', borderRadius: '9px', position: 'relative', bgcolor: on ? 'switchOn' : 'control' }}>
+      <Box component="span" sx={{ position: 'absolute', left: on ? 14 : 2, top: 2, width: 14, height: 14, borderRadius: '50%', bgcolor: 'common.white' }} />
+    </ButtonBase>
+  );
+}
 
 function Analysis({ result }) {
   const total = result.visual_nodes + result.opaque_nodes || 1;
   return (
     <>
-      <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+      <Box sx={{ display: 'flex', gap: '10px', '& > *': { flex: '1 1 140px' }, '& .MuiTypography-root': { lineHeight: 'normal' } }}>
         <StatTile label="Graph nodes" value={result.graph_nodes} hint={result.structure_note} />
         <StatTile label="Pretrained weights" value={`${result.weights_bindable} / ${result.weights_total}`} hint="tensors can be bound" />
         <StatTile
@@ -27,27 +43,27 @@ function Analysis({ result }) {
           hint={result.training_bytes_estimate ? `~${formatBytes(result.training_bytes_estimate)} to fine-tune` : undefined}
         />
       </Box>
-      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>How it will look in Model Studio</Typography>
-          <LegendItem color="primary.main" label={`Visual ${result.visual_nodes}`} />
-          <LegendItem color="text.disabled" label={`Opaque ${result.opaque_nodes}`} />
+      <Paper variant="outlined" sx={{ p: '14px 16px', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1, lineHeight: 'normal' }}>How it will look in Model Studio</Typography>
+          <LegendItem color="primary.main" label={`Visual ${result.visual_nodes}`} labelColor="text.primary" dotSize={7} gap="5px" />
+          <LegendItem color="home.faint" label={`Opaque ${result.opaque_nodes}`} labelColor="text.primary" dotSize={7} gap="5px" />
         </Box>
         <Box sx={{ display: 'flex', height: 12, gap: '2px' }} title={`${result.visual_nodes} visual nodes, ${result.opaque_nodes} opaque external nodes`}>
           <Box sx={{ flex: `${result.visual_nodes / total} 1 0`, bgcolor: 'primary.main', borderRadius: '4px 0 0 4px' }} />
-          <Box sx={{ flex: `${result.opaque_nodes / total} 1 0`, bgcolor: 'text.disabled', borderRadius: '0 4px 4px 0' }} />
+          <Box sx={{ flex: `${result.opaque_nodes / total} 1 0`, bgcolor: 'home.faint', borderRadius: '0 4px 4px 0' }} />
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.45 }}>{result.opaque_note}</Typography>
+        <Typography color="text.secondary" sx={{ fontSize: 12, lineHeight: 1.45 }}><WithCode text={result.opaque_note} /></Typography>
       </Paper>
       {(!!result.unbound_weights.length || result.head_replacement) && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: 12 }}>
           {!!result.unbound_weights.length && (
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, fontSize: 12 }}>
-              <Typography sx={{ fontSize: 12 }}>Weights not bound</Typography>
-              <Typography sx={{ fontSize: 12, fontFamily: 'monospace' }}>{result.unbound_weights.join(', ')}</Typography>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+              <span>Weights not bound</span>
+              <Box component="span" sx={{ ...MONO, fontSize: 11, lineHeight: 1.55 }}>{result.unbound_weights.join(', ')}</Box>
             </Box>
           )}
-          {result.head_replacement && <Typography variant="caption">{result.head_replacement}</Typography>}
+          {result.head_replacement && <Typography variant="caption" sx={{ lineHeight: 'normal' }}>{result.head_replacement}</Typography>}
         </Box>
       )}
     </>
@@ -111,18 +127,31 @@ export default function ImportModel() {
   };
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', pt: 2 }}>
+    <Box>
       <ToolbarActions>
         <PreviewBadge show={Object.values(flags).some(Boolean)} />
       </ToolbarActions>
-      <Paper variant="outlined" role="dialog" aria-label="Import model" sx={{ width: 680, maxWidth: '100%', borderRadius: '14px', overflow: 'hidden', boxShadow: 6 }}>
-        <Box sx={{ px: 2.5, pt: 2, pb: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
+      <Dialog
+        open
+        onClose={close}
+        maxWidth={false}
+        sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
+        slotProps={{
+          backdrop: { sx: { bgcolor: 'home.scrim' } },
+          paper: {
+            'aria-label': 'Import model',
+            sx: { m: 0, mt: '70px', width: 682, maxWidth: '92%', borderRadius: '14px', border: 1, borderColor: 'line.frame', boxShadow: '0 30px 80px rgba(0,0,0,0.30)', overflow: 'hidden', lineHeight: 'normal' },
+          },
+        }}
+      >
+        <Box sx={{ p: '16px 20px 12px', display: 'flex', alignItems: 'center', gap: '12px', borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
           <Box sx={{ flexGrow: 1 }}>
-            <Typography sx={{ fontSize: 15, fontWeight: 700 }}>Import model</Typography>
-            {graph && <Typography variant="caption">Into {graph.name} · revision {graph.revision_count ?? graph.revision}</Typography>}
+            <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 'normal' }}>Import model</Typography>
+            {graph && <Typography variant="caption">{`Into ${graph.name} · revision ${graph.revision_count ?? graph.revision}`}</Typography>}
           </Box>
           {sources && (
             <SegmentedControl
+              variant="pill"
               ariaLabel="Source"
               value={sourceId}
               onChange={chooseSource}
@@ -131,24 +160,24 @@ export default function ImportModel() {
           )}
         </Box>
         {!sources && <LinearProgress />}
-        <Box sx={{ px: 2.5, py: 2, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
+        <Box sx={{ p: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
           {source && !source.enabled && source.disabled_reason && <Alert severity="info">{source.disabled_reason}</Alert>}
           {source?.input === 'model_id' && (
-            <Box>
-              <Typography variant="overline" color="text.secondary">Model id</Typography>
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <TextField
-                  size="small"
-                  fullWidth
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 12 }}>
+              <Typography component="label" htmlFor="import-model-id" sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', lineHeight: 'normal' }}>Model id</Typography>
+              <Box sx={{ display: 'flex', gap: '8px' }}>
+                <InputBase
+                  id="import-model-id"
                   value={modelId}
                   placeholder={source.placeholder || ''}
                   onChange={(e) => setModelId(e.target.value)}
-                  slotProps={{ htmlInput: { 'aria-label': 'Model id', style: { fontFamily: 'monospace', fontSize: 12 } } }}
+                  inputProps={{ 'aria-label': 'Model id' }}
+                  sx={{ flexGrow: 1, height: 28, px: '8px', border: 1, borderColor: 'line.frame', borderRadius: '5px', ...MONO, fontSize: 12, '& input': { p: 0 } }}
                 />
                 <Button variant="outlined" onClick={runAnalysis} disabled={busy || !source.enabled || !modelId.trim()}>Analyse</Button>
               </Box>
-              {result && <Typography variant="caption">{result.model_class} · {result.note}</Typography>}
+              {result && <Typography variant="caption" sx={{ lineHeight: 'normal' }}>{`${result.model_class} · ${result.note}`}</Typography>}
             </Box>
           )}
           {source?.input === 'file' && (
@@ -156,23 +185,23 @@ export default function ImportModel() {
           )}
           {result && <Analysis result={result} />}
           {source?.supports_remote_code && (
-            <FormControlLabel
-              control={<Switch size="small" checked={trust} onChange={(e) => setTrust(e.target.checked)} />}
-              label={(
-                <Typography sx={{ fontSize: 12 }}>
-                  Allow remote code (<Box component="span" sx={{ fontFamily: 'monospace' }}>trust_remote_code</Box>)
-                  {result?.requires_remote_code && !trust ? ' · this model needs it' : ''}
-                </Typography>
-              )}
-            />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12 }}>
+              <Toggle on={trust} label="Allow remote code" onChange={setTrust} />
+              <span>Allow remote code (<Box component="span" sx={{ ...MONO, fontSize: 11 }}>trust_remote_code</Box>)</span>
+              <Typography variant="caption" sx={{ lineHeight: 'normal' }}>
+                {trust ? 'On' : 'Off'}{result?.requires_remote_code && !trust ? ' · this model needs it' : ''}
+              </Typography>
+            </Box>
+          )}
+          {source?.sandbox_note && (
+            <Box sx={{ p: '9px 12px', borderRadius: '8px', bgcolor: 'background.tint', color: 'info.main', fontSize: 12, lineHeight: 1.45 }}>{source.sandbox_note}</Box>
           )}
         </Box>
-        <Divider />
-        <Box sx={{ display: 'flex', gap: 1, px: 2.5, py: 1.5, bgcolor: 'action.hover', justifyContent: 'flex-end' }}>
+        <Box sx={{ display: 'flex', gap: '10px', p: '12px 20px', borderTop: 1, borderColor: 'divider', bgcolor: 'background.inspector', justifyContent: 'flex-end' }}>
           <Button variant="outlined" onClick={close}>Cancel</Button>
           <Button variant="contained" onClick={doImport} disabled={busy || !result || (result.requires_remote_code && !trust)}>Import</Button>
         </Box>
-      </Paper>
+      </Dialog>
     </Box>
   );
 }

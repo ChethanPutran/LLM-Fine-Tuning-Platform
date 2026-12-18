@@ -174,3 +174,37 @@ export function formatSentDay(iso, now = Date.now()) {
   if (days < 7) return `${days} days ago`;
   return formatShortDate(iso);
 }
+
+/** When an event happened, as the designs' feeds show it: "6 min ago", "2 h ago", "Yesterday", "Mon" (this week) or
+ * "Dec 10"; '' when missing. */
+export function formatFeedTime(iso, now = Date.now()) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const day = formatDay(iso, now);
+  if (day === 'Today') return formatAgo(iso, now);
+  if (day === 'Yesterday') return day;
+  const days = (now - t) / 86400000;
+  return days < 7 ? new Date(t).toLocaleDateString(undefined, { weekday: 'short' }) : day;
+}
+
+/** A duration in seconds as the designs' tables show it: "45 s", "41 m", "1 h 12 m"; '—' when missing. */
+export function formatSpan(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '—';
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} m`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} m`;
+}
+
+/** When something last changed, as the projects list shows it: "Today, 10:12", "Yesterday" or "Dec 14". */
+export function formatModified(iso, now = Date.now()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = formatDay(iso, now);
+  if (day === 'Today') return `Today, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
+  if (day === 'Yesterday') return day;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

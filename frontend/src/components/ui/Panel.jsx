@@ -1,11 +1,11 @@
 // A titled, outlined section of a screen, with optional actions on the right of its title. `variant="card"` is the
-// design's .card: 14 px 16 px padding and a 10 px gap between the title row and each child.
+// design's .card: 14 px 16 px padding and a 10 px gap between the title row and each child. `headerSx` styles the title row.
 import { Box, Paper, Typography } from '@mui/material';
 
-export default function Panel({ title, actions, children, sx, bodySx, variant = 'default' }) {
+export default function Panel({ title, actions, children, sx, bodySx, headerSx, variant = 'default' }) {
   const card = variant === 'card';
   const head = (title || actions) && (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(card ? {} : { px: 2, pt: 1.5, pb: 1 }) }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(card ? {} : { px: 2, pt: 1.5, pb: 1 }), ...headerSx }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
       {actions}
     </Box>

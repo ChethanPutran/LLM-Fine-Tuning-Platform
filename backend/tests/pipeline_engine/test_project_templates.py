@@ -26,3 +26,12 @@ def test_stage_requirements_name_kinds_that_some_stage_produces() -> None:
         assert all(p["label"] for p in stage["produces"])
     by_id = {s["id"]: s["requires"] for s in stages}
     assert by_id["data_collection"] == [] and by_id["finetuning"] == ["model"]
+
+
+def test_unavailable_starting_points_say_why_and_stay_off_the_home_page() -> None:
+    for template in PROJECT_TEMPLATES:
+        assert template.subtitle
+        if template.disabled:
+            assert template.disabled_reason
+            assert not template.home
+    assert [t.id for t in PROJECT_TEMPLATES if t.home] == ["empty", "image", "tabular", "language"]

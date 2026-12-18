@@ -12,10 +12,10 @@ const initials = (name, twoLetters) => {
   return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 };
 
-const colorOf = (key) => {
+const colorOf = (key, colors = COLORS) => {
   let h = 0;
   for (const ch of String(key || '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
-  return COLORS[h % COLORS.length];
+  return colors[h % colors.length];
 };
 
 export default function InitialsAvatar({ name, id, size = 24, muted = false, variant = 'circular', twoLetters = false, initials: given, color = null, fontSize }) {
