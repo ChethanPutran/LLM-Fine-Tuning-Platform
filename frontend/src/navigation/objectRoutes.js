@@ -1,0 +1,30 @@
+// Where an object the backend names (an ObjectRef { kind, id, label }, d21) opens in the app, and where the page keys
+// the backend uses (onboarding targets) lead. Pure data and functions, so it can be tested without React.
+
+const enc = encodeURIComponent;
+
+const OBJECT_ROUTES = {
+  run: () => '/dashboard?tab=runs',
+  sweep: () => '/dashboard?tab=runs',
+  dataset: () => '/datasets',
+  model_graph: (id) => `/studio/models/${enc(id)}`,
+  pipeline: () => '/dashboard?tab=builder',
+  artifact: () => '/dashboard?tab=artifacts',
+  automation: () => '/automations',
+  data_pipeline: (id) => `/data-pipelines/${enc(id)}`,
+};
+
+/** The app path that opens an ObjectRef, or null when the app has no screen for that kind yet. */
+export function objectPath(ref) {
+  const route = ref && OBJECT_ROUTES[ref.kind];
+  return route ? route(ref.id) : null;
+}
+
+const PAGE_KEYS = {
+  new_project: '/projects?new=1',
+  data_sources: '/datasets',
+  templates: '/templates',
+};
+
+/** The app path for a backend page key (e.g. an onboarding step's target), or null. */
+export const pagePath = (key) => PAGE_KEYS[key] || null;

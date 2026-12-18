@@ -18,6 +18,7 @@ export const SECTIONS = [
     items: [
       { id: 'builder', label: 'Pipeline Canvas', icon: 'canvas', path: '/dashboard', tab: 'builder' },
       { id: 'studio', label: 'Model Studio', icon: 'studio', path: '/studio/models' },
+      { id: 'templates', label: 'Templates', icon: 'templates', path: '/templates' },
     ],
   },
   {

@@ -27,6 +27,7 @@ import {
   Code as SdkIcon,
   Archive as BundlesIcon,
   School as ClassroomIcon,
+  ViewQuilt as TemplatesIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -44,6 +45,7 @@ const ICONS = {
   datasets: DatasetsIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
+  templates: TemplatesIcon,
   runs: RunsIcon,
   history: HistoryIcon,
   jobs: JobsIcon,
