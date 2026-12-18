@@ -52,6 +52,7 @@ const Checkpoints = lazy(() => import('./pages/Runs/Checkpoints'));
 const FailedRun = lazy(() => import('./pages/Runs/FailedRun'));
 const Lineage = lazy(() => import('./pages/Runs/Lineage'));
 const Compare = lazy(() => import('./pages/Runs/Compare'));
+const Federated = lazy(() => import('./pages/Federated'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -135,6 +136,7 @@ function App() {
                 <Route path="/runs/:executionId/failure" element={<FailedRun />} />
                 <Route path="/lineage" element={<Lineage />} />
                 <Route path="/compare" element={<Compare />} />
+                <Route path="/federated" element={<Federated />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />

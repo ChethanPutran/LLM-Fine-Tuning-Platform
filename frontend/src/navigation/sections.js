@@ -38,6 +38,7 @@ export const SECTIONS = [
       { id: 'logs', label: 'Logs', icon: 'logs', path: '/dashboard', tab: 'logs' },
       { id: 'lineage', label: 'Lineage', icon: 'lineage', path: '/lineage' },
       { id: 'compare', label: 'Compare', icon: 'compare', path: '/compare' },
+      { id: 'federated', label: 'Federated', icon: 'federated', path: '/federated' },
     ],
   },
   {

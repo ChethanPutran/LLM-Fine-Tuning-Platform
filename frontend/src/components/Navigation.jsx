@@ -40,6 +40,7 @@ import {
   ScatterPlot as SweepsIcon,
   Timeline as LineageIcon,
   CompareArrows as CompareIcon,
+  Hive as FederatedIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -64,6 +65,7 @@ const ICONS = {
   sweeps: SweepsIcon,
   lineage: LineageIcon,
   compare: CompareIcon,
+  federated: FederatedIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,
