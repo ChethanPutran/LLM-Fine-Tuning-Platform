@@ -1,7 +1,7 @@
 // Calls of the Labeling screen (d21 "Labeling"). Planned endpoints answer with their contract example.
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
-import { saveBlob } from '../../utils/saveBlob';
+import { saveBlob } from '../../utils/download';
 
 const task = (id) => `/labeling-tasks/${encodeURIComponent(id)}`;
 

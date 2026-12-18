@@ -2,7 +2,7 @@
 // training"; planned endpoints answer with their contract example (isPreview).
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
-import { saveBlob } from '../../utils/saveBlob';
+import { saveBlob } from '../../utils/download';
 
 const run = (id) => `/pipelines/executions/${encodeURIComponent(id)}`;
 

@@ -10,7 +10,7 @@ import XYChart from '../../../components/ui/XYChart';
 import useApiData from '../../../hooks/useApiData';
 import { isPreview } from '../../../services/contractPreview';
 import { formatTime } from '../../../utils/format';
-import { saveBlob } from '../../../utils/saveBlob';
+import { saveBlob } from '../../../utils/download';
 import { compareRuns, getMetrics, listRuns } from '../api';
 
 const COLORS = ['primary', 'warning', 'secondary', 'success', 'info'];
