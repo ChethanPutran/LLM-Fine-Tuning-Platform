@@ -37,6 +37,7 @@ export const SECTIONS = [
       { id: 'jobs', label: 'Active Jobs', icon: 'jobs', path: '/dashboard', tab: 'jobs' },
       { id: 'logs', label: 'Logs', icon: 'logs', path: '/dashboard', tab: 'logs' },
       { id: 'lineage', label: 'Lineage', icon: 'lineage', path: '/lineage' },
+      { id: 'compare', label: 'Compare', icon: 'compare', path: '/compare' },
     ],
   },
   {

@@ -39,6 +39,7 @@ import {
   Tune as RecipesIcon,
   ScatterPlot as SweepsIcon,
   Timeline as LineageIcon,
+  CompareArrows as CompareIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -62,6 +63,7 @@ const ICONS = {
   recipes: RecipesIcon,
   sweeps: SweepsIcon,
   lineage: LineageIcon,
+  compare: CompareIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,
