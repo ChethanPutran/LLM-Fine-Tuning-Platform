@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Box, Button, FormControlLabel, IconButton, InputAdornment, LinearProgress, Paper, Switch, TextField,
-  ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Tooltip, Typography,
 } from '@mui/material';
 import { Download, KeyboardArrowDown, KeyboardArrowUp, Search } from '@mui/icons-material';
 import { StatusDot, ToolbarActions } from '../../../components/ui';
+import SegmentedControl from '../../../components/ui/SegmentedControl';
 import useApiData from '../../../hooks/useApiData';
 import { LIVE_RUN_STATES } from '../../../hooks/usePipelineRuns';
 import { downloadLogs, getLogSummary, listRuns, searchLogs } from '../api';
@@ -111,9 +112,7 @@ export default function LogsView({ executionId }) {
   return (
     <>
       <ToolbarActions>
-        <ToggleButtonGroup size="small" exclusive value={level} onChange={(_, v) => { if (v !== null) { setLevel(v); setJumpTo(null); } }} aria-label="Level">
-          {LEVELS.map((l) => <ToggleButton key={l.value} value={l.value} sx={{ py: 0.25, px: 1, fontSize: 12 }}>{l.label}</ToggleButton>)}
-        </ToggleButtonGroup>
+        <SegmentedControl ariaLabel="Level" value={level} onChange={(v) => { setLevel(v); setJumpTo(null); }} options={LEVELS} />
         <TextField
           size="small"
           placeholder="Search"
