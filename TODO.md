@@ -64,7 +64,8 @@ Rules:
 - [x] Run history store, SQLite or Postgres (ISS-0004 slice 1). Branch `feat/platform-foundations`.
 - [x] Artifact, step-log and metrics tables with Alembic migrations (ISS-0004, d16). Branch `feat/run-store-tables`.
 - [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
-- [ ] OIDC sign-in, users and project roles; token management in the UI (ISS-0001).
+- [x] OIDC sign-in, users and platform roles; token management in the UI (ISS-0001 slice 2). Branch `feat/auth-roles`.
+- [ ] Per-project roles once projects exist (ISS-0045).
 - [x] Object storage behind an artifact store interface (S3 API; SeaweedFS in Compose). Branch `feat/artifact-store`.
 - [x] Decide on the legacy packages (ISS-0007, ISS-0008): unreachable modules and Spark removed.
 

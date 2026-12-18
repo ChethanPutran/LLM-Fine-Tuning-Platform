@@ -3,11 +3,13 @@
 from urllib import request
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Request as HttpRequest
 from typing import Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
 from uuid import UUID
 import logging
 
+from backend.core.auth import current_principal, require
 from backend.dependencies.controller import get_pipeline_controller
 from backend.controllers.pipeline_controller import PipelineController
 from backend.api.models import (ExecutePipelineRequest, CreatePipelineJobRequest, LogsResponse, RequestBase, TemplateListResponse, ValidationResponse)
@@ -18,9 +20,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
 
 
+DEPLOYING_STAGES = ("deployment", "model_deployment")
+
+
+def _require_deploy_role_for_deployments(pipeline_json: dict[str, Any] | None, http_request: HttpRequest) -> None:
+    """A pipeline with a deployment step deploys: that needs the role the /deployment routes need (ISS-0001)."""
+    nodes = (pipeline_json or {}).get("nodes") or []
+    if any(isinstance(n, dict) and n.get("type") in DEPLOYING_STAGES for n in nodes):
+        require(current_principal(http_request), "deploy")
+
+
 @router.post("/execute", response_model=ExecutionStatusResponse)
 async def execute_pipeline(
     request: ExecutePipelineRequest,
+    http_request: HttpRequest,
     controller: PipelineController = Depends(get_pipeline_controller)
 ):
     """
@@ -28,6 +41,7 @@ async def execute_pipeline(
     
     This endpoint creates and executes a pipeline in one step.
     """
+    _require_deploy_role_for_deployments(request.config.pipeline_json, http_request)
     try:
         result = await controller.execute_pipeline(
             user_id=request.user_id,
@@ -49,6 +63,7 @@ async def execute_pipeline(
 @router.post("/add", response_model=JobCreationResponse)
 async def create_pipeline_job(
     request: CreatePipelineJobRequest,
+    http_request: HttpRequest,
     controller: PipelineController = Depends(get_pipeline_controller)
 ):
     """
@@ -57,6 +72,7 @@ async def create_pipeline_job(
     Creates a job that can be executed later. If auto_execute is True,
     the job will be executed immediately.
     """
+    _require_deploy_role_for_deployments(request.config.pipeline_json, http_request)
     try:
         # Create the job
         result = await controller.add_job(

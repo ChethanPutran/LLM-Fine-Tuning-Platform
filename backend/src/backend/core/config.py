@@ -74,6 +74,19 @@ class Settings(BaseSettings):
     # Create a token with `python -m backend.core.auth`.
     API_TOKENS: str = ""
 
+    # OIDC sign-in (ISS-0001): the issuer URL turns it on. The browser signs in with authorization code + PKCE as a
+    # public client; the API checks the access token's signature (issuer JWKS), issuer, expiry and audience.
+    OIDC_ISSUER: str = ""
+    OIDC_CLIENT_ID: str = ""
+    # Expected "aud" of access tokens; empty = the client id.
+    OIDC_AUDIENCE: str = ""
+    OIDC_SCOPES: str = "openid profile email"
+    # Claim listing the user's platform roles (viewer, developer, maintainer, admin; "llm-platform:" prefix allowed).
+    # Dotted paths reach nested claims, e.g. "realm_access.roles" for Keycloak.
+    OIDC_ROLE_CLAIM: str = "roles"
+    # Role for a signed-in user whose token names none; empty = such users are refused.
+    OIDC_DEFAULT_ROLE: str = "viewer"
+
     # Run history (ISS-0004): SQLAlchemy async URL; empty = SQLite at RUNTIME_PATH/runs.db.
     # Postgres: postgresql+asyncpg://user:password@host:5432/llm_platform
     RUN_STORE_URL: str = ""

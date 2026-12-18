@@ -881,6 +881,32 @@ class APIService {
   getResourceUsage() {
     return this.request('/system/resource-usage');
   }
+
+  // Access: sign-in configuration, the current user, users and API tokens (ISS-0001)
+  getAuthConfig() {
+    return this.request('/auth/config');
+  }
+  getMe() {
+    return this.request('/auth/me');
+  }
+  listApiTokens(allUsers = false) {
+    return this.request('/auth/tokens', { params: { all_users: allUsers } });
+  }
+  createApiToken(body) {
+    return this.request('/auth/tokens', { method: 'POST', data: body });
+  }
+  revokeApiToken(tokenId) {
+    return this.request(`/auth/tokens/${encodeURIComponent(tokenId)}`, { method: 'DELETE' });
+  }
+  listUsers() {
+    return this.request('/auth/users');
+  }
+  createUser(body) {
+    return this.request('/auth/users', { method: 'POST', data: body });
+  }
+  updateUser(userId, body) {
+    return this.request(`/auth/users/${encodeURIComponent(userId)}`, { method: 'PATCH', data: body });
+  }
 }
 
 export const apiService = new APIService();

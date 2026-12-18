@@ -21,6 +21,7 @@ import {
   Settings as SettingsIcon,
   AccountTree as ModelStudioIcon,
   Storage as DatasetsIcon,
+  VpnKey as AccessIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -30,6 +31,7 @@ const menuItems = [
   { text: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard' },
   { text: 'Model Studio', icon: <ModelStudioIcon />, path: '/studio/models' },
   { text: 'Datasets', icon: <DatasetsIcon />, path: '/datasets' },
+  { text: 'Access', icon: <AccessIcon />, path: '/access' },
   { text: 'Settings',  icon: <SettingsIcon />,  path: '/settings'  },
 ];
 
