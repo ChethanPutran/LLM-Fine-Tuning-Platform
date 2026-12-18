@@ -332,6 +332,12 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
           {step.error}
         </Typography>
       )}
+      {step.status === 'failed' && (
+        <Button size="small" sx={{ mt: 0.5 }} component={RouterLink}
+                to={`/runs/${encodeURIComponent(run.execution_id)}/failure?step=${encodeURIComponent(step.node_id)}`}>
+          Why it failed
+        </Button>
+      )}
       {collection && (
         <Box sx={{ mt: 1 }}>
           <DataCollectionMonitor
