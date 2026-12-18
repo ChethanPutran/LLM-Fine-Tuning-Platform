@@ -67,6 +67,9 @@ export const tokens = {
     removedTint: '#FFF5F5',
     changedTint: '#F2F7FF',
     placeholder: '#8E8E93',
+    // Ship screens: a Finder path selection and the rollout's current-stage tint.
+    pathSelected: '#DCDCE0',
+    chartOrangeTint: '#FFF7EE',
     presence: ['#007AFF', '#8E44AD', '#E07A00', '#1E7B34', '#C41E1E'],
     heatRamp: ['#F5F9FF', '#DCEBFF', '#B3D3FF', '#7DB3FF', '#3D8BF0', '#0B5CC8'],
     // Status colours always come with a label or an icon, never alone.
@@ -135,6 +138,8 @@ export const tokens = {
     removedTint: '#3A1414',
     changedTint: '#0A2A4D',
     placeholder: '#8E8E93',
+    pathSelected: '#3A3A3C',
+    chartOrangeTint: '#33240F',
     presence: ['#0A84FF', '#BF5AF2', '#FF9F0A', '#30D158', '#FF453A'],
     heatRamp: ['#16202C', '#13304F', '#174777', '#1F63A6', '#2F80D8', '#64B5FF'],
     success: '#30D158',
@@ -161,7 +166,8 @@ const build = (mode) => {
       warning: { main: t.warning, contrastText: '#FFFFFF' },
       error: { main: t.error, contrastText: '#FFFFFF' },
       text: { primary: t.text, secondary: t.textSecondary, tertiary: t.textTertiary },
-      background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint, listSelected: t.listSelected, subtle: t.subtle, track: t.track, note: t.note, inspector: t.inspector, tint: t.tint, canvas: t.canvas },
+      background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint, listSelected: t.listSelected, subtle: t.subtle, track: t.track, note: t.note, inspector: t.inspector, tint: t.tint, canvas: t.canvas,
+        pathSelected: t.pathSelected, rowLine: t.rowLine },
       // Lines the designs draw besides the hairline divider: popover and window frames, control borders.
       line: { frame: t.frame, control: t.control },
       windowBar: { line: t.barLine, tab: t.tabText, tabOn: t.tabOn },
@@ -172,6 +178,8 @@ const build = (mode) => {
       divider: t.hairline,
       control: t.control,
       gridline: t.gridline,
+      // The rollout's current-stage tint.
+      chart: { orangeTint: t.chartOrangeTint },
       switchOn: t.switchOn,
       graph: {
         dot: t.canvasDot, edge: t.edge, ioNode: t.ioNode, field: t.field, softLine: t.softLine, control: t.control,

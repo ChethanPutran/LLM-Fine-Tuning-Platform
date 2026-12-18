@@ -306,9 +306,12 @@ const Dashboard = () => {
   // -------------------- Render --------------------
   return (
     <Container maxWidth="xl" disableGutters sx={{ position: 'relative' }}>
-      <ToolbarActions>
-        <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
-      </ToolbarActions>
+      {/* The artifacts design has no live-updates indicator: artifacts are not streamed. */}
+      {DASHBOARD_TABS[currentTab] !== 'artifacts' && (
+        <ToolbarActions>
+          <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
+        </ToolbarActions>
+      )}
 
       <TabPanel value={currentTab} index={0}>
         <PipelineStatsBar pipeline={pipeline} />

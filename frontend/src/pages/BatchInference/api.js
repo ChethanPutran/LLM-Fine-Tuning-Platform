@@ -4,11 +4,8 @@ import { apiService } from '../../services/api';
 
 const enc = encodeURIComponent;
 
-/** Batch inference jobs, newest first. `job_type` is the planned filter of GET /jobs; until it exists the list is filtered here. */
-export const listBatchJobs = async () => {
-  const data = await apiService.request('/jobs', { params: { limit: 200, job_type: 'batch_inference' } });
-  return (data?.jobs || []).filter((j) => j.job_type === 'batch_inference');
-};
+/** Batch inference jobs of the project, newest first (planned GET /batch-inference/jobs, a page of list items). */
+export const listBatchJobs = () => apiService.request('/batch-inference/jobs', { params: { limit: 50 } });
 export const getBatchSummary = (jobId) => apiService.request(`/batch-inference/jobs/${enc(jobId)}/summary`);
 export const listPredictions = (jobId, params = {}) =>
   apiService.request(`/batch-inference/jobs/${enc(jobId)}/predictions`, { params: { limit: 20, ...params } });

@@ -15,7 +15,8 @@ const TAG_LIGHT = {
   neutral: ['#F0F0F2', '#1D1D1F'],
 };
 
-export default function Pill({ tone = 'neutral', label, shape = 'pill' }) {
+// `inline`: a plain inline span (the design's table pills), so the pill's padding does not grow the row.
+export default function Pill({ tone = 'neutral', label, shape = 'pill', inline = false }) {
   const theme = useTheme();
   const tag = shape === 'tag';
   const tints = tag ? TAG_LIGHT : LIGHT;
@@ -28,8 +29,8 @@ export default function Pill({ tone = 'neutral', label, shape = 'pill' }) {
     <Box
       component="span"
       sx={{
-        display: tag ? 'inline' : 'inline-block', px: tag ? '7px' : 1, py: '2px', borderRadius: tag ? '4px' : '10px', bgcolor: bg, color: fg,
-        fontSize: 11, fontWeight: tag ? 600 : 400, lineHeight: tag ? 'inherit' : 1.4, whiteSpace: 'nowrap',
+        display: tag || inline ? 'inline' : 'inline-block', px: tag ? '7px' : 1, py: '2px', borderRadius: tag ? '4px' : '10px', bgcolor: bg, color: fg,
+        fontSize: 11, fontWeight: tag ? 600 : 400, lineHeight: tag ? 'inherit' : inline ? 'normal' : 1.4, whiteSpace: 'nowrap',
       }}
     >
       {label}

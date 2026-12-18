@@ -1,13 +1,9 @@
 // A simple time-series chart in SVG: thin lines, a legend for two or more series, gridlines, and a <title> tooltip
-// on each line. `series` = [{ key, label, points: [{ t, value }] }]; values share one y scale from 0 to `yMax`.
+// on each line. `series` = [{ key, label, points: [{ t, value }], color? (theme path) }]; values share one y scale
+// from 0 to `yMax`.
 import { Box, Typography, useTheme } from '@mui/material';
 import { seriesColor } from './seriesColor';
 
-const W = 420;
-const H = 170;
-const LEFT = 34;
-const RIGHT = 410;
-const BOTTOM = 146;
 const TOP = 10;
 
 
@@ -20,9 +16,12 @@ const timeLabel = (ms, spanMs) => {
 
 // Optional design styling (defaults keep the original look): `legend` false hides the built-in legend, `palette`
 // 'design' picks the designs' series colours, `xTicks` = [{ t, label }] replaces the evenly spaced time labels, and
-// `look` 'design' draws solid light gridlines, 10 px labels, 2 px lines and a 170 px high chart.
+// `look` 'design' draws solid light gridlines, 10 px labels, 2 px lines and a 170 px high chart. For other design
+// charts: `width`/`height` (the viewBox, drawn at that height in the design look), `left` (the y axis), `top` (the
+// y of `yMax`) and `gridValues` (the gridlines, default half and full scale).
 export default function LineChart({
   series, yMax = 100, unit = '%', ariaLabel, ticks = 5, legend = true, palette = 'default', xTicks: givenTicks, look = 'default',
+  width: W = 420, height: H = 170, left: LEFT = 34, top: givenTop, gridValues,
 }) {
   const theme = useTheme();
   const times = series.flatMap((s) => s.points.map((p) => new Date(p.t).getTime())).filter((t) => !Number.isNaN(t));
@@ -32,17 +31,20 @@ export default function LineChart({
   const t0 = Math.min(...times);
   const t1 = Math.max(...times);
   const span = Math.max(t1 - t0, 1);
+  const RIGHT = W - 10;
+  const BOTTOM = H - 24;
   const x = (t) => LEFT + ((t - t0) / span) * (RIGHT - LEFT);
   // The design look puts the top of the scale at y = 16 (146 - 100 × 1.3).
-  const top = look === 'design' ? 16 : TOP;
+  const top = givenTop ?? (look === 'design' ? 16 : TOP);
   const y = (v) => BOTTOM - (Math.max(0, Math.min(v, yMax)) / yMax) * (BOTTOM - top);
-  const grid = [yMax / 2, yMax];
+  const grid = gridValues || [yMax / 2, yMax];
   const xTicks = givenTicks
     || Array.from({ length: ticks }, (_, i) => ({ t: t0 + (span * i) / (ticks - 1), label: timeLabel(t0 + (span * i) / (ticks - 1), span) }));
   const muted = theme.palette.text.secondary;
   const design = look === 'design';
   const font = design ? 10 : 7.5;
-  const color = (i) => seriesColor(theme, i, palette);
+  const paletteColor = (path) => String(path).split('.').reduce((o, k) => o?.[k], theme.palette) || path;
+  const color = (i) => (series[i]?.color ? paletteColor(series[i].color) : seriesColor(theme, i, palette));
 
   return (
     <Box>
@@ -78,7 +80,7 @@ export default function LineChart({
         ))}
         {xTicks.map((tick, i) => (
           <text
-            key={tick.t} x={x(tick.t)} y={design ? H - 8 : H - 8} fontSize={font} fill={muted}
+            key={tick.t} x={x(new Date(tick.t).getTime())} y={design ? H - 8 : H - 8} fontSize={font} fill={muted}
             textAnchor={design ? 'middle' : i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
           >
             {tick.label}

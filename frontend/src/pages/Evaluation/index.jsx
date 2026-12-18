@@ -2,11 +2,12 @@
 // confusion matrix, slices, the hardest mistakes and the leakage check; export as PDF.
 import { useCallback, useState } from 'react';
 import {
-  Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography,
+  Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
-import MasterList from '../../components/ui/MasterList';
+import { Panel, PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import SliceTable from '../../components/ui/SliceTable';
@@ -14,19 +15,37 @@ import { useApiData } from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
 import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
-import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
+import { formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
 import { getReport, listReports, reportPdf } from './api';
-import MistakesDialog from './MistakesDialog';
 import SampleThumb from './SampleThumb';
 
 const reportTitle = (s) => (s.model_name ? `${s.model_name}${s.model_version ? ` v${s.model_version}` : ''}` : s.model_uri);
-const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const singular = (unit) => String(unit || 'samples').replace(/s$/, '');
 
-const tileValue = (t) => (t.unit ? `${formatMetric(t.value, t.value >= 10 ? 0 : 1)} ${t.unit}` : formatMetric(t.value));
+const tileValue = (t) => {
+  const digits = t.decimals ?? 3;
+  return t.unit ? `${formatMetric(t.value, digits)} ${t.unit}` : formatMetric(t.value, digits);
+};
+
+// A difference against the baseline: better is success, worse is warning; "(better)" marks a drop that is good.
+const TileDelta = ({ tile, vs }) => {
+  const better = tile.higher_is_better ? tile.delta > 0 : tile.delta < 0;
+  const text = `${formatDelta(tile.delta, tile.decimals ?? 3)}${tile.unit ? ` ${tile.unit}` : ''} ${vs}`;
+  return (
+    <Box component="span" sx={{ color: tile.delta === 0 ? 'text.secondary' : better ? 'success.main' : 'warning.main' }}>
+      {!tile.higher_is_better && better ? `${text} (better)` : text}
+    </Box>
+  );
+};
+
+// "All 80" opens the stored report (every mistake is in it) in the Artifacts column view, as in the design.
+const artifactsHref = (uri) => `/dashboard?${new URLSearchParams({ tab: 'artifacts', category: 'report', artifact: uri })}`;
+
 
 const PerClass = ({ rows, insights }) => (
   <>
-    <Table size="small" aria-label="Per class">
+    <Table size="small" aria-label="Per class" sx={COMPACT_TABLE_SX}>
       <TableHead>
         <TableRow>
           <TableCell>Class</TableCell>
@@ -45,7 +64,7 @@ const PerClass = ({ rows, insights }) => (
             <TableCell align="right">{c.recall.toFixed(2)}</TableCell>
             <TableCell>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Box sx={{ flexGrow: 1, height: 8, borderRadius: 4, bgcolor: 'action.hover' }}>
+                <Box sx={{ flexGrow: 1, height: 8, borderRadius: 4, bgcolor: 'gridline' }}>
                   <Box sx={{ width: `${Math.round(c.f1 * 100)}%`, height: 8, borderRadius: 4, bgcolor: 'primary.main' }} />
                 </Box>
                 <Box component="span" sx={{ width: 34, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{c.f1.toFixed(2)}</Box>
@@ -55,14 +74,33 @@ const PerClass = ({ rows, insights }) => (
         ))}
       </TableBody>
     </Table>
-    {insights.map((line) => <Typography key={line} variant="caption" component="div" sx={{ px: 2, pt: 1 }}>{line}</Typography>)}
+    {insights.map((line) => <Box key={line} component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{line}</Box>)}
   </>
 );
 
+const LeakageNote = ({ check, unit }) => {
+  const one = singular(unit);
+  const text = {
+    passed: `Leakage check passed: no test ${one} is a near-duplicate of a training ${one}.`,
+    failed: `Leakage check failed: ${check.duplicates} test ${unit || 'samples'} are near-duplicates of training ${unit || 'samples'}.`,
+    not_run: 'Leakage check not run for this report.',
+  }[check.status];
+  const tone = check.status === 'failed' ? 'warning' : 'info';
+  return (
+    <Box title={check.method} sx={(t) => ({
+      p: '9px 12px', borderRadius: '8px', fontSize: 12, lineHeight: 1.45,
+      bgcolor: tone === 'info' ? 'background.tint' : alpha(t.palette[tone].main, 0.09), color: `${tone}.main`,
+    })}>
+      {text}
+    </Box>
+  );
+};
+
 function Report({ reportId, listPreview }) {
   const [compare, setCompare] = useState('previous_version');
+  const [matrixMode, setMatrixMode] = useState('counts');
   const [notice, setNotice] = useState(null);
-  const [showMistakes, setShowMistakes] = useState(false);
+  const navigate = useNavigate();
   const loader = useCallback(() => getReport(reportId, compare || undefined), [reportId, compare]);
   const { data, error } = useApiData(loader);
   const preview = isPreview(data);
@@ -82,13 +120,16 @@ function Report({ reportId, listPreview }) {
   const toolbar = (
     <ToolbarActions>
       <PreviewBadge show={listPreview || preview} />
-      <ToggleButtonGroup size="small" exclusive value={compare} onChange={(_, v) => v !== null && setCompare(v)}
-                         sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12 } }}>
-        <ToggleButton value="">This model</ToggleButton>
-        <ToggleButton value="previous_version">
-          {data?.baseline?.model_version ? `vs v${data.baseline.model_version}` : 'vs previous'}
-        </ToggleButton>
-      </ToggleButtonGroup>
+      <SegmentedControl
+        variant="pill"
+        ariaLabel="Compare with"
+        value={compare}
+        onChange={setCompare}
+        options={[
+          { id: '', label: 'This model' },
+          { id: 'previous_version', label: data?.baseline?.model_version ? `vs v${data.baseline.model_version}` : 'vs previous' },
+        ]}
+      />
       <Button size="small" variant="outlined" onClick={exportPdf}>Export PDF</Button>
       <Button size="small" variant="outlined" onClick={share}>Share…</Button>
     </ToolbarActions>
@@ -96,110 +137,107 @@ function Report({ reportId, listPreview }) {
   if (error) return <>{toolbar}<Alert severity="error">{error}</Alert></>;
   if (!data) return toolbar;
   const s = data.summary;
+  const unit = s.sample_unit || 'samples';
   const vs = data.baseline?.model_version ? `vs v${data.baseline.model_version}` : 'vs baseline';
   const labels = Object.fromEntries((data.tiles || []).map((t) => [t.key, t.label]));
-  const leak = data.leakage_check;
+  const cm = data.confusion_matrix;
+  const shortName = Object.fromEntries((cm?.labels || []).map((l, i) => [l, cm.short_labels?.[i] || l]));
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    // The design's content padding is 16 px at the top, 2 px less than the shell's.
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, mt: '-2px', lineHeight: 'normal' }}>
       {toolbar}
       <PageHeading
         title={`Evaluation report · ${reportTitle(s)}`}
-        subtitle={[`${keyLabel(s.split)} split of ${s.dataset_name}`, `${s.samples.toLocaleString()} samples`,
+        subtitle={[`${keyLabel(s.split)} split of ${s.dataset_name}`, `${s.samples.toLocaleString()} ${unit}`,
           s.run_number ? `run #${s.run_number}` : null, shortDate(s.created_at)].filter(Boolean).join(' · ')}
       />
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
-      <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
         {Object.entries(s.headline || {}).filter(([k]) => !labels[k]).map(([k, v]) => (
-          <StatTile key={k} label={keyLabel(k)} value={formatMetric(v)}
+          <StatTile key={k} sx={designTileSx} label={keyLabel(k)} value={formatMetric(v)}
                     hint={compare && typeof data.baseline?.headline?.[k] === 'number' ? `${formatDelta(v - data.baseline.headline[k])} ${vs}` : null} />
         ))}
         {data.tiles.map((t) => (
           <StatTile
             key={t.key}
+            sx={designTileSx}
             label={t.context ? `${t.label}, ${t.context}` : t.label}
             value={tileValue(t)}
-            hint={t.delta !== null && t.delta !== undefined && compare ? (
-              <Box component="span" sx={{ color: deltaColor(t.delta, t.higher_is_better) }}>
-                {`${formatDelta(t.delta, t.unit ? 0 : 3)}${t.unit ? ` ${t.unit}` : ''} ${vs}`}
-              </Box>
-            ) : null}
+            hint={t.delta !== null && t.delta !== undefined && compare ? <TileDelta tile={t} vs={vs} /> : null}
           />
         ))}
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(0, 1fr)' } }}>
-        <Panel title="Per class" bodySx={{ px: 0, pb: 1.5 }}>
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(0, 1fr)' } }}>
+        <Panel variant="card" title="Per class" sx={{ pb: '8px' }}>
           {data.per_class.length
             ? <PerClass rows={data.per_class} insights={data.insights} />
-            : <Typography variant="body2" color="text.secondary" sx={{ px: 2 }}>Per-class metrics apply to classifiers only.</Typography>}
+            : <Typography variant="body2" color="text.secondary">Per-class metrics apply to classifiers only.</Typography>}
         </Panel>
-        <Panel title="Confusion matrix">
-          {data.confusion_matrix
-            ? <ConfusionMatrix {...data.confusion_matrix} />
+        <Panel variant="card"
+          title="Confusion matrix"
+          actions={cm && (
+            <SegmentedControl variant="pill" ariaLabel="Matrix values" value={matrixMode} onChange={setMatrixMode}
+                              options={[{ id: 'counts', label: 'Counts' }, { id: 'rows', label: 'Row %' }]} />
+          )}
+        >
+          {cm
+            ? <ConfusionMatrix labels={cm.labels} matrix={cm.matrix} shortLabels={cm.short_labels} showToggle={false}
+                               mode={matrixMode} onModeChange={setMatrixMode} scale="steps" cellHeight={34} labelWidth={70}
+                               caption="Rows: true class · columns: predicted" />
             : <Typography variant="body2" color="text.secondary">No confusion matrix for this task.</Typography>}
         </Panel>
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-        <Panel title="Slices" bodySx={{ px: 0, pb: 1 }}>
-          <SliceTable slices={data.slices} labels={labels} metrics={Object.keys(data.slices[0]?.metrics || {}).slice(0, 1)} />
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
+        <Panel variant="card" title="Slices" sx={{ pb: '8px' }}>
+          <SliceTable slices={data.slices} labels={labels} metrics={Object.keys(data.slices[0]?.metrics || {}).slice(0, 1)}
+                      statusAs="delta" samplesLabel={keyLabel(unit)} sx={COMPACT_TABLE_SX} />
         </Panel>
-        <Panel
+        <Panel variant="card"
           title="Hardest mistakes"
           actions={data.mistakes_total > 0 && (
-            <Link component="button" variant="body2" onClick={() => setShowMistakes(true)}>All {data.mistakes_total}</Link>
+            <Link component="button" sx={{ fontSize: 12, color: 'primary.dark', lineHeight: 'normal' }} underline="none" onClick={() => navigate(artifactsHref(data.report_uri))}>{`All ${data.mistakes_total}`}</Link>
           )}
         >
-          <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', mb: 1.5 }}>
-            {data.mistakes_preview.map((m) => (
-              <Box key={m.sample_id} sx={{ display: 'flex', flexDirection: 'column', gap: 0.375, width: 120 }}>
-                <SampleThumb url={m.image_url} alt={m.file || m.sample_id} size={120} />
-                <Typography sx={{ fontSize: 11 }} noWrap title={`${m.true_class} → ${m.predicted_class}`}>
-                  {m.true_class} → {m.predicted_class}
-                </Typography>
-                <Typography variant="caption">p = {m.confidence.toFixed(2)}</Typography>
-              </Box>
-            ))}
+          <Box sx={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            {data.mistakes_preview.map((m) => {
+              const pair = `${shortName[m.true_class] || m.true_class} → ${shortName[m.predicted_class] || m.predicted_class}`;
+              return (
+                <Box key={m.sample_id} sx={{ display: 'flex', flexDirection: 'column', gap: '3px', width: 92 }}>
+                  <SampleThumb url={m.image_url} alt={m.file || m.sample_id} size={92} />
+                  <Typography sx={{ fontSize: 11, lineHeight: 'normal' }} title={`${m.true_class} → ${m.predicted_class}`}>{pair}</Typography>
+                  <Typography variant="caption" sx={{ lineHeight: 'normal' }}>{`p = ${m.confidence.toFixed(2)}`}</Typography>
+                </Box>
+              );
+            })}
           </Box>
-          {leak && (
-            <Alert severity={leak.status === 'passed' ? 'info' : leak.status === 'failed' ? 'warning' : 'info'} icon={false}>
-              {leak.status === 'passed' && `Leakage check passed: no test sample is a near-duplicate of a training sample (${leak.method}).`}
-              {leak.status === 'failed' && `Leakage check failed: ${leak.duplicates} test samples are near-duplicates of training samples (${leak.method}).`}
-              {leak.status === 'not_run' && 'Leakage check not run for this report.'}
-            </Alert>
-          )}
+          {data.leakage_check && <LeakageNote check={data.leakage_check} unit={unit} />}
         </Panel>
       </Box>
-      <MistakesDialog reportId={reportId} total={data.mistakes_total} open={showMistakes} onClose={() => setShowMistakes(false)} />
     </Box>
   );
 }
 
+// The design shows one report without a list pane: the one named in the URL (links from Models and Runs), else the
+// newest.
 export default function Evaluation() {
-  const navigate = useNavigate();
   const { reportId } = useParams();
   const list = useApiData(listReports);
   const reports = list.data?.items || [];
   const selected = reportId || reports[0]?.report_id || null;
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
+    <Box sx={{ minWidth: 0 }}>
       {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
-      <MasterList
-        title="Reports"
-        loading={list.loading}
-        items={reports.map((r) => ({
-          id: r.report_id,
-          primary: reportTitle(r),
-          secondary: `${keyLabel(r.split)} · ${r.dataset_name} · ${shortDate(r.created_at)}`,
-        }))}
-        selectedId={selected}
-        onSelect={(id) => navigate(`/evaluation/${encodeURIComponent(id)}`)}
-        empty="No evaluation reports yet. Add an Evaluate step to a pipeline to create one."
-      />
       {list.error && <Alert severity="error">{list.error}</Alert>}
+      {!selected && !list.loading && !list.error && (
+        <Typography variant="body2" color="text.secondary">
+          No evaluation reports yet. Add an Evaluate step to a pipeline to create one.
+        </Typography>
+      )}
       {selected && <Report key={selected} reportId={selected} listPreview={isPreview(list.data)} />}
     </Box>
   );

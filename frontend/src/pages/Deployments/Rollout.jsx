@@ -1,34 +1,58 @@
 // Staged rollout of a new model version onto a deployment (d21 "Rollout"): traffic split, stage plan, guardrails
-// with automatic rollback, latency and errors per version; pause, roll back or promote to the next stage.
+// with automatic rollback, latency and errors per version; pause, roll back or promote to the next stage. Without a
+// rollout the same toolbar picks the strategy and starts one for the deployment's candidate version.
 import { useCallback, useState } from 'react';
-import { Alert, Box, Button, Chip, Typography } from '@mui/material';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatTile, StatusDot, ToolbarActions } from '../../components/ui';
-import MasterList from '../../components/ui/MasterList';
+import { Alert, Box, Button, Typography } from '@mui/material';
+import { useParams } from 'react-router-dom';
+import { Panel, PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import LineChart from '../../components/ui/LineChart';
 import ChartLegend from '../../components/ui/ChartLegend';
-import { stateTone } from '../../components/ui/stateTone';
-import { statusLabel } from '../../components/ui/status';
 import { useApiData } from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
 import { runAction } from '../../utils/plannedAction';
-import { chartPoints, keyLabel, niceMax, shortDeploymentId } from '../../utils/metricFormat';
-import { formatDuration } from '../../utils/format';
-import { controlRollout, getRollout, getRolloutMetrics, listRollouts } from './api';
-import NewRolloutDialog from './NewRolloutDialog';
+import { chartPoints, shortDeploymentId } from '../../utils/metricFormat';
+import { controlRollout, getDeployment, getRollout, getRolloutMetrics, listRollouts, startRollout } from './api';
+import { deploymentTitle } from './format';
 
-const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+// RolloutCreate.strategy values and their names.
+const STRATEGIES = [{ id: 'canary', label: 'Canary' }, { id: 'ab', label: 'A/B' }, { id: 'blue_green', label: 'Blue-green' }];
+const GUARD = {
+  passing: { text: '● Passing', color: 'success.main' },
+  watching: { text: '▲ Watching', color: 'warning.main' },
+  failing: { text: '▲ Failing', color: 'error.main' },
+};
+
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// 80 -> "1 h 20 m", 120 -> "2 h", 45 -> "45 m".
+const minutesText = (m) => {
+  const h = Math.floor(m / 60);
+  const r = Math.round(m % 60);
+  return [h ? `${h} h` : null, r ? `${r} m` : null].filter(Boolean).join(' ') || '0 m';
+};
 
 const stageText = (st, i, stages) => {
   if (st.status === 'current') {
-    const ran = st.started_at ? formatDuration((Date.now() - new Date(st.started_at).getTime()) / 1000) : '';
-    return `Now${ran ? ` · ${ran} of ${formatDuration(st.soak_minutes * 60)}` : ''}`;
+    return `● Now${st.elapsed_minutes != null ? ` · ${minutesText(st.elapsed_minutes)} of ${minutesText(st.soak_minutes)}` : ''}`;
   }
+  if (st.status === 'done') return 'Done';
   if (st.note) return st.note;
   const next = stages.findIndex((s) => s.status === 'current') + 1 === i;
-  const soak = st.soak_minutes ? `${formatDuration(st.soak_minutes * 60)} soak` : 'final';
-  return st.status === 'done' ? 'Done' : `${next ? 'Next · ' : ''}${soak}`;
+  const soak = st.soak_minutes ? `${minutesText(st.soak_minutes)} soak` : 'final';
+  return `${next ? 'Next · ' : ''}${soak}`;
+};
+
+// Clock labels every 30 min (or hour) from the start, each placed on the sample nearest to it; the last one "now".
+const clockTicks = (points) => {
+  if (points.length < 2) return [];
+  const t0 = new Date(points[0].t).getTime();
+  const t1 = new Date(points[points.length - 1].t).getTime();
+  const step = (t1 - t0 > 3 * 3600000 ? 60 : 30) * 60000;
+  const ticks = [];
+  const nearest = (t) => points.reduce((best, p) => (
+    Math.abs(new Date(p.t).getTime() - t) < Math.abs(new Date(best.t).getTime() - t) ? p : best), points[0]).t;
+  for (let t = t0; t < t1 - step / 2; t += step) ticks.push({ t: nearest(t), label: clock(t) });
+  return [...ticks, { t: points[points.length - 1].t, label: 'now' }];
 };
 
 function RolloutDetail({ rolloutId, listPreview }) {
@@ -50,13 +74,16 @@ function RolloutDetail({ rolloutId, listPreview }) {
   const toolbar = (
     <ToolbarActions>
       <PreviewBadge show={listPreview || preview || isPreview(series.data)} />
-      {s && <Chip size="small" variant="outlined" label={keyLabel(s.strategy)} />}
+      {s && (
+        <SegmentedControl variant="pill" ariaLabel="Strategy" value={s.strategy} options={STRATEGIES}
+                          onChange={() => setNotice({ severity: 'info', text: 'The strategy is chosen when a rollout starts.' })} />
+      )}
       {live && (s.status === 'paused'
-        ? <Button size="small" variant="outlined" onClick={() => act('resume', 'Rollout resumed.')}>Resume</Button>
-        : <Button size="small" variant="outlined" onClick={() => act('pause', 'Rollout paused.')}>Pause</Button>)}
-      {live && <Button size="small" variant="outlined" color="error" onClick={() => act('rollback', 'Rolled back.')}>Roll Back</Button>}
+        ? <Button variant="outlined" onClick={() => act('resume', 'Rollout resumed.')}>Resume</Button>
+        : <Button variant="outlined" onClick={() => act('pause', 'Rollout paused.')}>Pause</Button>)}
+      {live && <Button variant="outlined" sx={{ color: 'error.main' }} onClick={() => act('rollback', 'Rolled back.')}>Roll Back</Button>}
       {live && data.next_action && (
-        <Button size="small" variant="contained" onClick={() => act('promote', 'Promoted to the next stage.')}>
+        <Button variant="contained" onClick={() => act('promote', 'Promoted to the next stage.')}>
           {data.next_action === 'complete' ? 'Complete Rollout' : `Promote to ${data.next_percent}%`}
         </Button>
       )}
@@ -67,67 +94,79 @@ function RolloutDetail({ rolloutId, listPreview }) {
   const base = `v${s.baseline_version}`;
   const cand = `v${s.candidate_version}`;
   const lines = series.data
-    ? [{ key: 'baseline', label: base, points: chartPoints(series.data.baseline) },
-      { key: 'candidate', label: cand, points: chartPoints(series.data.candidate) }]
+    ? [{ key: 'baseline', label: base, points: chartPoints(series.data.baseline), color: 'primary.main' },
+      { key: 'candidate', label: cand, points: chartPoints(series.data.candidate), color: 'orange.main' }]
     : [];
+  const top = Math.max(50, Math.ceil(Math.max(0, ...lines.flatMap((l) => l.points.map((p) => p.value))) * 1.5 / 50) * 50);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    // The design's content padding is 16 px at the top, 2 px less than the shell's.
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, mt: '-2px', lineHeight: 'normal' }}>
       {toolbar}
       <PageHeading
         title={`Rollout · ${s.model_name} ${cand} → ${shortDeploymentId(s.deployment_id)}`}
         subtitle={`Started ${clock(s.started_at)}${s.started_by ? ` by ${s.started_by}` : ''} · replaces ${base}`}
-      >
-        <StatusDot tone={stateTone(s.status)} label={statusLabel(s.status)} />
-      </PageHeading>
+      />
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
-      <Panel title="Traffic split" actions={<ChartLegend series={[
-        { label: `${cand} ${s.candidate_percent}%`, color: 'warning.main' },
-        { label: `${base} ${100 - s.candidate_percent}%`, color: 'primary.main' },
-      ]} />}>
-        <Box sx={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', gap: '2px' }}
+      <Panel variant="card" title="Traffic split" actions={(
+        <Box sx={{ '& span': { fontSize: '12px !important' }, '& > .MuiBox-root': { gap: '10px' } }}>
+          <ChartLegend series={[
+            { label: `${cand} ${s.candidate_percent}%`, color: 'orange.main' },
+            { label: `${base} ${100 - s.candidate_percent}%`, color: 'primary.main' },
+          ]} />
+        </Box>
+      )}>
+        <Box sx={{ display: 'flex', height: 12, borderRadius: '6px', overflow: 'hidden', gap: '2px' }}
              role="img" aria-label={`${cand} ${s.candidate_percent}%, ${base} ${100 - s.candidate_percent}%`}>
-          <Box sx={{ width: `${s.candidate_percent}%`, bgcolor: 'warning.main' }} />
+          <Box sx={{ width: `${s.candidate_percent}%`, bgcolor: 'orange.main' }} />
           <Box sx={{ flexGrow: 1, bgcolor: 'primary.main' }} />
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
-          {data.stages.map((st, i) => (
-            <Box key={st.percent} sx={{
-              flex: '1 1 0', display: 'flex', flexDirection: 'column', gap: 0.375, px: 1.25, py: 1, borderRadius: '8px',
-              border: st.status === 'current' ? 2 : 1, borderColor: st.status === 'current' ? 'warning.main' : 'divider',
-            }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{st.percent}%</Typography>
-              {st.status === 'current'
-                ? <StatusDot tone="warning" label={stageText(st, i, data.stages)} size="small" />
-                : <Typography variant="caption">{stageText(st, i, data.stages)}</Typography>}
-            </Box>
-          ))}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: '4px' }}>
+          {data.stages.map((st, i) => {
+            const current = st.status === 'current';
+            return (
+              <Box key={st.percent} sx={{
+                flex: '1 1 0', display: 'flex', flexDirection: 'column', gap: '3px', p: '8px 10px', borderRadius: '8px',
+                border: current ? '2px solid' : '1px solid', borderColor: current ? 'orange.main' : 'divider',
+                bgcolor: current ? 'chart.orangeTint' : 'background.paper',
+              }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{`${st.percent}%`}</Typography>
+                <Typography component="span" sx={{ fontSize: 11, lineHeight: 'normal', color: current ? 'warning.main' : 'text.secondary' }}>
+                  {stageText(st, i, data.stages)}
+                </Typography>
+              </Box>
+            );
+          })}
         </Box>
       </Panel>
 
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1.4fr)' } }}>
-        <Panel title="Guardrails">
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {data.guardrails.map((g) => (
-              <Box key={g.metric} sx={{ border: 1, borderColor: 'divider', borderRadius: '8px', px: 1.25, py: 1 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <Typography sx={{ fontSize: 12, fontWeight: 600, flexGrow: 1 }}>{g.label}</Typography>
-                  <StatusDot tone={stateTone(g.status)} label={statusLabel(g.status)} size="small" />
-                </Box>
-                <Typography variant="caption">{g.detail}</Typography>
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1.4fr)' } }}>
+        <Panel variant="card" title="Guardrails">
+          {data.guardrails.map((g) => (
+            <Box key={g.metric} sx={{ display: 'flex', flexDirection: 'column', gap: '2px', p: '8px 10px', border: 1, borderColor: 'divider', borderRadius: '8px', fontSize: 12 }}>
+              <Box sx={{ display: 'flex' }}>
+                <Box component="span" sx={{ fontWeight: 600, flexGrow: 1 }}>{g.label}</Box>
+                <Box component="span" sx={{ color: GUARD[g.status]?.color }}>{GUARD[g.status]?.text}</Box>
               </Box>
-            ))}
-            <Alert severity="warning" icon={false}>
-              Automatic rollback: if any guardrail fails for {data.rollback_after_minutes} minutes, all traffic returns to {base}.
-            </Alert>
+              <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{g.detail}</Box>
+            </Box>
+          ))}
+          <Box sx={{ p: '8px 10px', borderRadius: '8px', bgcolor: 'graph.noteBg', color: 'graph.noteText', fontSize: 12, lineHeight: 1.45 }}>
+            {`Automatic rollback: if any guardrail fails for ${data.rollback_after_minutes} minutes, all traffic returns to ${base}${
+              data.rollback_notifies_team ? ' and the team is notified.' : '.'}`}
           </Box>
         </Panel>
-        <Panel title="Latency p95">
+        <Panel variant="card" title="Latency p95"
+               actions={<ChartLegend series={lines.map((l) => ({ label: l.label, color: l.color }))} />}>
           <LineChart unit=" ms" ariaLabel={`p95 latency of ${base} and ${cand} since the rollout started`} series={lines}
-                     yMax={niceMax(lines.flatMap((l) => l.points.map((p) => p.value)))} />
-          <Box sx={{ display: 'grid', gap: 1.25, mt: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
-            {data.tiles.map((t) => <StatTile key={t.key} label={t.label} value={t.display} hint={t.detail} />)}
+                     yMax={top} gridValues={[50, 100, 150].filter((g) => g <= top)} look="design" top={10}
+                     left={40} width={460} height={180} legend={false}
+                     xTicks={clockTicks(series.data?.baseline || [])} />
+          <Box sx={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            {data.tiles.map((t) => (
+              <StatTile key={t.key} sx={designTileSx} valueSx={{ fontSize: 17 }} label={t.label} value={t.display} hint={t.detail} />
+            ))}
           </Box>
         </Panel>
       </Box>
@@ -135,40 +174,45 @@ function RolloutDetail({ rolloutId, listPreview }) {
   );
 }
 
+// No rollout yet: choose the strategy and start one for the deployment's candidate version.
+function StartRollout({ deploymentId, onStarted }) {
+  const [strategy, setStrategy] = useState('canary');
+  const [notice, setNotice] = useState(null);
+  const loader = useCallback(() => getDeployment(deploymentId), [deploymentId]);
+  const dep = useApiData(loader).data;
+  const candidate = dep?.candidate_version;
+  const start = async () => {
+    setNotice(await runAction(() => startRollout(deploymentId, { candidate_version: candidate, strategy }), 'Rollout started.'));
+    onStarted();
+  };
+  return (
+    <>
+      <ToolbarActions>
+        <SegmentedControl variant="pill" ariaLabel="Strategy" value={strategy} onChange={setStrategy} options={STRATEGIES} />
+        <Button variant="contained" disabled={!candidate} onClick={start}>Start Rollout</Button>
+      </ToolbarActions>
+      {dep && <PageHeading title={`Rollout · ${dep.summary.model_name || deploymentTitle(dep.summary)}`} subtitle={shortDeploymentId(deploymentId)} />}
+      {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
+      <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
+        {candidate
+          ? `No rollout yet. v${candidate} replaces v${dep.summary.model_version} in stages once you start.`
+          : 'No newer registered version to roll out.'}
+      </Typography>
+    </>
+  );
+}
+
 export default function Rollout() {
-  const navigate = useNavigate();
   const { deploymentId, rolloutId } = useParams();
-  const [creating, setCreating] = useState(false);
   const loader = useCallback(() => listRollouts(deploymentId), [deploymentId]);
   const list = useApiData(loader);
-  const rollouts = list.data?.items || [];
-  const selected = rolloutId || rollouts[0]?.rollout_id || null;
-  const base = `/deployments/${encodeURIComponent(deploymentId)}`;
+  const selected = rolloutId || list.data?.items?.[0]?.rollout_id || null;
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
-      <MasterList
-        title="Rollouts"
-        loading={list.loading}
-        actions={(
-          <>
-            <Button size="small" onClick={() => navigate(base)}>Deployment</Button>
-            <Button size="small" onClick={() => setCreating(true)}>New…</Button>
-          </>
-        )}
-        items={rollouts.map((r) => ({
-          id: r.rollout_id,
-          primary: `v${r.baseline_version} → v${r.candidate_version} · ${keyLabel(r.strategy)}`,
-          secondary: <StatusDot tone={stateTone(r.status)} label={`${statusLabel(r.status)} · ${r.candidate_percent}%`} size="small" />,
-        }))}
-        selectedId={selected}
-        onSelect={(id) => navigate(`${base}/rollouts/${encodeURIComponent(id)}`)}
-        empty="No rollouts yet. Start one to move traffic to a new version in stages."
-      />
+    <Box sx={{ minWidth: 0 }}>
       {list.error && <Alert severity="error">{list.error}</Alert>}
       {selected && <RolloutDetail key={selected} rolloutId={selected} listPreview={isPreview(list.data)} />}
-      <NewRolloutDialog deploymentId={deploymentId} open={creating} onClose={() => setCreating(false)} />
+      {!selected && list.data && <StartRollout deploymentId={deploymentId} onStarted={list.reload} />}
     </Box>
   );
 }

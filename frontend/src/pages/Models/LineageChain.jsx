@@ -28,24 +28,21 @@ const walk = (edges, uri, upstream) => {
   return out;
 };
 
-const Arrow = () => <Typography component="span" color="text.secondary" sx={{ fontSize: 12 }}>→</Typography>;
-
 // One chip of the chain: an outlined box; this version itself in the accent colour.
 const ChainChip = ({ text, title, current }) => (
   <Box component="span" title={title} sx={{
-    px: 1.25, py: '6px', border: 1, borderRadius: '6px', fontSize: 11, whiteSpace: 'nowrap', bgcolor: 'background.paper',
-    borderColor: current ? 'primary.main' : 'divider', color: current ? 'primary.main' : 'text.primary',
+    p: '6px 10px', border: 1, borderRadius: '6px', fontSize: 11, whiteSpace: 'nowrap', bgcolor: 'background.paper',
+    borderColor: current ? 'primary.main' : 'line.control', color: current ? 'info.main' : 'text.secondary',
   }}>{text}</Box>
 );
 
+// Chips and arrows are siblings in one wrapping row, so a line can break before or after an arrow.
 const Chain = ({ chips }) => (
-  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-    {chips.map((c, i) => (
-      <Box key={c.key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-        {i > 0 && <Arrow />}
-        <ChainChip text={c.text} title={c.title} current={c.self} />
-      </Box>
-    ))}
+  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>
+    {chips.flatMap((c, i) => [
+      i > 0 && <span key={`a-${c.key}`}>→</span>,
+      <ChainChip key={c.key} text={c.text} title={c.title} current={c.self} />,
+    ])}
   </Box>
 );
 

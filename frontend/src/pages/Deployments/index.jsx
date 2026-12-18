@@ -1,14 +1,11 @@
 // Deployments (d21 "Deployments"): the project's model servers with status and target; one deployment's endpoint,
 // health, 24 h traffic, latency and replicas, a test request, a code snippet; restart, remove, monitor, roll out.
 import { useCallback, useState } from 'react';
-import { Alert, Box, Button, IconButton, Link, Tab, Tabs, Tooltip, Typography } from '@mui/material';
-import { ContentCopy } from '@mui/icons-material';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatTile, StatusDot, ToolbarActions } from '../../components/ui';
+import { Alert, Box, Button, Typography } from '@mui/material';
+import { useNavigate, useParams } from 'react-router-dom';
+import { PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
-import CodeBlock from '../../components/ui/CodeBlock';
-import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { MONO_STACK } from '../../components/Theme';
 import { useApiData } from '../../hooks/useApiData';
@@ -18,6 +15,7 @@ import { formatPercent, sinceText } from '../../utils/metricFormat';
 import { getDeployment, getStageCatalog, listDeployments, removeDeployment, restartDeployment } from './api';
 import { deploymentLine, deploymentTitle, replicaLine } from './format';
 import TryIt from './TryIt';
+import { codeSx } from './codeSx';
 
 // "Coming soon" targets come from the deployment stage's catalog options (disabled = planned), never from here.
 const comingSoon = (catalog) => {
@@ -33,16 +31,41 @@ const Usage = ({ usage }) => {
   if (!langs.length) return null;
   const current = usage[lang] !== undefined ? lang : langs[0];
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {langs.length > 1 && (
-        <Tabs value={current} onChange={(_, v) => setLang(v)} sx={{ minHeight: 32, '& .MuiTab-root': { minHeight: 32, py: 0 } }}>
-          {langs.map((l) => <Tab key={l} value={l} label={l} />)}
-        </Tabs>
-      )}
-      <CodeBlock title="Call it from code" aside={current} code={usage[current]} />
-    </Box>
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography component="span" sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', lineHeight: 'normal' }}>Call it from code</Typography>
+        {langs.length > 1 && (
+          <SegmentedControl variant="pill" ariaLabel="Language" value={current} onChange={setLang}
+                            options={langs.map((l) => ({ id: l, label: l }))} />
+        )}
+      </Box>
+      <Box component="pre" sx={codeSx}>{usage[current]}</Box>
+    </>
   );
 };
+
+// "12 ms ago", "40 s ago", "3 min ago".
+const ageText = (health) => {
+  const ms = health.age_ms;
+  if (typeof ms === 'number' && ms < 1000) return `${ms} ms ago`;
+  if (typeof ms === 'number' && ms < 60000) return `${Math.round(ms / 1000)} s ago`;
+  return `${sinceText(health.checked_at)} ago`;
+};
+const HEALTH_LABEL = { ok: 'OK', failing: 'Failing', unknown: 'Unknown' };
+const HEALTH_COLOR = { ok: 'success.main', failing: 'error.main', unknown: 'text.secondary' };
+const windowLabel = (w) => String(w || '').replace(/^(\d+)([a-z]+)$/, '$1 $2');
+
+const tileSx = { ...designTileSx, flex: '1 1 120px' };
+const Tile = ({ label, value, hint, color, onClick }) => (
+  <StatTile
+    sx={{ ...tileSx, ...(onClick && { cursor: 'pointer', '&:hover': { borderColor: 'line.control' } }) }}
+    label={label}
+    value={value}
+    valueSx={{ fontSize: 18, color }}
+    hint={hint}
+    onClick={onClick}
+  />
+);
 
 function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
   const navigate = useNavigate();
@@ -66,15 +89,16 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
   };
 
   const base = `/deployments/${encodeURIComponent(deploymentId)}`;
+  const monitoring = () => navigate(`${base}/monitoring`);
+  const rolloutLabel = data?.summary?.active_rollout_id
+    ? 'Rollout'
+    : `Roll out${data?.candidate_version ? ` v${data.candidate_version}` : ''}…`;
   const toolbar = (
     <ToolbarActions>
       <PreviewBadge show={listPreview || preview} />
-      <Button size="small" variant="outlined" onClick={() => navigate(`${base}/monitoring`)}>Monitoring</Button>
-      <Button size="small" variant="outlined" onClick={() => navigate(`${base}/rollouts`)}>
-        {data?.summary?.active_rollout_id ? 'Rollout' : 'Roll out…'}
-      </Button>
-      <Button size="small" variant="outlined" onClick={restart}>Restart</Button>
-      <Button size="small" variant="outlined" color="error" onClick={remove}>Remove</Button>
+      <Button variant="outlined" onClick={() => navigate(`${base}/rollouts`)}>{rolloutLabel}</Button>
+      <Button variant="outlined" onClick={restart}>Restart</Button>
+      <Button variant="outlined" sx={{ color: 'error.main' }} onClick={remove}>Remove</Button>
     </ToolbarActions>
   );
   if (error) return <>{toolbar}<Alert severity="error">{error}</Alert></>;
@@ -83,46 +107,41 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
   const t = data.traffic_24h;
   const route = (data.routes[0] || '').split(' ').pop();
   const url = s.endpoint ? `${s.endpoint}${route}` : null;
+  const h = data.health;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, lineHeight: 'normal' }}>
       {toolbar}
-      <PageHeading title={deploymentTitle(s)} subtitle={deploymentLine(s, data.target_label)}>
-        <StatusDot tone={stateTone(s.status)} label={statusLabel(s.status)} />
-      </PageHeading>
+      <PageHeading title={deploymentTitle(s)} subtitle={deploymentLine(s, data.target_label)} />
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
-      <Panel bodySx={{ py: 1.25 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          <Typography variant="caption">Endpoint</Typography>
-          <Typography sx={{ fontFamily: MONO_STACK, fontSize: 12 }}>{url || 'not running'}</Typography>
-          {url && (
-            <Tooltip title="Copy">
-              <IconButton size="small" aria-label="Copy endpoint" onClick={() => navigator.clipboard?.writeText(url)}>
-                <ContentCopy sx={{ fontSize: 14 }} />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Box sx={{ flexGrow: 1 }} />
-          <Typography variant="caption">
-            {data.api_key_required
-              ? <>API key required · <Link component={RouterLink} to="/access">rotate in Access</Link></>
-              : 'No API key required'}
-          </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '10px 12px', border: 1, borderColor: 'divider', borderRadius: '8px', fontSize: 12, flexWrap: 'wrap' }}>
+        <Box component="span" sx={{ color: 'text.secondary' }}>Endpoint</Box>
+        <Box component="span" sx={{ fontFamily: MONO_STACK, fontSize: 12, lineHeight: 1.55 }}>{url || 'not running'}</Box>
+        {url && (
+          <Button variant="outlined" sx={{ minHeight: 24, height: 24, px: '10px', borderRadius: '5px', fontSize: 11, minWidth: 0 }}
+                  onClick={() => navigator.clipboard?.writeText(url)}>
+            Copy
+          </Button>
+        )}
+        <Box sx={{ flexGrow: 1 }} />
+        <Box component="span" sx={{ color: 'text.secondary' }}>
+          {data.api_key_required ? 'API key required · rotate in Access' : 'No API key required'}
         </Box>
-      </Panel>
-
-      <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}>
-        <StatTile label="Health" value={<StatusDot tone={stateTone(data.health.status)} label={statusLabel(data.health.status)} sx={{ fontSize: 16, fontWeight: 700 }} />}
-                  hint={`${data.health.path} ${sinceText(data.health.checked_at)} ago${data.health.response_ms ? ` · ${data.health.response_ms} ms` : ''}`} />
-        <StatTile label={`Requests, ${t.window}`} value={t.requests.toLocaleString()} hint={`${formatPercent(t.error_rate)} errors`} />
-        <StatTile label="Latency p50 / p95" value={`${t.latency_p50_ms ?? '—'} / ${t.latency_p95_ms ?? '—'} ms`} hint={data.runtime_label} />
-        <StatTile label="Replicas" value={`${s.replicas_ready} / ${s.replicas_desired}`} hint="containers ready" />
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-        <TryIt deploymentId={deploymentId} routes={data.routes} inputKind={data.input_kind} />
-        <Usage usage={data.usage} />
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <Tile label="Health" value={`● ${HEALTH_LABEL[h.status] || statusLabel(h.status)}`} color={HEALTH_COLOR[h.status]}
+              hint={`${h.path} ${ageText(h)}`} onClick={monitoring} />
+        <Tile label={`Requests, ${windowLabel(t.window)}`} value={t.requests.toLocaleString('en-US')} hint={`${formatPercent(t.error_rate)} errors`} onClick={monitoring} />
+        <Tile label="Latency p50 / p95" value={`${t.latency_p50_ms ?? '—'} / ${t.latency_p95_ms ?? '—'} ms`} hint={data.runtime_label} onClick={monitoring} />
+        <Tile label="Replicas" value={`${s.replicas_ready} / ${s.replicas_desired}`} hint="containers ready" />
+      </Box>
+
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' } }}>
+        <TryIt deploymentId={deploymentId} routes={data.routes} inputKind={data.input_kind} lastTry={data.last_try}>
+          <Usage usage={data.usage} />
+        </TryIt>
       </Box>
     </Box>
   );
@@ -138,7 +157,7 @@ export default function Deployments() {
   const soon = comingSoon(catalog.data);
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
+    <Box sx={{ minWidth: 0 }}>
       {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Deployments"
@@ -146,12 +165,12 @@ export default function Deployments() {
         items={deployments.map((d) => ({
           id: d.deployment_id,
           primary: deploymentTitle(d),
-          secondary: <><StatusDot tone={stateTone(d.status)} label={statusLabel(d.status)} size="small" /> · {replicaLine(d)}</>,
+          secondary: `● ${statusLabel(d.status)} · ${replicaLine(d)}`,
         }))}
         selectedId={selected}
         onSelect={(id) => navigate(`/deployments/${encodeURIComponent(id)}`)}
         empty="No deployments yet. Deploy a model version from Models."
-        footer={soon.length ? `Coming soon: ${soon.join(', ')}.` : null}
+        note={soon.length ? `Coming soon: ${soon.join(', ')}.` : null}
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
       {selected && <DeploymentDetail key={selected} deploymentId={selected} listPreview={isPreview(list.data)} onChanged={list.reload} />}

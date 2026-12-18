@@ -2,31 +2,41 @@
 // histogram and first prediction rows; new job, pause, stop and download the predictions.
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+  Alert, Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatTile, StatusDot, ToolbarActions } from '../../components/ui';
+import { Dot as DesignDot, Panel, PreviewBadge, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import BarChart from '../../components/ui/BarChart';
 import { MONO_STACK } from '../../components/Theme';
-import { jobDisplayStatus, statusLabel } from '../../components/ui/status';
+import { TONE_COLOR, statusLabel, statusTone } from '../../components/ui/status';
 import { useApiData } from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
 import { errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
-import { formatDuration } from '../../utils/format';
 import { controlJob, downloadArtifact, getBatchSummary, listBatchJobs, listPredictions } from './api';
 import NewBatchJobDialog from './NewBatchJobDialog';
 
 const POLL_MS = 3000;
 const LIVE = ['running', 'paused', 'pending'];
 const fileName = (uri) => String(uri || '').split('/').pop();
+// "Running · 68%", "Completed · 1,204 rows", "Failed · model not found".
 const jobLine = (j) => {
-  const status = jobDisplayStatus(j);
-  return status === 'failed' && j.error ? `Failed · ${j.error}` : `${statusLabel(status)} · ${Math.round(j.progress || 0)}%`;
+  if (j.status === 'failed') return `Failed${j.error_summary ? ` · ${j.error_summary}` : ''}`;
+  if (j.status === 'completed') return `Completed · ${j.rows_written.toLocaleString('en-US')} rows`;
+  return `${statusLabel(j.status)} · ${Math.round(j.progress || 0)}%`;
 };
-const jobLabel = (j) => j.name || `batch-${String(j.job_id).slice(0, 4)}`;
+// "≈ 25 s", "≈ 4 min", "≈ 1 h 5 min".
+const etaText = (seconds) => {
+  const s = Math.round(seconds);
+  if (s < 60) return `≈ ${s} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `≈ ${m} min` : `≈ ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+};
+
+const Dot = ({ status }) => <DesignDot color={TONE_COLOR[statusTone(status)]} />;
 
 function useLiveReload(live, reload) {
   useEffect(() => {
@@ -41,7 +51,7 @@ const Predictions = ({ rows, summary }) => {
   const low = summary.low_confidence_threshold;
   return (
     <>
-      <Table size="small" aria-label="Predictions">
+      <Table size="small" aria-label="Predictions" sx={COMPACT_TABLE_SX}>
         <TableHead>
           <TableRow>
             <TableCell>{summary.unit === 'images' ? 'File' : 'Row'}</TableCell>
@@ -52,12 +62,12 @@ const Predictions = ({ rows, summary }) => {
         <TableBody>
           {rows.map((r) => (
             <TableRow key={r.key}>
-              <TableCell sx={{ fontFamily: MONO_STACK, fontSize: 11 }}>{r.key}</TableCell>
+              <TableCell sx={{ '&&': { fontFamily: MONO_STACK, fontSize: 11, lineHeight: 1.55 } }}>{r.key}</TableCell>
               <TableCell sx={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {lm ? r.completion : String(r.predicted ?? '—')}
               </TableCell>
               {!lm && (
-                <TableCell align="right" sx={{ color: low && r.confidence < low ? 'warning.main' : 'text.primary' }}>
+                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: low && r.confidence < low ? 'warning.main' : 'text.primary' }}>
                   {typeof r.confidence === 'number' ? r.confidence.toFixed(2) : '—'}
                 </TableCell>
               )}
@@ -66,9 +76,9 @@ const Predictions = ({ rows, summary }) => {
         </TableBody>
       </Table>
       {low !== null && low !== undefined && !lm && (
-        <Typography variant="caption" sx={{ display: 'block', px: 2, pt: 1 }}>
-          Confidence under {low.toFixed(2)} is shown in orange; {summary.low_confidence_rows.toLocaleString()} rows so far.
-        </Typography>
+        <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
+          {`Confidence under ${low.toFixed(2)} is shown in orange; ${summary.low_confidence_rows.toLocaleString('en-US')} rows so far.`}
+        </Box>
       )}
     </>
   );
@@ -109,8 +119,8 @@ function JobDetail({ jobId, listPreview, onChanged }) {
       <PreviewBadge show={listPreview || isPreview(summary.data) || isPreview(rows.data)} />
       {s && (running || s.status === 'paused') && (
         <>
-          <Button size="small" variant="outlined" onClick={() => act(running ? 'pause' : 'resume')}>{running ? 'Pause' : 'Resume'}</Button>
-          <Button size="small" variant="outlined" color="error" onClick={() => act('stop')}>Stop</Button>
+          <Button variant="outlined" onClick={() => act(running ? 'pause' : 'resume')}>{running ? 'Pause' : 'Resume'}</Button>
+          <Button variant="outlined" sx={{ color: 'error.main' }} onClick={() => act('stop')}>Stop</Button>
         </>
       )}
     </ToolbarActions>
@@ -118,49 +128,68 @@ function JobDetail({ jobId, listPreview, onChanged }) {
   if (summary.error) return <>{toolbar}<Alert severity="error">{summary.error}</Alert></>;
   if (!s) return toolbar;
   const model = s.model_name ? `${s.model_name}${s.model_version ? ` v${s.model_version}` : ''}` : fileName(s.model_uri);
-  const classes = Object.entries(s.class_counts || {});
+  const classes = s.class_counts || [];
+  const most = Math.max(0, ...classes.map((c) => c.count));
   const unitShort = s.unit === 'images' ? 'img' : s.unit;
+  const shown = rows.data?.items || [];
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    // The design's content padding is 16 px at the top, 2 px less than the shell's.
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, mt: '-2px', lineHeight: 'normal' }}>
       {toolbar}
       <PageHeading
         title={`${model} → ${s.dataset_name}`}
-        subtitle={[`batch-${String(s.job_id).slice(0, 4)}`, `${s.total.toLocaleString()} ${s.unit}`, `batch size ${s.batch_size}`, s.runtime_label]
+        subtitle={[s.name, `${s.total.toLocaleString('en-US')} ${s.unit}`, `batch size ${s.batch_size}`, s.runtime_label]
           .filter(Boolean).join(' · ')}
       />
       {notice && <Alert severity="error" onClose={() => setNotice(null)}>{notice}</Alert>}
       {s.error && <Alert severity="error">{s.error}</Alert>}
 
-      <Panel>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, pt: 1.5, mb: 1 }}>
-          <StatusDot status={s.status} />
-          <Typography variant="caption">{s.processed.toLocaleString()} of {s.total.toLocaleString()} {s.unit}</Typography>
+      <Panel variant="card">
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12 }}>
+          <span><Dot status={s.status} />{statusLabel(s.status)}</span>
+          <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
+            {`${s.processed.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')} ${s.unit}`}
+          </Box>
           <Box sx={{ flexGrow: 1 }} />
-          <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{Math.round(s.progress)}%</Typography>
+          <Box component="span" sx={{ fontWeight: 600 }}>{`${Math.round(s.progress)}%`}</Box>
         </Box>
-        <LinearProgress variant="determinate" value={s.progress} sx={{ height: 8, borderRadius: 4, mb: 1.5 }} />
-        <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
-          <StatTile label="Throughput" value={s.rows_per_second !== null && s.rows_per_second !== undefined ? `${s.rows_per_second} ${unitShort}/s` : '—'} />
-          <StatTile label="Time left" value={typeof s.eta_seconds === 'number' ? `≈ ${formatDuration(s.eta_seconds)}` : '—'} />
-          <StatTile label="Failed inputs" value={s.failed_inputs.toLocaleString()} hint={s.failed_reason} />
-          <StatTile label="Output" value={<Box component="span" sx={{ fontSize: 14 }}>{fileName(s.predictions_uri) || '—'}</Box>}
+        <Box role="progressbar" aria-valuenow={Math.round(s.progress)} aria-valuemin={0} aria-valuemax={100}
+             sx={{ height: 8, borderRadius: '4px', bgcolor: 'divider' }}>
+          <Box sx={{ width: `${s.progress}%`, height: 8, borderRadius: '4px', bgcolor: 'primary.main' }} />
+        </Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+          <StatTile sx={designTileSx} label="Throughput"
+                    value={s.rows_per_second !== null && s.rows_per_second !== undefined ? `${s.rows_per_second} ${unitShort}/s` : '—'} />
+          <StatTile sx={designTileSx} label="Time left" value={typeof s.eta_seconds === 'number' ? etaText(s.eta_seconds) : '—'} />
+          <StatTile sx={designTileSx} label="Failed inputs" value={s.failed_inputs.toLocaleString('en-US')} hint={s.failed_reason} />
+          <StatTile sx={designTileSx} label="Output" value={fileName(s.predictions_uri) || '—'} valueSx={{ fontSize: 14, py: '4px' }}
                     hint="appended as batches finish" />
         </Box>
       </Panel>
 
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 0.9fr) minmax(0, 1.1fr)' } }}>
-        <Panel title="Predicted classes so far"
-               actions={<Typography variant="caption">{classes.reduce((a, [, v]) => a + v, 0).toLocaleString()} predictions</Typography>}>
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 0.9fr) minmax(0, 1.1fr)' } }}>
+        <Panel variant="card" title="Predicted classes so far"
+                     actions={<Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{`${classes.reduce((a, c) => a + c.count, 0).toLocaleString('en-US')} predictions`}</Box>}>
           {classes.length
-            ? <BarChart categories={classes.map(([k]) => k)} series={[{ label: 'Predictions', color: 'primary.main', values: classes.map(([, v]) => v) }]}
-                        ariaLabel={`Predicted class counts: ${classes.map(([k, v]) => `${k} ${v}`).join(', ')}`} />
+            ? <BarChart categories={classes.map((c) => c.short_label || c.label)}
+                        series={[{ label: 'Predictions', color: 'primary.main', values: classes.map((c) => c.count) }]}
+                        width={380} vbHeight={200} height={200} bottomPad={30} baseline={[20, 370]} slot={70} firstCenter={50}
+                        barWidth={44} rx={4} unitPx={most ? 140 / most : 0} labelY={186}
+                        valueLabels={classes.map((c) => c.count.toLocaleString('en-US'))}
+                        ariaLabel={`Predicted class counts: ${classes.map((c) => `${c.label} ${c.count.toLocaleString('en-US')}`).join(', ')}`} />
             : <Typography variant="body2" color="text.secondary">No class histogram for regression or language models.</Typography>}
         </Panel>
-        <Panel title={fileName(s.predictions_uri) || 'Predictions'} bodySx={{ px: 0, pb: 1.5 }}
-               actions={<Typography variant="caption">{`first ${(rows.data?.items || []).length} ${(rows.data?.items || []).length === 1 ? 'row' : 'rows'}`}</Typography>}>
-          {rows.error && <Typography color="error.main" variant="body2" sx={{ px: 2 }}>{rows.error}</Typography>}
-          {rows.data && <Predictions rows={rows.data.items} summary={s} />}
+        <Panel variant="card" sx={{ pb: '8px' }} title={(
+          <>
+            {fileName(s.predictions_uri) || 'Predictions'}
+            <Box component="span" sx={{ ml: '8px', fontSize: 11, fontWeight: 400, color: 'text.secondary' }}>
+              {`first ${shown.length} ${shown.length === 1 ? 'row' : 'rows'}`}
+            </Box>
+          </>
+        )}>
+          {rows.error && <Typography color="error.main" variant="body2">{rows.error}</Typography>}
+          {rows.data && <Predictions rows={shown} summary={s} />}
         </Panel>
       </Box>
 
@@ -176,21 +205,26 @@ export default function BatchInference() {
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const list = useApiData(listBatchJobs);
-  const jobs = list.data || [];
+  const jobs = list.data?.items || [];
   const selected = params.get('job') || jobs[0]?.job_id || null;
   const select = (id) => setParams((p) => { const next = new URLSearchParams(p); next.set('job', id); return next; });
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
+    <Box sx={{ minWidth: 0 }}>
       {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Batch jobs"
+        wrapPrimary
         loading={list.loading}
-        actions={<Button size="small" onClick={() => setCreating(true)}>New batch job…</Button>}
+        actions={(
+          <Button variant="outlined" sx={{ height: 24, minHeight: 24, fontSize: 12, px: '8px' }} onClick={() => setCreating(true)}>
+            New batch job…
+          </Button>
+        )}
         items={jobs.map((j) => ({
           id: j.job_id,
-          primary: jobLabel(j),
-          secondary: <StatusDot status={jobDisplayStatus(j)} size="small" label={jobLine(j)} />,
+          primary: `${j.name} · ${j.dataset_name}`,
+          secondary: <><Dot status={j.status} />{jobLine(j)}</>,
         }))}
         selectedId={selected}
         onSelect={select}

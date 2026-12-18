@@ -14,6 +14,110 @@ from backend.api.planned.common import JobAccepted, ModelVersionSummary
 router = APIRouter()
 
 
+# Hourly latency of the monitoring example (00:00 to 23:00 of the example day, India time).
+LATENCY_P50_EXAMPLE: list[dict[str, Any]] = [
+    {"t": "2026-12-17T18:30:00Z", "v": 36},
+    {"t": "2026-12-17T19:30:00Z", "v": 35},
+    {"t": "2026-12-17T20:30:00Z", "v": 34},
+    {"t": "2026-12-17T21:30:00Z", "v": 34},
+    {"t": "2026-12-17T22:30:00Z", "v": 35},
+    {"t": "2026-12-17T23:30:00Z", "v": 37},
+    {"t": "2026-12-18T00:30:00Z", "v": 38},
+    {"t": "2026-12-18T01:30:00Z", "v": 39},
+    {"t": "2026-12-18T02:30:00Z", "v": 40},
+    {"t": "2026-12-18T03:30:00Z", "v": 41},
+    {"t": "2026-12-18T04:30:00Z", "v": 40},
+    {"t": "2026-12-18T05:30:00Z", "v": 39},
+    {"t": "2026-12-18T06:30:00Z", "v": 40},
+    {"t": "2026-12-18T07:30:00Z", "v": 41},
+    {"t": "2026-12-18T08:30:00Z", "v": 47},
+    {"t": "2026-12-18T09:30:00Z", "v": 42},
+    {"t": "2026-12-18T10:30:00Z", "v": 40},
+    {"t": "2026-12-18T11:30:00Z", "v": 39},
+    {"t": "2026-12-18T12:30:00Z", "v": 38},
+    {"t": "2026-12-18T13:30:00Z", "v": 37},
+    {"t": "2026-12-18T14:30:00Z", "v": 37},
+    {"t": "2026-12-18T15:30:00Z", "v": 36},
+    {"t": "2026-12-18T16:30:00Z", "v": 36},
+    {"t": "2026-12-18T17:30:00Z", "v": 38},
+]
+
+LATENCY_P95_EXAMPLE: list[dict[str, Any]] = [
+    {"t": "2026-12-17T18:30:00Z", "v": 84},
+    {"t": "2026-12-17T19:30:00Z", "v": 82},
+    {"t": "2026-12-17T20:30:00Z", "v": 80},
+    {"t": "2026-12-17T21:30:00Z", "v": 80},
+    {"t": "2026-12-17T22:30:00Z", "v": 83},
+    {"t": "2026-12-17T23:30:00Z", "v": 87},
+    {"t": "2026-12-18T00:30:00Z", "v": 90},
+    {"t": "2026-12-18T01:30:00Z", "v": 92},
+    {"t": "2026-12-18T02:30:00Z", "v": 94},
+    {"t": "2026-12-18T03:30:00Z", "v": 95},
+    {"t": "2026-12-18T04:30:00Z", "v": 92},
+    {"t": "2026-12-18T05:30:00Z", "v": 90},
+    {"t": "2026-12-18T06:30:00Z", "v": 93},
+    {"t": "2026-12-18T07:30:00Z", "v": 96},
+    {"t": "2026-12-18T08:30:00Z", "v": 140},
+    {"t": "2026-12-18T09:30:00Z", "v": 104},
+    {"t": "2026-12-18T10:30:00Z", "v": 95},
+    {"t": "2026-12-18T11:30:00Z", "v": 92},
+    {"t": "2026-12-18T12:30:00Z", "v": 90},
+    {"t": "2026-12-18T13:30:00Z", "v": 88},
+    {"t": "2026-12-18T14:30:00Z", "v": 86},
+    {"t": "2026-12-18T15:30:00Z", "v": 85},
+    {"t": "2026-12-18T16:30:00Z", "v": 84},
+    {"t": "2026-12-18T17:30:00Z", "v": 91},
+]
+
+
+# p95 latency per version since the rollout example started (09:40 to 11:00 India time).
+ROLLOUT_BASELINE_EXAMPLE: list[dict[str, Any]] = [
+    {"t": "2026-12-18T04:10:00Z", "v": 90},
+    {"t": "2026-12-18T04:14:13Z", "v": 92},
+    {"t": "2026-12-18T04:18:25Z", "v": 88},
+    {"t": "2026-12-18T04:22:38Z", "v": 91},
+    {"t": "2026-12-18T04:26:51Z", "v": 93},
+    {"t": "2026-12-18T04:31:03Z", "v": 89},
+    {"t": "2026-12-18T04:35:16Z", "v": 90},
+    {"t": "2026-12-18T04:39:28Z", "v": 94},
+    {"t": "2026-12-18T04:43:41Z", "v": 92},
+    {"t": "2026-12-18T04:47:54Z", "v": 91},
+    {"t": "2026-12-18T04:52:06Z", "v": 90},
+    {"t": "2026-12-18T04:56:19Z", "v": 89},
+    {"t": "2026-12-18T05:00:32Z", "v": 93},
+    {"t": "2026-12-18T05:04:44Z", "v": 95},
+    {"t": "2026-12-18T05:08:57Z", "v": 91},
+    {"t": "2026-12-18T05:13:09Z", "v": 90},
+    {"t": "2026-12-18T05:17:22Z", "v": 92},
+    {"t": "2026-12-18T05:21:35Z", "v": 91},
+    {"t": "2026-12-18T05:25:47Z", "v": 89},
+    {"t": "2026-12-18T05:30:00Z", "v": 90},
+]
+
+ROLLOUT_CANDIDATE_EXAMPLE: list[dict[str, Any]] = [
+    {"t": "2026-12-18T04:10:00Z", "v": 84},
+    {"t": "2026-12-18T04:14:13Z", "v": 81},
+    {"t": "2026-12-18T04:18:25Z", "v": 79},
+    {"t": "2026-12-18T04:22:38Z", "v": 83},
+    {"t": "2026-12-18T04:26:51Z", "v": 80},
+    {"t": "2026-12-18T04:31:03Z", "v": 78},
+    {"t": "2026-12-18T04:35:16Z", "v": 82},
+    {"t": "2026-12-18T04:39:28Z", "v": 85},
+    {"t": "2026-12-18T04:43:41Z", "v": 79},
+    {"t": "2026-12-18T04:47:54Z", "v": 80},
+    {"t": "2026-12-18T04:52:06Z", "v": 81},
+    {"t": "2026-12-18T04:56:19Z", "v": 77},
+    {"t": "2026-12-18T05:00:32Z", "v": 80},
+    {"t": "2026-12-18T05:04:44Z", "v": 83},
+    {"t": "2026-12-18T05:08:57Z", "v": 79},
+    {"t": "2026-12-18T05:13:09Z", "v": 78},
+    {"t": "2026-12-18T05:17:22Z", "v": 81},
+    {"t": "2026-12-18T05:21:35Z", "v": 80},
+    {"t": "2026-12-18T05:25:47Z", "v": 79},
+    {"t": "2026-12-18T05:30:00Z", "v": 80},
+]
+
+
 class AlertRule(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "rule_id": "r_drift",
@@ -43,18 +147,117 @@ class ArtifactCategoryCount(Contract):
 class ArtifactCategoryCounts(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "total": 31,
+        "project_name": "Vision experiments",
         "categories": [
             {"category": "dataset", "label": "Datasets", "count": 6},
+            {"category": "model", "label": "Models", "count": 4},
             {"category": "checkpoint", "label": "Checkpoints", "count": 9},
+            {"category": "predictions", "label": "Predictions", "count": 3},
+            {"category": "report", "label": "Reports", "count": 5},
+            {"category": "model_graph", "label": "Graph packages", "count": 3},
+            {"category": "endpoint", "label": "Endpoints", "count": 1},
         ],
     }
     total: int
-    categories: list[ArtifactCategoryCount]
+    project_name: str = Field("", description="name of the current project, for the 'N items in <project>' line")
+    categories: list[ArtifactCategoryCount] = Field(description="in display order")
+
+
+class ArtifactEntry(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "uri": "/app/var/models/optimization/11",
+        "name": "optimization/11",
+        "category": "model",
+        "status": "succeeded",
+        "tag": "int8",
+        "execution_id": "5b1e0c9a-3f1e-4c55-9a51-0f6c2a1d7e11",
+        "run_number": 11,
+        "created_at": "2026-12-14T16:05:00Z",
+    }
+    uri: str = Field(description="stored path or URL of the artifact")
+    name: str = Field(description="short name: the output folder and its parent, e.g. 'training/12'")
+    category: Literal["dataset", "tokenizer", "model", "checkpoint", "predictions", "report", "model_graph", "endpoint"]
+    status: Literal["running", "succeeded", "failed", "stopped"] = Field(
+        description="state of the step that writes it; 'running' while the step still writes"
+    )
+    tag: str | None = Field(None, description="short variant note from the backend, e.g. 'int8', 'LoRA'")
+    execution_id: str
+    run_number: int | None = Field(None)
+    created_at: datetime
+
+
+class ArtifactFile(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"name": "evaluation.json", "size_bytes": 2458, "is_dir": False}
+    name: str = Field(description="path relative to the artifact folder")
+    size_bytes: int
+    is_dir: bool = False
+
+
+class ArtifactOverview(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "uri": "/app/var/models/optimization/11",
+        "name": "optimization/11",
+        "category": "model",
+        "kind_label": "Model (optimized, int8)",
+        "step_label": "Optimize",
+        "run_number": 11,
+        "execution_id": "5b1e0c9a-3f1e-4c55-9a51-0f6c2a1d7e11",
+        "location": "local",
+        "object_store_copy": True,
+        "used_by": ["Deployment dep-7f3a", "Batch inference run #11"],
+        "made_from": ["training/11", "processed/11", "fundus@v3"],
+        "files": [
+            {"name": "config.json", "size_bytes": 812, "is_dir": False},
+            {"name": "evaluation.json", "size_bytes": 2458, "is_dir": False},
+            {"name": "model.int8.pt", "size_bytes": 1992294, "is_dir": False},
+            {"name": "labels.txt", "size_bytes": 41, "is_dir": False},
+            {"name": "model.onnx", "size_bytes": 3984588, "is_dir": False},
+            {"name": "card.md", "size_bytes": 3310, "is_dir": False},
+        ],
+    }
+    uri: str
+    name: str
+    category: Literal["dataset", "tokenizer", "model", "checkpoint", "predictions", "report", "model_graph", "endpoint"]
+    kind_label: str = Field(description="display kind from the backend, e.g. 'Model (optimized, int8)'")
+    step_label: str = Field(description="label of the stage that produced it, e.g. 'Optimize'")
+    run_number: int | None = Field(None)
+    execution_id: str
+    location: Literal["local", "s3", "url"]
+    object_store_copy: bool = Field(False, description="a copy is also in the object store (d16)")
+    used_by: list[str] = Field(description="display labels of what consumes it (deployments, runs), from lineage")
+    made_from: list[str] = Field(description="short names of its inputs, nearest first, from lineage")
+    files: list[ArtifactFile] = Field(description="files of a folder artifact (top level); empty for a single file")
+
+
+class ArtifactFilePreview(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "name": "evaluation.json",
+        "size_bytes": 2458,
+        "format": "json",
+        "content": (
+            '{\n  "accuracy": 0.849,\n  "macro_f1": 0.770,\n  "per_class": {\n    "No DR": 0.965, "Mild": 0.402,\n'
+            '    "Moderate": 0.644, …\n  },\n  "samples": 3513\n}'
+        ),
+        "truncated": True,
+    }
+    name: str
+    size_bytes: int
+    format: Literal["json", "text", "image", "binary"]
+    content: str | None = Field(None, description="the start of a text file, abridged by the backend; None for binary")
+    truncated: bool = Field(False, description="content is shortened")
+
+
+class BatchClassCount(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"label": "Proliferative", "short_label": "Prolif.", "count": 85}
+    label: str
+    short_label: str | None = Field(None, description="abbreviated class name for chart axes, e.g. 'Prolif.'")
+    count: int
 
 
 class BatchInferenceSummary(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "job_id": "0412c3d4-5e6f-4a1b-8c9d-0e1f2a3b4c5d",
+        "name": "batch-0412",
         "status": "running",
         "model_uri": "/app/var/models/optimization/11",
         "model_name": "retina-classifier",
@@ -71,7 +274,13 @@ class BatchInferenceSummary(Contract):
         "eta_seconds": 25,
         "failed_inputs": 3,
         "failed_reason": "unreadable files, skipped",
-        "class_counts": {"No DR": 1084, "Mild": 297, "Moderate": 501, "Severe": 152, "Proliferative": 85},
+        "class_counts": [
+            {"label": "No DR", "short_label": None, "count": 1084},
+            {"label": "Mild", "short_label": None, "count": 297},
+            {"label": "Moderate", "short_label": None, "count": 501},
+            {"label": "Severe", "short_label": None, "count": 152},
+            {"label": "Proliferative", "short_label": "Prolif.", "count": 85},
+        ],
         "low_confidence_threshold": 0.6,
         "low_confidence_rows": 214,
         "predictions_uri": "/app/var/data/predictions/0412/predictions.jsonl",
@@ -79,6 +288,7 @@ class BatchInferenceSummary(Contract):
         "created_at": "2026-12-18T10:20:00Z",
     }
     job_id: str
+    name: str = Field(description="short job name, e.g. 'batch-0412'")
     status: Literal["pending", "running", "paused", "completed", "failed", "cancelled", "interrupted"]
     model_uri: str
     model_name: str | None = Field(None)
@@ -95,7 +305,9 @@ class BatchInferenceSummary(Contract):
     eta_seconds: float | None = Field(None)
     failed_inputs: int
     failed_reason: str | None = Field(None, description="e.g. 'unreadable files, skipped'")
-    class_counts: dict[str, int] = Field(description="empty for regression and LMs")
+    class_counts: list[BatchClassCount] = Field(
+        description="predictions per class in class order; empty for regression and LMs"
+    )
     low_confidence_threshold: float | None = Field(None)
     low_confidence_rows: int
     predictions_uri: str | None = Field(None)
@@ -118,9 +330,89 @@ class BatchPrediction(Contract):
     completion: str | None = Field(None, description="language models")
 
 
+class BatchJobListItem(Contract):
+    """A row of the batch jobs list pane."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "job_id": "0412c3d4-5e6f-4a1b-8c9d-0e1f2a3b4c5d",
+        "name": "batch-0412",
+        "dataset_name": "fundus-2025-unlabelled",
+        "status": "running",
+        "progress": 68,
+        "rows_written": 2119,
+        "error_summary": None,
+        "created_at": "2026-12-18T10:20:00Z",
+    }
+    job_id: str
+    name: str = Field(description="short job name, e.g. 'batch-0412'")
+    dataset_name: str
+    status: Literal["pending", "running", "paused", "completed", "failed", "cancelled", "interrupted"]
+    progress: float = Field(description="0..100")
+    rows_written: int = Field(description="rows in predictions.jsonl so far ('Completed · 1,204 rows')")
+    error_summary: str | None = Field(None, description="short reason of a failed job, e.g. 'model not found'")
+    created_at: datetime
+
+
+BATCH_JOBS_EXAMPLE: dict[str, Any] = {
+    "items": [
+        BatchJobListItem.EXAMPLE,
+        {
+            "job_id": "0398a1b2-3c4d-4e5f-9a6b-7c8d9e0f1a2b",
+            "name": "batch-0398",
+            "dataset_name": "clinic-b-march",
+            "status": "completed",
+            "progress": 100,
+            "rows_written": 1204,
+            "error_summary": None,
+            "created_at": "2026-12-17T15:02:00Z",
+        },
+        {
+            "job_id": "0371f0e1-d2c3-4b4a-8596-a7b8c9d0e1f2",
+            "name": "batch-0371",
+            "dataset_name": "fundus-2024-holdout",
+            "status": "completed",
+            "progress": 100,
+            "rows_written": 828,
+            "error_summary": None,
+            "created_at": "2026-12-15T09:30:00Z",
+        },
+        {
+            "job_id": "0355e4d3-c2b1-4a09-8f7e-6d5c4b3a2918",
+            "name": "batch-0355",
+            "dataset_name": "clinic-b-feb",
+            "status": "failed",
+            "progress": 0,
+            "rows_written": 0,
+            "error_summary": "model not found",
+            "created_at": "2026-12-12T11:45:00Z",
+        },
+    ],
+    "next_cursor": None,
+}
+
+BATCH_PREDICTIONS_EXAMPLE: dict[str, Any] = {
+    "items": [
+        {"key": f"img_0000{i + 1}.jpg", "predicted": p, "confidence": c, "top_k": None, "completion": None}
+        for i, (p, c) in enumerate(
+            [
+                ("No DR", 0.97),
+                ("Moderate", 0.81),
+                ("Mild", 0.54),
+                ("No DR", 0.92),
+                ("Severe", 0.68),
+                ("Moderate", 0.77),
+                ("Proliferative", 0.58),
+            ]
+        )
+    ],
+    "next_cursor": "7",
+}
+
+
 class ClassShare(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {"label": "Moderate", "reference": 0.23, "current": 0.31}
     label: str
+    short_label: str | None = Field(None, description="abbreviated class name for chart axes, e.g. 'Prolif.'")
     reference: float = Field(description="share in training data, 0..1")
     current: float = Field(description="share in the window, 0..1")
 
@@ -132,6 +424,12 @@ class ConfusionMatrix(Contract):
     }
     labels: list[str] = Field(description="class names, row/column order")
     matrix: list[list[int]] = Field(description="rows: true class, columns: predicted")
+    short_labels: list[str] | None = Field(
+        None, description="abbreviated class names for narrow matrix headers (e.g. 'Prolif.'), same order as labels"
+    )
+    column_labels: list[str] | None = Field(
+        None, description="still shorter names for the column headers when the columns are narrow (e.g. 'Mod.')"
+    )
 
 
 class DeploymentAlert(Contract):
@@ -161,18 +459,26 @@ class DeploymentDetail(Contract):
             "model_version": 3,
             "model_uri": "/app/var/models/optimization/11",
             "target": "docker",
+            "target_short_label": "Docker",
             "status": "healthy",
             "replicas_ready": 2,
             "replicas_desired": 2,
             "endpoint": "http://localhost:49213",
             "started_at": "2026-12-17T07:12:00Z",
+            "uptime_seconds": 97200,
             "active_rollout_id": None,
         },
         "target_label": "Docker on this machine",
         "runtime_label": "CPU, int8",
         "routes": ["POST /predict"],
         "api_key_required": True,
-        "health": {"status": "ok", "checked_at": "2026-12-18T10:31:48Z", "response_ms": 4.2, "path": "/health"},
+        "health": {
+            "status": "ok",
+            "checked_at": "2026-12-18T10:31:48Z",
+            "age_ms": 12,
+            "response_ms": 4.2,
+            "path": "/health",
+        },
         "traffic_24h": {
             "window": "24h",
             "requests": 4812,
@@ -181,8 +487,17 @@ class DeploymentDetail(Contract):
             "latency_p95_ms": 91,
             "peak_per_minute": 6.1,
         },
-        "usage": {"curl": 'curl -H "X-API-Key: $KEY" ... http://localhost:49213/predict'},
+        "usage": {"curl": 'curl -H "X-API-Key: $KEY" -F image=@eye.jpg \\\n  http://localhost:49213/predict'},
         "input_kind": "image_folder",
+        "candidate_version": 4,
+        "last_try": {
+            "status_code": 200,
+            "elapsed_ms": 41,
+            "body": (
+                '{\n  "prediction": "Moderate",\n  "probabilities": {\n    "No DR": 0.06, "Mild": 0.11,\n'
+                '    "Moderate": 0.71, "Severe": 0.09,\n    "Proliferative": 0.03\n  }\n}'
+            ),
+        },
     }
     summary: DeploymentSummary
     target_label: str = Field(description="e.g. 'Docker on this machine'")
@@ -193,6 +508,12 @@ class DeploymentDetail(Contract):
     traffic_24h: DeploymentTraffic
     usage: dict[str, str] = Field(description="snippets keyed by language ('curl','python'), from serving.usage")
     input_kind: Literal["image_folder", "tabular", "text"] = Field(description="drives the Try-it input (file vs JSON)")
+    candidate_version: int | None = Field(
+        None, description="newest registered version newer than the deployed one ('Roll out v4...'); None when none"
+    )
+    last_try: DeploymentTryResponse | None = Field(
+        None, description="the last 'Try it' response on this deployment, kept by the server so the pane is not empty"
+    )
 
 
 class DeploymentHealth(Contract):
@@ -204,6 +525,7 @@ class DeploymentHealth(Contract):
     }
     status: Literal["ok", "failing", "unknown"]
     checked_at: datetime
+    age_ms: int | None = Field(None, description="milliseconds since the last check when the API answered")
     response_ms: float | None = Field(None)
     path: str = Field(description="'/health'")
 
@@ -213,27 +535,69 @@ class DeploymentMonitoring(Contract):
         "window": "24h",
         "tiles": [
             {
+                "key": "requests",
+                "label": "Requests",
+                "value": 4812,
+                "display": "4,812",
+                "detail": "peak 6.1 per minute",
+                "status": None,
+            },
+            {
+                "key": "error_rate",
+                "label": "Error rate",
+                "value": 0.002,
+                "display": "0.2%",
+                "detail": "under 1%",
+                "status": "good",
+            },
+            {
+                "key": "latency_p95",
+                "label": "Latency p95",
+                "value": 91,
+                "display": "91 ms",
+                "detail": "under 200 ms",
+                "status": "good",
+            },
+            {
                 "key": "inputs_drifting",
                 "label": "Inputs drifting",
                 "value": 1,
                 "display": "1 of 4",
                 "detail": None,
                 "status": "warning",
-            }
+            },
         ],
-        "latency_p50": [{"t": "2026-12-18T00:00:00Z", "v": 36}],
-        "latency_p95": [{"t": "2026-12-18T00:00:00Z", "v": 84}],
-        "classes": [{"label": "Moderate", "reference": 0.23, "current": 0.31}],
+        "latency_p50": LATENCY_P50_EXAMPLE,
+        "latency_p95": LATENCY_P95_EXAMPLE,
+        "classes": [
+            {"label": "No DR", "reference": 0.5, "current": 0.44},
+            {"label": "Mild", "reference": 0.13, "current": 0.12},
+            {"label": "Moderate", "reference": 0.23, "current": 0.31},
+            {"label": "Severe", "reference": 0.08, "current": 0.08},
+            {"label": "Proliferative", "short_label": "Prolif.", "reference": 0.06, "current": 0.05},
+        ],
         "drift": [
             {
                 "input": "brightness",
                 "measure": "psi",
                 "score": 0.24,
                 "status": "warning",
-                "since": "2026-12-18T09:00:00Z",
-            }
+                "since": "2026-12-18T03:30:00Z",
+            },
+            {"input": "contrast", "measure": "psi", "score": 0.08, "status": "good", "since": None},
+            {"input": "image size", "measure": "psi", "score": 0.02, "status": "good", "since": None},
+            {"input": "embedding (512-d)", "measure": "mmd", "score": 0.031, "status": "good", "since": None},
         ],
-        "banner": 'Input drift on "brightness" (PSI 0.24) since 09:00.',
+        "banner": (
+            'input drift on "brightness" (PSI 0.24) since 09:00. Images from the new Canon camera look darker than'
+            " the training data."
+        ),
+        "banner_severity": "warning",
+        "banner_link": {
+            "label": "Check the Canon slice",
+            "evaluation_report_id": "e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a",
+            "slice": "Camera: Canon",
+        },
     }
     window: str
     tiles: list[MonitoringTile]
@@ -242,6 +606,19 @@ class DeploymentMonitoring(Contract):
     classes: list[ClassShare] = Field(description="empty for regression and LMs")
     drift: list[DriftRow]
     banner: str | None = Field(None, description="backend-written summary of the worst open alert")
+    banner_severity: Literal["warning", "critical", "info"] | None = Field(None, description="severity of that alert")
+    banner_link: MonitoringBannerLink | None = Field(None, description="where to look next, e.g. the slice it hits")
+
+
+class MonitoringBannerLink(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "label": "Check the Canon slice",
+        "evaluation_report_id": "e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a",
+        "slice": "Camera: Canon",
+    }
+    label: str = Field(description="link text written by the backend")
+    evaluation_report_id: str = Field(description="evaluation report to open")
+    slice: str | None = Field(None, description="slice of that report the alert concerns")
 
 
 class DeploymentSummary(Contract):
@@ -251,11 +628,13 @@ class DeploymentSummary(Contract):
         "model_version": 3,
         "model_uri": "/app/var/models/optimization/11",
         "target": "docker",
+        "target_short_label": "Docker",
         "status": "healthy",
         "replicas_ready": 2,
         "replicas_desired": 2,
         "endpoint": "http://localhost:49213",
         "started_at": "2026-12-17T07:12:00Z",
+        "uptime_seconds": 97200,
         "active_rollout_id": None,
     }
     deployment_id: str = Field(
@@ -265,11 +644,17 @@ class DeploymentSummary(Contract):
     model_version: int | None = Field(None)
     model_uri: str
     target: Literal["docker", "kubernetes"] = Field(description="implemented targets only")
+    target_short_label: str | None = Field(
+        None, description="list label of the target, e.g. 'Docker', 'Kubernetes manifest'"
+    )
     status: Literal["healthy", "degraded", "starting", "stopped", "failed"]
     replicas_ready: int
     replicas_desired: int
     endpoint: str | None = Field(None, description="e.g. http://localhost:49213")
     started_at: datetime | None = Field(None, description="for 'up 1 day 3 h'")
+    uptime_seconds: int | None = Field(
+        None, description="seconds since started_at, computed by the server (the subtitle's 'up 1 day 3 h')"
+    )
     active_rollout_id: str | None = Field(None)
 
 
@@ -352,6 +737,7 @@ class EvaluationMetricTile(Contract):
     context: str | None = Field(None, description="e.g. 'int8 CPU'")
     delta: float | None = Field(None, description="value minus baseline")
     higher_is_better: bool
+    decimals: int = Field(3, description="decimals shown for the value and its delta (backend chooses per metric)")
 
 
 class EvaluationMistake(Contract):
@@ -382,6 +768,7 @@ class EvaluationReport(Contract):
             "dataset_name": "fundus-2025-clean",
             "split": "test",
             "samples": 828,
+            "sample_unit": "images",
             "task": "classification",
             "headline": {"accuracy": 0.903, "macro_f1": 0.844},
             "execution_id": "5b1e0c9a-3f1e-4c55-9a51-0f6c2a1d7e11",
@@ -389,21 +776,32 @@ class EvaluationReport(Contract):
             "created_at": "2026-12-14T16:20:00Z",
         },
         "baseline": {
-            "report_id": "e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a",
-            "model_uri": "/app/var/models/optimization/11",
+            "report_id": "a91d0c4e-2b7f-4e13-9c5d-3e8f1a2b6c70",
+            "model_uri": "/app/var/models/training/9",
             "model_name": "retina-classifier",
-            "model_version": 3,
+            "model_version": 2,
             "dataset_uri": "/app/var/data/processed/11",
             "dataset_name": "fundus-2025-clean",
             "split": "test",
             "samples": 828,
+            "sample_unit": "images",
             "task": "classification",
-            "headline": {"accuracy": 0.903, "macro_f1": 0.844},
-            "execution_id": "5b1e0c9a-3f1e-4c55-9a51-0f6c2a1d7e11",
-            "run_number": 11,
-            "created_at": "2026-12-14T16:20:00Z",
+            "headline": {"accuracy": 0.882, "macro_f1": 0.81},
+            "execution_id": "2c4d6e8f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+            "run_number": 9,
+            "created_at": "2026-12-10T11:05:00Z",
         },
         "tiles": [
+            {"key": "accuracy", "label": "Accuracy", "value": 0.903, "delta": 0.021, "higher_is_better": True},
+            {"key": "macro_f1", "label": "Macro F1", "value": 0.844, "delta": 0.034, "higher_is_better": True},
+            {
+                "key": "quadratic_kappa",
+                "label": "Quadratic kappa",
+                "value": 0.91,
+                "delta": 0.02,
+                "higher_is_better": True,
+                "decimals": 2,
+            },
             {
                 "key": "calibration_error",
                 "label": "Calibration error",
@@ -412,22 +810,60 @@ class EvaluationReport(Contract):
                 "context": None,
                 "delta": -0.008,
                 "higher_is_better": False,
-            }
+            },
+            {
+                "key": "latency_ms",
+                "label": "Latency",
+                "value": 38,
+                "unit": "ms",
+                "context": "int8 CPU",
+                "delta": 3,
+                "higher_is_better": False,
+                "decimals": 0,
+            },
         ],
-        "per_class": [{"name": "Proliferative", "support": 44, "precision": 0.87, "recall": 0.75, "f1": 0.8}],
+        "per_class": [
+            {"name": "No DR", "support": 418, "precision": 0.97, "recall": 0.96, "f1": 0.97},
+            {"name": "Mild", "support": 109, "precision": 0.79, "recall": 0.81, "f1": 0.8},
+            {"name": "Moderate", "support": 192, "precision": 0.87, "recall": 0.89, "f1": 0.88},
+            {"name": "Severe", "support": 66, "precision": 0.75, "recall": 0.79, "f1": 0.77},
+            {"name": "Proliferative", "support": 44, "precision": 0.87, "recall": 0.75, "f1": 0.8},
+        ],
         "insights": ["Lowest recall: Proliferative, mostly predicted as Severe."],
         "confusion_matrix": {
             "labels": ["No DR", "Mild", "Moderate", "Severe", "Proliferative"],
             "matrix": [[402, 12, 4, 0, 0], [9, 88, 11, 1, 0], [3, 10, 171, 7, 1], [0, 1, 9, 52, 4], [0, 0, 2, 9, 33]],
+            "short_labels": ["No DR", "Mild", "Moderate", "Severe", "Prolif."],
         },
         "slices": [
+            {
+                "name": "Camera: Topcon",
+                "samples": 512,
+                "metrics": {"accuracy": 0.921, "macro_f1": 0.861},
+                "delta_vs_overall": {"accuracy": 0.018, "macro_f1": 0.017},
+                "status": "meets_target",
+            },
             {
                 "name": "Camera: Canon",
                 "samples": 316,
                 "metrics": {"accuracy": 0.873, "macro_f1": 0.809},
                 "delta_vs_overall": {"accuracy": -0.03, "macro_f1": -0.035},
                 "status": "below_target",
-            }
+            },
+            {
+                "name": "Image quality: low",
+                "samples": 97,
+                "metrics": {"accuracy": 0.804, "macro_f1": 0.742},
+                "delta_vs_overall": {"accuracy": -0.099, "macro_f1": -0.102},
+                "status": "below_target",
+            },
+            {
+                "name": "Age 60+",
+                "samples": 241,
+                "metrics": {"accuracy": 0.896, "macro_f1": 0.835},
+                "delta_vs_overall": {"accuracy": -0.007, "macro_f1": -0.009},
+                "status": "meets_target",
+            },
         ],
         "mistakes_preview": [
             {
@@ -437,7 +873,31 @@ class EvaluationReport(Contract):
                 "predicted_class": "Severe",
                 "confidence": 0.62,
                 "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/412/image",
-            }
+            },
+            {
+                "sample_id": "88",
+                "file": "mild/img_0088.jpg",
+                "true_class": "Mild",
+                "predicted_class": "No DR",
+                "confidence": 0.71,
+                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/88/image",
+            },
+            {
+                "sample_id": "301",
+                "file": "severe/img_0301.jpg",
+                "true_class": "Severe",
+                "predicted_class": "Moderate",
+                "confidence": 0.55,
+                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/301/image",
+            },
+            {
+                "sample_id": "157",
+                "file": "moderate/img_0157.jpg",
+                "true_class": "Moderate",
+                "predicted_class": "Mild",
+                "confidence": 0.58,
+                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/157/image",
+            },
         ],
         "mistakes_total": 80,
         "leakage_check": {"status": "passed", "method": "perceptual hash, Hamming distance <= 4", "duplicates": 0},
@@ -482,6 +942,7 @@ class EvaluationReportSummary(Contract):
     dataset_name: str
     split: Literal["test", "validation", "all"]
     samples: int
+    sample_unit: str | None = Field(None, description="what a sample is, plural: 'images', 'rows', 'documents'")
     task: Literal["classification", "regression", "language_model"]
     headline: dict[str, float] = Field(description="accuracy/macro_f1 or rmse/r2 or perplexity")
     execution_id: str
@@ -507,12 +968,12 @@ class EvaluationSlice(Contract):
 class ExportCheck(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "supported": True,
-        "message": "Every layer in this graph has an ONNX lowering.",
-        "estimated_size_bytes": 44700000,
+        "message": "every layer in this graph has an ONNX lowering.",
+        "estimated_size_bytes": 46871347,
         "unsupported_components": [],
     }
     supported: bool
-    message: str
+    message: str = Field(description="continues 'Supported: ' or 'Not supported: '")
     estimated_size_bytes: int | None = Field(None)
     unsupported_components: list[str] = Field(description="node ids without a lowering")
 
@@ -533,8 +994,8 @@ class ExportFormat(Contract):
         ],
         "check": {
             "supported": True,
-            "message": "Every layer in this graph has an ONNX lowering.",
-            "estimated_size_bytes": 44700000,
+            "message": "every layer in this graph has an ONNX lowering.",
+            "estimated_size_bytes": 46871347,
             "unsupported_components": [],
         },
     }
@@ -542,8 +1003,76 @@ class ExportFormat(Contract):
     label: str
     status: Literal["supported", "not_applicable", "coming_soon", "unsupported"]
     reason: str | None = Field(None, description="e.g. 'Not applicable to graph models'")
-    fields_: Any = Field(description="option schema in the same shape as the stage catalog fields", alias="fields")
+    fields_: Any = Field(
+        description=(
+            "option schema in the same shape as the stage catalog fields, plus 'group' (a heading shared by several"
+            " fields), 'depends_on' (a boolean field that enables this one) and 'display' ('segmented' for a select,"
+            " 'scientific' for a number such as 1e-4)"
+        ),
+        alias="fields",
+    )
     check: ExportCheck | None = Field(None, description="only for supported formats")
+    default_artifact_name: str | None = Field(
+        None, description="name the export is saved under in Artifacts, e.g. 'retina-classifier-v3.onnx'"
+    )
+
+
+ONNX_EXPORT_FIELDS: list[dict[str, Any]] = [
+    {
+        "name": "opset",
+        "label": "Opset",
+        "type": "select",
+        "default": 17,
+        "options": [{"value": 17, "label": "17"}, {"value": 18, "label": "18"}],
+    },
+    {
+        "name": "dynamic_batch",
+        "label": "Batch dimension (B)",
+        "group": "Dynamic axes",
+        "type": "boolean",
+        "default": True,
+    },
+    {
+        "name": "dynamic_image_size",
+        "label": "Image size (H, W)",
+        "group": "Dynamic axes",
+        "type": "boolean",
+        "default": False,
+    },
+    {
+        "name": "verify",
+        "label": "Compare outputs with PyTorch on 32 test images",
+        "group": "Verify",
+        "type": "boolean",
+        "default": True,
+    },
+    {
+        "name": "tolerance",
+        "label": "Tolerance",
+        "group": "Verify",
+        "type": "number",
+        "default": 0.0001,
+        "display": "scientific",
+        "depends_on": "verify",
+    },
+    {
+        "name": "precision",
+        "label": "Precision",
+        "type": "select",
+        "display": "segmented",
+        "default": "float32",
+        "options": [
+            {"value": "float32", "label": "float32"},
+            {"value": "float16", "label": "float16"},
+            {"value": "int8", "label": "int8"},
+        ],
+    },
+]
+
+
+def _export_format(fid: str, label: str, status: str, reason: str | None = None) -> dict[str, Any]:
+    """An example ExportFormat without options (the formats listed under ONNX in the design)."""
+    return {"id": fid, "label": label, "status": status, "reason": reason, "fields": [], "check": None}
 
 
 class ExportFormatCatalog(Contract):
@@ -557,21 +1086,22 @@ class ExportFormatCatalog(Contract):
                 "label": "ONNX",
                 "status": "supported",
                 "reason": None,
-                "fields": [
-                    {
-                        "name": "opset",
-                        "type": "select",
-                        "default": 17,
-                        "options": [{"value": 17, "label": "17"}, {"value": 18, "label": "18"}],
-                    }
-                ],
+                "fields": ONNX_EXPORT_FIELDS,
                 "check": {
                     "supported": True,
-                    "message": "Every layer in this graph has an ONNX lowering.",
-                    "estimated_size_bytes": 44700000,
+                    "message": "every layer in this graph has an ONNX lowering.",
+                    "estimated_size_bytes": 46871347,
                     "unsupported_components": [],
                 },
-            }
+                "default_artifact_name": "retina-classifier-v3.onnx",
+            },
+            _export_format("torchscript", "TorchScript", "supported"),
+            _export_format("torch_export", "torch.export", "supported"),
+            _export_format("int8_state_dict", "int8 state dict", "supported"),
+            _export_format("huggingface", "Hugging Face format", "not_applicable", "Not applicable to graph models"),
+            _export_format("tensorrt", "TensorRT", "coming_soon"),
+            _export_format("coreml", "Core ML", "coming_soon"),
+            _export_format("edge", "Edge targets", "coming_soon"),
         ],
         "default_format": "onnx",
     }
@@ -641,34 +1171,82 @@ class ModelCard(Contract):
         "updated_at": "2026-12-15T11:00:00Z",
         "sections": {
             "summary": "Grades diabetic retinopathy from fundus photographs into 5 levels",
-            "intended_use": "Screening support: flags fundus images that need review by an ophthalmologist.",
+            "intended_use": (
+                "Screening support: flags fundus images that need review by an ophthalmologist."
+                " Outputs a grade and per-class probabilities."
+            ),
             "out_of_scope": [
                 "Final diagnosis without a clinician in the loop",
+                "Images from cameras not in the training data, or non-fundus images",
                 "Patients under 18 (not represented in the data)",
             ],
-            "limitations": "Accuracy on Canon images is 3 points lower...",
-            "ethical_considerations": "Images were de-identified before upload.",
+            "limitations": (
+                "Accuracy on Canon images is 3 points lower and drops further on low-quality images."
+                " Proliferative cases are rare (44 in test), so their recall (0.75) has a wide uncertainty."
+            ),
+            "ethical_considerations": (
+                "Images were de-identified before upload. Errors that under-grade disease are the costliest;"
+                " the threshold is tuned for recall on Moderate and above."
+            ),
             "licence": "Internal use only",
         },
         "training_data": {
             "dataset_uri": "/app/var/data/processed/11",
             "dataset_name": "fundus-2025-clean@v3",
             "samples": 8276,
+            "sample_unit": "images",
+            "sample_note": "after cleaning",
             "split": "80 / 10 / 10 stratified by grade",
             "notes": "Two camera models: Topcon (62%) and Canon (38%).",
         },
+        "metric_labels": {"accuracy": "Accuracy", "macro_f1": "Macro F1"},
         "slices": [
+            {
+                "name": "All test images",
+                "samples": 828,
+                "metrics": {"accuracy": 0.903, "macro_f1": 0.844},
+                "delta_vs_overall": {"accuracy": 0.0, "macro_f1": 0.0},
+                "status": "meets_target",
+            },
+            {
+                "name": "Camera: Topcon",
+                "samples": 512,
+                "metrics": {"accuracy": 0.921, "macro_f1": 0.866},
+                "delta_vs_overall": {"accuracy": 0.018, "macro_f1": 0.022},
+                "status": "meets_target",
+            },
             {
                 "name": "Camera: Canon",
                 "samples": 316,
                 "metrics": {"accuracy": 0.873, "macro_f1": 0.809},
                 "delta_vs_overall": {"accuracy": -0.03, "macro_f1": -0.035},
                 "status": "below_target",
-            }
+            },
+            {
+                "name": "Image quality: low",
+                "samples": 97,
+                "metrics": {"accuracy": 0.804, "macro_f1": 0.731},
+                "delta_vs_overall": {"accuracy": -0.099, "macro_f1": -0.113},
+                "status": "below_target",
+            },
         ],
-        "facts": [{"key": "size", "label": "Size", "value": "11.2 MB int8 · 11.7 M params"}],
+        "facts": [
+            {"key": "version", "label": "Version", "value": "v3 · 15 Dec 2026"},
+            {"key": "owner", "label": "Owner", "value": "Asha Kumar"},
+            {"key": "licence", "label": "Licence", "value": "Internal use only"},
+            {"key": "architecture", "label": "Architecture", "value": "ResNet-18, fine-tuned"},
+            {"key": "size", "label": "Size", "value": "11.2 MB int8 · 11.7 M params"},
+            {"key": "trained_on", "label": "Trained on", "value": "run #11 · 1× RTX 4090"},
+            {"key": "input", "label": "Input", "value": "RGB image, 224 × 224"},
+            {"key": "output", "label": "Output", "value": "5 grades + probabilities"},
+            {"key": "serving", "label": "Serving", "value": "dep-7f3a · Docker"},
+        ],
         "usage": {
-            "python": 'from modelwright import Model\nm = Model.load("retina-classifier:v3")\nm.predict("eye.jpg")'
+            "python": (
+                "from modelwright import Model\n"
+                'm = Model.load("retina-classifier:v3")\n'
+                'm.predict("eye.jpg")  # {"grade": "Moderate", "p": 0.71}'
+            )
         },
         "evaluation_report_id": "e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a",
         "model_uri": "/app/var/models/optimization/11",
@@ -681,8 +1259,11 @@ class ModelCard(Contract):
     updated_at: datetime | None = Field(None)
     sections: ModelCardSections
     training_data: ModelCardTrainingData | None = Field(None)
+    metric_labels: dict[str, str] = Field(
+        default_factory=dict, description="display names of the slice metrics, e.g. {'macro_f1': 'Macro F1'}"
+    )
     slices: list[EvaluationSlice]
-    facts: list[ModelCardFact]
+    facts: list[ModelCardFact] = Field(description="key facts in display order")
     usage: dict[str, str] = Field(description="snippets keyed by language")
     evaluation_report_id: str | None = Field(None)
     model_uri: str
@@ -728,6 +1309,8 @@ class ModelCardTrainingData(Contract):
     dataset_uri: str
     dataset_name: str
     samples: int
+    sample_unit: str = Field("samples", description="what a sample is, e.g. 'images'")
+    sample_note: str | None = Field(None, description="e.g. 'after cleaning'")
     split: str = Field(description="e.g. '80 / 10 / 10 stratified by grade'")
     notes: str | None = Field(None, description="(markdown, editable)")
 
@@ -799,11 +1382,13 @@ class ModelVersionDetail(Contract):
                 [4, 1, 31, 43, 9],
                 [3, 0, 16, 9, 43],
             ],
+            "short_labels": ["No DR", "Mild", "Moderate", "Severe", "Prolif."],
+            "column_labels": ["No DR", "Mild", "Mod.", "Sev.", "Prol."],
         },
         "reproducibility": {
             "code_version": "088b0ae",
             "environment": "torch 2.6 · CPU",
-            "data_hash": "sha256:9c41d2...e07b",
+            "data_hash": "sha256:9c41d27a5e0f3b18c6d94e2a7f1b0c85e3d6a9f2b4c7e1d08a5f3b6c9d2e07b",
             "seed": 42,
         },
         "deployments": ["7f3a2c1e-9b44-4d2a-8f0e-2b1d6c3a9e10"],
@@ -1010,7 +1595,7 @@ class ReproducibilityRecord(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "code_version": "088b0ae",
         "environment": "torch 2.6 · CPU",
-        "data_hash": "sha256:9c41d2...e07b",
+        "data_hash": "sha256:9c41d27a5e0f3b18c6d94e2a7f1b0c85e3d6a9f2b4c7e1d08a5f3b6c9d2e07b",
         "seed": 42,
     }
     code_version: str | None = Field(None, description="git commit of the platform")
@@ -1030,7 +1615,7 @@ class Rollout(Contract):
             "strategy": "canary",
             "status": "running",
             "candidate_percent": 10,
-            "started_at": "2026-12-18T09:40:00Z",
+            "started_at": "2026-12-18T04:10:00Z",
             "started_by": "Chethan",
             "ended_at": None,
         },
@@ -1039,11 +1624,24 @@ class Rollout(Contract):
                 "percent": 10,
                 "soak_minutes": 120,
                 "status": "current",
-                "started_at": "2026-12-18T09:40:00Z",
+                "started_at": "2026-12-18T04:10:00Z",
+                "elapsed_minutes": 80,
                 "note": None,
-            }
+            },
+            {"percent": 25, "soak_minutes": 120, "status": "pending", "started_at": None, "note": None},
+            {"percent": 50, "soak_minutes": 240, "status": "pending", "started_at": None, "note": None},
+            {"percent": 100, "soak_minutes": 0, "status": "pending", "started_at": None, "note": "v3 kept 7 days"},
         ],
         "guardrails": [
+            {
+                "metric": "error_rate",
+                "label": "Error rate",
+                "limit": 0.01,
+                "status": "passing",
+                "candidate_value": 0.001,
+                "detail": "v4 0.1% vs limit 1%",
+                "min_samples": None,
+            },
             {
                 "metric": "latency_p95_ms",
                 "label": "Latency p95",
@@ -1052,10 +1650,24 @@ class Rollout(Contract):
                 "candidate_value": 80,
                 "detail": "v4 80 ms vs limit 120 ms",
                 "min_samples": None,
-            }
+            },
+            {
+                "metric": "accuracy_on_feedback",
+                "label": "Accuracy on labelled feedback",
+                "limit": 0.85,
+                "status": "watching",
+                "candidate_value": None,
+                "detail": "38 labelled requests so far; needs 100",
+                "min_samples": 100,
+            },
         ],
         "rollback_after_minutes": 10,
-        "tiles": [{"key": "errors_candidate", "label": "Errors v4", "display": "0.1%", "detail": "1 of 492"}],
+        "rollback_notifies_team": True,
+        "tiles": [
+            {"key": "errors_baseline", "label": "Errors v3", "display": "0.2%", "detail": "9 of 4,410"},
+            {"key": "errors_candidate", "label": "Errors v4", "display": "0.1%", "detail": "1 of 492"},
+            {"key": "agreement", "label": "Agreement v3 ↔ v4", "display": "94%", "detail": "same grade"},
+        ],
         "next_action": "promote",
         "next_percent": 25,
     }
@@ -1063,6 +1675,7 @@ class Rollout(Contract):
     stages: list[RolloutStage]
     guardrails: list[Guardrail]
     rollback_after_minutes: int
+    rollback_notifies_team: bool = Field(False, description="the project's members are notified on automatic rollback")
     tiles: list[RolloutComparisonTile]
     next_action: Literal["promote", "complete"] | None = Field(
         None, description="label for the promote button ('Promote to 25%')"
@@ -1123,8 +1736,8 @@ class RolloutCreateStagesItem(Contract):
 class RolloutSeries(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "metric": "latency_p95_ms",
-        "baseline": [{"t": "2026-12-18T09:40:00Z", "v": 90}],
-        "candidate": [{"t": "2026-12-18T09:40:00Z", "v": 84}],
+        "baseline": ROLLOUT_BASELINE_EXAMPLE,
+        "candidate": ROLLOUT_CANDIDATE_EXAMPLE,
     }
     metric: str
     baseline: list[TimePoint]
@@ -1143,6 +1756,7 @@ class RolloutStage(Contract):
     soak_minutes: int = Field(description="time before the next stage")
     status: Literal["pending", "current", "done"]
     started_at: datetime | None = Field(None)
+    elapsed_minutes: int | None = Field(None, description="how long the current stage has run, by the server's clock")
     note: str | None = Field(None, description="e.g. 'v3 kept 7 days' for the final stage")
 
 
@@ -1156,7 +1770,7 @@ class RolloutSummary(Contract):
         "strategy": "canary",
         "status": "running",
         "candidate_percent": 10,
-        "started_at": "2026-12-18T09:40:00Z",
+        "started_at": "2026-12-18T04:10:00Z",
         "started_by": "Chethan",
         "ended_at": None,
     }
@@ -1182,6 +1796,10 @@ class TimePoint(Contract):
 AlertRule.model_rebuild()
 ArtifactCategoryCount.model_rebuild()
 ArtifactCategoryCounts.model_rebuild()
+ArtifactEntry.model_rebuild()
+ArtifactFile.model_rebuild()
+ArtifactOverview.model_rebuild()
+ArtifactFilePreview.model_rebuild()
 BatchInferenceSummary.model_rebuild()
 BatchPrediction.model_rebuild()
 ClassShare.model_rebuild()
@@ -1215,6 +1833,7 @@ ModelVersionCreate.model_rebuild()
 ModelVersionDetail.model_rebuild()
 ModelVersionUpdate.model_rebuild()
 MonitoringTile.model_rebuild()
+MonitoringBannerLink.model_rebuild()
 PerClassMetrics.model_rebuild()
 RegisteredModel.model_rebuild()
 RegisteredModelCreate.model_rebuild()
@@ -1229,6 +1848,91 @@ RolloutSeries.model_rebuild()
 RolloutStage.model_rebuild()
 RolloutSummary.model_rebuild()
 TimePoint.model_rebuild()
+
+ARTIFACT_ENTRIES_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "uri": "/app/var/models/training/12",
+        "name": "training/12",
+        "category": "model",
+        "status": "running",
+        "tag": None,
+        "execution_id": "9d2f4b6a-7c1e-4e3a-8b5d-1f0a2c3e4d5b",
+        "run_number": 12,
+        "created_at": "2026-12-18T08:40:00Z",
+    },
+    ArtifactEntry.EXAMPLE,
+    {
+        "uri": "/app/var/models/training/11",
+        "name": "training/11",
+        "category": "model",
+        "status": "succeeded",
+        "tag": None,
+        "execution_id": "5b1e0c9a-3f1e-4c55-9a51-0f6c2a1d7e11",
+        "run_number": 11,
+        "created_at": "2026-12-14T15:10:00Z",
+    },
+    {
+        "uri": "/app/var/models/training/9",
+        "name": "training/9",
+        "category": "model",
+        "status": "succeeded",
+        "tag": None,
+        "execution_id": "2c4d6e8f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+        "run_number": 9,
+        "created_at": "2026-12-10T10:30:00Z",
+    },
+]
+
+DEPLOYMENTS_EXAMPLE: list[dict[str, Any]] = [
+    DeploymentSummary.EXAMPLE,
+    {
+        "deployment_id": "c41b9e07-5d2a-4f8e-9a63-7e0d1b2c3f48",
+        "model_name": "retina-small",
+        "model_version": 2,
+        "model_uri": "/app/var/models/optimization/8",
+        "target": "kubernetes",
+        "target_short_label": "Kubernetes manifest",
+        "status": "stopped",
+        "replicas_ready": 0,
+        "replicas_desired": 1,
+        "endpoint": None,
+        "started_at": None,
+        "active_rollout_id": None,
+    },
+]
+
+ALERTS_EXAMPLE: dict[str, Any] = {
+    "items": [
+        {
+            "alert_id": "al_93f0",
+            "severity": "warning",
+            "status": "open",
+            "message": "Input drift on brightness above 0.2",
+            "rule_id": "r_drift",
+            "started_at": "2026-12-18T03:42:00Z",
+            "resolved_at": None,
+        },
+        {
+            "alert_id": "al_91c2",
+            "severity": "warning",
+            "status": "resolved",
+            "message": "p95 latency spike to 140 ms resolved",
+            "rule_id": "r_latency",
+            "started_at": "2026-12-18T08:42:00Z",
+            "resolved_at": "2026-12-18T08:51:00Z",
+        },
+        {
+            "alert_id": "al_8d17",
+            "severity": "critical",
+            "status": "resolved",
+            "message": "Replica 2 restarted after an out-of-memory error",
+            "rule_id": None,
+            "started_at": "2026-12-17T16:33:00Z",
+            "resolved_at": "2026-12-17T16:33:00Z",
+        },
+    ],
+    "next_cursor": None,
+}
 
 MODELS_EXAMPLE: list[dict[str, Any]] = [
     {
@@ -1385,13 +2089,17 @@ planned(
     screen="Deployments",
     summary="Deployments of the current project with model, target, status and replica readiness",
     response=list[DeploymentSummary],
+    example=DEPLOYMENTS_EXAMPLE,
 )
 planned(
     router,
     "GET",
     "/deployment/deployments/{deployment_id}",
     screen="Deployments",
-    summary="One deployment: summary plus health, 24 h requests/errors, latency, route, auth and usage snippet",
+    summary=(
+        "One deployment: summary plus health, 24 h requests/errors, latency, route, auth and usage snippet;"
+        " deployment_id 'latest' = the most recently created deployment"
+    ),
     response=DeploymentDetail,
 )
 planned(
@@ -1417,7 +2125,10 @@ planned(
     "GET",
     "/deployment/deployments/{deployment_id}/metrics",
     screen="Monitoring",
-    summary="Traffic tiles, latency series, prediction distribution and drift for a window",
+    summary=(
+        "Traffic tiles, latency series, prediction distribution and drift for a window;"
+        " deployment_id 'latest' = the most recently created deployment (sidebar Monitoring row)"
+    ),
     response=DeploymentMonitoring,
     query={"window": "Literal['1h','24h','7d','30d'] (default '24h')"},
 )
@@ -1426,9 +2137,10 @@ planned(
     "GET",
     "/deployment/deployments/{deployment_id}/alerts",
     screen="Monitoring",
-    summary="Alert events, open first then newest",
+    summary="Alert events, open first then newest; deployment_id 'latest' = the most recent deployment",
     response=Page[DeploymentAlert],
     query={"status": "Literal['open','resolved'] (optional)", "limit": "int (default 20)", "cursor": "str (optional)"},
+    example=ALERTS_EXAMPLE,
 )
 planned(
     router,
@@ -1449,6 +2161,16 @@ planned(
 planned(
     router,
     "GET",
+    "/batch-inference/jobs",
+    screen="BatchInference",
+    summary="Batch inference jobs of the project, newest first (the list pane)",
+    response=Page[BatchJobListItem],
+    query={"limit": "int (default 50)", "cursor": "str (optional)"},
+    example=BATCH_JOBS_EXAMPLE,
+)
+planned(
+    router,
+    "GET",
     "/batch-inference/jobs/{job_id}/summary",
     screen="BatchInference",
     summary="Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count",
@@ -1461,6 +2183,7 @@ planned(
     screen="BatchInference",
     summary="Rows of predictions.jsonl (works while the job runs)",
     response=Page[BatchPrediction],
+    example=BATCH_PREDICTIONS_EXAMPLE,
     query={
         "limit": "int (default 20, max 500)",
         "cursor": "str (optional) - opaque line offset",
@@ -1492,6 +2215,34 @@ planned(
     screen="Artifacts",
     summary="Counts per category for the group list (avoids listing every artifact to count)",
     response=ArtifactCategoryCounts,
+)
+planned(
+    router,
+    "GET",
+    "/pipelines/artifacts/entries",
+    screen="Artifacts",
+    summary="Artifacts of one category for the column view (second column), newest first",
+    response=list[ArtifactEntry],
+    query={"category": "str - one of the summary's categories", "q": "str (optional) - path, step or run"},
+    example=ARTIFACT_ENTRIES_EXAMPLE,
+)
+planned(
+    router,
+    "GET",
+    "/pipelines/artifacts/overview",
+    screen="Artifacts",
+    summary="One artifact for the preview pane: kind, producing step, storage, users, inputs and its files",
+    response=ArtifactOverview,
+    query={"uri": "str - the artifact's uri"},
+)
+planned(
+    router,
+    "GET",
+    "/pipelines/artifacts/preview",
+    screen="Artifacts",
+    summary="The start of one file of an artifact (text and JSON), for the preview pane",
+    response=ArtifactFilePreview,
+    query={"uri": "str - the artifact's uri", "file": "str - path relative to the artifact"},
 )
 planned(
     router,
@@ -1535,6 +2286,7 @@ planned(
     summary="Rollouts of a deployment, newest first (current one first)",
     response=Page[RolloutSummary],
     query={"limit": "int (default 20)", "cursor": "str (optional)"},
+    example={"items": [RolloutSummary.EXAMPLE], "next_cursor": None},
 )
 planned(
     router,

@@ -56,7 +56,8 @@ export function timelineBars(steps, now = Date.now()) {
  * A size in bytes as "512 B", "3.4 KB" or "120 MB"; '—' when missing. `minUnit` keeps a column in one unit or larger
  * ('MB' gives "0.4 MB").
  */
-export function formatBytes(bytes, minUnit = 'B') {
+// `digits`: decimals to show (default: one below 10, none above, e.g. "1.9 MB", "45 MB").
+export function formatBytes(bytes, minUnit = 'B', digits) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '—';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
@@ -65,7 +66,7 @@ export function formatBytes(bytes, minUnit = 'B') {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`;
+  return `${value.toFixed(digits ?? (value < 10 && unit > 0 ? 1 : 0))} ${units[unit]}`;
 }
 
 // How long ago an ISO time was: "now", "6 min ago", "3 h ago", "yesterday", or the date.

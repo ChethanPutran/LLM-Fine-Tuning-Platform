@@ -1,27 +1,34 @@
 // Everything the project's runs produced: datasets, tokenizers, models, predictions, reports and endpoints.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Drawer, IconButton, InputAdornment,
+  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment,
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
   AccountTree as LineageIcon,
   ContentCopy as CopyIcon,
   Download as DownloadIcon,
-  InfoOutlined as DetailsIcon,
   OpenInNew as OpenIcon,
   Refresh as RefreshIcon,
   Search as SearchIcon,
 } from '@mui/icons-material';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiService } from '../../../services/api';
-import { LineageDialog } from './LineageDialog';
-import { FileDetails } from '../../../components/ui';
+import { isPreview } from '../../../services/contractPreview';
+import { useApiData } from '../../../hooks/useApiData';
+import { saveBlob } from '../../../utils/download';
+import { getArtifactSummary } from './artifactsApi';
+import ArtifactColumns from './ArtifactColumns';
+import { DesignIcon, PageHeading, PreviewBadge, SegmentedControl, ToolbarSearch } from '../../../components/ui';
 import { formatTime } from '../../../utils/format';
 
 const CATEGORY_COLOR = {
   data: 'info', tokenizer: 'secondary', model: 'primary', predictions: 'success', report: 'default',
   endpoint: 'warning', model_graph: 'primary', checkpoint: 'default',
 };
+
+// The Lineage screen for an artifact (the design opens it in place of a dialog).
+const lineageHref = (uri) => `/lineage?${new URLSearchParams({ uri })}`;
 
 const baseName = (uri) => {
   const trimmed = uri.replace(/[\\/]+$/, '');
@@ -48,50 +55,16 @@ const errorMessage = async (err) => {
   return data?.detail || err?.message || String(err);
 };
 
-const ArtifactDetails = ({ artifact, onClose }) => {
-  const [state, setState] = useState({ loading: true, details: null, error: null });
-
-  useEffect(() => {
-    if (!artifact) return undefined;
-    let cancelled = false;
-    apiService.getArtifactDetails(artifact.uri)
-      .then((details) => { if (!cancelled) setState({ loading: false, details, error: null }); })
-      .catch(async (err) => {
-        const error = await errorMessage(err);
-        if (!cancelled) setState({ loading: false, details: null, error });
-      });
-    return () => { cancelled = true; };
-  }, [artifact]);
-
-  const { loading, details, error } = state;
-  return (
-    <Box sx={{ width: { xs: '100vw', sm: 520 }, p: 2 }} role="region" aria-label="Artifact details">
-      <Typography variant="h6" sx={{ wordBreak: 'break-all' }}>{displayName(artifact.uri)}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all', mb: 1 }}>
-        {artifact.uri}
-      </Typography>
-      <Typography variant="body2" sx={{ mb: 2 }}>
-        From step {artifact.step_name || artifact.node_id}
-        {' '}of {artifact.pipeline_name || artifact.execution_id}, {formatTime(artifact.started_at)}
-      </Typography>
-      {loading && <CircularProgress size={24} />}
-      {error && <Alert severity="warning">{error}</Alert>}
-      {details && <FileDetails details={details} />}
-      <Box sx={{ mt: 2 }}>
-        <Button onClick={onClose}>Close</Button>
-      </Box>
-    </Box>
-  );
-};
-
-export const ArtifactsTab = () => {
+// The list view: every artifact in one table, filtered by category chips and the search (`query` when the toolbar
+// owns the search field).
+const ArtifactListView = ({ query: toolbarQuery }) => {
   const [artifacts, setArtifacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [category, setCategory] = useState('all');
-  const [query, setQuery] = useState('');
-  const [detailsOf, setDetailsOf] = useState(null);
-  const [lineageOf, setLineageOf] = useState(null);
+  const [ownQuery, setQuery] = useState('');
+  const query = toolbarQuery ?? ownQuery;
+  const navigate = useNavigate();
   const [notice, setNotice] = useState(null);
 
   const load = useCallback(async () => {
@@ -157,17 +130,17 @@ export const ArtifactsTab = () => {
   const categories = Object.keys(counts).sort((a, b) => categoryLabel[a].localeCompare(categoryLabel[b]));
 
   return (
-    <Card>
-      <CardContent>
+    <Box>
+      <Box>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>Artifacts</Typography>
-          <TextField
+          {toolbarQuery === undefined && <TextField
             size="small"
             placeholder="Search path, step or pipeline"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
-          />
+          />}
           <Tooltip title="Refresh">
             <IconButton onClick={load} aria-label="Refresh artifacts"><RefreshIcon /></IconButton>
           </Tooltip>
@@ -234,11 +207,6 @@ export const ArtifactsTab = () => {
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatTime(a.started_at)}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         {local && (
-                          <Tooltip title="Details">
-                            <IconButton size="small" aria-label="Details" onClick={() => setDetailsOf(a)}><DetailsIcon fontSize="small" /></IconButton>
-                          </Tooltip>
-                        )}
-                        {local && (
                           <Tooltip title="Download">
                             <IconButton size="small" aria-label="Download" onClick={() => download(a)}><DownloadIcon fontSize="small" /></IconButton>
                           </Tooltip>
@@ -251,7 +219,7 @@ export const ArtifactsTab = () => {
                           </Tooltip>
                         )}
                         <Tooltip title="Lineage">
-                          <IconButton size="small" aria-label="Lineage" onClick={() => setLineageOf(a.uri)}><LineageIcon fontSize="small" /></IconButton>
+                          <IconButton size="small" aria-label="Lineage" onClick={() => navigate(lineageHref(a.uri))}><LineageIcon fontSize="small" /></IconButton>
                         </Tooltip>
                         <Tooltip title="Copy path">
                           <IconButton size="small" aria-label="Copy path" onClick={() => copy(a.uri)}><CopyIcon fontSize="small" /></IconButton>
@@ -264,16 +232,78 @@ export const ArtifactsTab = () => {
             </Table>
           </Box>
         )}
-      </CardContent>
-      <Drawer
-        anchor="right"
-        open={Boolean(detailsOf)}
-        onClose={() => setDetailsOf(null)}
-        sx={{ zIndex: (theme) => theme.zIndex.modal /* above the app header (drawer + 1) */ }}
-      >
-        {detailsOf && <ArtifactDetails key={detailsOf.uri} artifact={detailsOf} onClose={() => setDetailsOf(null)} />}
-      </Drawer>
-      <LineageDialog uri={lineageOf} onClose={() => setLineageOf(null)} onNavigate={setLineageOf} />
-    </Card>
+      </Box>
+    </Box>
+  );
+};
+
+// Artifacts (d21): a column view (category, artifact, file and a preview) or the list view, with the view switch, the
+// item count and the search in the toolbar.
+export const ArtifactsTab = () => {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'list' ? 'list' : 'columns';
+  const [query, setQuery] = useState('');
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState(null);
+  const summary = useApiData(getArtifactSummary);
+  const s = summary.data;
+
+  const setView = (next) => setParams((prev) => {
+    const p = new URLSearchParams(prev);
+    if (next === 'list') p.set('view', 'list'); else p.delete('view');
+    return p;
+  });
+  const download = async (artifact) => {
+    try {
+      const blob = await apiService.downloadArtifact(artifact.uri);
+      saveBlob(blob, blob.type === 'application/zip' ? `${displayName(artifact.uri).replace(/\//g, '-')}.zip` : baseName(artifact.uri));
+    } catch (err) {
+      setNotice({ severity: 'error', text: `Download failed: ${await errorMessage(err)}` });
+    }
+  };
+  const copy = async (uri) => {
+    try {
+      await navigator.clipboard.writeText(uri);
+      setNotice({ severity: 'success', text: 'Path copied' });
+    } catch {
+      setNotice({ severity: 'warning', text: uri });
+    }
+  };
+
+  const extra = (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <SegmentedControl
+        variant="pill"
+        ariaLabel="View as"
+        sx={{ ml: '10px', gap: 0 }}
+        value={view}
+        onChange={setView}
+        options={[
+          { id: 'list', ariaLabel: 'List view', label: <DesignIcon name="listView" size={14} strokeWidth={2} /> },
+          { id: 'columns', ariaLabel: 'Column view', label: <DesignIcon name="columnView" size={14} strokeWidth={2} /> },
+        ]}
+      />
+      {s && (
+        <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 'normal' }} noWrap>
+          {`${s.total} ${s.total === 1 ? 'item' : 'items'}${s.project_name ? ` in ${s.project_name}` : ''}`}
+        </Typography>
+      )}
+    </Box>
+  );
+
+  return (
+    <>
+      <PageHeading title="Artifacts" beside={extra}>
+        <PreviewBadge show={isPreview(s)} />
+        <ToolbarSearch value={query} onChange={setQuery} placeholder="Path, step or run" ariaLabel="Search artifacts" />
+      </PageHeading>
+      {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice.text}</Alert>}
+      {view === 'list' ? <ArtifactListView query={query} /> : (
+        <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', overflow: 'hidden' }}>
+          {summary.error && <Alert severity="error" sx={{ m: 2 }}>{summary.error}</Alert>}
+          <ArtifactColumns summary={s} query={query} onDownload={download} onLineage={(uri) => navigate(lineageHref(uri))} onCopy={copy} />
+        </Box>
+      )}
+    </>
   );
 };

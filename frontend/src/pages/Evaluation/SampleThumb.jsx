@@ -26,6 +26,6 @@ export default function SampleThumb({ url, alt, size = 92 }) {
 
   const shown = src.url === url ? src.src : null;
   return shown
-    ? <Box component="img" src={shown} alt={alt} sx={{ width: size, height: size * 0.76, objectFit: 'cover', borderRadius: '6px' }} />
-    : <Box role="img" aria-label={alt} sx={{ width: size, height: size * 0.76, borderRadius: '6px', bgcolor: 'action.hover' }} />;
+    ? <Box component="img" src={shown} alt={alt} sx={{ width: size, height: Math.round(size * 0.76), objectFit: 'cover', borderRadius: '6px' }} />
+    : <Box role="img" aria-label={alt} sx={{ width: size, height: Math.round(size * 0.76), borderRadius: '6px', bgcolor: 'action.hover' }} />;
 }

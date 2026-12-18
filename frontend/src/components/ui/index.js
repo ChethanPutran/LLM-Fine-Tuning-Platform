@@ -53,9 +53,13 @@ export { default as ListPane, LIST_PANE_WIDTH } from './ListPane';
 export { default as LinkListPane } from './LinkListPane';
 export { default as InspectorPane, INSPECTOR_WIDTH } from './InspectorPane';
 export { default as Pill } from './Pill';
-export { compactTableSx, compactInputSx, designPageSx, fieldLabelSx, smallButtonSx } from './compactStyles';
+export {
+  compactTableSx, compactInputSx, designPageSx, designTileSx, fieldLabelSx, smallButtonSx,
+} from './compactStyles';
 export { default as Callout } from './Callout';
 export { default as DesignIcon } from './DesignIcon';
 export { default as Tag } from './Tag';
 export { default as SelectCaret } from './SelectCaret';
 export { default as ToggleSwitch } from './ToggleSwitch';
+export { default as ToolbarSearch } from './ToolbarSearch';
+export { default as Dot } from './Dot';

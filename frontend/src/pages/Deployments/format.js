@@ -8,9 +8,16 @@ export const deploymentTitle = (s) => (s.model_name ? `${s.model_name}${s.model_
 
 /** "dep-7f3a · Docker on this machine · up 1 day 3 h". */
 export function deploymentLine(s, targetLabel) {
-  const up = s.status !== 'stopped' && s.started_at ? `up ${sinceText(s.started_at)}` : null;
+  // The server's uptime when given (the same text on every client); otherwise counted from started_at.
+  const up = s.status === 'stopped' ? null
+    : typeof s.uptime_seconds === 'number' ? `up ${sinceText(new Date(0).toISOString(), s.uptime_seconds * 1000)}`
+      : s.started_at ? `up ${sinceText(s.started_at)}` : null;
   return [shortDeploymentId(s.deployment_id), targetLabel || keyLabel(s.target), up].filter(Boolean).join(' · ');
 }
 
-/** "Docker · 2 replicas" for the list. */
-export const replicaLine = (s) => `${keyLabel(s.target)} · ${s.replicas_desired} ${s.replicas_desired === 1 ? 'replica' : 'replicas'}`;
+/** "Docker · 2 replicas" for the list; a stopped deployment shows only its target ("Kubernetes manifest"). */
+export function replicaLine(s) {
+  const target = s.target_short_label || keyLabel(s.target);
+  if (s.status === 'stopped') return target;
+  return `${target} · ${s.replicas_desired} ${s.replicas_desired === 1 ? 'replica' : 'replicas'}`;
+}
