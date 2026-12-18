@@ -87,8 +87,11 @@ export function activeItemId(pathname, search, storedTab = 0) {
 }
 
 /** The toolbar title for a location: the active item's label, else the app name. */
+// Titles of screens that have no sidebar row.
+const OTHER_TITLES = { '/projects': 'Projects', '/studio/import': 'Import model', '/new': 'New model', '/welcome': 'Welcome' };
+
 export function pageTitle(pathname, search, storedTab = 0) {
-  if (pathname === '/projects') return 'Projects';
+  if (OTHER_TITLES[pathname]) return OTHER_TITLES[pathname];
   const id = activeItemId(pathname, search, storedTab);
   return ALL_ITEMS.find((item) => item.id === id)?.label || 'Modelwright';
 }

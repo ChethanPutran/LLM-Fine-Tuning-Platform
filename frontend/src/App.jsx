@@ -32,6 +32,7 @@ const Templates = lazy(() => import('./pages/Templates'));
 const Automations = lazy(() => import('./pages/Automations'));
 const DataPipelines = lazy(() => import('./pages/DataPipelines'));
 const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx'));
+const ImportModel = lazy(() => import('./pages/ImportModel'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -87,6 +88,7 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/studio/models" element={<ModelStudio />} />
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
+                <Route path="/studio/import" element={<ImportModel />} />
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
