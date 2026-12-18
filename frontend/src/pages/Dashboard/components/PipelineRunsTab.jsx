@@ -8,7 +8,7 @@ import {
   LinearProgress, MenuItem, Select, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
-  Pause, PlayArrow, Stop, Settings as SettingsIcon, OpenInNew, Refresh,
+  Pause, PlayArrow, Stop, Settings as SettingsIcon, OpenInNew, Refresh, AccountTree,
 } from '@mui/icons-material';
 import { apiService } from '../../../services/api';
 import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
@@ -17,6 +17,7 @@ import { NODE_TO_STAGE } from '../../../constants/nodeTypes';
 import { DataCollectionMonitor } from './DataCollectionMonitor';
 import { TrainingCharts } from './TrainingCharts';
 import { StepStats } from './StepStats';
+import { LineageDialog } from './LineageDialog';
 
 
 const STATUS_COLOR = {
@@ -260,7 +261,10 @@ const Controls = ({ paused, onAction, what, disabledStop }) => {
 };
 
 const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperControl, onResume }) => {
+  const [lineageOf, setLineageOf] = useState(null);
   const paused = step.control === 'paused';
+  const output = step.outputs?.endpoint || step.outputs?.model_path || step.outputs?.output_path
+    || step.outputs?.report_path || step.outputs?.model_graph;
   const status = step.status === 'running' && paused ? 'paused' : step.status;
   return (
     <Box sx={{ p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1.5 }}>
@@ -311,6 +315,12 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
           Output: {step.outputs.model_path || step.outputs.output_path}
         </Typography>
       )}
+      {output && step.status === 'completed' && (
+        <Button size="small" startIcon={<AccountTree />} sx={{ mt: 0.5, mr: 1 }} onClick={() => setLineageOf(output)}>
+          Lineage
+        </Button>
+      )}
+      <LineageDialog uri={lineageOf} onClose={() => setLineageOf(null)} onNavigate={setLineageOf} />
       {step.outputs?.checkpoint && onResume && (
         <Button size="small" startIcon={<PlayArrow />} sx={{ mt: 0.5 }} onClick={() => onResume(step)}>
           Resume training from its checkpoint

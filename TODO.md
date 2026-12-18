@@ -67,6 +67,7 @@ Rules:
 - [x] OIDC sign-in, users and platform roles; token management in the UI (ISS-0001 slice 2). Branch `feat/auth-roles`.
 - [x] Projects and per-project roles (ISS-0045). Branch `feat/projects`.
 - [x] Close the remaining project-scoping gaps: WebSockets, literal input paths, legacy job routes (ISS-0046). Branch `fix/project-scoping-gaps`.
+- [x] Lineage between step inputs and outputs, with a Runs tab view (ISS-0004, d16 §3). Branch `feat/lineage`.
 - [x] Object storage behind an artifact store interface (S3 API; SeaweedFS in Compose). Branch `feat/artifact-store`.
 - [x] Decide on the legacy packages (ISS-0007, ISS-0008): unreachable modules and Spark removed.
 

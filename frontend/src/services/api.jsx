@@ -661,6 +661,12 @@ class APIService {
     return this.request(`/pipelines/executions/${executionId}/status`);
   }
 
+  // What an artifact was made from and what was made from it (direction: both | up | down).
+  getLineage(uri, direction = 'both') {
+    const query = new URLSearchParams({ uri, direction });
+    return this.request(`/pipelines/lineage?${query}`);
+  }
+
   cancelExecution(executionId) {
     return this.request(`/pipelines/executions/${executionId}`, {
       method: 'DELETE'
