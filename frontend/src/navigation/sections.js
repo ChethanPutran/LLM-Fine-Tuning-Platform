@@ -92,9 +92,19 @@ export function activeItemId(pathname, search, storedTab = 0) {
     const index = tabFromSearch(search);
     return DASHBOARD_TABS[index >= 0 ? index : storedTab] || 'builder';
   }
+  const detail = detailScreen(pathname);
+  if (detail) return detail.item;
   const hit = ALL_ITEMS.find((item) => !item.tab && (pathname === item.path || pathname.startsWith(`${item.path}/`)));
   return hit ? hit.id : null;
 }
+
+// Screens reached from another screen rather than the sidebar: their toolbar title and the sidebar row they belong to.
+const DETAIL_SCREENS = [
+  { pattern: /^\/runs\/[^/]+\/checkpoints\/?$/, title: 'Checkpoints', item: 'runs' },
+  { pattern: /^\/runs\/[^/]+\/failure\/?$/, title: 'Failed run', item: 'runs' },
+];
+
+const detailScreen = (pathname) => DETAIL_SCREENS.find((d) => d.pattern.test(pathname));
 
 /** The toolbar title for a location: the active item's label, else the app name. */
 // Titles of screens that have no sidebar row.
@@ -102,6 +112,9 @@ const OTHER_TITLES = { '/projects': 'Projects', '/studio/import': 'Import model'
 
 export function pageTitle(pathname, search, storedTab = 0) {
   if (OTHER_TITLES[pathname]) return OTHER_TITLES[pathname];
+  if (pathname === '/projects') return 'Projects';
+  const detail = detailScreen(pathname);
+  if (detail) return detail.title;
   const id = activeItemId(pathname, search, storedTab);
   return ALL_ITEMS.find((item) => item.id === id)?.label || 'Modelwright';
 }

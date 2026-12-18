@@ -1,6 +1,7 @@
 // Calls of the Labeling screen (d21 "Labeling"). Planned endpoints answer with their contract example.
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
+import { saveBlob } from '../../utils/saveBlob';
 
 const task = (id) => `/labeling-tasks/${encodeURIComponent(id)}`;
 
@@ -20,11 +21,6 @@ export const saveVersion = (id, body) => apiService.request(`${task(id)}/dataset
 export async function exportAnnotations(id, format) {
   const blob = await apiService.request(`${task(id)}/export`, { params: { format }, responseType: 'blob' });
   if (isPreview(blob)) return blob;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `labels-${id}-${format}`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `labels-${id}-${format}`);
   return blob;
 }

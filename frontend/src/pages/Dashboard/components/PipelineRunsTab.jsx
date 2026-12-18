@@ -8,8 +8,9 @@ import {
   LinearProgress, MenuItem, Select, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
-  Pause, PlayArrow, Stop, Settings as SettingsIcon, OpenInNew, Refresh, AccountTree,
+  Pause, PlayArrow, Stop, Settings as SettingsIcon, OpenInNew, Refresh, AccountTree, Bookmarks,
 } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import { apiService } from '../../../services/api';
 import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
 import { LIVE_RUN_STATES } from '../../../hooks/usePipelineRuns';
@@ -24,6 +25,8 @@ import { formatTime, runProgress } from '../../../utils/format';
 
 
 const FINISHED = new Set(['completed', 'failed', 'cancelled', 'skipped']);
+// Step types (JobType values) that train a model and keep checkpoints.
+const TRAINING_TYPES = new Set(['model_training', 'model_finetuning']);
 
 
 const errText = (err) =>
@@ -437,6 +440,12 @@ export const PipelineRunsTab = ({
                     paused={selected.status === 'paused' || selected.control === 'paused'}
                     onAction={(action) => runAction(selected, action)}
                   />
+                )}
+                {(selected.steps || []).some((st) => TRAINING_TYPES.has(st.type)) && (
+                  <Button size="small" startIcon={<Bookmarks />} component={RouterLink}
+                          to={`/runs/${encodeURIComponent(selected.execution_id)}/checkpoints`}>
+                    Checkpoints
+                  </Button>
                 )}
                 <Button
                   size="small"

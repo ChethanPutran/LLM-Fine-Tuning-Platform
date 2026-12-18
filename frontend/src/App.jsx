@@ -48,6 +48,7 @@ const DataSources = lazy(() => import('./pages/DataSources'));
 const Labeling = lazy(() => import('./pages/Labeling'));
 const Recipes = lazy(() => import('./pages/Recipes'));
 const Sweeps = lazy(() => import('./pages/Sweeps'));
+const Checkpoints = lazy(() => import('./pages/Runs/Checkpoints'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -127,6 +128,7 @@ function App() {
                 <Route path="/recipes/:recipeId" element={<Recipes />} />
                 <Route path="/sweeps" element={<Sweeps />} />
                 <Route path="/sweeps/:sweepId" element={<Sweeps />} />
+                <Route path="/runs/:executionId/checkpoints" element={<Checkpoints />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />
