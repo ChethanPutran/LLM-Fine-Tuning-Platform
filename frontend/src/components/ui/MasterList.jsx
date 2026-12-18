@@ -22,9 +22,9 @@ export default function MasterList({ title, actions, items, selectedId, onSelect
               '&.Mui-selected .MuiTypography-root, &.Mui-selected [role=status]': { color: 'inherit' },
             }}
           >
-            <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{item.primary}</Typography>
+            <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal' }} noWrap>{item.primary}</Typography>
             {item.secondary && (
-              <Typography component="div" sx={{ fontSize: 12, color: 'text.secondary' }} noWrap>{item.secondary}</Typography>
+              <Typography component="div" sx={{ fontSize: 12, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{item.secondary}</Typography>
             )}
           </ListItemButton>
         ))}

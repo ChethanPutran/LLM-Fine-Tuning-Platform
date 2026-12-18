@@ -19,7 +19,7 @@ export default function ListPane({ title, actions, footer, width = LIST_PANE_WID
   return createPortal(
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <Box sx={{ height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 1.75, borderBottom: 1, borderColor: 'divider', boxSizing: 'border-box' }}>
-        <Typography component="h2" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>{title}</Typography>
+        <Typography component="h2" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal', flexGrow: 1 }} noWrap>{title}</Typography>
         {actions}
       </Box>
       <Box sx={{ flexGrow: 1, overflowY: 'auto', p: 1 }}>{children}</Box>

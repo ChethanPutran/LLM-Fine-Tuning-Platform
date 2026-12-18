@@ -15,14 +15,31 @@ router = APIRouter()
 
 
 class SidebarStatus(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {"label": "Local · 1 of 2 workers busy", "tone": "success"}
-    label: str = Field(description="executor and how busy it is, e.g. 'Local · 1 of 2 workers busy'")
+    EXAMPLE: ClassVar[dict[str, Any]] = {"label": "3 machines · 1 of 6 GPUs busy", "tone": "success"}
+    label: str = Field(description="compute and how busy it is, e.g. '3 machines · 1 of 6 GPUs busy'")
     tone: Literal["success", "warning", "error", "neutral"] = Field(description="colour of the status dot")
 
 
 class SidebarSummary(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
-        "counts": {"builder": 3, "studio": 2, "runs": 12, "datasets": 5, "models": 4, "artifacts": 31, "deployments": 1},
+        "counts": {
+            "datasets": 5,
+            "data-pipelines": 2,
+            "data-sources": 3,
+            "labeling": 760,
+            "builder": 3,
+            "studio": 2,
+            "automations": 4,
+            "recipes": 2,
+            "runs": 12,
+            "sweeps": 1,
+            "checkpoints": 18,
+            "models": 4,
+            "evaluation": 3,
+            "deployments": 1,
+            "batch": 1,
+            "artifacts": 31,
+        },
         "status": SidebarStatus.EXAMPLE,
     }
     counts: dict[str, int] = Field(description="count shown next to a sidebar item, by item id (navigation/sections.js)")

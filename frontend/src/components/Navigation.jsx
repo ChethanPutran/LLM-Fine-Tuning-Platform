@@ -4,25 +4,34 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Drawer, List, IconButton, Box, Link,
-  Tooltip, useTheme, useMediaQuery,
+  useTheme, useMediaQuery,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  DarkMode as DarkIcon,
-  LightMode as LightIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
 import NotificationsButton from './notifications/NotificationsButton.jsx';
 import CommandPalette from './commandPalette/CommandPalette.jsx';
+import { openCommandPalette } from './commandPalette/openPalette.js';
 import { isProjectChosen } from '../services/project.js';
-import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
+import { SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
 import { PageChromeContext, SourceListRow, ToolbarSlotContext } from './ui';
 import { apiService } from '../services/api.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 
 export const SIDEBAR_WIDTH = 232;
+// The toolbar is 52 px including its 1 px bottom border, as in the designs.
 export const TOOLBAR_HEIGHT = 52;
+
+// A plain 12 px link in the sidebar footer, as the Sidebar design draws it.
+function FooterLink({ onClick, sx, children }) {
+  return (
+    <Link component="button" underline="hover" onClick={onClick} sx={{ fontSize: 12, lineHeight: 'normal', textAlign: 'left', color: 'text.secondary', ...sx }}>
+      {children}
+    </Link>
+  );
+}
 
 // Colour of the workspace status dot, by tone.
 const TONE_DOT = { success: 'success.main', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled' };
@@ -56,8 +65,9 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
     if (isMobile) setMobileOpen(false);
   };
 
+  // The top 26 px of the designs' sidebar hold the macOS window buttons; the space is kept so rows line up.
   const sidebar = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, py: '14px', boxSizing: 'border-box' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, pt: '40px', pb: '12px', boxSizing: 'border-box' }}>
       <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
       {chosen ? (
         SECTIONS.map((section) => (
@@ -67,12 +77,11 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             disablePadding
             component="nav"
             aria-label={section.label || 'Project'}
-            sx={{ pt: section.label ? 0 : 0.75 }}
           >
             {section.label && (
               <Typography
                 component="div"
-                sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: '12px', pb: 0.5 }}
+                sx={{ fontSize: 11, fontWeight: 600, lineHeight: 'normal', color: 'text.secondary', p: '9px 10px 3px' }}
               >
                 {section.label}
               </Typography>
@@ -95,29 +104,19 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         </Typography>
       )}
       <Box sx={{ flexGrow: 1 }} />
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', p: '10px', fontSize: 12, color: 'text.secondary' }}>
+      <Box
+        component="nav"
+        aria-label="Workspace"
+        sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '6px', p: '10px' }}
+      >
         {summary?.status && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: TONE_DOT[summary.status.tone] || 'text.disabled' }} />
-            <Typography noWrap sx={{ fontSize: 12, color: 'text.secondary' }}>
-              {summary.status.label}
-            </Typography>
-          </Box>
+          <FooterLink onClick={() => navigate('/compute')} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: TONE_DOT[summary.status.tone] || 'text.disabled' }} />
+            {summary.status.label}
+          </FooterLink>
         )}
-        <Box component="nav" aria-label="Workspace" sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {FOOTER_ITEMS.map((item) => (
-            <Link
-              key={item.id}
-              component="button"
-              underline="hover"
-              onClick={() => open(item)}
-              aria-current={item.id === activeId ? 'page' : undefined}
-              sx={{ fontSize: 12, textAlign: 'left', color: item.id === activeId ? 'primary.main' : 'text.secondary' }}
-            >
-              {item.label}…
-            </Link>
-          ))}
-        </Box>
+        <FooterLink onClick={openCommandPalette}>Search ⌘K</FooterLink>
+        <FooterLink onClick={() => navigate('/settings')}>Settings…</FooterLink>
       </Box>
     </Box>
   );
@@ -134,7 +133,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
-        <Toolbar variant="dense" sx={{ minHeight: `${TOOLBAR_HEIGHT}px !important`, gap: 1 }}>
+        <Toolbar variant="dense" disableGutters sx={{ minHeight: `${TOOLBAR_HEIGHT - 1}px !important`, px: '16px', py: '8px', gap: '10px' }}>
           <IconButton
             color="inherit"
             aria-label="open sidebar"
@@ -145,23 +144,16 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             <MenuIcon />
           </IconButton>
           <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-            <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600 }} noWrap>
+            <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }} noWrap>
               {heading?.title || title}
             </Typography>
             {heading?.subtitle && (
-              <Typography component="div" sx={{ fontSize: 11, color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>
+              <Typography component="div" sx={{ fontSize: 11, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>
             )}
           </Box>
-          <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} />
+          <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }} />
           {chosen && <NotificationsButton />}
-          {chosen && <CommandPalette />}
-          {onToggleTheme && (
-            <Tooltip title={isDarkMode ? 'Light appearance' : 'Dark appearance'}>
-              <IconButton size="small" onClick={onToggleTheme} aria-label="Toggle appearance">
-                {isDarkMode ? <LightIcon fontSize="small" /> : <DarkIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
-          )}
+          {chosen && <CommandPalette isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}
         </Toolbar>
       </AppBar>
 

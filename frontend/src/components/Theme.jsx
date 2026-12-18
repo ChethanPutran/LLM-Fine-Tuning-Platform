@@ -18,6 +18,8 @@ export const tokens = {
     hairline: '#E5E5EA',
     sidebarLine: '#DCDCE0',
     control: '#D2D2D7',
+    frame: '#C7C8CD',
+    accentTint: '#E3EEFF',
     selectedRow: '#007AFF',
     // Status colours always come with a label or an icon, never alone.
     success: '#1E7B34',
@@ -40,6 +42,8 @@ export const tokens = {
     hairline: '#3A3A3C',
     sidebarLine: '#3A3A3C',
     control: '#48484A',
+    frame: '#5A5A5E',
+    accentTint: '#1A3A5C',
     selectedRow: '#0A84FF',
     success: '#30D158',
     info: '#64B5FF',
@@ -48,8 +52,9 @@ export const tokens = {
   },
 };
 
-export const FONT_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif';
-export const MONO_STACK = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+// The designs' font stacks, unchanged, so text renders with the same font as the designs on every machine.
+export const FONT_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif';
+export const MONO_STACK = 'ui-monospace, "SF Mono", Menlo, monospace';
 
 const build = (mode) => {
   const t = tokens[mode];
@@ -63,7 +68,9 @@ const build = (mode) => {
       warning: { main: t.warning, contrastText: '#FFFFFF' },
       error: { main: t.error, contrastText: '#FFFFFF' },
       text: { primary: t.text, secondary: t.textSecondary },
-      background: { default: t.page, paper: t.window, listPane: t.listPane },
+      background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint },
+      // Lines the designs draw besides the hairline divider: popover and window frames, control borders.
+      line: { frame: t.frame, control: t.control },
       divider: t.hairline,
     },
     typography: {
@@ -82,7 +89,7 @@ const build = (mode) => {
       body2: { fontSize: '0.75rem' },
       caption: { fontSize: '0.6875rem', color: t.textSecondary },
       overline: { fontSize: '0.6875rem', fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      button: { textTransform: 'none', fontWeight: 500, fontSize: '0.8125rem' },
+      button: { textTransform: 'none', fontWeight: 400, fontSize: 13 },
     },
     shape: { borderRadius: 8 },
     components: {
@@ -95,10 +102,13 @@ const build = (mode) => {
       MuiButton: {
         defaultProps: { disableElevation: true },
         styleOverrides: {
-          root: { borderRadius: 6, minHeight: 28, padding: '3px 12px' },
-          contained: { fontWeight: 600 },
+          // The designs' .btn (outlined, text) and .pri (contained): 28 px high, 13 px type.
+          root: { borderRadius: 6, height: 28, minHeight: 28, padding: '0 12px', fontSize: 13, fontWeight: 400, lineHeight: 'normal' },
+          contained: { fontWeight: 600, padding: '0 14px' },
           outlined: { borderColor: t.control, color: t.text, backgroundColor: t.window, '&:hover': { borderColor: t.control, backgroundColor: t.inspector } },
-          sizeSmall: { minHeight: 24, padding: '2px 10px', fontSize: '0.75rem' },
+          // The designs draw one button size; small buttons are the same .btn / .pri.
+          sizeSmall: { height: 28, minHeight: 28, padding: '0 12px', fontSize: 13 },
+          containedSizeSmall: { padding: '0 14px' },
         },
       },
       MuiIconButton: { styleOverrides: { root: { borderRadius: 6 } } },

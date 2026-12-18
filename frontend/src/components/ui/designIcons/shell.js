@@ -1,7 +1,8 @@
-// Icon paths copied from the Sidebar design (24×24 viewBox). Items the design does not draw (after `deployments`)
-// use line icons in the same style: 24×24, round 1.8 px stroke.
+// Icon paths copied from the Sidebar design (24×24 viewBox). The paths after `deployments` are for pages the sidebar
+// does not list (admin and other pages), drawn in the same style: 24×24, round 1.8 px stroke.
 export default {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   chevronUpDown: 'M7 9l5-5 5 5M7 15l5 5 5-5',
   canvas: 'M4 6h5v5H4zM15 13h5v5h-5zM9 8.5h3a2 2 0 0 1 2 2v5h1',
   studio: 'M6 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4M18 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4M6 16a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 6.5l8 4.5M8 17.5l8-4.5',
@@ -11,16 +12,21 @@ export default {
   models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   artifacts: 'M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4',
   deployments: 'M12 3c3 2 5 5 5 9l-2 4H9l-2-4c0-4 2-7 5-9zM9 16l-2 4M15 16l2 4M12 9a1.5 1.5 0 1 0 0 3',
-  overview: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  dataPipelines: 'M4 5h16l-6 7v6l-4 2v-8z',
-  sources: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5',
-  labeling: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
-  recipes: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
-  sweeps: 'M4 4v16h16M8 16l3-5 3 2 5-7',
+  automations: 'M12 4a8 8 0 1 0 8 8M20 4v5h-5M12 8v4l3 2',
+  sources: 'M12 3v12M7 10l5 5 5-5M4 19h16',
+  labeling: 'M4 4h8l8 8-8 8-8-8zM8 8h.01',
+  components: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',
+  recipes: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4',
+  checkpoints: 'M5 3h14v18l-7-4-7 4z',
+  batch: 'M4 5h16M4 10h16M4 15h10M17 14l3 3-3 3',
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  datapipe: 'M4 5h16l-6 7v6l-4 2v-8z',
+  templates: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5',
+  sweeps: 'M4 20h16M4 4v16M8 16l3-5 3 3 5-8',
+  evaluation: 'M9 12l2 2 4-4M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z',
+  monitoring: 'M3 12h4l3-7 4 14 3-7h4',
   lineage: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
   federated: 'M12 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M5 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4M19 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4M12 7v5M12 12l-5.5 5.5M12 12l5.5 5.5',
-  templates: 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z',
-  automations: 'M13 3L5 14h6l-1 7 8-11h-6z',
   history: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2',
   jobs: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   logs: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
@@ -32,6 +38,4 @@ export default {
   sdk: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14',
   bundles: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
   classroom: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
-  evaluation: 'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 14l2 2 4-4',
-  batch: 'M4 6h16M4 12h16M4 18h9M17 15l3 3-3 3',
 };
