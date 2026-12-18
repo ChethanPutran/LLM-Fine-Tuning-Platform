@@ -88,7 +88,7 @@ function DiffBoard({ nodes, edges }) {
           <Box
             key={n.uid}
             sx={{
-              position: 'absolute', left: n.position[0], top: n.position[1], width: CARD_W, borderRadius: '10px', fontSize: 12,
+              position: 'absolute', left: n.position[0], top: n.position[1], width: CARD_W, boxSizing: 'content-box', borderRadius: '10px', fontSize: 12,
               border: s.tone ? `2px ${s.dashed ? 'dashed' : 'solid'}` : '1px solid', borderColor: s.tone ? `${s.tone}.main` : 'graph.control',
               bgcolor: s.tint || 'background.paper', opacity: s.faded ? 0.85 : 1,
             }}
@@ -122,7 +122,7 @@ function RevisionPicker({ label, revision, value, onChange, children, ariaLabel 
       }}
     >
       {label}
-      {revision && <Box component="span" sx={LAB}>· {shortDate(revision.created_at)}{revision.author?.name ? ` · ${revision.author.name}` : ''}</Box>}
+      {revision && <Box component="span" sx={LAB}>{`· ${shortDate(revision.created_at)}${revision.author?.name ? ` · ${revision.author.name}` : ''}`}</Box>}
       ▾
       <Box
         component="select"
@@ -225,7 +225,7 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
             {revOptions}
           </RevisionPicker>
           <SegmentedControl variant="track" ariaLabel="Diff layout" value={layout} onChange={setLayout} options={[{ id: 'merged', label: 'Merged' }, { id: 'side', label: 'Side by side' }]} />
-          <Button variant="outlined" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!basePkg.data} onClick={() => setConfirm(true)}>Restore {baseName}…</Button>
+          <Button variant="outlined" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!basePkg.data} onClick={() => setConfirm(true)}>{`Restore ${baseName}…`}</Button>
           <Button variant="contained" sx={{ px: '14px', whiteSpace: 'nowrap', flexShrink: 0 }} disabled={runRows.length < 2} onClick={() => navigate('/dashboard?tab=runs')}>Compare Runs Trained on These</Button>
         </>
       }
@@ -235,7 +235,7 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
         {!revisions.loading && !revs.length && <Alert severity="info" sx={{ borderRadius: 0 }}>Save the graph to create a revision to compare against.</Alert>}
         <Box
           sx={{
-            position: 'relative', height: 330, flexShrink: 0, display: 'flex', overflow: 'hidden', bgcolor: 'background.canvas', borderBottom: 1, borderColor: 'divider',
+            position: 'relative', height: 331, flexShrink: 0, display: 'flex', overflow: 'hidden', bgcolor: 'background.canvas', borderBottom: 1, borderColor: 'divider',
             backgroundImage: (t) => `radial-gradient(${t.palette.graph.diffDot} 1px, transparent 1px)`, backgroundSize: '18px 18px',
           }}
         >
@@ -254,10 +254,10 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
                 border: 1, borderColor: 'divider', bgcolor: (t) => alpha(t.palette.background.paper, 0.94),
               }}
             >
-              <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>+ Added {counts.added ?? 0}</Box>
-              <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>− Removed {counts.removed ?? 0}</Box>
-              <Box component="span" sx={{ color: 'info.main', fontWeight: 600 }}>~ Changed {counts.changed ?? 0}</Box>
-              <Box component="span" sx={{ color: 'text.secondary' }}>Unchanged {counts.unchanged ?? 0}</Box>
+              <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>{`+ Added ${counts.added ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>{`− Removed ${counts.removed ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'info.main', fontWeight: 600 }}>{`~ Changed ${counts.changed ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'text.secondary' }}>{`Unchanged ${counts.unchanged ?? 0}`}</Box>
             </Box>
           )}
         </Box>
@@ -305,7 +305,7 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
                   <Link component="button" underline="none" onClick={() => navigate('/dashboard?tab=runs')} sx={{ fontSize: 12, color: 'primary.dark' }}>{r.name}</Link>
                   <Box sx={{ flexGrow: 1 }} />
                   <span>
-                    {Object.entries(r.metrics || {}).map(([k, v]) => <span key={k}>{k.replace(/_/g, ' ')} <b>{typeof v === 'number' ? v.toFixed(3) : v}</b></span>)}
+                    {Object.entries(r.metrics || {}).map(([k, v]) => <span key={k}>{`${k.replace(/_/g, ' ')} `}<b>{typeof v === 'number' ? v.toFixed(3) : v}</b></span>)}
                   </span>
                 </Box>
               ))}

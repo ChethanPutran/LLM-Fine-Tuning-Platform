@@ -48,7 +48,7 @@ export default function ViewFrame({
   }, [screen, onClose]);
   if (screen) {
     return (
-      <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', bgcolor: 'background.paper', position: 'relative', minHeight: 480 }}>
+      <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', bgcolor: 'background.paper', position: 'relative', minHeight: 480, lineHeight: 'normal' }}>
         <PageHeading title={title} subtitle={subtitle} beside={beside}>
           {preview !== undefined && <PreviewBadge show={Boolean(preview)} />}
           {actions}
