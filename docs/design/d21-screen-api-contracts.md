@@ -21,6 +21,8 @@ Rules for changing a contract: change the model and its example in `api/planned/
 backend work that needs it; `tests/api/test_planned_contracts.py` checks that every example validates, that every
 planned route is reached (no real route hides it) and that it answers 501.
 
+**Status (2026-12-18):** every proposed screen has a frontend built on these contracts, showing their example data (PRs #79–#83). The gaps found while building them are ISS-0062 to ISS-0065. The next step is the backend, screen by screen; each implemented route removes its `planned(...)` call.
+
 ## Conventions
 
 - Paths are plural and kebab-case under `/api/v1`; requests act in the project named by `X-Project-Id`.
