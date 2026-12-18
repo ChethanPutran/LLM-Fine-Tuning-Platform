@@ -24,8 +24,8 @@ Requirements:
 - Docker (for the deployment stage).
 
 ```bash
-git clone https://github.com/ChethanPutran/LLM-Fine-Tuning-Platform.git
-cd LLM-Fine-Tuning-Platform
+git clone https://github.com/ChethanPutran/modelwright.git
+cd modelwright
 
 # Backend
 cd backend
