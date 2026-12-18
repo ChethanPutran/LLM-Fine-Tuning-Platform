@@ -23,6 +23,7 @@ import {
   Group as TeamIcon,
   Key as SecretsIcon,
   Extension as PluginsIcon,
+  ReceiptLong as AuditIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -49,6 +50,7 @@ const ICONS = {
   team: TeamIcon,
   secrets: SecretsIcon,
   plugins: PluginsIcon,
+  audit: AuditIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
