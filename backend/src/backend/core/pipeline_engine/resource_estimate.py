@@ -142,8 +142,10 @@ def _job_value(node: Any, *paths: str) -> Any:
     return None
 
 
-def estimate_memory(node: Any) -> Estimate | None:
-    """The estimated memory for ``node``, or None when its model is not known before it runs."""
+def estimate_memory(node: Any, upstream_model: str | None = None) -> Estimate | None:
+    """The estimated memory for ``node``, or None when its model is not known before it runs.
+
+    ``upstream_model`` is the model an earlier step produced, used when the node names none itself."""
     node_type = getattr(getattr(node, "type", None), "value", getattr(node, "type", None))
     cfg = _flat_config(node)
     try:
@@ -155,13 +157,17 @@ def estimate_memory(node: Any) -> Estimate | None:
             )
             return _training_estimate(cfg, model, 16)
         if node_type == "model_finetuning":
-            model = _job_value(node, "base_model_config.model_path", "base_model_config.model_name") or cfg.get(
-                "model_path"
+            model = (
+                _job_value(node, "base_model_config.model_path", "base_model_config.model_name")
+                or cfg.get("model_path")
+                or upstream_model
             )
             lora = str(cfg.get("strategy_type") or "lora").lower() != "full"
             return _training_estimate(cfg, model, 4 if lora else 16)
         if node_type in ("model_evaluation", "optimization", "batch_inference"):
-            model = _job_value(node, "config.model_path", "config.input_model_path") or cfg.get("model_path")
+            model = (
+                _job_value(node, "config.model_path", "config.input_model_path") or cfg.get("model_path") or upstream_model
+            )
             return _inference_estimate(model)
     except (TypeError, ValueError, OSError):
         logger.debug("Could not estimate memory for %s", getattr(node, "id", node), exc_info=True)

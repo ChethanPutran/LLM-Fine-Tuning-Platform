@@ -60,11 +60,12 @@ FALLBACK_MEMORY_GB = 2.0
 ESTIMATE_KEY = "resource_estimate"
 
 
-def node_requirements(node: PipelineNode) -> tuple[float, float]:
+def node_requirements(node: PipelineNode, pipeline: Pipeline | None = None) -> tuple[float, float]:
     """(cpu, memory_gb) a node needs free before it can start.
 
     An explicit ``memory_gb`` resource wins; otherwise the larger of the stage default and an estimate from the
     node's model and batch (``resource_estimate.py``, ISS-0005), worked out once and kept in the node's metadata.
+    With ``pipeline``, a model wired from an upstream step (already finished when the node is ready) is used too.
     """
     resources = node.config.resources or {}
     node_type = getattr(node.type, "value", node.type)
@@ -72,15 +73,28 @@ def node_requirements(node: PipelineNode) -> tuple[float, float]:
     if "memory_gb" in resources:
         return float(cpu), float(resources["memory_gb"])
     default = DEFAULT_MEMORY_GB.get(node_type, FALLBACK_MEMORY_GB)
-    return float(cpu), max(float(default), float(memory_estimate(node).get("memory_gb") or 0))
+    return float(cpu), max(float(default), float(memory_estimate(node, pipeline).get("memory_gb") or 0))
 
 
-def memory_estimate(node: PipelineNode) -> dict[str, Any]:
+def upstream_model(node: PipelineNode, pipeline: Pipeline | None) -> str | None:
+    """The model output of the nearest finished upstream step, the one the resolver would wire into ``node``."""
+    from .artifact_resolver import _ancestors_nearest_first, _output_of
+
+    if pipeline is None:
+        return None
+    for ancestor in _ancestors_nearest_first(pipeline, node.id):
+        found = _output_of(pipeline.nodes[ancestor], "model")
+        if found:
+            return found
+    return None
+
+
+def memory_estimate(node: PipelineNode, pipeline: Pipeline | None = None) -> dict[str, Any]:
     """The cached estimate for ``node`` ({} when its model is not known before it runs)."""
     from .resource_estimate import estimate_memory
 
     if ESTIMATE_KEY not in node.metadata:
-        found = estimate_memory(node)
+        found = estimate_memory(node, upstream_model(node, pipeline))
         node.metadata[ESTIMATE_KEY] = {"memory_gb": found.memory_gb, "basis": found.basis} if found else {}
     cached: dict[str, Any] = node.metadata[ESTIMATE_KEY]
     return cached
@@ -149,7 +163,7 @@ class PipelineScheduler:
         
         for node_id in nodes:
             node = pipeline.nodes[node_id]
-            required_cpu, required_memory = node_requirements(node)
+            required_cpu, required_memory = node_requirements(node, pipeline)
             
             if (resource_availability.cpu >= required_cpu and
                 resource_availability.memory >= required_memory):

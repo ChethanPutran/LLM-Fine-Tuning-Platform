@@ -100,3 +100,29 @@ def test_scheduler_uses_the_estimate_but_never_less_than_the_default_and_an_expl
 
     pinned = _node(NodeType.MODEL_TRAINING, job, resources={"cpu": 2, "memory_gb": 1})
     assert node_requirements(pinned) == (2.0, 1.0)
+
+
+def test_a_model_wired_from_an_upstream_step_is_estimated_at_admission(tmp_path: Path) -> None:
+    from backend.core.pipeline_engine.models import Pipeline, PipelineEdge
+
+    trained = _model_dir(tmp_path, GPT2_SMALL, weights_mb=600)
+    train = PipelineNode(
+        id="train", name="train", type=NodeType.MODEL_TRAINING, config=NodeConfig(resources={"cpu": 1})
+    )
+    train.metadata["output"] = {"model_path": str(trained)}  # the upstream step has finished
+    evaluate = PipelineNode(
+        id="eval",
+        name="eval",
+        type=NodeType.MODEL_EVALUATION,
+        job=EvaluationJob(),
+        config=NodeConfig(resources={"cpu": 1}),
+    )
+    pipeline = Pipeline(name="p")
+    pipeline.add_node(train)
+    pipeline.add_node(evaluate)
+    pipeline.add_edge(PipelineEdge(source="train", target="eval"))
+
+    _, memory = node_requirements(evaluate, pipeline)
+    assert 2.0 < memory < 2.4 and "weights" in evaluate.metadata[ESTIMATE_KEY]["basis"]
+    alone = _node(NodeType.MODEL_EVALUATION, EvaluationJob())  # without the pipeline: the stage default
+    assert node_requirements(alone)[1] == DEFAULT_MEMORY_GB["model_evaluation"]

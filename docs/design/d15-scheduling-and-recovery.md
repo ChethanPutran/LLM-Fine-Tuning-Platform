@@ -157,7 +157,9 @@ scratch model's layer sizes, 16 bytes per parameter for full AdamW training and 
 (batch × tokens × (layers × hidden × 20 + vocabulary) × 4 bytes) and 0.7 GB of runtime; for evaluation and optimization,
 2.5 × the weights on disk. `node_requirements` reserves the larger of the estimate and `DEFAULT_MEMORY_GB`, caches it in
 `node.metadata["resource_estimate"]` with its basis, and an explicit `memory_gb` still wins (a block, not yet a
-warning). Not yet: models wired from upstream steps (unknown at admission), GPU memory, and feedback from measured peaks.
+warning). A step admitted after its upstream steps finished, with no model of its own, is estimated from the nearest
+upstream model output, the one the artifact resolver will wire in (`scheduler.upstream_model`). Not yet: GPU memory, and
+feedback from measured peaks.
 
 ---
 
