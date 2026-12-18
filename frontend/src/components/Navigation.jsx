@@ -1,46 +1,46 @@
 // src/components/Navigation.jsx
 // The app shell, macOS style: a source-list sidebar (project button, Data / Build / Train / Ship / Admin sections, Access and
 // Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Drawer, List, IconButton, Box,
   Tooltip, useTheme, useMediaQuery,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  SpaceDashboard as OverviewIcon,
-  Settings as SettingsIcon,
-  Hub as StudioIcon,
-  AccountTree as CanvasIcon,
-  Storage as DatasetsIcon,
-  VpnKey as AccessIcon,
-  PlayArrow as RunsIcon,
-  History as HistoryIcon,
-  Work as JobsIcon,
-  Article as LogsIcon,
-  Inventory2 as ArtifactsIcon,
-  Dns as ComputeIcon,
-  Group as TeamIcon,
-  Key as SecretsIcon,
-  Extension as PluginsIcon,
-  ReceiptLong as AuditIcon,
-  Code as SdkIcon,
-  Archive as BundlesIcon,
-  School as ClassroomIcon,
-  ViewQuilt as TemplatesIcon,
-  Bolt as AutomationsIcon,
-  Transform as DataPipelinesIcon,
-  ModelTraining as ModelsIcon,
-  Assessment as EvaluationIcon,
-  RocketLaunch as DeploymentsIcon,
-  DynamicFeed as BatchIcon,
-  TravelExplore as SourcesIcon,
-  Label as LabelingIcon,
-  Tune as RecipesIcon,
-  ScatterPlot as SweepsIcon,
-  Timeline as LineageIcon,
-  CompareArrows as CompareIcon,
-  Hive as FederatedIcon,
+  SpaceDashboardOutlined as OverviewIcon,
+  SettingsOutlined as SettingsIcon,
+  HubOutlined as StudioIcon,
+  AccountTreeOutlined as CanvasIcon,
+  StorageOutlined as DatasetsIcon,
+  VpnKeyOutlined as AccessIcon,
+  PlayArrowOutlined as RunsIcon,
+  HistoryOutlined as HistoryIcon,
+  WorkOutlined as JobsIcon,
+  ArticleOutlined as LogsIcon,
+  Inventory2Outlined as ArtifactsIcon,
+  DnsOutlined as ComputeIcon,
+  GroupOutlined as TeamIcon,
+  KeyOutlined as SecretsIcon,
+  ExtensionOutlined as PluginsIcon,
+  ReceiptLongOutlined as AuditIcon,
+  CodeOutlined as SdkIcon,
+  ArchiveOutlined as BundlesIcon,
+  SchoolOutlined as ClassroomIcon,
+  ViewQuiltOutlined as TemplatesIcon,
+  BoltOutlined as AutomationsIcon,
+  TransformOutlined as DataPipelinesIcon,
+  ModelTrainingOutlined as ModelsIcon,
+  AssessmentOutlined as EvaluationIcon,
+  RocketLaunchOutlined as DeploymentsIcon,
+  DynamicFeedOutlined as BatchIcon,
+  TravelExploreOutlined as SourcesIcon,
+  LabelOutlined as LabelingIcon,
+  TuneOutlined as RecipesIcon,
+  ScatterPlotOutlined as SweepsIcon,
+  TimelineOutlined as LineageIcon,
+  CompareArrowsOutlined as CompareIcon,
+  HiveOutlined as FederatedIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -50,7 +50,9 @@ import NotificationsButton from './notifications/NotificationsButton.jsx';
 import CommandPalette from './commandPalette/CommandPalette.jsx';
 import { isProjectChosen } from '../services/project.js';
 import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
-import { SourceListRow, ToolbarSlotContext } from './ui';
+import { PageChromeContext, SourceListRow, ToolbarSlotContext } from './ui';
+import { apiService } from '../services/api.jsx';
+import { useApiData } from '../hooks/useApiData.js';
 
 export const SIDEBAR_WIDTH = 232;
 export const TOOLBAR_HEIGHT = 52;
@@ -91,15 +93,28 @@ const ICONS = {
   settings: SettingsIcon,
 };
 
+// Colour of the workspace status dot, by tone.
+const TONE_DOT = { success: 'success.main', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled' };
+
 const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   // The element pages render their toolbar actions into (<ToolbarActions>).
   const [toolbarSlot, setToolbarSlot] = useState(null);
+  // A screen's own heading (<PageHeading>) and list pane (<ListPane>, its width), in place of the plain title.
+  const [heading, setHeading] = useState(null);
+  const [listSlot, setListSlot] = useState(null);
+  const [listWidth, setListWidth] = useState(0);
+  const chrome = useMemo(() => ({ setHeading, listSlot, setListWidth }), [listSlot]);
+  const contentLeft = SIDEBAR_WIDTH + listWidth;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
   const location = useLocation();
   const chosen = isProjectChosen();
+  // Item counts and the status line under the sections (GET /workspace/sidebar).
+  const loadSummary = useCallback(() => apiService.getSidebarSummary(), []);
+  const summary = useApiData(chosen ? loadSummary : null).data;
+  const counts = summary?.counts || {};
 
   // Until a project is opened every route shows the projects page (ISS-0057).
   const activeId = chosen ? activeItemId(location.pathname, location.search) : null;
@@ -132,7 +147,14 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               </Typography>
             )}
             {section.items.map((item) => (
-              <SourceListRow key={item.id} icon={ICONS[item.icon]} label={item.label} active={item.id === activeId} onClick={() => open(item)} />
+              <SourceListRow
+                key={item.id}
+                icon={ICONS[item.icon]}
+                label={item.label}
+                count={counts[item.id]}
+                active={item.id === activeId}
+                onClick={() => open(item)}
+              />
             ))}
           </List>
         ))
@@ -142,6 +164,16 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         </Typography>
       )}
       <Box sx={{ flexGrow: 1 }} />
+      {summary?.status && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, pb: 1 }}>
+          <Box
+            sx={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, bgcolor: TONE_DOT[summary.status.tone] || 'text.disabled' }}
+          />
+          <Typography noWrap sx={{ fontSize: 11, color: 'text.secondary' }}>
+            {summary.status.label}
+          </Typography>
+        </Box>
+      )}
       <List dense disablePadding aria-label="Workspace">
         {FOOTER_ITEMS.map((item) => (
           <SourceListRow key={item.id} icon={ICONS[item.icon]} label={item.label} active={item.id === activeId} onClick={() => open(item)} />
@@ -157,8 +189,8 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
       <AppBar
         position="fixed"
         sx={{
-          width: { sm: `calc(100% - ${SIDEBAR_WIDTH}px)` },
-          ml: { sm: `${SIDEBAR_WIDTH}px` },
+          width: { sm: `calc(100% - ${contentLeft}px)` },
+          ml: { sm: `${contentLeft}px` },
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
@@ -172,9 +204,14 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           >
             <MenuIcon />
           </IconButton>
-          <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>
-            {title}
-          </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+            <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600 }} noWrap>
+              {heading?.title || title}
+            </Typography>
+            {heading?.subtitle && (
+              <Typography component="div" sx={{ fontSize: 11, color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>
+            )}
+          </Box>
           <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} />
           {chosen && <NotificationsButton />}
           {chosen && <CommandPalette />}
@@ -207,17 +244,43 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         </Drawer>
       </Box>
 
+      {/* The list pane of a list-and-detail screen; empty (0 px) on other screens. */}
+      <Box
+        ref={setListSlot}
+        aria-label="List"
+        sx={{
+          display: listWidth ? 'block' : 'none',
+          position: { xs: 'static', sm: 'fixed' },
+          top: 0,
+          bottom: 0,
+          left: { sm: SIDEBAR_WIDTH },
+          width: { xs: '100%', sm: listWidth },
+          mt: { xs: `${TOOLBAR_HEIGHT}px`, sm: 0 },
+          maxHeight: { xs: 320, sm: 'none' },
+          bgcolor: 'background.listPane',
+          borderRight: 1,
+          borderColor: 'divider',
+          boxSizing: 'border-box',
+        }}
+      />
+
       <Box
         component="main"
         sx={{
           flexGrow: 1,
-          p: 3,
-          width: { sm: `calc(100% - ${SIDEBAR_WIDTH}px)` },
-          ml: { sm: `${SIDEBAR_WIDTH}px` },
-          mt: `${TOOLBAR_HEIGHT}px`,
+          px: '20px',
+          py: '18px',
+          minHeight: `calc(100vh - ${TOOLBAR_HEIGHT}px)`,
+          boxSizing: 'border-box',
+          bgcolor: 'background.paper',
+          width: { sm: `calc(100% - ${contentLeft}px)` },
+          ml: { sm: `${contentLeft}px` },
+          mt: { xs: listWidth ? 0 : `${TOOLBAR_HEIGHT}px`, sm: `${TOOLBAR_HEIGHT}px` },
         }}
       >
-        <ToolbarSlotContext.Provider value={toolbarSlot}>{children}</ToolbarSlotContext.Provider>
+        <PageChromeContext.Provider value={chrome}>
+          <ToolbarSlotContext.Provider value={toolbarSlot}>{children}</ToolbarSlotContext.Provider>
+        </PageChromeContext.Provider>
       </Box>
     </>
   );

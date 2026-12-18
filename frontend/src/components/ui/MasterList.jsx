@@ -1,15 +1,13 @@
-// The list column of a list-and-detail screen (models, deployments, batch jobs): a title with actions, then one
-// row per item with a primary line and a secondary line (often a status). Selection is the caller's.
-import { Box, List, ListItemButton, Paper, Typography } from '@mui/material';
+// The list of a list-and-detail screen (models, deployments, batch jobs), shown in the window's list pane: a title
+// with actions, then one row per item with a primary line and a secondary line (often a status). Selection is the
+// caller's.
+import { List, ListItemButton, Typography } from '@mui/material';
+import ListPane from './ListPane';
 
-export default function MasterList({ title, actions, items, selectedId, onSelect, empty, footer, loading, sx }) {
+export default function MasterList({ title, actions, items, selectedId, onSelect, empty, footer, loading }) {
   return (
-    <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden', alignSelf: 'start', ...sx }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, height: 44, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
-        {actions}
-      </Box>
-      <List dense disablePadding sx={{ p: 1 }} aria-label={title}>
+    <ListPane title={title} actions={actions} footer={footer && <Typography component="div" variant="caption">{footer}</Typography>}>
+      <List dense disablePadding aria-label={title}>
         {!loading && items.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ px: 1, py: 2 }}>{empty}</Typography>
         )}
@@ -19,7 +17,7 @@ export default function MasterList({ title, actions, items, selectedId, onSelect
             selected={item.id === selectedId}
             onClick={() => onSelect(item.id)}
             sx={{
-              flexDirection: 'column', alignItems: 'flex-start', gap: '2px', borderRadius: '7px', py: 1, px: 1.5, mb: '2px',
+              flexDirection: 'column', alignItems: 'flex-start', gap: '2px', borderRadius: '7px', py: '9px', px: 1.5, mb: '2px',
               '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
               '&.Mui-selected .MuiTypography-root, &.Mui-selected [role=status]': { color: 'inherit' },
             }}
@@ -31,9 +29,6 @@ export default function MasterList({ title, actions, items, selectedId, onSelect
           </ListItemButton>
         ))}
       </List>
-      {footer && (
-        <Typography component="div" variant="caption" sx={{ display: 'block', px: 1.75, pb: 1.5 }}>{footer}</Typography>
-      )}
-    </Paper>
+    </ListPane>
   );
 }

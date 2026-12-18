@@ -1,7 +1,7 @@
 // One row of a macOS-style source list: the app sidebar and the Settings section list.
-import { ListItemButton, ListItemIcon, ListItemText } from '@mui/material';
+import { ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 
-export default function SourceListRow({ icon, label, active, onClick, current = 'page' }) {
+export default function SourceListRow({ icon, label, active, onClick, current = 'page', count }) {
   const Icon = icon;
   return (
     <ListItemButton
@@ -9,7 +9,7 @@ export default function SourceListRow({ icon, label, active, onClick, current = 
       onClick={onClick}
       aria-current={active ? current : undefined}
       sx={{
-        height: 28,
+        height: 30,
         px: 1.25,
         mb: '1px',
         '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
@@ -19,6 +19,14 @@ export default function SourceListRow({ icon, label, active, onClick, current = 
         <Icon sx={{ fontSize: 16 }} />
       </ListItemIcon>
       <ListItemText primary={label} slotProps={{ primary: { fontSize: 13, noWrap: true } }} />
+      {count != null && (
+        <Typography
+          component="span"
+          sx={{ fontSize: 11, color: active ? 'inherit' : 'text.secondary', opacity: active ? 0.85 : 1, ml: 1 }}
+        >
+          {count}
+        </Typography>
+      )}
     </ListItemButton>
   );
 }

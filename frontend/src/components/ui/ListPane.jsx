@@ -1,0 +1,30 @@
+// The list pane of a list-and-detail screen: a full-height column between the sidebar and the content, with its own
+// 52 px header (title and small actions), a scrolling body and an optional footer. Navigation places it.
+import { useContext, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Box, Typography } from '@mui/material';
+import { PageChromeContext } from './pageChrome';
+
+export const LIST_PANE_WIDTH = 250;
+
+export default function ListPane({ title, actions, footer, width = LIST_PANE_WIDTH, children }) {
+  const chrome = useContext(PageChromeContext);
+  const setListWidth = chrome?.setListWidth;
+  useEffect(() => {
+    if (!setListWidth) return undefined;
+    setListWidth(width);
+    return () => setListWidth(0);
+  }, [setListWidth, width]);
+  if (!chrome?.listSlot) return null;
+  return createPortal(
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      <Box sx={{ height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 1.75, borderBottom: 1, borderColor: 'divider', boxSizing: 'border-box' }}>
+        <Typography component="h2" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>{title}</Typography>
+        {actions}
+      </Box>
+      <Box sx={{ flexGrow: 1, overflowY: 'auto', p: 1 }}>{children}</Box>
+      {footer && <Box sx={{ flexShrink: 0, p: 1.25, borderTop: 1, borderColor: 'divider' }}>{footer}</Box>}
+    </Box>,
+    chrome.listSlot,
+  );
+}

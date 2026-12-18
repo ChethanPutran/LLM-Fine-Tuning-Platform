@@ -41,6 +41,8 @@ class PlannedEndpoint(BaseModel):
     screen: str
     summary: str
     request: type[BaseModel] | None = None
+    response: Any = None
+    example: Any = None
 
 
 PLANNED: list[PlannedEndpoint] = []
@@ -91,8 +93,16 @@ def planned(
     request: type[BaseModel] | None = None,
     status_code: int = 200,
     query: dict[str, str] | None = None,
+    example: Any = None,
 ) -> None:
-    """Declare a planned endpoint: documented with its models, answering 501 until implemented."""
+    """Declare a planned endpoint: documented with its models, answering 501 until implemented.
+
+    ``example`` is a whole response (a list of several items, say) published as the operation's example; without it
+    the preview builds the response from the models' own examples (one item per list).
+    """
+    responses: dict[int | str, dict[str, Any]] = {501: {"description": "Not implemented yet"}}
+    if example is not None:
+        responses[status_code] = {"content": {"application/json": {"example": example}}}
     router.add_api_route(
         path,
         _NotImplemented(screen, path, request, query),
@@ -101,6 +111,10 @@ def planned(
         response_model=response,
         status_code=status_code,
         tags=[PLANNED_TAG, f"screen: {screen}"],
-        responses={501: {"description": "Not implemented yet"}},
+        responses=responses,
     )
-    PLANNED.append(PlannedEndpoint(method=method, path=path, screen=screen, summary=summary, request=request))
+    PLANNED.append(
+        PlannedEndpoint(
+            method=method, path=path, screen=screen, summary=summary, request=request, response=response, example=example
+        )
+    )

@@ -14,6 +14,21 @@ from backend.api.planned.common import JobAccepted, ModelVersionSummary
 router = APIRouter()
 
 
+class SidebarStatus(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"label": "Local · 1 of 2 workers busy", "tone": "success"}
+    label: str = Field(description="executor and how busy it is, e.g. 'Local · 1 of 2 workers busy'")
+    tone: Literal["success", "warning", "error", "neutral"] = Field(description="colour of the status dot")
+
+
+class SidebarSummary(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "counts": {"builder": 3, "studio": 2, "runs": 12, "datasets": 5, "models": 4, "artifacts": 31, "deployments": 1},
+        "status": SidebarStatus.EXAMPLE,
+    }
+    counts: dict[str, int] = Field(description="count shown next to a sidebar item, by item id (navigation/sections.js)")
+    status: SidebarStatus
+
+
 class ActivityEvent(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "ev_812",
@@ -1569,4 +1584,13 @@ planned(
     summary="Run history",
     response=Page[AutomationRun],
     query={"limit": "int (default 20)", "cursor": "str (optional)"},
+)
+
+planned(
+    router,
+    "GET",
+    "/workspace/sidebar",
+    screen="Sidebar",
+    summary="Counts next to the sidebar items and the executor status line at the bottom of the sidebar",
+    response=SidebarSummary,
 )

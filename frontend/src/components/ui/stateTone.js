@@ -4,8 +4,8 @@ import { statusTone } from './status';
 
 const SHIP_TONES = {
   production: 'success',
-  staging: 'info',
-  training: 'warning',
+  staging: 'warning',
+  training: 'info',
   archived: 'neutral',
   degraded: 'warning',
   starting: 'info',

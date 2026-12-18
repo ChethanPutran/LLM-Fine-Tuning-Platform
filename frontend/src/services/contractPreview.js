@@ -80,7 +80,8 @@ export async function contractExample(client, method, url) {
   if (!operation) return markPreview({});
   const responses = operation.responses || {};
   const ok = ['200', '201', '202'].map((code) => responses[code]).find(Boolean);
-  const schema = ok?.content?.['application/json']?.schema;
-  const data = schema ? fromSchema(spec, schema) : null;
+  const json = ok?.content?.['application/json'];
+  // A whole-response example of the route (several list items) wins over one built from the models' examples.
+  const data = json?.example !== undefined ? structuredClone(json.example) : json?.schema ? fromSchema(spec, json.schema) : null;
   return markPreview(data ?? {});
 }

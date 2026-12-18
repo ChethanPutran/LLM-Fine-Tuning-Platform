@@ -49,3 +49,8 @@ test('formatBytes scales units', () => {
   assert.equal(formatBytes(120 * 1024 ** 2), '120 MB');
   assert.equal(formatBytes(null), '—');
 });
+
+test('formatBytes keeps a minimum unit', () => {
+  assert.equal(formatBytes(410 * 1024, 'MB'), '0.4 MB');
+  assert.equal(formatBytes(3 * 1024 ** 3, 'MB'), '3.0 GB');
+});

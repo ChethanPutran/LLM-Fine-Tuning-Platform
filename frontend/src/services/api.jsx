@@ -921,6 +921,11 @@ class APIService {
   getAuthConfig() {
     return this.request('/auth/config');
   }
+  // Sidebar item counts and the workspace status line (planned, d21).
+  getSidebarSummary() {
+    return this.request('/workspace/sidebar');
+  }
+
   getMe() {
     return this.request('/auth/me');
   }

@@ -12,6 +12,9 @@ export const tokens = {
     page: '#F5F5F7',
     sidebar: '#EEEEF0',
     inspector: '#FAFAFB',
+    listPane: '#FCFCFD',
+    tableHead: '#F7F7F9',
+    rowLine: '#F3F3F5',
     hairline: '#E5E5EA',
     control: '#D2D2D7',
     selectedRow: '#007AFF',
@@ -30,6 +33,9 @@ export const tokens = {
     page: '#161617',
     sidebar: '#2A2A2C',
     inspector: '#232325',
+    listPane: '#212123',
+    tableHead: '#2A2A2C',
+    rowLine: '#2E2E30',
     hairline: '#3A3A3C',
     control: '#48484A',
     selectedRow: '#0A84FF',
@@ -55,7 +61,7 @@ const build = (mode) => {
       warning: { main: t.warning, contrastText: '#FFFFFF' },
       error: { main: t.error, contrastText: '#FFFFFF' },
       text: { primary: t.text, secondary: t.textSecondary },
-      background: { default: t.page, paper: t.window },
+      background: { default: t.page, paper: t.window, listPane: t.listPane },
       divider: t.hairline,
     },
     typography: {
@@ -114,8 +120,12 @@ const build = (mode) => {
       MuiDialog: { styleOverrides: { paper: { borderRadius: 12, border: `1px solid ${t.hairline}` } } },
       MuiTableCell: {
         styleOverrides: {
-          root: { borderBottomColor: t.hairline, fontSize: '0.75rem', padding: '7px 10px' },
-          head: { color: t.textSecondary, fontWeight: 600, fontSize: '0.6875rem' },
+          root: { borderBottomColor: t.rowLine, fontSize: '0.75rem', padding: '9px 16px' },
+          head: {
+            color: t.textSecondary, fontWeight: 600, fontSize: '0.6875rem', padding: '8px 16px',
+            backgroundColor: t.tableHead, borderBottomColor: t.hairline,
+          },
+          sizeSmall: { padding: '9px 16px' },
         },
       },
       MuiOutlinedInput: {
