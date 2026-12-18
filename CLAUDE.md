@@ -273,7 +273,7 @@ Conventional Commits, enforced by `scripts/check_commit_msg.py` (types, scopes a
   follow-ups, Breaking changes and migration, Security impact, Checklist. Every section must be present and non-empty,
   and CI checks it (`scripts/check_pr_body.py`).
 - **CI workflows** (`.github/workflows/`): `backend` (pytest with Redis), `frontend` (ESLint ratchet and build),
-  `code-standards` (ruff and mypy ratchets, formatting of new files), `docker` (build only), `commit-messages` (commits,
+  `code-standards` (ruff and mypy ratchets, formatting of new files), `docker` (validates `docker-compose.yml`; images are not built on PRs), `commit-messages` (commits,
   PR title, PR body), `security` (pip-audit, npm audit, CodeQL; also weekly) and `publish` (images to GHCR on `main` and
   `v*` tags). Dependabot (`.github/dependabot.yml`) opens weekly grouped `build(deps)` PRs.
 - Server-side: `.github/workflows/commit-messages.yml` (`commits`, `pr-title`). PRs are squash-merged with the PR title as
