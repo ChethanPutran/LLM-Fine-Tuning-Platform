@@ -44,6 +44,7 @@ const Monitoring = lazy(() => import('./pages/Deployments/Monitoring'));
 const Rollout = lazy(() => import('./pages/Deployments/Rollout'));
 const BatchInference = lazy(() => import('./pages/BatchInference'));
 const DatasetExplorer = lazy(() => import('./pages/Datasets/Explorer'));
+const DataSources = lazy(() => import('./pages/DataSources'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -116,6 +117,7 @@ function App() {
                 <Route path="/deployments/:deploymentId/rollouts/:rolloutId" element={<Rollout />} />
                 <Route path="/batch-inference" element={<BatchInference />} />
                 <Route path="/datasets/:datasetId" element={<DatasetExplorer />} />
+                <Route path="/data-sources" element={<DataSources />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />
