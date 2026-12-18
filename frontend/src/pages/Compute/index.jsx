@@ -5,7 +5,7 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Typography,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { PageHeading, Panel, PreviewBadge } from '../../components/ui';
+import { PageHeading, Panel, PreviewBadge, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import CodeBlock from '../../components/ui/CodeBlock';
 import HorizontalBars from '../../components/ui/HorizontalBars';
@@ -65,7 +65,7 @@ export default function Compute() {
   const top = Math.max(...costs.by_project.map((c) => c.amount), 1);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
       <WorkspaceSettingsPane active="compute" />
       <PageHeading
         title="Compute"

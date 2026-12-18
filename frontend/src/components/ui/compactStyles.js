@@ -12,3 +12,12 @@ export const compactInputSx = {
 };
 
 export const fieldLabelSx = { fontSize: 11, fontWeight: 600, color: 'text.secondary' };
+
+// The shell pads the content 18 px 20 px; the admin designs pad it `top` px and `x` px. A page root with this style
+// moves its content to the design's padding and lets text take the design's normal line height (MUI typography
+// sets 1.43–1.66; an element that needs another line height sets it with !important).
+export const designPageSx = (top = 14, x = 18) => ({
+  mt: `${top - 18}px`,
+  mx: `${x - 20}px`,
+  '& .MuiTypography-root, & .MuiTableCell-root, & .MuiInputBase-root, & .MuiToggleButton-root': { lineHeight: 'normal' },
+});

@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert, Box, Button, LinearProgress, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx } from '../../components/ui';
+import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
@@ -67,7 +67,7 @@ export default function AuditLog() {
   const first = (cursors.length - 1) * PAGE + 1;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 20) }}>
       <WorkspaceSettingsPane active="audit" />
       <PageHeading title="Audit log" subtitle="Every change to projects, models, deployments, access and secrets">
         <PreviewBadge show={isPreview(facets) || isPreview(page)} />

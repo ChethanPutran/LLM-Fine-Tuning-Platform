@@ -22,7 +22,7 @@ function GpuHours({ user }) {
 }
 
 const selectSx = {
-  width: 92,
+  width: 110, // the design's 92 px .inp plus its padding and border
   '& .MuiInputBase-root': { height: 26, fontSize: 12, borderRadius: '5px' },
   '& .MuiSelect-select': { py: 0, pl: '8px', pr: '20px !important' },
 };
@@ -50,7 +50,7 @@ export default function MembersTable({ users, roles, me, onRole }) {
               slotProps={{ htmlInput: { 'aria-label': `Role of ${u.name}` }, select: { readOnly: locked, IconComponent: SelectCaret } }}
               onChange={(e) => onRole(u, e.target.value)}
             >
-              {roles.map((r) => <MenuItem key={r.id} value={r.id} sx={{ fontSize: 12 }}>{roleLabel(r.id)}</MenuItem>)}
+              {roles.map((r) => <MenuItem key={r.id} value={r.id} sx={{ fontSize: 12 }}>{roleLabel(roles, r.id)}</MenuItem>)}
             </TextField>
           );
           return (
@@ -59,8 +59,8 @@ export default function MembersTable({ users, roles, me, onRole }) {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <InitialsAvatar name={u.name} id={u.id} size={26} muted={u.disabled} twoLetters />
                   <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 1.25 }} noWrap>{u.name}{u.disabled ? ' (disabled)' : ''}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.25 }} noWrap>
+                    <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{u.name}{u.disabled ? ' (disabled)' : ''}</Typography>
+                    <Typography sx={{ fontSize: 11, color: 'text.secondary' }} noWrap>
                       {u.email || (u.kind === 'service_account' ? 'service account' : 'no email · API tokens only')}
                     </Typography>
                   </Box>

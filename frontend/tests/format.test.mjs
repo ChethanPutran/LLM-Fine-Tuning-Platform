@@ -85,3 +85,11 @@ test('formatDue gives weekday, day, month and time', () => {
   assert.equal(formatDue(new Date('2027-01-09T23:59:00').toISOString()), 'Sat 9 Jan, 23:59');
   assert.equal(formatDue(null), '');
 });
+
+const { formatSentDay } = await import('../src/utils/format.js');
+
+test('formatSentDay counts whole days', () => {
+  const now = new Date('2026-12-18T16:00:00').getTime();
+  assert.equal(formatSentDay(new Date('2026-12-18T09:00:00').toISOString(), now), 'today');
+  assert.equal(formatSentDay(new Date('2026-12-16T09:00:00').toISOString(), now), '2 days ago');
+});

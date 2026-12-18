@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { Callout, PageHeading, Panel, PreviewBadge } from '../../components/ui';
+import { Callout, PageHeading, Panel, PreviewBadge, designPageSx } from '../../components/ui';
 import CodeBlock from '../../components/ui/CodeBlock';
 import CopyField from '../../components/ui/CopyField';
 import SegmentedControl from '../../components/ui/SegmentedControl';
@@ -27,7 +27,7 @@ export default function ApiSdk() {
   const cli = client?.id !== 'cli' ? clients.find((c) => c.id === 'cli' && c.snippets.length) : null;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, ...designPageSx(16, 20) }}>
       <WorkspaceSettingsPane active="sdk" />
       <PageHeading title="API and SDK" subtitle="Drive this project from Python, the terminal or plain HTTP">
         <PreviewBadge show={isPreview(info)} />

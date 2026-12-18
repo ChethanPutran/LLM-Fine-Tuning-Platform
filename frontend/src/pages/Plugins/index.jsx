@@ -2,7 +2,7 @@
 // Kinds (the filter tabs) and the platform plugin API version come from GET /plugins.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
-import { Callout, PageHeading, PreviewBadge, compactInputSx } from '../../components/ui';
+import { Callout, PageHeading, PreviewBadge, compactInputSx, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { isPreview } from '../../services/contractPreview';
@@ -45,7 +45,7 @@ export default function Plugins() {
   const shown = kind === 'all' ? catalog.items : catalog.items.filter((p) => p.kinds.includes(kind));
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
       <WorkspaceSettingsPane active="plugins" />
       <PageHeading title="Plugins" subtitle={`Platform plugin API ${catalog.plugin_api_version} · ${catalog.items.length} installed`}>
         <PreviewBadge show={isPreview(catalog)} />

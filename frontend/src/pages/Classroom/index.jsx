@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { PageHeading, PreviewBadge } from '../../components/ui';
+import { PageHeading, PreviewBadge, designPageSx } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
@@ -48,7 +48,7 @@ export default function Classroom() {
   const instructor = course.viewer_role === 'instructor';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, ...designPageSx(16, 20) }}>
       <PageHeading title={`${course.code} · ${course.title}`} subtitle={`Classroom · ${course.student_count} students · ${course.viewer_role} view`}>
         <PreviewBadge show={isPreview(course) || assignmentPreview} />
         <SegmentedControl variant="pill" ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />

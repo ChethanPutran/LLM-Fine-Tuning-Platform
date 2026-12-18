@@ -2,13 +2,13 @@
 // existing /auth routes (the same pieces as Access); invites are planned.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
-import { PageHeading, Panel, PreviewBadge, StatusDot } from '../../components/ui';
+import { PageHeading, Panel, PreviewBadge, StatusDot, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { isPreview } from '../../services/contractPreview';
 import { apiService } from '../../services/api';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
-import { formatAgo } from '../../utils/format';
+import { formatSentDay } from '../../utils/format';
 import { NewTokenDialog, NewTokenShown, TokenTable } from '../Access/tokens';
 import { cancelInvite, loadTeam, resendInvite, sendInvite } from './api';
 import InviteDialog from './InviteDialog';
@@ -39,7 +39,7 @@ export default function Team() {
   const pending = invites.filter((i) => i.status === 'pending');
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
       <WorkspaceSettingsPane active="team" />
       <PageHeading
         title="Team and access"
@@ -75,14 +75,14 @@ export default function Team() {
             <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 12 }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
                 <Typography sx={{ fontSize: 12 }} noWrap>{v.email}</Typography>
-                <Typography variant="caption" color="text.secondary">{roleLabel(v.role)} · sent {formatAgo(v.sent_at)}</Typography>
+                <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{roleLabel(roles, v.role)} · sent {formatSentDay(v.sent_at)}</Typography>
               </Box>
               <Button size="small" variant="outlined" sx={small} onClick={() => act(() => resendInvite(v.id), `Invite to ${v.email} sent again.`)}>Resend</Button>
               <Button size="small" variant="outlined" sx={{ ...small, color: 'error.main' }} onClick={() => act(() => cancelInvite(v.id), `Invite to ${v.email} cancelled.`)}>Cancel</Button>
             </Box>
           ))}
-          <Box sx={{ p: '9px 12px', borderRadius: 2, bgcolor: 'background.subtle', fontSize: 12, color: 'text.secondary', lineHeight: 1.45 }}>
-            {roles.map((r) => `${roleLabel(r.id)}: ${r.description}.`).join(' ')}
+          <Box sx={{ p: '9px 12px', borderRadius: 2, bgcolor: 'background.subtle', fontSize: 12, color: 'text.secondary', lineHeight: '1.45 !important' }}>
+            Owners manage members and secrets. Editors run and deploy. Viewers read runs, models and reports.
           </Box>
         </Panel>
 

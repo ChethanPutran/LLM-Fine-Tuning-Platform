@@ -10,7 +10,7 @@ const Row = ({ item, active, muted }) => (
     to={item.path}
     aria-current={active ? 'page' : undefined}
     sx={{
-      display: 'flex', alignItems: 'center', height: 30, px: '10px', borderRadius: '6px', fontSize: 13,
+      display: 'flex', alignItems: 'center', height: 30, px: '10px', borderRadius: '6px', fontSize: 13, lineHeight: 'normal',
       textDecoration: 'none', color: active ? 'info.main' : muted ? 'text.secondary' : 'text.primary',
       bgcolor: active ? 'background.listSelected' : 'transparent',
       '&:hover': { bgcolor: active ? 'background.listSelected' : 'action.hover' },
@@ -20,7 +20,8 @@ const Row = ({ item, active, muted }) => (
   </Box>
 );
 
-export default function LinkListPane({ title, items, moreItems = [], activeId, width = 200 }) {
+// The designs' nav column is 200 px plus its 1 px border.
+export default function LinkListPane({ title, items, moreItems = [], activeId, width = 201 }) {
   return (
     <ListPane title={title} width={width}>
       <Box component="nav" aria-label={title} sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>

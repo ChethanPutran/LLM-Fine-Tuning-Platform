@@ -5,7 +5,7 @@ import { Box, Paper, Typography } from '@mui/material';
 export default function Panel({ title, actions, children, sx, bodySx, variant = 'default' }) {
   const card = variant === 'card';
   const head = (title || actions) && (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(card ? { minHeight: 20 } : { px: 2, pt: 1.5, pb: 1 }) }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(card ? {} : { px: 2, pt: 1.5, pb: 1 }) }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
       {actions}
     </Box>

@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import {
   Alert, Box, Button, Link, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Panel, PreviewBadge, compactTableSx } from '../../components/ui';
+import { Callout, PageHeading, Panel, PreviewBadge, compactTableSx, designPageSx } from '../../components/ui';
 import Tag from '../../components/ui/Tag';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
@@ -42,7 +42,7 @@ export default function Secrets() {
   const due = secrets.filter((s) => DUE[s.rotation_state]);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
       <WorkspaceSettingsPane active="secrets" />
       <PageHeading
         title="Secrets"
@@ -116,10 +116,10 @@ export default function Secrets() {
           {usage.items.length === 0 && <Typography variant="body2" color="text.secondary">No secret has been read yet.</Typography>}
           {usage.items.map((u) => (
             <Box key={u.id} sx={{ display: 'flex', gap: 1, fontSize: 12, lineHeight: 1.4 }}>
-              <Typography component="span" sx={{ width: 150, flexShrink: 0, fontFamily: MONO_STACK, fontSize: 11, lineHeight: 1.55 }} noWrap>{u.name}</Typography>
+              <Typography component="span" sx={{ width: 150, flexShrink: 0, fontFamily: MONO_STACK, fontSize: 11, lineHeight: '1.55 !important' }} noWrap>{u.name}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                <Typography component="span" sx={{ fontSize: 12, lineHeight: 1.4 }}>{u.description}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.4 }}>{formatLastSeen(u.at)}</Typography>
+                <Typography component="span" sx={{ fontSize: 12, lineHeight: '1.4 !important' }}>{u.description}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ lineHeight: '1.4 !important' }}>{formatLastSeen(u.at)}</Typography>
               </Box>
             </Box>
           ))}

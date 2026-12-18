@@ -52,7 +52,7 @@ export { PageChromeContext } from './pageChrome';
 export { default as ListPane, LIST_PANE_WIDTH } from './ListPane';
 export { default as LinkListPane } from './LinkListPane';
 export { default as Pill } from './Pill';
-export { compactTableSx, compactInputSx, fieldLabelSx } from './compactStyles';
+export { compactTableSx, compactInputSx, designPageSx, fieldLabelSx } from './compactStyles';
 export { default as Callout } from './Callout';
 export { default as DesignIcon } from './DesignIcon';
 export { default as Tag } from './Tag';

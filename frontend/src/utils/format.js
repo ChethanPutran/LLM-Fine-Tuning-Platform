@@ -161,3 +161,16 @@ export function formatDue(iso) {
   const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
   return `${day}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 }
+
+/** The day something was sent, relative to today: "today", "yesterday", "3 days ago", else the date. */
+export function formatSentDay(iso, now = Date.now()) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(t)) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  return formatShortDate(iso);
+}
