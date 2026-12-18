@@ -1,59 +1,133 @@
-// Tensor inspector (d21 "TensorInspector"): run one batch of a dataset through a graph revision and inspect every
-// node's output and parameter statistics. Data: GET revisions and /datasets, POST and GET .../inspections.
+// Tensor inspector (d21 "TensorInspector"): run one batch of a dataset through the graph and inspect every module's
+// output and parameter statistics. It opens on the latest inspection. Data: GET/POST .../inspections, GET one
+// inspection, GET /datasets (the first dataset when the graph has no inspection yet).
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, MenuItem, TextField } from '@mui/material';
+import { Alert, Box, Button, CircularProgress } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ViewFrame from '../../../../components/ui/ViewFrame';
-import StatusDot from '../../../../components/ui/StatusDot';
+import { MONO_STACK } from '../../../../components/Theme';
 import { isPreview } from '../../../../services/contractPreview';
 import GraphPreview from './GraphPreview.jsx';
-import TensorStatsPanel from './TensorStatsPanel.jsx';
-import { definitionView } from './graphView.js';
+import TensorStatsPanel, { TensorStatsHeader } from './TensorStatsPanel.jsx';
+import { KIND_COLOUR, definitionView } from './graphView.js';
 import { PLANNED_NOTICE, errorText, shapeText, useLoad } from './viewUtils.js';
-import { getDatasets, getInspection, getRevisions, startInspection } from '../../api.js';
+import { getDatasets, getInspection, listInspections, startInspection } from '../../api.js';
 import { mainDefinitionName, parseEndpoint } from '../../mgirOps.js';
 
 const POLL_MS = 1000;
 const LIVE = new Set(['queued', 'running']);
-const field = { '& .MuiInputBase-root': { fontSize: 12 } };
+const NODE_W = 170;
+const NODE_H = 52;
+const LAB = { fontSize: 11, color: 'text.secondary', lineHeight: 'normal' };
 
-export default function TensorInspector({ onClose, pkg, graphId, catalog, report, selection }) {
-  const revisions = useLoad(() => getRevisions(graphId), graphId);
+/** The inspected modules at their positions, with the measured shapes on the edges between them. */
+function InspectBoard({ nodes, edges, selected, onSelect }) {
+  const theme = useTheme();
+  const at = (k) => nodes[k]?.position;
+  return (
+    <>
+      <Box component="svg" aria-hidden="true" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+        {edges.map((e) => {
+          const A = at(e.src);
+          const B = at(e.dst);
+          if (!A || !B) return null;
+          let d;
+          let x1;
+          let y1;
+          let x2;
+          let y2;
+          if (A[1] === B[1]) {
+            const right = B[0] > A[0];
+            x1 = right ? A[0] + NODE_W : A[0];
+            x2 = right ? B[0] : B[0] + NODE_W;
+            y1 = A[1] + 26;
+            y2 = y1;
+            d = `M${x1} ${y1} L${x2} ${y2}`;
+          } else {
+            x1 = A[0] + NODE_W / 2;
+            y1 = A[1] + NODE_H;
+            x2 = B[0] + NODE_W / 2;
+            y2 = B[1];
+            d = `M${x1} ${y1} C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+          }
+          const text = `[${e.shape.join(',')}]`;
+          const tx = (x1 + x2) / 2;
+          const ty = (y1 + y2) / 2 + 4;
+          const rw = text.length * 6 + 10;
+          return (
+            <g key={`${e.src}->${e.dst}`}>
+              <path d={d} fill="none" stroke={theme.palette.graph.lineNumber} strokeWidth="1.6" />
+              <rect x={tx - rw / 2} y={ty - 12} width={rw} height="16" rx="4" fill={theme.palette.background.paper} stroke={theme.palette.divider} />
+              <text x={tx} y={ty} textAnchor="middle" fontSize="10" fill={theme.palette.text.primary} fontFamily={MONO_STACK}>{text}</text>
+            </g>
+          );
+        })}
+      </Box>
+      {Object.entries(nodes).map(([k, n]) => (
+        <Box
+          key={k}
+          onClick={() => onSelect(k)}
+          sx={{
+            position: 'absolute', left: n.position[0], top: n.position[1], width: NODE_W, boxSizing: 'border-box', cursor: 'pointer',
+            border: k === selected ? '2px solid' : '1px solid', borderColor: k === selected ? 'primary.main' : 'graph.control', borderRadius: '10px',
+            bgcolor: 'background.paper', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', p: '8px 10px', display: 'flex', flexDirection: 'column', gap: '2px', fontSize: 12,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: KIND_COLOUR[n.category] || 'primary.main' }} />
+            <Box component="span" sx={{ fontWeight: 600, lineHeight: 'normal' }}>{n.label || k}</Box>
+          </Box>
+          <Box component="span" sx={LAB}>{n.detail || shapeText(n.output?.shape)}</Box>
+        </Box>
+      ))}
+    </>
+  );
+}
+
+export default function TensorInspector({ onClose, pkg, graphId, catalog, report, selection, onTrain }) {
+  const latest = useLoad(() => listInspections(graphId), graphId);
   const datasets = useLoad(getDatasets, 'datasets');
-  const [form, setForm] = useState({ revision: '', dataset_id: '', split: '', batch_size: 8 });
   const [run, setRun] = useState({ inspection: null, error: null, running: false, planned: false });
-  const [nodeId, setNodeId] = useState(selection);
+  const [picked, setPicked] = useState(null);
+  const [tab, setTab] = useState('output');
   const timer = useRef(null);
 
   const list = Array.isArray(datasets.data) ? datasets.data : datasets.data?.datasets || [];
-  const revs = Array.isArray(revisions.data) ? revisions.data : [];
-  const inspection = run.inspection;
+  const inspection = run.inspection || (Array.isArray(latest.data) ? latest.data[0] : null) || null;
+  const nodes = useMemo(() => inspection?.nodes || {}, [inspection]);
+  // The selected module: the one picked, else the studio's selection, else the first attention module.
+  const nodeId = [picked, selection].find((k) => k && nodes[k])
+    || Object.keys(nodes).find((k) => nodes[k].has_attention) || Object.keys(nodes)[0] || null;
+  const placed = Object.keys(nodes).length > 0 && Object.values(nodes).every((n) => Array.isArray(n.position));
+
   const defName = mainDefinitionName(pkg);
   const view = useMemo(() => {
+    if (placed) return null;
     const v = definitionView(pkg, defName, { catalog, report, decorate: (k) => (k === nodeId ? { tone: 'selected' } : null) });
     // After a batch, edges show the measured output shape of their source node.
     v.edges = v.edges.map((e) => {
-      const out = inspection?.nodes?.[parseEndpoint(e.src)?.node]?.output;
+      const out = nodes[parseEndpoint(e.src)?.node]?.output;
       return out ? { ...e, label: shapeText(out.shape) } : e;
     });
     return v;
-  }, [pkg, defName, catalog, report, nodeId, inspection]);
+  }, [placed, pkg, defName, catalog, report, nodeId, nodes]);
 
   const poll = (id) => {
     getInspection(graphId, id)
       .then((i) => {
         setRun((r) => ({ ...r, inspection: i, running: LIVE.has(i.status) }));
-        setNodeId((cur) => (i.nodes?.[cur] ? cur : Object.keys(i.nodes || {})[0] ?? cur));
         if (LIVE.has(i.status) && !isPreview(i)) timer.current = setTimeout(() => poll(id), POLL_MS);
       })
       .catch((err) => setRun((r) => ({ ...r, running: false, error: errorText(err) })));
   };
 
+  // Another batch with the settings of the shown inspection (or the first dataset when there is none yet).
   const start = () => {
     clearTimeout(timer.current);
     setRun({ inspection: null, error: null, running: true, planned: false });
     startInspection(graphId, {
-      revision: form.revision || null, dataset_id: form.dataset_id, split: form.split || null,
-      batch_size: Number(form.batch_size), checkpoint: null, seed: 42,
+      revision: null, dataset_id: inspection?.dataset_id || list[0]?.id, split: inspection?.split ?? null,
+      batch_size: inspection?.batch_size || 8, checkpoint: null, seed: 42,
     })
       .then((r) => {
         const planned = isPreview(r);
@@ -65,40 +139,54 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
   };
 
   const status = inspection?.status;
+  const subtitle = inspection
+    ? `${inspection.revision_number ? `rev ${inspection.revision_number} · ` : ''}one batch of ${inspection.batch_size} from ${inspection.dataset_name || inspection.dataset_id}${inspection.split ? ` / ${inspection.split}` : ''}`
+    : 'Tensor inspector · run one batch through the graph';
   return (
     <ViewFrame
-      onClose={() => { clearTimeout(timer.current); onClose(); }}
+      screen
+      onClose={() => { clearTimeout(timer.current); onClose?.(); }}
       title={pkg.name}
-      subtitle={inspection ? `one batch of ${inspection.batch_size} from ${inspection.dataset_id}${inspection.split ? ` / ${inspection.split}` : ''}` : 'Tensor inspector · run one batch through the graph'}
-      preview={run.planned || isPreview(inspection)}
+      subtitle={subtitle}
+      preview={run.planned || isPreview(inspection) || isPreview(latest.data)}
       actions={
         <>
-          <TextField select size="small" label="Revision" value={form.revision} onChange={(e) => setForm({ ...form, revision: e.target.value })} sx={{ width: 150, ...field }} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}>
-            <MenuItem value="">Working copy</MenuItem>
-            {revs.map((r, i) => <MenuItem key={r.hash} value={r.hash}>rev {r.number ?? revs.length - i}</MenuItem>)}
-          </TextField>
-          <TextField select size="small" label="Dataset" value={form.dataset_id} onChange={(e) => setForm({ ...form, dataset_id: e.target.value })} sx={{ width: 180, ...field }}>
-            {list.map((d) => <MenuItem key={d.id} value={d.id}>{d.name || d.id}</MenuItem>)}
-            {!list.length && <MenuItem disabled value="">No datasets</MenuItem>}
-          </TextField>
-          <TextField size="small" label="Split" placeholder="sub-folder" value={form.split} onChange={(e) => setForm({ ...form, split: e.target.value })} sx={{ width: 100, ...field }} />
-          <TextField size="small" type="number" label="Batch" value={form.batch_size} onChange={(e) => setForm({ ...form, batch_size: e.target.value })} sx={{ width: 76, ...field }} />
-          {status && <StatusDot status={status} label={status === 'completed' ? `Batch ran${inspection.duration_ms != null ? ` · ${inspection.duration_ms} ms` : ''}` : undefined} />}
-          <Button size="small" variant="contained" onClick={start} disabled={run.running || !form.dataset_id} startIcon={run.running ? <CircularProgress size={14} color="inherit" /> : null}>
+          {status && (
+            <Box component="span" sx={{ fontSize: 12, whiteSpace: 'nowrap', lineHeight: 'normal' }}>
+              <Box component="span" sx={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', mr: '5px', verticalAlign: '1px', bgcolor: status === 'completed' ? 'success.main' : status === 'failed' ? 'error.main' : 'warning.main' }} />
+              {status === 'completed' ? `Batch ran${inspection.duration_ms != null ? ` · ${inspection.duration_ms} ms` : ''}` : status}
+            </Box>
+          )}
+          <Button
+            variant="outlined"
+            onClick={start}
+            disabled={run.running || !(inspection?.dataset_id || list.length)}
+            startIcon={run.running ? <CircularProgress size={14} color="inherit" /> : null}
+            sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+          >
             Run One Batch
           </Button>
+          <Button variant="contained" disabled={!onTrain} onClick={() => onTrain?.()} sx={{ px: '14px', flexShrink: 0 }}>Train</Button>
         </>
       }
     >
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {run.planned && <Alert severity="warning" sx={{ borderRadius: 0 }}>{PLANNED_NOTICE} The statistics shown are the contract example.</Alert>}
         {(run.error || inspection?.error) && <Alert severity="error" sx={{ borderRadius: 0 }}>{run.error || inspection.error}</Alert>}
-        <Box sx={{ flex: 1, minHeight: 0 }}>
-          <GraphPreview nodes={view.nodes} edges={view.edges} onNodeClick={setNodeId} />
+        <Box
+          sx={{
+            flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', bgcolor: 'background.canvas',
+            backgroundImage: (t) => `radial-gradient(${t.palette.graph.diffDot} 1px, transparent 1px)`, backgroundSize: '18px 18px',
+          }}
+        >
+          {placed
+            ? <InspectBoard nodes={nodes} edges={inspection.edges || []} selected={nodeId} onSelect={setPicked} />
+            : <GraphPreview nodes={view.nodes} edges={view.edges} onNodeClick={setPicked} />}
         </Box>
       </Box>
-      <Box sx={{ width: 320, flexShrink: 0, borderLeft: 1, borderColor: 'divider', overflowY: 'auto', bgcolor: 'background.default' }}>
-        <TensorStatsPanel graphId={graphId} inspection={inspection} nodeId={nodeId} onNode={setNodeId} />
+      <Box sx={{ width: 310, flexShrink: 0, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+        <TensorStatsHeader node={nodes[nodeId]} nodeId={nodeId} tab={tab} onTab={setTab} />
+        <TensorStatsPanel graphId={graphId} inspection={inspection} nodeId={nodeId} tab={tab} />
       </Box>
     </ViewFrame>
   );

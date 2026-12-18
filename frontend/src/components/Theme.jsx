@@ -54,6 +54,7 @@ export const tokens = {
     addedTint: '#F2F8F3',
     removedTint: '#FFF5F5',
     changedTint: '#F2F7FF',
+    heatRamp: ['#F5F9FF', '#DCEBFF', '#B3D3FF', '#7DB3FF', '#3D8BF0', '#0B5CC8'],
     // Status colours always come with a label or an icon, never alone.
     success: '#1E7B34',
     info: '#0058B8',
@@ -109,6 +110,7 @@ export const tokens = {
     addedTint: '#12301B',
     removedTint: '#3A1414',
     changedTint: '#0A2A4D',
+    heatRamp: ['#16202C', '#13304F', '#174777', '#1F63A6', '#2F80D8', '#64B5FF'],
     success: '#30D158',
     info: '#64B5FF',
     warning: '#FF9F0A',
@@ -146,6 +148,7 @@ const build = (mode) => {
         lineNumber: t.lineNumber, selectedTint: t.selectedTint, customTint: t.customTint, customBar: t.customBar,
         noteBg: t.noteBg, noteText: t.noteText, skip: t.skip, draftTint: t.draftTint, successTint: t.successTint,
         diffDot: t.diffDot, addedTint: t.addedTint, removedTint: t.removedTint, changedTint: t.changedTint,
+        heatRamp: t.heatRamp,
       },
     },
     typography: {

@@ -30,6 +30,7 @@ export const testCustomComponent = (id, data = {}) => req(`${custom(id)}/test`, 
 export const registerCustomComponent = (id) => req(`${custom(id)}/register`, { method: 'POST' });
 
 // ---- TensorInspector --------------------------------------------------------------------------------------------
+export const listInspections = (graphId) => req(`${graph(graphId)}/inspections`);
 export const startInspection = (graphId, data) => req(`${graph(graphId)}/inspections`, { method: 'POST', data });
 export const getInspection = (graphId, id) => req(`${graph(graphId)}/inspections/${encodeURIComponent(id)}`);
 export const getAttention = (graphId, id, params) =>
