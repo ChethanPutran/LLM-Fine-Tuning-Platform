@@ -8,7 +8,7 @@ import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
-import { formatAgo, formatDate } from '../../utils/relativeTime';
+import { formatAgo, formatDate } from '../../utils/format';
 import { createSecret, deleteSecret, loadSecrets, rotateSecret, updateSecret } from './api';
 import AddSecretForm from './AddSecretForm';
 import { EditSecretDialog, RotateSecretDialog } from './SecretDialogs';

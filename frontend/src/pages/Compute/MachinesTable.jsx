@@ -2,7 +2,7 @@
 import { Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { StatusDot } from '../../components/ui';
 import UsageMeter from '../../components/ui/UsageMeter';
-import { formatAgo } from '../../utils/relativeTime';
+import { formatAgo } from '../../utils/format';
 
 const METERS = [['cpu_percent', 'CPU'], ['memory_percent', 'RAM'], ['gpu_percent', 'GPU'], ['vram_percent', 'VRAM']];
 // Presentation only: the tone of a machine state.

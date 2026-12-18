@@ -7,7 +7,7 @@ import { isPreview } from '../../services/contractPreview';
 import { apiService } from '../../services/api';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
-import { formatAgo } from '../../utils/relativeTime';
+import { formatAgo } from '../../utils/format';
 import { NewTokenDialog, NewTokenShown, TokenTable } from '../Access/tokens';
 import { cancelInvite, loadTeam, resendInvite, sendInvite } from './api';
 import InviteDialog from './InviteDialog';

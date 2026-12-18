@@ -3,7 +3,7 @@
 import { Box, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import UsageMeter from '../../components/ui/UsageMeter';
-import { formatAgo } from '../../utils/relativeTime';
+import { formatAgo } from '../../utils/format';
 
 function GpuHours({ user }) {
   const used = user.gpu_hours_month;
