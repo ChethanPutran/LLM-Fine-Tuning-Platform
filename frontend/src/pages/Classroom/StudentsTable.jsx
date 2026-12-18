@@ -1,15 +1,15 @@
 // Students' progress on an assignment: status, GPU quota used, the metric and the validator's error count.
 import { Box, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
-import { StatusDot, statusLabel } from '../../components/ui';
+import { compactTableSx, statusLabel } from '../../components/ui';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import UsageMeter from '../../components/ui/UsageMeter';
 
-// Presentation only: the tone of a student's status.
-const TONE = { submitted: 'completed', in_progress: 'running', not_started: 'paused' };
+// Presentation only: the colour and mark of a student's status (the label carries the meaning).
+const LOOK = { submitted: ['success.main', '✓'], in_progress: ['info.main', '●'], not_started: ['warning.main', '▲'] };
 
 export default function StudentsTable({ students, metricLabel }) {
   return (
-    <Table size="small" aria-label="Students">
+    <Table size="small" aria-label="Students" sx={compactTableSx}>
       <TableHead>
         <TableRow>
           <TableCell>Student</TableCell>
@@ -24,20 +24,21 @@ export default function StudentsTable({ students, metricLabel }) {
           <TableRow><TableCell colSpan={5} sx={{ color: 'text.secondary' }}>No student has started yet.</TableCell></TableRow>
         )}
         {students.map((s) => (
-          <TableRow key={s.user_id} hover>
+          <TableRow key={s.user_id}>
             <TableCell>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <InitialsAvatar name={s.name} id={s.user_id} size={22} />{s.name}
               </Box>
             </TableCell>
-            <TableCell><StatusDot status={TONE[s.status] || s.status} label={statusLabel(s.status)} /></TableCell>
+            <TableCell sx={{ color: LOOK[s.status]?.[0] }}>{LOOK[s.status]?.[1]} {statusLabel(s.status)}</TableCell>
             <TableCell>
               <UsageMeter
                 percent={s.gpu_quota_hours ? (100 * s.gpu_hours_used) / s.gpu_quota_hours : null}
-                label={`${s.gpu_hours_used.toFixed(1)} / ${s.gpu_quota_hours} h`} labelWidth={56}
+                label={`${s.gpu_hours_used.toFixed(1)} / ${s.gpu_quota_hours} h`} labelWidth={46}
+                trackColor="gridline" warnAt={95} warnColor="orange.main" dangerAt={101}
               />
             </TableCell>
-            <TableCell align="right">{s.metric_value ?? '—'}</TableCell>
+            <TableCell align="right">{s.metric_value === null || s.metric_value === undefined ? '—' : s.metric_value.toFixed(2)}</TableCell>
             <TableCell align="right" sx={{ color: s.validation_errors ? 'error.main' : 'text.primary' }}>
               {s.validation_errors ?? '—'}
             </TableCell>

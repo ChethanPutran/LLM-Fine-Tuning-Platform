@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
+import { PageHeading, PreviewBadge } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
@@ -48,16 +48,13 @@ export default function Classroom() {
   const instructor = course.viewer_role === 'instructor';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+      <PageHeading title={`${course.code} · ${course.title}`} subtitle={`Classroom · ${course.student_count} students · ${course.viewer_role} view`}>
         <PreviewBadge show={isPreview(course) || assignmentPreview} />
-        <Typography variant="caption" color="text.secondary" noWrap>
-          {course.code} · {course.title} · {course.student_count} students · {course.viewer_role} view
-        </Typography>
-        <SegmentedControl ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />
+        <SegmentedControl variant="pill" ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />
         {instructor && <Button variant="outlined" onClick={() => setPublishing(true)}>Publish Bundle…</Button>}
         <Button variant="contained" onClick={() => navigate('/dashboard?tab=runs')}>Compare All Runs</Button>
-      </ToolbarActions>
+      </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 

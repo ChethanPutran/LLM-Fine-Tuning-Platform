@@ -152,3 +152,12 @@ export function formatEventTime(iso, now = Date.now()) {
   else if (days > 1 && days < 7) day = d.toLocaleDateString('en-GB', { weekday: 'short' });
   return `${day} ${time}`;
 }
+
+/** A due date as the classroom shows it: "Fri 9 Jan, 23:59"; '' when missing. */
+export function formatDue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  return `${day}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}

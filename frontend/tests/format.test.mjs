@@ -78,3 +78,10 @@ test('formatEventTime names the day within a week and adds the 24-hour time', ()
   assert.equal(formatEventTime(new Date('2026-12-14T17:11:00').toISOString(), now), 'Mon 17:11');
   assert.equal(formatEventTime(new Date('2026-11-02T09:02:00').toISOString(), now), '2 Nov 09:02');
 });
+
+const { formatDue } = await import('../src/utils/format.js');
+
+test('formatDue gives weekday, day, month and time', () => {
+  assert.equal(formatDue(new Date('2027-01-09T23:59:00').toISOString()), 'Sat 9 Jan, 23:59');
+  assert.equal(formatDue(null), '');
+});
