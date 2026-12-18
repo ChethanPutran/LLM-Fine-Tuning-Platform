@@ -122,6 +122,9 @@ Rules:
   no settings data in the frontend. Branch `feat/settings-catalog`.
 - [ ] Editable runtime settings: make chosen settings (pipeline workers, upload limit, scraper rate limits) editable
   from the Settings screen, validated and applied by the backend, added to the catalog as each is wired.
+- [x] API contracts for every proposed screen, written before the screens (d21): planned endpoints with models and
+  examples in `api/planned/`, answering 501 until implemented. Branch `feat/api-contracts`.
+- [ ] Implement the planned endpoints screen by screen (d21); each implementation removes its `planned(...)` call.
 - [ ] UI redesign phase 3: Pipeline Canvas and Model Studio in the new layout (actions in the toolbar, inspector panel).
 - [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
   report, lineage, compute, batch inference, export).

@@ -1,0 +1,1122 @@
+"""Planned contracts: studio screens (docs/design/d21-screen-api-contracts.md)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, ClassVar, Literal
+
+from fastapi import APIRouter
+from pydantic import Field
+
+from backend.api.planned.base import Contract, planned
+from backend.api.planned.common import UserRef
+
+router = APIRouter()
+
+
+class AssistantContext(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "kind": "pipeline",
+        "pipeline": {"name": "retina-grading", "nodes": [], "edges": []},
+        "graph_id": None,
+        "dataset_ids": ["ds_fundus2025"],
+    }
+    kind: Literal["pipeline", "model_graph"]
+    pipeline: dict[str, Any] | None = Field(
+        None, description="same shape as config.pipeline_json in POST /pipelines/execute"
+    )
+    graph_id: str | None = Field(None)
+    dataset_ids: list[str] | None = Field(None, description="datasets attached as context")
+
+
+class AssistantConversation(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "ac_91b2",
+        "title": "retina-grading · new pipeline",
+        "context_kind": "pipeline",
+        "created_at": "2026-12-18T11:00:00Z",
+        "updated_at": "2026-12-18T11:02:30Z",
+        "messages": [],
+    }
+    id: str
+    title: str
+    context_kind: Literal["pipeline", "model_graph"]
+    created_at: datetime
+    updated_at: datetime
+    messages: list[AssistantMessage]
+
+
+class AssistantConversationInput(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "context": {
+            "kind": "pipeline",
+            "pipeline": {"name": "retina-grading", "nodes": [], "edges": []},
+            "graph_id": None,
+        }
+    }
+    context: AssistantContext
+
+
+class AssistantDraftStep(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "finetune_1",
+        "name": "Fine-tune ResNet-18",
+        "type": "finetuning",
+        "config": {"model_name": "resnet18", "num_epochs": 20},
+        "depends_on": ["split_1"],
+        "action": "add",
+    }
+    id: str
+    name: str
+    type_: str = Field(description="stage id from GET /pipelines/stages", alias="type")
+    config: dict[str, Any] = Field(description="stage config, validated against the stage config model")
+    depends_on: list[str]
+    action: Literal["add", "update", "remove"]
+
+
+class AssistantEvidence(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "kind": "dataset",
+        "label": "fundus-2025 has 5 classes, imbalanced (Proliferative 3%)",
+        "dataset_id": "ds_fundus2025",
+        "files": None,
+    }
+    kind: Literal["dataset", "file_list", "validation", "stage_catalog"]
+    label: str
+    dataset_id: str | None = Field(None)
+    files: list[str] | None = Field(None, description="for 'Show Files' (capped, e.g. 200)")
+
+
+class AssistantMessage(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "am_3",
+        "role": "assistant",
+        "text": "The model expects 3-channel images, but 212 files in the dataset are greyscale (1 channel). Converting them to RGB in the Resize step fixes it.",
+        "created_at": "2026-12-18T11:02:30Z",
+        "proposals": [
+            {
+                "id": "ap_2",
+                "kind": "fix",
+                "title": "Convert greyscale images to RGB",
+                "status": "pending",
+                "steps": [
+                    {
+                        "id": "resize_1",
+                        "name": "Resize + augment",
+                        "type": "preprocessing",
+                        "config": {"to_rgb": True},
+                        "depends_on": ["clean_1"],
+                        "action": "update",
+                    }
+                ],
+                "problems": [],
+            }
+        ],
+        "based_on": [
+            {
+                "kind": "file_list",
+                "label": "212 greyscale files in fundus-2025",
+                "dataset_id": "ds_fundus2025",
+                "files": ["grade0/img_0012.png"],
+            }
+        ],
+        "suggestions": ["Show the class balance", "Use a ViT instead"],
+    }
+    id: str
+    role: Literal["user", "assistant"]
+    text: str
+    created_at: datetime
+    proposals: list[AssistantProposal]
+    based_on: list[AssistantEvidence] = Field(description="'Based on: …'")
+    suggestions: list[str] = Field(description="follow-up chips")
+
+
+class AssistantMessageInput(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "text": "Why is the Fine-tune step red?",
+        "context": {
+            "kind": "pipeline",
+            "pipeline": {"nodes": [], "edges": []},
+            "graph_id": None,
+            "dataset_ids": ["ds_fundus2025"],
+        },
+        "focus_step": "finetune_1",
+    }
+    text: str = Field(description="1..8000 chars")
+    context: AssistantContext = Field(description="canvas state now")
+    focus_step: str | None = Field(None, description="step id the question is about (e.g. clicking a red step)")
+
+
+class AssistantProposal(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "ap_1",
+        "kind": "draft_pipeline",
+        "title": "Retina grading pipeline",
+        "status": "pending",
+        "steps": [
+            {
+                "id": "split_1",
+                "name": "Split",
+                "type": "preprocessing",
+                "config": {"split": "stratified", "ratios": [0.8, 0.1, 0.1]},
+                "depends_on": ["resize_1"],
+                "action": "add",
+            }
+        ],
+        "problems": [
+            {
+                "step_id": "finetune_1",
+                "message": "212 greyscale files; the model expects 3 channels",
+                "severity": "error",
+            }
+        ],
+        "rationale": "ResNet-18 because 8k images is small for a ViT; stratified split because the classes are uneven.",
+    }
+    id: str
+    kind: Literal["draft_pipeline", "add_steps", "update_steps", "fix"]
+    title: str
+    status: Literal["pending", "applied", "partially_applied", "discarded"]
+    steps: list[AssistantDraftStep]
+    problems: list[dict[str, Any]] = Field(
+        description="{step_id, message, severity: Literal['error','warning']} ('Draft · 1 problem')"
+    )
+    rationale: str | None = Field(None, description="'I picked ResNet-18 because…'")
+
+
+class AssistantProposalPatch(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"status": "partially_applied", "applied_step_ids": ["clean_1", "resize_1"]}
+    status: Literal["applied", "partially_applied", "discarded"]
+    applied_step_ids: list[str] | None = Field(None)
+
+
+class AttentionMap(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "node": "block3_attn",
+        "head": 3,
+        "sample": 2,
+        "query": "cls",
+        "source_grid": [14, 14],
+        "grid": [12, 12],
+        "values": [[0.02, 0.05], [0.4, 0.9]],
+    }
+    node: str
+    head: int
+    sample: int
+    query: Literal["cls", "mean"]
+    source_grid: list[int] = Field(description="patch grid, e.g. [14, 14]")
+    grid: list[int] = Field(description="displayed grid after pooling")
+    values: list[list[float]] = Field(description="normalised 0..1, rows x cols of grid")
+
+
+class CodeSyncRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "package": {"name": "retina-resnet18", "definitions": {}, "submodels": {}},
+        "definition": None,
+        "files": {"model.py": "..."},
+        "base_content_hash": "sha256:4b0d...",
+    }
+    package: dict[str, Any] = Field(description="current working copy (existing schema: ModelPackage)")
+    definition: str | None = Field(None, description="definition the code belongs to; default the main model")
+    files: dict[str, str] = Field(description="edited sources")
+    base_content_hash: str = Field(description="content_hash the edit started from")
+
+
+class CodeSyncResult(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "in_sync": False,
+        "package": {},
+        "changes": [
+            {
+                "kind": "added",
+                "node_uid": "ordinal_head",
+                "node_id": "ordinal_head",
+                "label": "Custom: OrdinalHead",
+                "setting": None,
+                "before": None,
+                "after": "custom code",
+            }
+        ],
+        "custom_nodes": [
+            {
+                "node_id": "ordinal_head",
+                "name": "OrdinalHead",
+                "reason": "data-dependent loop cannot be shown as graph nodes",
+                "inputs": ["x"],
+                "outputs": ["logits"],
+                "file": "custom/model_1.py",
+                "start_line": 31,
+                "end_line": 36,
+            }
+        ],
+        "report": {
+            "valid": True,
+            "content_hash": "sha256:9c1e...",
+            "definition": "Model",
+            "diagnostics": [],
+            "counts": {"errors": 0, "warnings": 1},
+            "nodes": {},
+            "edges": [],
+            "inputs": {"image": "float32 [B, 3, 224, 224]"},
+            "outputs": {"logits": "float32 [B, 5]"},
+            "symbols": {"B": 64},
+            "summary": {
+                "parameters": 1840000,
+                "weights_bytes": 7360000,
+                "activation_bytes": 43000000,
+                "training_bytes_estimate": 3330000000,
+                "batch_example": 64,
+                "note": "Estimate: ...",
+            },
+        },
+    }
+    in_sync: bool = Field(description="the code maps to the graph with no changes")
+    package: dict[str, Any] = Field(
+        description="working copy with the changes applied (not saved) (existing schema: ModelPackage)"
+    )
+    changes: list[GraphChange] = Field(description="see GraphDiff")
+    custom_nodes: list[CustomCodeRegion]
+    report: ValidationReport
+
+
+class CustomCodeRegion(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "node_id": "ordinal_head",
+        "name": "OrdinalHead",
+        "reason": "data-dependent loop cannot be shown as graph nodes",
+        "inputs": ["x"],
+        "outputs": ["logits"],
+        "file": "custom/model_1.py",
+        "start_line": 31,
+        "end_line": 36,
+    }
+    node_id: str
+    name: str
+    reason: str = Field(description="why it is not representable")
+    inputs: list[str]
+    outputs: list[str]
+    file: str
+    start_line: int
+    end_line: int
+
+
+class CustomComponentInput(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "name": "GatedSpatialAttention",
+        "category": "attention",
+        "ports": [
+            {"direction": "in", "name": "x", "shape": "[B, C, H, W]"},
+            {"direction": "out", "name": "y", "shape": "[B, C, H, W]"},
+        ],
+        "params": [
+            {"name": "kernel_size", "type": "int", "default": 7},
+            {"name": "gate", "type": "bool", "default": True},
+        ],
+        "init_source": "self.conv = nn.Conv2d(2, 1, kernel_size, padding=kernel_size // 2)",
+        "forward_source": "def forward(self, x):\n    a = x.mean(1, keepdim=True)\n    m = x.amax(1, keepdim=True)\n    w = self.conv(torch.cat([a, m], 1))\n    return x * torch.sigmoid(w)",
+        "shape_rule": "out = x",
+    }
+    name: str = Field(description="class name, e.g. GatedSpatialAttention")
+    category: str = Field(description="catalog category id")
+    ports: list[CustomPort]
+    params: list[CustomParam]
+    init_source: str = Field(description="body of __init__ (layers it owns)")
+    forward_source: str = Field(description="def forward(...) source")
+    shape_rule: str = Field(description="output shape expression, e.g. 'out = x'")
+
+
+class CustomComponent(CustomComponentInput):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "cc_51e0a9d2c4b7",
+        "status": "draft",
+        "ref": None,
+        "source_hash": "sha256:77ab...",
+        "last_test": None,
+        "created_at": "2026-12-18T09:00:00Z",
+        "updated_at": "2026-12-18T09:20:00Z",
+        "name": "GatedSpatialAttention",
+        "category": "attention",
+        "ports": [],
+        "params": [],
+        "init_source": "...",
+        "forward_source": "...",
+        "shape_rule": "out = x",
+    }
+    id: str = Field(description="cc_<12 hex>")
+    status: Literal["draft", "registered"]
+    ref: str | None = Field(None, description="catalog ref once registered, e.g. custom.GatedSpatialAttention@1")
+    source_hash: str = Field(description="sha256 of ports, params, sources and shape rule")
+    last_test: CustomComponentTestResult | None = Field(None)
+    created_at: datetime
+    updated_at: datetime
+
+
+class CustomComponentTestRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"input_shapes": {"x": [2, 256, 14, 14]}, "params": None}
+    input_shapes: dict[str, list[int]] | None = Field(
+        None, description="concrete shapes per input port; default from the port symbols with B=2"
+    )
+    params: dict[str, Any] | None = Field(None, description="parameter values; default the declared defaults")
+
+
+class CustomComponentTestResult(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "ok": True,
+        "source_hash": "sha256:77ab...",
+        "input_shapes": {"x": [2, 256, 14, 14]},
+        "output_shapes": {"y": [2, 256, 14, 14]},
+        "expected_shapes": {"y": [2, 256, 14, 14]},
+        "parameters": 98,
+        "matches_rule": True,
+        "error": None,
+        "seconds": 0.31,
+        "tested_at": "2026-12-18T09:21:04Z",
+    }
+    ok: bool
+    source_hash: str = Field(description="source the test ran on")
+    input_shapes: dict[str, list[int]]
+    output_shapes: dict[str, list[int]]
+    expected_shapes: dict[str, list[int]] = Field(description="from the shape rule")
+    parameters: int
+    matches_rule: bool
+    error: str | None = Field(None)
+    seconds: float
+    tested_at: datetime
+
+
+class CustomParam(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"name": "kernel_size", "type": "int", "default": 7}
+    name: str
+    type_: Literal["int", "float", "bool", "str"] = Field(alias="type")
+    default: int | float | bool | str | None = Field(None)
+
+
+class CustomPort(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"direction": "in", "name": "x", "shape": "[B, C, H, W]"}
+    direction: Literal["in", "out"]
+    name: str = Field(description="identifier")
+    shape: str = Field(description="symbolic shape, e.g. '[B, C, H, W]'")
+
+
+class Diagnostic(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "code": "E-SHAPE-002",
+        "message": "Linear in_features 512 does not match its input 768",
+        "severity": "error",
+        "node": "lin",
+        "port": "x",
+        "param": "in_features",
+        "edge": 3,
+        "detail": "CLS pool outputs 768 features per image, so this layer cannot accept it.",
+        "expected": "float32 [B, 512]",
+        "actual": "float32 [B, 768]",
+        "fixes": [
+            {
+                "label": "Set in_features = 768",
+                "safe": True,
+                "op": {"type": "set_param", "node": "lin", "param": "in_features", "value": 768},
+            }
+        ],
+    }
+    code: str = Field(description="d09 §11.2 code, e.g. E-SHAPE-002")
+    message: str = Field(description="one-line title")
+    severity: Literal["error", "warning", "info"]
+    node: str | None = Field(None)
+    port: str | None = Field(None)
+    param: str | None = Field(None)
+    edge: int | None = Field(None, description="index into edges")
+    fixes: list[DiagnosticFix] | None = Field(None)
+    detail: str | None = Field(None, description="NEW, why it is a problem")
+    expected: str | None = Field(None, description="NEW, expected type text, e.g. '[B, 512]'")
+    actual: str | None = Field(None, description="NEW, actual type text, e.g. '[B, 768]'")
+
+
+class DiagnosticFix(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "label": "Use bf16",
+        "safe": False,
+        "op": {"type": "set_target", "field": "precision", "value": "bf16"},
+    }
+    label: str = Field(description="button text")
+    safe: bool = Field(description="NEW, included in 'Fix All Safe'")
+    op: dict[str, Any] = Field(
+        description="{type: Literal['set_param','insert_before','set_input_dtype','connect','set_target','set_symbol_example'], node?, param?, value?, port?, op?, params?, src?, dst?, field?, symbol?}"
+    )
+
+
+class DiffEdge(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"src": "block:out", "dst": "mean:x", "status": "removed"}
+    src: str = Field(description="node:port")
+    dst: str = Field(description="node:port")
+    status: Literal["added", "removed", "unchanged"]
+
+
+class DiffNode(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "uid": "mean",
+        "id": "mean",
+        "label": "Mean pool",
+        "definition": "Model",
+        "status": "removed",
+    }
+    uid: str
+    id: str
+    label: str
+    definition: str
+    status: Literal["added", "removed", "changed", "unchanged"]
+
+
+class DiffSize(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "parameters_before": 85800000,
+        "parameters_after": 86390000,
+        "training_bytes_before": 10093173145,
+        "training_bytes_after": 10844792422,
+        "batch_example": 32,
+        "nodes_before": 8,
+        "nodes_after": 9,
+    }
+    parameters_before: int
+    parameters_after: int
+    training_bytes_before: int | None = Field(None)
+    training_bytes_after: int | None = Field(None)
+    batch_example: int | None = Field(None, description="batch both estimates use")
+    nodes_before: int
+    nodes_after: int
+
+
+class DryRunResult(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "ok": True,
+        "device": "meta",
+        "outputs": {"logits": [64, 5]},
+        "mismatches": [],
+        "seconds": 0.041,
+    }
+    ok: bool
+    device: Literal["meta", "cpu"] | None = Field(None)
+    outputs: dict[str, list[int]] | None = Field(None)
+    mismatches: list[dict[str, Any]] | None = Field(None, description="{output, static, actual}")
+    error: str | None = Field(None)
+    seconds: float
+
+
+class GraphChange(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "kind": "changed",
+        "node_uid": "head",
+        "node_id": "head",
+        "label": "Classifier head",
+        "setting": "input",
+        "before": "Mean pool",
+        "after": "Dropout",
+    }
+    kind: Literal["added", "removed", "changed"]
+    node_uid: str
+    node_id: str
+    label: str
+    setting: str | None = Field(None, description="param name, 'input' for rewiring, null for whole-node add/remove")
+    before: str | None = Field(None, description="display text")
+    after: str | None = Field(None, description="display text")
+
+
+class GraphComment(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "gc_7f1",
+        "node_uid": "head_7c2e",
+        "node_label": "Classifier head",
+        "author": {"id": "u_ravi", "name": "Ravi"},
+        "text": "Val loss climbs after epoch 9. Should we add dropout 0.1 before the head?",
+        "mentions": [],
+        "created_at": "2026-12-18T10:42:00Z",
+        "resolved": False,
+        "resolved_by": None,
+        "resolved_at": None,
+        "replies": [],
+    }
+    id: str
+    node_uid: str
+    node_label: str = Field(description="label at the time of reading, e.g. 'Classifier head'")
+    author: UserRef
+    text: str
+    mentions: list[str]
+    created_at: datetime
+    resolved: bool
+    resolved_by: UserRef | None = Field(None)
+    resolved_at: datetime | None = Field(None)
+    replies: list[GraphCommentReply]
+
+
+class GraphCommentInput(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "node_uid": "head_7c2e",
+        "text": "Val loss climbs after epoch 9. Should we add dropout 0.1 before the head?",
+    }
+    node_uid: str
+    text: str = Field(description="1..4000 chars")
+
+
+class GraphCommentPatch(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"resolved": True}
+    resolved: bool
+
+
+class GraphCommentReply(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "cr_02",
+        "author": {"id": "u_chethan", "name": "Chethan"},
+        "text": "@Ravi agreed.",
+        "mentions": ["u_ravi"],
+        "created_at": "2026-12-18T10:48:00Z",
+    }
+    id: str
+    author: UserRef
+    text: str
+    mentions: list[str] = Field(description="user ids")
+    created_at: datetime
+
+
+class GraphDiff(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "base": {
+            "hash": "sha256:0be2...",
+            "number": 38,
+            "created_at": "2026-12-09T11:00:00Z",
+            "parent": None,
+            "author": {"id": "u_asha", "name": "Asha"},
+        },
+        "head": {
+            "hash": "sha256:a41f...",
+            "number": 42,
+            "created_at": "2026-12-14T16:20:00Z",
+            "parent": "sha256:9d0c...",
+            "author": {"id": "u_chethan", "name": "Chethan"},
+        },
+        "nodes": [
+            {"uid": "rope", "id": "rope", "label": "Rotary embeddings", "definition": "Model", "status": "added"}
+        ],
+        "edges": [{"src": "patch:out", "dst": "rope:x", "status": "added"}],
+        "changes": [
+            {
+                "kind": "changed",
+                "node_uid": "block",
+                "node_id": "block",
+                "label": "Encoder × 12",
+                "setting": "num_heads",
+                "before": "8",
+                "after": "12",
+            }
+        ],
+        "counts": {"added": 2, "removed": 1, "changed": 2, "unchanged": 4},
+        "size": {
+            "parameters_before": 85800000,
+            "parameters_after": 86390000,
+            "training_bytes_before": 10093173145,
+            "training_bytes_after": 10844792422,
+            "batch_example": 32,
+            "nodes_before": 8,
+            "nodes_after": 9,
+        },
+    }
+    base: GraphRevision
+    head: GraphRevision
+    nodes: list[DiffNode] = Field(description="union of both revisions for the Merged view")
+    edges: list[DiffEdge]
+    changes: list[GraphChange] = Field(description="'Changed settings' table")
+    counts: dict[str, int] = Field(description="added, removed, changed, unchanged")
+    size: DiffSize
+
+
+class GraphReplyInput(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"text": "@Ravi agreed. Sweep 12 had dropout and it scored +0.8 points."}
+    text: str = Field(description="1..4000 chars")
+
+
+class GraphRevision(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "hash": "sha256:a41f...",
+        "number": 42,
+        "created_at": "2026-12-14T16:20:00Z",
+        "parent": "sha256:0be2...",
+        "author": {"id": "u_chethan", "name": "Chethan"},
+    }
+    hash: str
+    number: int = Field(description="NEW, 1-based ('rev 38')")
+    created_at: datetime
+    parent: str | None = Field(None)
+    author: UserRef | None = Field(None, description="NEW")
+
+
+class GraphRun(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "execution_id": "6f1d2c3a-0e1b-4c9d-9a51-2b8e7d4c1a90",
+        "name": "Run #11",
+        "revision": "sha256:a41f...",
+        "status": "completed",
+        "started_at": "2026-12-14T17:00:00Z",
+        "dataset": "var/data/fundus-2025-clean",
+        "recipe_hash": "sha256:3e9b...",
+        "metrics": {"accuracy": 0.912},
+    }
+    execution_id: str
+    name: str = Field(description="run display name, e.g. 'Run #11'")
+    revision: str = Field(description="pinned revision hash")
+    status: str = Field(description="execution status")
+    started_at: datetime | None = Field(None)
+    dataset: str | None = Field(None, description="training data input (path or dataset id)")
+    recipe_hash: str | None = Field(None, description="sha256 of the training step settings")
+    metrics: dict[str, float] = Field(description="e.g. {'accuracy': 0.912}")
+
+
+class GraphTargetReport(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "backend": "torch",
+        "device": "auto",
+        "precision": "fp32",
+        "memory_fraction": 0.9,
+        "resolved_device": "cuda",
+        "device_memory_bytes": 25769803776,
+        "training_bytes_estimate": 3330000000,
+    }
+    backend: Literal["torch", "onnx", "torch_int8"]
+    device: Literal["auto", "cpu", "cuda"]
+    precision: Literal["fp32", "bf16", "fp16"]
+    memory_fraction: float
+    resolved_device: Literal["cpu", "cuda"]
+    device_memory_bytes: int
+    training_bytes_estimate: int | None = Field(None, description="scaled for precision")
+
+
+class Inspection(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "job_8f2c",
+        "status": "completed",
+        "revision": "sha256:12aa...",
+        "dataset_id": "ds_fundus2025clean",
+        "split": "val",
+        "batch_size": 8,
+        "duration_ms": 212,
+        "error": None,
+        "created_at": "2026-12-18T10:02:11Z",
+        "nodes": {
+            "block3_attn": {
+                "output": {
+                    "shape": [8, 197, 768],
+                    "dtype": "float32",
+                    "device": "cpu",
+                    "min": -6.41,
+                    "max": 7.92,
+                    "mean": 0.003,
+                    "std": 1.07,
+                    "nan_count": 0,
+                    "inf_count": 0,
+                    "histogram": {"bin_edges": [-6.0, -5.5, 8.0], "counts": [12, 40]},
+                },
+                "params": {},
+                "has_attention": True,
+                "heads": 12,
+            }
+        },
+    }
+    id: str
+    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    revision: str
+    dataset_id: str
+    split: str | None = Field(None)
+    batch_size: int
+    duration_ms: int | None = Field(None)
+    error: str | None = Field(None)
+    nodes: dict[str, NodeInspection] = Field(description="empty until completed")
+    created_at: datetime
+
+
+class InspectionRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "revision": "sha256:12aa...",
+        "dataset_id": "ds_fundus2025clean",
+        "split": "val",
+        "batch_size": 8,
+        "checkpoint": None,
+        "seed": 42,
+    }
+    revision: str | None = Field(None, description="revision hash; default the working copy")
+    dataset_id: str
+    split: str | None = Field(None, description="sub-folder or split name, e.g. 'val'")
+    batch_size: int = Field(description="default 8, max from config")
+    checkpoint: str | None = Field(None, description="model artifact path to load weights; None = initial weights")
+    seed: int = Field(description="default 42")
+
+
+class NodeInspection(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "output": {
+            "shape": [8, 197, 768],
+            "dtype": "float32",
+            "device": "cpu",
+            "min": -6.41,
+            "max": 7.92,
+            "mean": 0.003,
+            "std": 1.07,
+            "nan_count": 0,
+            "inf_count": 0,
+            "histogram": {"bin_edges": [-6.0, 8.0], "counts": [1576704]},
+        },
+        "params": {},
+        "has_attention": True,
+        "heads": 12,
+    }
+    output: TensorStats
+    params: dict[str, TensorStats] = Field(description="parameter name -> stats (Params tab)")
+    has_attention: bool
+    heads: int | None = Field(None)
+
+
+class TensorStats(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "shape": [8, 197, 768],
+        "dtype": "float32",
+        "device": "cpu",
+        "min": -6.41,
+        "max": 7.92,
+        "mean": 0.003,
+        "std": 1.07,
+        "nan_count": 0,
+        "inf_count": 0,
+        "histogram": {"bin_edges": [-6.0, 8.0], "counts": [1576704]},
+    }
+    shape: list[int]
+    dtype: str
+    device: str
+    min: float
+    max: float
+    mean: float
+    std: float
+    nan_count: int
+    inf_count: int
+    histogram: dict[str, Any] = Field(description="{bin_edges: list[float] (n+1), counts: list[int] (n)}")
+
+
+class ValidationEdge(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "index": 3,
+        "src": "conv1:out",
+        "dst": "bn1:x",
+        "type": "float32 [B, 32, 112, 112]",
+    }
+    index: int = Field(description="edge position in the definition")
+    src: str = Field(description="node:port")
+    dst: str = Field(description="node:port")
+    type_: str | None = Field(None, description="tensor type text shown on the edge", alias="type")
+
+
+class ValidationNode(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "component": "pkg.ResBlock",
+        "label": "ResBlock",
+        "params": 1520000,
+        "outputs": {"out": "float32 [B, 256, 14, 14]"},
+        "resolved_params": {"in_channels": 32, "out_channels": 256, "repeat": 4},
+        "inputs": {"x": "float32 [B, 32, 112, 112]"},
+        "activation_bytes": 41000000,
+    }
+    component: str = Field(description="component ref, e.g. core.nn.Conv2d@1")
+    label: str
+    params: int | None = Field(None, description="parameter count")
+    outputs: dict[str, str] = Field(description="output port -> type text")
+    resolved_params: dict[str, Any] | None = Field(None)
+    definition: str | None = Field(None, description="set for nodes inside a subgraph instance")
+    inputs: dict[str, str] = Field(description="NEW: input port -> type text")
+    activation_bytes: int | None = Field(
+        None, description="NEW: fp32 bytes of this node's outputs at the example symbol values"
+    )
+
+
+class ValidationReport(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "valid": True,
+        "content_hash": "sha256:9c1e...",
+        "definition": "Model",
+        "diagnostics": [],
+        "counts": {"errors": 0, "warnings": 1},
+        "nodes": {},
+        "edges": [],
+        "inputs": {"image": "float32 [B, 3, 224, 224]"},
+        "outputs": {"logits": "float32 [B, 5]"},
+        "symbols": {"B": 64},
+        "summary": {
+            "parameters": 1840000,
+            "weights_bytes": 7360000,
+            "activation_bytes": 43000000,
+            "training_bytes_estimate": 3330000000,
+            "batch_example": 64,
+            "note": "Estimate: ...",
+        },
+    }
+    valid: bool = Field(description="no error diagnostics")
+    content_hash: str
+    definition: str = Field(description="definition analysed")
+    diagnostics: list[Diagnostic]
+    counts: dict[str, int] = Field(description="errors, warnings (info added by the Validation extension)")
+    nodes: dict[str, ValidationNode]
+    edges: list[ValidationEdge]
+    inputs: dict[str, str] = Field(description="graph input port -> type text")
+    outputs: dict[str, str] = Field(description="graph output port -> type text")
+    symbols: dict[str, int] = Field(description="example values per symbol")
+    summary: ValidationSummary
+    target: GraphTargetReport | None = Field(None, description="only when the main definition is validated")
+    dry_run: DryRunResult | None = Field(None, description="when dry_run=true and the graph is valid")
+
+
+class ValidationSummary(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "parameters": 1840000,
+        "weights_bytes": 7360000,
+        "activation_bytes": 43000000,
+        "training_bytes_estimate": 3330000000,
+        "batch_example": 64,
+        "note": "Estimate: ...",
+    }
+    parameters: int
+    weights_bytes: int
+    activation_bytes: int | None = Field(None)
+    training_bytes_estimate: int | None = Field(None, description="fp32 weights+grads+AdamW+2x activations")
+    batch_example: int | None = Field(None)
+    note: str
+
+
+AssistantContext.model_rebuild()
+AssistantConversation.model_rebuild()
+AssistantConversationInput.model_rebuild()
+AssistantDraftStep.model_rebuild()
+AssistantEvidence.model_rebuild()
+AssistantMessage.model_rebuild()
+AssistantMessageInput.model_rebuild()
+AssistantProposal.model_rebuild()
+AssistantProposalPatch.model_rebuild()
+AttentionMap.model_rebuild()
+CodeSyncRequest.model_rebuild()
+CodeSyncResult.model_rebuild()
+CustomCodeRegion.model_rebuild()
+CustomComponentInput.model_rebuild()
+CustomComponent.model_rebuild()
+CustomComponentTestRequest.model_rebuild()
+CustomComponentTestResult.model_rebuild()
+CustomParam.model_rebuild()
+CustomPort.model_rebuild()
+Diagnostic.model_rebuild()
+DiagnosticFix.model_rebuild()
+DiffEdge.model_rebuild()
+DiffNode.model_rebuild()
+DiffSize.model_rebuild()
+DryRunResult.model_rebuild()
+GraphChange.model_rebuild()
+GraphComment.model_rebuild()
+GraphCommentInput.model_rebuild()
+GraphCommentPatch.model_rebuild()
+GraphCommentReply.model_rebuild()
+GraphDiff.model_rebuild()
+GraphReplyInput.model_rebuild()
+GraphRevision.model_rebuild()
+GraphRun.model_rebuild()
+GraphTargetReport.model_rebuild()
+Inspection.model_rebuild()
+InspectionRequest.model_rebuild()
+NodeInspection.model_rebuild()
+TensorStats.model_rebuild()
+ValidationEdge.model_rebuild()
+ValidationNode.model_rebuild()
+ValidationReport.model_rebuild()
+ValidationSummary.model_rebuild()
+
+planned(
+    router,
+    "POST",
+    "/model-studio/code-sync",
+    screen="CodeView",
+    summary="Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes",
+    response=CodeSyncResult,
+    request=CodeSyncRequest,
+)
+planned(
+    router,
+    "GET",
+    "/model-studio/custom-components",
+    screen="ComponentLibrary",
+    summary="The project's custom components (drafts and registered)",
+    response=list[CustomComponent],
+)
+planned(
+    router,
+    "POST",
+    "/model-studio/custom-components",
+    screen="ComponentLibrary",
+    summary="Create a draft custom component",
+    response=CustomComponent,
+    request=CustomComponentInput,
+    status_code=201,
+)
+planned(
+    router,
+    "PUT",
+    "/model-studio/custom-components/{component_id}",
+    screen="ComponentLibrary",
+    summary="Update a draft (a registered component becomes a new draft version)",
+    response=CustomComponent,
+    request=CustomComponentInput,
+)
+planned(
+    router,
+    "DELETE",
+    "/model-studio/custom-components/{component_id}",
+    screen="ComponentLibrary",
+    summary="Delete a draft or unregister a component",
+    status_code=204,
+)
+planned(
+    router,
+    "POST",
+    "/model-studio/custom-components/{component_id}/test",
+    screen="ComponentLibrary",
+    summary="'Run Test': build the module in the sandbox, run one forward pass and compare with the declared shape rule",
+    response=CustomComponentTestResult,
+    request=CustomComponentTestRequest,
+)
+planned(
+    router,
+    "POST",
+    "/model-studio/custom-components/{component_id}/register",
+    screen="ComponentLibrary",
+    summary="'Register': make the draft available in the palette, validator and codegen",
+    response=CustomComponent,
+)
+planned(
+    router,
+    "POST",
+    "/model-graphs/{graph_id}/inspections",
+    screen="TensorInspector",
+    summary="'Run One Batch': run one batch through the graph and record per-node tensor statistics",
+    request=InspectionRequest,
+    status_code=202,
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/inspections/{inspection_id}",
+    screen="TensorInspector",
+    summary="Status and per-node results of an inspection",
+    response=Inspection,
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/inspections/{inspection_id}/attention",
+    screen="TensorInspector",
+    summary="Attention map of one head for one sample of an attention node",
+    response=AttentionMap,
+    query={
+        "node": "str - node id",
+        "head": "int - head index",
+        "sample": "int - sample index in the batch",
+        "query": "Literal['cls','mean'] - query token, default cls",
+    },
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/live",
+    screen="CoEditing",
+    summary="WebSocket: live editing room (ops, presence, server validation, conflicts, saves)",
+    status_code=101,
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/comments",
+    screen="CoEditing",
+    summary="Comment threads on a graph",
+    response=list[GraphComment],
+    query={"status": "Literal['open','resolved','all'] - default open"},
+)
+planned(
+    router,
+    "POST",
+    "/model-graphs/{graph_id}/comments",
+    screen="CoEditing",
+    summary="Start a thread pinned to a node uid",
+    response=GraphComment,
+    request=GraphCommentInput,
+    status_code=201,
+)
+planned(
+    router,
+    "POST",
+    "/model-graphs/{graph_id}/comments/{comment_id}/replies",
+    screen="CoEditing",
+    summary="Reply to a thread",
+    response=GraphCommentReply,
+    request=GraphReplyInput,
+    status_code=201,
+)
+planned(
+    router,
+    "PATCH",
+    "/model-graphs/{graph_id}/comments/{comment_id}",
+    screen="CoEditing",
+    summary="Resolve or reopen a thread",
+    response=GraphComment,
+    request=GraphCommentPatch,
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/diff",
+    screen="GraphDiff",
+    summary="Structural diff between two revisions (nodes by uid, settings, edges, size deltas)",
+    response=GraphDiff,
+    query={"base": "str - revision hash", "head": "str - revision hash, or 'working' for the working copy"},
+)
+planned(
+    router,
+    "GET",
+    "/model-graphs/{graph_id}/runs",
+    screen="GraphDiff",
+    summary="Pipeline runs that trained a revision of this graph, with headline metrics",
+    response=list[GraphRun],
+    query={"revision": "str | None - one revision hash; all when omitted"},
+)
+planned(
+    router,
+    "POST",
+    "/assistant/conversations",
+    screen="Assistant",
+    summary="Start a conversation bound to a pipeline draft or a model graph",
+    response=AssistantConversation,
+    request=AssistantConversationInput,
+    status_code=201,
+)
+planned(
+    router,
+    "GET",
+    "/assistant/conversations/{conversation_id}",
+    screen="Assistant",
+    summary="A conversation with its messages and proposals",
+    response=AssistantConversation,
+)
+planned(
+    router,
+    "POST",
+    "/assistant/conversations/{conversation_id}/messages",
+    screen="Assistant",
+    summary="Send a user message with the current canvas state; returns the assistant reply",
+    response=AssistantMessage,
+    request=AssistantMessageInput,
+    status_code=201,
+)
+planned(
+    router,
+    "PATCH",
+    "/assistant/conversations/{conversation_id}/proposals/{proposal_id}",
+    screen="Assistant",
+    summary="Record that a proposal (or some of its steps) was applied or discarded",
+    response=AssistantProposal,
+    request=AssistantProposalPatch,
+)

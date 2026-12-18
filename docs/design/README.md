@@ -26,6 +26,7 @@ This folder holds the analysis and design for evolving this repository, today an
 | D18 | [API and plugin architecture](d18-api-and-plugins.md) | 18 |
 | D19 | [MVP scope and roadmap](d19-mvp-and-roadmap.md) | 19 |
 | D20 | [Technical challenges, risks and open research questions](d20-risks-and-research.md) | 20 |
+| D21 | [Screen API contracts](d21-screen-api-contracts.md) | API per proposed screen; planned endpoints answer 501 |
 | — | [Issues](ISSUES.md) | Bugs, mismatches, gaps and debt (`ISS-NNNN`) |
 | — | [TODO](../../TODO.md) | Planned work that is not a defect |
 
