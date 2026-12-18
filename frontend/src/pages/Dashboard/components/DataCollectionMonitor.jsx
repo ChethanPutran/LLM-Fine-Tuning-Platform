@@ -13,30 +13,31 @@ import {
   ErrorOutline, WarningAmber, InfoOutlined, Pause, PlayArrow, Stop,
 } from '@mui/icons-material';
 
+// Icons and colours per scraper kind and state; the labels come with the snapshot (kind_label, state_label).
 const KIND = {
-  web: { label: 'Web', icon: Language, color: '#0284c7' },
-  encyclopedia: { label: 'Encyclopedia', icon: Public, color: '#7c3aed' },
-  academic: { label: 'Academic', icon: School, color: '#b45309' },
-  book: { label: 'Book', icon: MenuBook, color: '#15803d' },
+  web: { icon: Language, color: '#0284c7' },
+  encyclopedia: { icon: Public, color: '#7c3aed' },
+  academic: { icon: School, color: '#b45309' },
+  book: { icon: MenuBook, color: '#15803d' },
 };
 
 const STATE = {
-  queued: { label: 'Queued', color: 'default' },
-  searching: { label: 'Searching', color: 'secondary' },
-  fetching: { label: 'Collecting', color: 'info' },
-  waiting: { label: 'Share filled', color: 'default' },
-  paused: { label: 'Paused', color: 'warning' },
-  done: { label: 'Done', color: 'success' },
-  stopped: { label: 'Stopped', color: 'warning' },
-  failed: { label: 'Failed', color: 'error' },
-  cancelled: { label: 'Cancelled', color: 'warning' },
+  queued: 'default',
+  searching: 'secondary',
+  fetching: 'info',
+  waiting: 'default',
+  paused: 'warning',
+  done: 'success',
+  stopped: 'warning',
+  failed: 'error',
+  cancelled: 'warning',
 };
 
 const RUN_STATE = {
-  running: { label: 'Running', color: 'info' },
-  completed: { label: 'Completed', color: 'success' },
-  failed: { label: 'Failed', color: 'error' },
-  cancelled: { label: 'Cancelled', color: 'warning' },
+  running: 'info',
+  completed: 'success',
+  failed: 'error',
+  cancelled: 'warning',
 };
 
 const ACTIVE = new Set(['searching', 'fetching']);
@@ -119,8 +120,8 @@ const ScraperRow = ({ scraper, onControl }) => {
         <Typography variant="subtitle2" sx={{ flexGrow: 1 }} noWrap>
           {scraper.name}
         </Typography>
-        <Chip label={kind.label} size="small" variant="outlined" sx={{ height: 20, fontSize: 11 }} />
-        <Chip label={state.label} size="small" color={state.color} sx={{ height: 20, fontSize: 11 }} />
+        <Chip label={scraper.kind_label || scraper.kind} size="small" variant="outlined" sx={{ height: 20, fontSize: 11 }} />
+        <Chip label={scraper.state_label || scraper.state} size="small" color={state} sx={{ height: 20, fontSize: 11 }} />
         {onControl && !FINISHED.has(scraper.state) && (
           <ControlButtons
             what={scraper.name}
@@ -197,8 +198,8 @@ export const DataCollectionMonitor = ({ snapshot, onClose, onControl }) => {
             </Typography>
           </Box>
           <Chip
-            label={running && snapshot.control === 'paused' ? 'Paused' : run.label}
-            color={running && snapshot.control === 'paused' ? 'warning' : run.color}
+            label={running && snapshot.control === 'paused' ? 'Paused' : (snapshot.state_label || snapshot.state)}
+            color={running && snapshot.control === 'paused' ? 'warning' : run}
             size="small"
           />
           {onControl && running && (
