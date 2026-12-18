@@ -11,6 +11,9 @@ Field schema (what the builder renders):
     key, label, type (text | number | select | multiselect | boolean | slider | artifact),
     options [{value, label, disabled?, note?}], default, min, max, step,
     required, placeholder, helperText, accept (artifact kinds), options_endpoint
+
+Stage schema: id, name, color, fields, advancedFields, produces [{kind, key, label}], and requires: the artifact kinds
+some earlier stage of the pipeline must produce before the builder lets this stage be added.
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ def _data_collection() -> dict[str, Any]:
         "name": "Data Collection",
         "color": "#2563eb",
         "produces": [{"kind": "raw_data", "key": "output_path", "label": "Raw Data"}],
+        "requires": [],
         "fields": [
             _field("topic", "Topic", "text", placeholder="e.g., machine learning", required=True),
             _field(
@@ -125,6 +129,7 @@ def _preprocessing() -> dict[str, Any]:
         "name": "Preprocessing",
         "color": "#7c3aed",
         "produces": [{"kind": "clean_data", "key": "output_path", "label": "Preprocessed Data"}],
+        "requires": ["raw_data"],
         "fields": [
             _field("input_path", "Input Data", "artifact", accept=["raw_data"], helperText=UPSTREAM_DATA),
             _field(
@@ -224,6 +229,7 @@ def _tokenization() -> dict[str, Any]:
         "name": "Tokenization",
         "color": "#0ea5e9",
         "produces": [{"kind": "tokenizer", "key": "output_path", "label": "Tokenizer"}],
+        "requires": ["clean_data"],
         "fields": [
             _field(
                 "tokenizer_type",
@@ -262,6 +268,7 @@ def _training() -> dict[str, Any]:
         "name": "Training",
         "color": "#ea580c",
         "produces": [{"kind": "model", "key": "model_path", "label": "Trained Model"}],
+        "requires": ["clean_data"],
         "fields": [
             _field(
                 "model_type",
@@ -439,6 +446,7 @@ def _finetuning() -> dict[str, Any]:
         "name": "Fine-tuning",
         "color": "#db2777",
         "produces": [{"kind": "finetuned_model", "key": "model_path", "label": "Fine-tuned Model"}],
+        "requires": ["model"],
         "fields": [
             _field(
                 "base_model",
@@ -485,6 +493,7 @@ def _evaluation() -> dict[str, Any]:
         "name": "Evaluation",
         "color": "#0f766e",
         "produces": [{"kind": "report", "key": "report_path", "label": "Evaluation Report"}],
+        "requires": [],
         "fields": [
             _field(
                 "model_path",
@@ -516,6 +525,7 @@ def _model_graph() -> dict[str, Any]:
         "name": "Model Graph",
         "color": "#0d9488",
         "produces": [{"kind": "model_graph", "key": "model_graph", "label": "Pinned Model Graph"}],
+        "requires": [],
         "fields": [
             _field(
                 "model_graph",
@@ -550,6 +560,7 @@ def _batch_inference() -> dict[str, Any]:
         "name": "Batch Inference",
         "color": "#7c3aed",
         "produces": [{"kind": "predictions", "key": "output_path", "label": "Predictions (JSONL)"}],
+        "requires": ["model"],
         "fields": [
             _field(
                 "model_path",
@@ -598,6 +609,7 @@ def _optimization() -> dict[str, Any]:
         "name": "Optimization",
         "color": "#f59e0b",
         "produces": [{"kind": "optimized_model", "key": "model_path", "label": "Optimized Model"}],
+        "requires": ["model"],
         "fields": [
             _field(
                 "input_model",
@@ -635,6 +647,7 @@ def _deployment() -> dict[str, Any]:
         "name": "Deployment",
         "color": "#10b981",
         "produces": [{"kind": "endpoint", "key": "endpoint", "label": "Serving Endpoint"}],
+        "requires": ["model"],
         "fields": [
             _field(
                 "model_path",

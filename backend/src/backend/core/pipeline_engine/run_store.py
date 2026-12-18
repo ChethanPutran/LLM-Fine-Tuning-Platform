@@ -139,6 +139,30 @@ def _relation(step_type: str, src_kind: str) -> str:
     return "derived_from"
 
 
+# Display names, served with the data so the UI holds no copy (CLAUDE.md: backend-driven UI).
+RELATION_LABELS = {
+    "trained_on": "trained on",
+    "derived_from": "derived from",
+    "deployed_from": "deployed from",
+    "evaluated_on": "evaluated on",
+    "predicted_with": "predicted with",
+}
+CATEGORY_LABELS = {
+    "data": "Datasets",
+    "tokenizer": "Tokenizers",
+    "model": "Models",
+    "checkpoint": "Checkpoints",
+    "predictions": "Predictions",
+    "report": "Reports",
+    "endpoint": "Endpoints",
+    "model_graph": "Graph packages",
+}
+
+
+def category_label(category: str) -> str:
+    return CATEGORY_LABELS.get(category, category.replace("_", " ").capitalize())
+
+
 _OUTPUT_KIND = {"model_path": "model", "report_path": "report", "endpoint": "endpoint", "model_graph": "model_graph"}
 
 
@@ -443,6 +467,7 @@ class RunStore:
                     "kind": art.kind,
                     # dataset, tokenizer, model, report, endpoint, predictions, model_graph: what the Artifacts tab groups by
                     "category": _output_kind(step.type, art.kind),
+                    "category_label": category_label(_output_kind(step.type, art.kind)),
                     "location": _location(art.uri),
                     "uri": art.uri,
                     "started_at": _iso(run.started_at),
@@ -517,6 +542,7 @@ class RunStore:
                             "src": edge.src_uri,
                             "dst": edge.dst_uri,
                             "relation": edge.relation,
+                            "relation_label": RELATION_LABELS.get(edge.relation, edge.relation.replace("_", " ")),
                             "execution_id": edge.execution_id,
                             "node_id": edge.node_id,
                             "step_name": step.name if step else edge.node_id,

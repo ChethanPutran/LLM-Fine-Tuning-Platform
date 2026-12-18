@@ -107,6 +107,7 @@ export function loadStageDefinitions({ force = false } = {}) {
         .filter((s) => STAGE_API[s.id])
         .map((s) => ({
           produces: [],
+          requires: [],
           ...s,
           fields: (s.fields || []).map(withOptionsUrl),
           advancedFields: (s.advancedFields || []).map(withOptionsUrl),

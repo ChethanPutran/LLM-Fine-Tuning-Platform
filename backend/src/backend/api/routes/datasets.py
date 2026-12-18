@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from backend.controllers.dataset_controller import DatasetController
 from backend.core.auth import current_project
-from backend.core.datasets.store import DatasetError, DatasetTooLargeError
+from backend.core.datasets.store import KIND_LABELS, DatasetError, DatasetTooLargeError
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 _controller: DatasetController | None = None
@@ -27,10 +27,16 @@ class Dataset(BaseModel):
     name: str = Field(..., description="Uploaded file name")
     path: str = Field(..., description="Server path to give a pipeline stage as its input")
     kind: Literal["table", "text", "image_folder", "folder", "file"]
+    kind_label: str = Field("", description="Display name of kind (filled in from kind)")
     size_bytes: int
     files: int
     created_at: float
     project_id: str = Field("default", description="The project the dataset belongs to")
+
+    @model_validator(mode="after")
+    def _fill_kind_label(self) -> Dataset:
+        self.kind_label = KIND_LABELS[self.kind]
+        return self
 
 
 @router.post("/upload", response_model=Dataset, status_code=201)

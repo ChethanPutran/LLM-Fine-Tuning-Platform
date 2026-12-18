@@ -8,14 +8,6 @@ import {
 } from '@mui/material';
 import { apiService } from '../../../services/api';
 
-const RELATION_LABEL = {
-  trained_on: 'trained on',
-  derived_from: 'derived from',
-  deployed_from: 'deployed from',
-  evaluated_on: 'evaluated on',
-  predicted_with: 'predicted with',
-};
-
 const errText = (err) =>
   (typeof err?.detail === 'string' && err.detail) || err?.message || 'Request failed';
 
@@ -59,7 +51,7 @@ const EdgeList = ({ title, rows, kinds, onNavigate, empty }) => (
             </Link>
           </Stack>
           <Typography variant="caption" color="text.secondary" display="block">
-            {edge.dst} {RELATION_LABEL[edge.relation] || edge.relation} {edge.src}
+            {edge.dst} {edge.relation_label || edge.relation} {edge.src}
             {' · '}{edge.step_name} in {edge.pipeline_name}
           </Typography>
         </Box>
