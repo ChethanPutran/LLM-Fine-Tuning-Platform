@@ -45,7 +45,7 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 |---|---|---|
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
 | Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
-| Upload local datasets | Partial | `POST /preprocessing/upload` exists; there is no upload screen |
+| Upload local datasets | Done | Datasets screen: upload by button or drop (files, or a ZIP such as an image folder), list, and a preview of the files and first records (`/datasets`, `GET /datasets/{id}/details`) |
 | Import from public repositories | Missing | No Hugging Face Hub, Kaggle or other importer |
 | Connect external storage | Missing | No S3, GCS or Azure Blob |
 | Synthetic data generation | Missing | |

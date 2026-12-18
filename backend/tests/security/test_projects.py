@@ -131,6 +131,8 @@ def test_project_roles_scope_graphs_and_datasets(admin_token: str) -> None:
         assert project["role"] == "admin"
         assert client.post("/api/v1/projects", json={"name": "Vision"}, headers=_h(dana)).status_code == 400
         assert [p["id"] for p in client.get("/api/v1/projects", headers=_h(vic)).json()] == ["default"]
+        templates = client.get("/api/v1/projects/templates", headers=_h(vic)).json()  # any signed-in role
+        assert templates[0]["id"] == "empty"
         assert {p["id"] for p in client.get("/api/v1/projects", headers=admin).json()} == {"default", pid}
 
         # Outsiders cannot act in the project; members act with their project role.
@@ -170,6 +172,7 @@ def test_project_roles_scope_graphs_and_datasets(admin_token: str) -> None:
         assert uploaded["project_id"] == pid
         assert client.get("/api/v1/datasets", headers=admin).json() == []
         assert [d["id"] for d in client.get("/api/v1/datasets", headers=_h(dana, pid)).json()] == [uploaded["id"]]
+        assert client.get(f"/api/v1/datasets/{uploaded['id']}/details", headers=admin).status_code == 404
         assert client.delete(f"/api/v1/datasets/{uploaded['id']}", headers=admin).status_code == 404
 
         # A project keeps an admin; the default project's roles are the platform roles.

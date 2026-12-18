@@ -1,8 +1,8 @@
-"""Dataset uploads: POST /datasets/upload, GET /datasets, DELETE /datasets/{id}."""
+"""Dataset uploads: POST /datasets/upload, GET /datasets, GET /datasets/{id}/details, DELETE /datasets/{id}."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -53,6 +53,17 @@ async def list_datasets(
 ) -> list[Dataset]:
     """The current project's datasets (``X-Project-Id``), newest first."""
     return [Dataset(**m) for m in await controller.list(current_project(request))]
+
+
+@router.get("/{dataset_id}/details")
+async def dataset_details(
+    dataset_id: str, request: Request, controller: DatasetController = Depends(get_dataset_controller)
+) -> dict[str, Any]:
+    """A dataset of the current project with its files and the first records of a text file."""
+    try:
+        return await controller.details(dataset_id, current_project(request))
+    except DatasetError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.delete("/{dataset_id}", status_code=204)

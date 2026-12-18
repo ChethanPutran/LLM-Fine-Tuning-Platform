@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from backend.core import auth
 from backend.core.identity import IdentityError, Principal, Role, get_identity_store
+from backend.core.project_templates import PROJECT_TEMPLATES, ProjectTemplate
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,12 @@ async def _require_project_role(principal: Principal, project_id: str, needed: R
 async def list_projects(principal: Principal = Depends(auth.current_principal)) -> list[dict[str, Any]]:
     """The projects the caller can open, each with the role they have there."""
     return await get_identity_store().projects_for(principal)
+
+
+@router.get("/templates", response_model=list[ProjectTemplate])
+async def list_project_templates(principal: Principal = Depends(auth.current_principal)) -> list[ProjectTemplate]:
+    """Ways to start a new project: where it opens and which builder stage it starts with."""
+    return PROJECT_TEMPLATES
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

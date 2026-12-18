@@ -15,6 +15,7 @@ import {
 } from '@mui/icons-material';
 import { apiService } from '../../../services/api';
 import { LineageDialog } from './LineageDialog';
+import { FileDetails } from '../../../components/ui';
 import { formatTime } from '../../../utils/format';
 
 // Display names for the artifact categories the backend reports; unknown ones show as they come.
@@ -44,19 +45,6 @@ const displayName = (uri) => {
   const parts = uri.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
   return parts.slice(-2).join('/') || uri;
 };
-
-const formatBytes = (n) => {
-  if (n == null) return '';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = n;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-};
-
 
 const errorMessage = async (err) => {
   const data = err?.response?.data ?? err;
@@ -99,47 +87,7 @@ const ArtifactDetails = ({ artifact, onClose }) => {
       </Typography>
       {loading && <CircularProgress size={24} />}
       {error && <Alert severity="warning">{error}</Alert>}
-      {details && !details.exists && <Alert severity="warning">The files are no longer on disk.</Alert>}
-      {details?.exists && (
-        <>
-          <Typography variant="subtitle2">
-            {details.is_dir ? `${details.file_count} ${details.file_count === 1 ? 'file' : 'files'}, ` : ''}{formatBytes(details.size_bytes)}
-          </Typography>
-          {details.preview && (
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2">First records of {details.preview.file}</Typography>
-              <Box
-                component="pre"
-                sx={{
-                  bgcolor: 'action.hover', p: 1, borderRadius: 1, fontSize: 12, overflowX: 'auto',
-                  whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 260,
-                }}
-              >
-                {details.preview.lines.join('\n')}
-                {details.preview.truncated ? '\n…' : ''}
-              </Box>
-            </Box>
-          )}
-          {details.is_dir && details.files.length > 0 && (
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2">Files</Typography>
-              <Table size="small">
-                <TableBody>
-                  {details.files.map((f) => (
-                    <TableRow key={f.path}>
-                      <TableCell sx={{ wordBreak: 'break-all' }}>{f.path}</TableCell>
-                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatBytes(f.size_bytes)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {details.files_truncated && (
-                <Typography variant="caption" color="text.secondary">Only the first {details.files.length} files are listed.</Typography>
-              )}
-            </Box>
-          )}
-        </>
-      )}
+      {details && <FileDetails details={details} />}
       <Box sx={{ mt: 2 }}>
         <Button onClick={onClose}>Close</Button>
       </Box>

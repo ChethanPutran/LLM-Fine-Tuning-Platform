@@ -113,8 +113,11 @@ Rules:
   Artifacts name overflow fixed. Branch `feat/ui-shared-components`.
 - [x] UI redesign phase 2b (Runs): step timeline on the run detail; steps report `started_at` / `ended_at`. Branch
   `feat/runs-step-timeline`. (Training curves per step were already there: `TrainingCharts`.)
-- [ ] UI redesign phase 2c: Projects home (templates, recent list), Datasets (list + preview), Settings as a preferences
-  window.
+- [x] UI redesign phase 2c: Datasets as a list with a preview of the selected dataset (files, first records), upload in
+  the toolbar and by drop; Settings as a preferences window (section list, actions in the toolbar, `?section=`). Shared
+  `formatBytes`, `FileDetails` and `SourceListRow`. Branch `feat/ui-datasets-settings-projects`.
+- [x] UI redesign phase 2d: Projects home with "Start a project" templates from `GET /projects/templates` and a Recent
+  table. Same branch.
 - [ ] UI redesign phase 3: Pipeline Canvas and Model Studio in the new layout (actions in the toolbar, inspector panel).
 - [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
   report, lineage, compute, batch inference, export).

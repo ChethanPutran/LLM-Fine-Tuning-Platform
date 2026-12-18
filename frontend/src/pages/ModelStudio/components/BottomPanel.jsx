@@ -22,7 +22,7 @@ import {
   PlayArrow,
   WarningAmber,
 } from '@mui/icons-material';
-import { formatBytes } from '../format.js';
+import { formatBytes } from '../../../utils/format';
 
 const icons = {
   error: <ErrorOutline fontSize="small" color="error" />,

@@ -1,19 +1,21 @@
-import { Card, CardContent, Box, Typography, Avatar, Divider } from '@mui/material';
+// A group of settings: a shared Panel with the group's title (icon kept small, in the title row).
+import { Box, Typography } from '@mui/material';
+import { Panel } from '../../../components/ui';
 
 export const SettingCard = ({ title, icon, description, children }) => (
-  <Card sx={{ mb: 3 }}>
-    <CardContent>
-      <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-        <Avatar sx={{ bgcolor: 'primary.main', mr: 2 }}>{icon}</Avatar>
-        <Box>
-          <Typography variant="h6">{title}</Typography>
-          {description && (
-            <Typography variant="caption" color="text.secondary">{description}</Typography>
-          )}
-        </Box>
+  <Panel
+    sx={{ mb: 2 }}
+    title={(
+      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, '& svg': { fontSize: 16, color: 'primary.main' } }}>
+        {icon}
+        {title}
       </Box>
-      <Divider sx={{ mb: 2 }} />
-      {children}
-    </CardContent>
-  </Card>
+    )}
+    bodySx={{ pt: 1 }}
+  >
+    {description && (
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0, mb: 1.5 }}>{description}</Typography>
+    )}
+    {children}
+  </Panel>
 );

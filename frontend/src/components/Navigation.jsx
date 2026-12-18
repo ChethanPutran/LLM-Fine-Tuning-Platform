@@ -3,7 +3,7 @@
 // Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
 import React, { useState } from 'react';
 import {
-  AppBar, Toolbar, Typography, Drawer, List, ListItemButton, ListItemIcon, ListItemText, IconButton, Box,
+  AppBar, Toolbar, Typography, Drawer, List, IconButton, Box,
   Tooltip, useTheme, useMediaQuery,
 } from '@mui/material';
 import {
@@ -26,7 +26,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
 import { isProjectChosen } from '../services/project.js';
 import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
-import { ToolbarSlotContext } from './ui';
+import { SourceListRow, ToolbarSlotContext } from './ui';
 
 export const SIDEBAR_WIDTH = 232;
 export const TOOLBAR_HEIGHT = 52;
@@ -44,28 +44,6 @@ const ICONS = {
   access: AccessIcon,
   settings: SettingsIcon,
 };
-
-function SidebarRow({ item, active, onOpen }) {
-  const Icon = ICONS[item.icon];
-  return (
-    <ListItemButton
-      selected={active}
-      onClick={() => onOpen(item)}
-      aria-current={active ? 'page' : undefined}
-      sx={{
-        height: 28,
-        px: 1.25,
-        mb: '1px',
-        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
-      }}
-    >
-      <ListItemIcon sx={{ minWidth: 26, color: active ? 'inherit' : 'primary.main' }}>
-        <Icon sx={{ fontSize: 16 }} />
-      </ListItemIcon>
-      <ListItemText primary={item.label} slotProps={{ primary: { fontSize: 13, noWrap: true } }} />
-    </ListItemButton>
-  );
-}
 
 const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -108,7 +86,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               </Typography>
             )}
             {section.items.map((item) => (
-              <SidebarRow key={item.id} item={item} active={item.id === activeId} onOpen={open} />
+              <SourceListRow key={item.id} icon={ICONS[item.icon]} label={item.label} active={item.id === activeId} onClick={() => open(item)} />
             ))}
           </List>
         ))
@@ -120,7 +98,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
       <Box sx={{ flexGrow: 1 }} />
       <List dense disablePadding aria-label="Workspace">
         {FOOTER_ITEMS.map((item) => (
-          <SidebarRow key={item.id} item={item} active={item.id === activeId} onOpen={open} />
+          <SourceListRow key={item.id} icon={ICONS[item.icon]} label={item.label} active={item.id === activeId} onClick={() => open(item)} />
         ))}
       </List>
     </Box>
