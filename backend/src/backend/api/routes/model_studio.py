@@ -8,13 +8,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.auth import current_project
+from backend.api.planned.studio import GraphDiff, GraphRun
+from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
+from backend.core.auth import current_principal, current_project
 from backend.core.model_studio.codegen import CodegenError
 from backend.core.model_studio.config import GraphTarget
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
+from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +26,22 @@ _controller = ModelStudioController()
 
 def get_model_studio_controller() -> ModelStudioController:
     return _controller
+
+
+def get_run_store() -> RunStore:
+    """The run history (GET /model-graphs/{id}/runs); 503 when it did not start."""
+    from backend.dependencies.controller import get_orchestrator
+
+    store = get_orchestrator().run_store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Run history is not available (the run store did not start)")
+    return store
+
+
+def _author(request: Request) -> dict[str, str]:
+    """Who saves a revision, as the revision history shows it."""
+    principal = current_principal(request)
+    return {"id": principal.user_id or principal.subject, "name": principal.name}
 
 
 async def _graph_in_project(request: Request) -> None:
@@ -115,7 +133,7 @@ async def create_graph(
     http_request: Request,
     controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> dict[str, Any]:
-    return await controller.create_graph(request.package, current_project(http_request))
+    return await controller.create_graph(request.package, current_project(http_request), _author(http_request))
 
 
 @graphs_router.get("/{graph_id}")
@@ -130,10 +148,13 @@ async def get_graph(
 
 @graphs_router.put("/{graph_id}")
 async def save_graph(
-    graph_id: str, request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+    graph_id: str,
+    request: PackageRequest,
+    http_request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> dict[str, Any]:
     try:
-        return await controller.save_graph(graph_id, request.package)
+        return await controller.save_graph(graph_id, request.package, _author(http_request))
     except GraphNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -165,6 +186,35 @@ async def get_revision(
 ) -> dict[str, Any]:
     try:
         return await controller.revision(graph_id, revision)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/diff", response_model=GraphDiff)
+async def diff_revisions(
+    graph_id: str,
+    base: str = Query(..., description="revision hash"),
+    head: str = Query(WORKING_COPY, description="revision hash, or 'working' for the working copy"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Structural diff between two revisions (nodes by uid, settings, edges, size deltas); the GraphDiff screen."""
+    try:
+        return await controller.diff(graph_id, base, head)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/runs", response_model=list[GraphRun])
+async def graph_runs(
+    graph_id: str,
+    request: Request,
+    revision: str | None = Query(None, description="one revision hash; all when omitted"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+    run_store: RunStore = Depends(get_run_store),
+) -> list[dict[str, Any]]:
+    """Pipeline runs of this project that trained a revision of this graph, newest first, with headline metrics."""
+    try:
+        return await controller.runs(graph_id, run_store, current_project(request), revision)
     except GraphNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

@@ -650,9 +650,15 @@ Compare two revisions of a graph (merged or side by side), list changed settings
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /model-graphs/{graph_id}/revisions` | EXTEND existing response: revision number and author | ModelGraphStore.save records author (principal user id/name, null without auth) in meta.revisions; number = 1-based position in history (existing entries numbered on read). |
+| `GET /model-graphs/{graph_id}/revisions` | EXTEND existing response: revision number and author (implemented) | ModelGraphStore.save records author (principal user id/name; the local user without auth) in meta.revisions; number = 1-based position in history (existing entries numbered on read). Revisions saved before this have no author. |
 
-**New (planned)**
+**New (implemented)**: served by `api/routes/model_studio.py`; diff in `core/model_studio/diff.py`, runs in
+`core/model_studio/graph_runs.py` over `RunStore.runs_with_step`. As built: `head` defaults to `working`, which is the
+latest revision (the store's working copy always equals it; only the layout may differ and the layout is not diffed);
+`DiffNode.position` is null (the screen lays the merged graph out itself); size estimates are null when the two
+revisions use different example batches. Runs come from training steps whose settings name the graph (`graph_artifact`,
+or `model_graph` + `graph_revision`, which the training handler now records); metrics are the last value of each metric
+the training step reported; `name` is `Run #<run number>`; `recipe_hash` leaves out the graph and output fields.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

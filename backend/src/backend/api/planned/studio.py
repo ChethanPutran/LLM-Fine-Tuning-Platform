@@ -1402,35 +1402,6 @@ planned(
     response=GraphComment,
     request=GraphCommentPatch,
 )
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/diff",
-    screen="GraphDiff",
-    summary="Structural diff between two revisions (nodes by uid, settings, edges, size deltas)",
-    response=GraphDiff,
-    query={"base": "str - revision hash", "head": "str - revision hash, or 'working' for the working copy"},
-)
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/runs",
-    screen="GraphDiff",
-    summary="Pipeline runs that trained a revision of this graph, with headline metrics",
-    response=list[GraphRun],
-    query={"revision": "str | None - one revision hash; all when omitted"},
-    example=[
-        {
-            **GraphRun.EXAMPLE,
-            "execution_id": "2b7c1e90-4d3f-4a8e-b6c2-9f0e1d2a3b4c",
-            "name": "Run #9",
-            "revision": "sha256:0be2...",
-            "started_at": "2026-12-09T12:00:00Z",
-            "metrics": {"val_acc": 0.890},
-        },
-        GraphRun.EXAMPLE,
-    ],
-)
 # The conversation of the Assistant design: a goal, the drafted pipeline (two steps accepted, one with a problem), a
 # question about the red step and the proposed fix.
 ASSISTANT_CONVERSATION_EXAMPLE: dict[str, Any] = {

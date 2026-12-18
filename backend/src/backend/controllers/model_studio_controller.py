@@ -10,16 +10,21 @@ from backend.core.config import settings
 from backend.core.model_studio.codegen import CodegenError, generate
 from backend.core.model_studio.components import catalog
 from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
+from backend.core.model_studio.diff import diff_packages
 from backend.core.model_studio.dryrun import dry_run
 from backend.core.model_studio.export import export_project
+from backend.core.model_studio.graph_runs import TRAINING_STEP_TYPE, graph_runs
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
 from backend.core.model_studio.templates import TemplateChoice, get_template, listed, ranked
 from backend.core.model_studio.validator import analyze, report
+from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
+
+WORKING_COPY = "working"  # the GraphDiff head that means the saved working copy
 
 
 class ModelStudioController:
@@ -105,8 +110,10 @@ class ModelStudioController:
     async def list_graphs(self, project_id: str | None = None) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self.store.list, project_id)
 
-    async def create_graph(self, package: ModelPackage, project_id: str = DEFAULT_PROJECT) -> dict[str, Any]:
-        return await asyncio.to_thread(self.store.create, package, project_id)
+    async def create_graph(
+        self, package: ModelPackage, project_id: str = DEFAULT_PROJECT, author: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.create, package, project_id, author)
 
     async def graph_project(self, graph_id: str) -> str:
         return await asyncio.to_thread(self.store.project, graph_id)
@@ -114,8 +121,10 @@ class ModelStudioController:
     async def get_graph(self, graph_id: str) -> dict[str, Any]:
         return await asyncio.to_thread(self.store.get, graph_id)
 
-    async def save_graph(self, graph_id: str, package: ModelPackage) -> dict[str, Any]:
-        return await asyncio.to_thread(self.store.save, graph_id, package)
+    async def save_graph(
+        self, graph_id: str, package: ModelPackage, author: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.save, graph_id, package, author)
 
     async def delete_graph(self, graph_id: str) -> None:
         await asyncio.to_thread(self.store.delete, graph_id)
@@ -125,6 +134,29 @@ class ModelStudioController:
 
     async def revision(self, graph_id: str, digest: str) -> dict[str, Any]:
         return await asyncio.to_thread(self.store.revision, graph_id, digest)
+
+    def _diff_sync(self, graph_id: str, base: str, head: str) -> dict[str, Any]:
+        if head == WORKING_COPY:
+            # The saved working copy is always the latest revision (only the layout may differ, which is not diffed).
+            head = self.store.get(graph_id)["revision"]
+        packages, entries = [], []
+        for digest in (base, head):
+            packages.append(ModelPackage.model_validate(self.store.revision(graph_id, digest)))
+            entry = self.store.revision_entry(graph_id, digest)
+            entries.append({k: entry.get(k) for k in ("hash", "number", "created_at", "parent", "author")})
+        return {"base": entries[0], "head": entries[1], **diff_packages(packages[0], packages[1])}
+
+    async def diff(self, graph_id: str, base: str, head: str = WORKING_COPY) -> dict[str, Any]:
+        """Structural diff between two revisions (``head`` may be the working copy)."""
+        return await asyncio.to_thread(self._diff_sync, graph_id, base, head)
+
+    async def runs(
+        self, graph_id: str, run_store: RunStore, project_id: str, revision: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Stored runs of the project whose training step trained this graph (one revision, or all)."""
+        await self.graph_project(graph_id)  # an unknown graph is a 404, not an empty list
+        snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
+        return graph_runs(snapshots, graph_id, revision)
 
     async def revision_code(self, graph_id: str, digest: str | None) -> dict[str, Any]:
         if digest:

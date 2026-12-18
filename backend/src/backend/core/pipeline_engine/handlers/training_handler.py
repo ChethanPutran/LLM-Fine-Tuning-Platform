@@ -111,8 +111,13 @@ class TrainingHandler(BaseHandler[TrainingJob]):
         if not c.model_graph:
             raise ValueError("Choose a Model Studio graph to train (model_graph), or connect a Model Graph step")
         store = ModelGraphStore(Path(settings.MODEL_STORAGE_PATH) / "graphs")
-        package = (store.revision(c.model_graph, c.graph_revision) if c.graph_revision
-                   else store.get(c.model_graph)["package"])
+        if c.graph_revision:
+            package = store.revision(c.model_graph, c.graph_revision)
+        else:
+            # The saved working copy is always the latest revision; record its hash so the run names what it trained
+            # (GET /model-graphs/{id}/runs).
+            saved = store.get(c.model_graph)
+            package, c.graph_revision = saved["package"], saved["revision"]
         out_dir = (Path(c.output_model_path) if c.output_model_path
                    else Path(settings.MODEL_STORAGE_PATH) / "training" / str(job.job_id)).resolve()
         params = GraphTrainingParams(
