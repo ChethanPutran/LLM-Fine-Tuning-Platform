@@ -1,10 +1,12 @@
-# app/controllers/base_controller.py
+"""Shared controller logic: register, execute, inspect and remove orchestrator jobs."""
 
-from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
-from uuid import UUID
 import logging
-from backend.common.job_models import BaseJob, JobPriority, JobStatus
+from abc import ABC, abstractmethod
+from typing import Any
+from uuid import UUID
+
+from backend.common.enums import JobPriority
+from backend.common.job_models import BaseJob
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
@@ -13,12 +15,14 @@ logger = logging.getLogger(__name__)
 class BaseController(ABC):
     """Base controller with common functionality"""
     
-    def __init__(self, orchestrator:PipelineOrchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         self.orchestrator = orchestrator
     
-    async def register(self, job, metadata, auto_execute=True,message=None) -> Dict[str, Any]:
+    async def register(
+        self, job: BaseJob, metadata: dict[str, Any], auto_execute: bool = True, message: str | None = None
+    ) -> dict[str, Any]:
         """Register controller routes - to be implemented by subclasses if needed"""
-        res = {
+        res: dict[str, Any] = {
                 "job_id": str(job.job_id),
                 "status": "created",
                 "message": message
@@ -37,7 +41,7 @@ class BaseController(ABC):
         return res
     
     @abstractmethod
-    async def add_job(self, **kwargs) -> Dict[str, Any]:
+    async def add_job(self, **kwargs: Any) -> dict[str, Any]:
         """
         Add a new job
         
@@ -49,12 +53,12 @@ class BaseController(ABC):
         """
         pass
     
-    def _get_job(self, job_id: UUID) -> Optional[BaseJob]:
+    def _get_job(self, job_id: UUID) -> BaseJob | None:
         """Get a job by ID"""
         return self.orchestrator.get_job(job_id)
     
 
-    async def execute_job(self, job_id: str) -> Dict[str, Any]:
+    async def execute_job(self, job_id: str) -> dict[str, Any]:
         """
         Execute a registered job.
         Returns a payload that satisfies ExecutionStatusResponse.
@@ -100,7 +104,7 @@ class BaseController(ABC):
             "message": "Job execution started successfully",
         }
 
-    async def execute_pipeline(self, user_id: str, priority: JobPriority) -> Dict[str, Any]:
+    async def execute_pipeline(self, user_id: str, priority: JobPriority) -> dict[str, Any]:
         """
         Execute a pipeline with given configuration
         
@@ -132,7 +136,7 @@ class BaseController(ABC):
             logger.error(f"Failed to execute pipeline: {e}")
             return {"error": "Failed to execute pipeline"}
         
-    async def get_job_status(self, job_id: str) -> Optional[Dict[str, Any]]:
+    async def get_job_status(self, job_id: str) -> dict[str, Any] | None:
         """
         Get status of a data collection job
         
@@ -164,14 +168,14 @@ class BaseController(ABC):
                 "execution_details": execution_status
             }
             
-        except ValueError as e:
+        except ValueError:
             logger.error(f"Invalid job ID: {job_id}")
             return None
         except Exception as e:
             logger.error(f"Failed to get job status: {e}")
             return None
 
-    async def get_execution_status(self, execution_id: str) -> Dict[str, Any]:
+    async def get_execution_status(self, execution_id: str) -> dict[str, Any]:
         """
         Get status of a specific execution
         
@@ -187,14 +191,14 @@ class BaseController(ABC):
             if not status:
                 return {"error": "Execution not found"}
             return status
-        except ValueError as e:
+        except ValueError:
             logger.error(f"Invalid execution ID: {execution_id}")
             return {"error": "Invalid execution ID"}
         except Exception as e:
             logger.error(f"Failed to get execution status: {e}")
             return {"error": "Failed to get execution status"}
         
-    async def cancel_execution(self, execution_id: str) -> Dict[str, Any]:
+    async def cancel_execution(self, execution_id: str) -> dict[str, Any]:
         """
         Cancel a running execution
         
@@ -218,7 +222,7 @@ class BaseController(ABC):
                 "error": "Failed to cancel execution"
             }
         
-    async def remove_job(self, job_id: str) -> Dict[str, Any]:
+    async def remove_job(self, job_id: str) -> dict[str, Any]:
         """
         Remove a running data collection job
         
@@ -239,7 +243,7 @@ class BaseController(ABC):
                 "job_type": job.job_type.value if job else "unknown"
 
             }
-        except Exception as e:
+        except Exception:
             logger.error(f"Invalid job ID: {job_id}")
             return {
                 "error": "Invalid job ID"   
@@ -259,12 +263,12 @@ class BaseController(ABC):
 
     async def list_jobs(
         self,
-        status: Optional[str] = None,
+        status: str | None = None,
         limit: int = 50,
         offset: int = 0,
-        user_id: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+        user_id: str | None = None,
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """
         List data collection jobs with filters
         
@@ -288,7 +292,7 @@ class BaseController(ABC):
             offset=offset
         )
     
-        jobs_list:List[BaseJob] = orchestrator_jobs.get("jobs", [])
+        jobs_list:list[BaseJob] = orchestrator_jobs.get("jobs", [])
         
         # Sort by creation time (newest first)
         jobs_list.sort(key=lambda x: x.created_at, reverse=True)
@@ -308,7 +312,7 @@ class BaseController(ABC):
             "tags": []
         }
     
-    async def get_statistics(self, user_id: Optional[str] = None) -> Dict[str, Any]:
+    async def get_statistics(self, user_id: str | None = None) -> dict[str, Any]:
         """
         Get statistics about data collection jobs
         
@@ -324,7 +328,7 @@ class BaseController(ABC):
         )
         return orchestrator_jobs
     
-    def _update_job(self, job_id: UUID, **kwargs):
+    def _update_job(self, job_id: UUID, **kwargs: Any) -> bool:
         """Update job attributes"""
         status = self.orchestrator.update_job(job_id, **kwargs)
         if status:

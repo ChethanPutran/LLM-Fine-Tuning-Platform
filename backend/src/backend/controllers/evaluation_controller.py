@@ -1,4 +1,4 @@
-# backend/controllers/evaluation_controller.py
+"""Evaluation jobs: request → job → orchestrator."""
 
 import logging
 from typing import Any
@@ -21,7 +21,7 @@ class EvaluationController(BaseController):
         user_id: str | None = None,
         tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs,
+        **kwargs: Any,
     ) -> dict[str, Any]:
         job = JobFactory.create_evaluation_job(evaluation_config=config, **kwargs)
         metadata = JobFactory.create_job_metadata(

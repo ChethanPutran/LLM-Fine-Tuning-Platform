@@ -9,19 +9,7 @@
   "BLE001": 9
  },
  "backend/src/backend/common/enums.py": {
-  "D100": 1,
-  "I001": 1,
   "UP042": 5
- },
- "backend/src/backend/common/job_models.py": {
-  "ANN003": 9,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 12,
-  "UP017": 1,
-  "UP035": 2,
-  "UP045": 12
  },
  "backend/src/backend/config/config_provider.py": {
   "D100": 1,
@@ -29,129 +17,16 @@
   "RUF022": 1
  },
  "backend/src/backend/controllers/base_controller.py": {
-  "ANN001": 4,
-  "ANN003": 3,
-  "ANN202": 1,
-  "ANN204": 1,
-  "BLE001": 5,
-  "D100": 1,
-  "F401": 1,
-  "F841": 3,
-  "I001": 1,
-  "UP006": 11,
-  "UP035": 2,
-  "UP045": 5
- },
- "backend/src/backend/controllers/data_collection_controller.py": {
-  "ANN001": 1,
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F541": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 2
- },
- "backend/src/backend/controllers/deployment_controller.py": {
-  "ANN001": 1,
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F541": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 2
- },
- "backend/src/backend/controllers/evaluation_controller.py": {
-  "ANN003": 1,
-  "D100": 1
+  "BLE001": 5
  },
  "backend/src/backend/controllers/general_controller.py": {
-  "ANN001": 1,
-  "ANN201": 6,
-  "ANN204": 1,
-  "BLE001": 2,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/controllers/optimization_controller.py": {
-  "ANN001": 1,
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 4,
-  "F541": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 2
+  "BLE001": 2
  },
  "backend/src/backend/controllers/pipeline_controller.py": {
-  "ANN001": 2,
-  "ANN003": 1,
-  "ANN202": 2,
-  "ANN204": 1,
-  "BLE001": 1,
-  "D100": 1,
-  "F401": 7,
-  "F541": 2,
-  "I001": 1,
-  "UP006": 13,
-  "UP035": 2,
-  "UP045": 5
- },
- "backend/src/backend/controllers/preprocessing_controller.py": {
-  "ANN001": 1,
-  "ANN003": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "F811": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 2
+  "BLE001": 1
  },
  "backend/src/backend/controllers/settings_controller.py": {
-  "ANN001": 1,
-  "ANN202": 5,
-  "ANN204": 1,
-  "BLE001": 2,
-  "D100": 1,
-  "E722": 1,
-  "F401": 6,
-  "I001": 2,
-  "UP006": 17,
-  "UP015": 4,
-  "UP017": 4,
-  "UP035": 2
- },
- "backend/src/backend/controllers/tokenization_controller.py": {
-  "ANN001": 1,
-  "ANN003": 1,
-  "ANN204": 1,
-  "B904": 2,
-  "BLE001": 2,
-  "D100": 1,
-  "I001": 1,
-  "PLR2004": 2,
-  "UP006": 5,
-  "UP035": 2,
-  "UP045": 3
- },
- "backend/src/backend/controllers/training_controller.py": {
-  "ANN001": 1,
-  "ANN003": 2,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 6,
-  "UP035": 2,
-  "UP045": 6
+  "BLE001": 2
  },
  "backend/src/backend/core/config.py": {
   "D100": 1,

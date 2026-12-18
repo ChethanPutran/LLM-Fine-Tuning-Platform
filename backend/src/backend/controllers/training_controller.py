@@ -1,14 +1,14 @@
-# app/controllers/training_controller.py
+"""Training and fine-tuning jobs: request → job → orchestrator."""
 
-from typing import Dict, Any, Optional, List
-from uuid import UUID
 import logging
+from typing import Any
+from uuid import UUID
 
-from backend.common.job_models import  JobFactory
+from backend.common.enums import NodeType
+from backend.common.job_models import JobFactory
+from backend.config.config_provider import DatasetConfig, FinetuningConfig, ModelConfig, TrainingConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.models import NodeType
-from backend.api.websocket import manager
-from backend.common.job_models import TrainingConfig, ModelConfig, DatasetConfig, FinetuningConfig
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class TrainingController(BaseController):
     """Controller for training and fine-tuning operations"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
 
     async def add_job(
@@ -25,11 +25,11 @@ class TrainingController(BaseController):
         model_config: ModelConfig,
         dataset_config: DatasetConfig,
         config: TrainingConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """Start a training job"""
         
         try:
@@ -61,11 +61,11 @@ class TrainingController(BaseController):
         base_model_config: ModelConfig,
         dataset_config: DatasetConfig,
         config: FinetuningConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
             auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """Start a fine-tuning job"""
         
         try:
@@ -95,7 +95,7 @@ class TrainingController(BaseController):
             logger.error(f"Failed to start fine-tuning job: {e}")
             raise
 
-    async def get_job_metrics(self, job_id: str) -> Optional[Dict[str, Any]]:
+    async def get_job_metrics(self, job_id: str) -> dict[str, Any] | None:
         """Get training job metrics"""
         try:
             job_uuid = UUID(job_id)
@@ -111,7 +111,7 @@ class TrainingController(BaseController):
         except ValueError:
             return None
     
-    async def get_job_logs(self, job_id: str) -> Optional[List[str]]:
+    async def get_job_logs(self, job_id: str) -> list[str] | None:
         """Get training job logs"""
         try:
             job_uuid = UUID(job_id)

@@ -1,5 +1,7 @@
+"""Enums shared across the backend: node, job and execution states and types."""
 
 from enum import Enum
+
 
 class JobPriority(Enum):
     """Job priority levels"""

@@ -1,32 +1,32 @@
-# backend/common/job_models.py
+"""Job models (one per job type) and JobFactory, which builds jobs and their metadata."""
 
-from enum import Enum
-from datetime import datetime, timezone
-from typing import Dict, Any, Optional, List
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
+
 from pydantic import BaseModel, Field
 
-from .enums import NodeType, JobType, JobStatus, JobPriority
 from ..config.config_provider import (
-    PipelineConfig,
     DataCollectionConfig,
+    DatasetConfig,
+    DeploymentConfig,
+    EvaluationConfig,
+    FinetuningConfig,
+    ModelConfig,
+    OptimizationConfig,
+    PipelineConfig,
     PreprocessingConfig,
     TokenizationConfig,
     TrainingConfig,
-    FinetuningConfig,
-    OptimizationConfig,
-    DeploymentConfig,
-    EvaluationConfig,
-    ModelConfig,
-    DatasetConfig,
 )
 from ..core.inference.config import BatchInferenceConfig
 from ..core.model_studio.config import ModelGraphStageConfig
+from .enums import JobPriority, JobStatus, JobType, NodeType
 
 
 def _utcnow() -> datetime:
     """Single source of truth for timestamps. Always aware, always UTC."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -45,29 +45,29 @@ class BaseJob(BaseModel):
     # All timestamps are aware UTC — consistent across naive/aware callers
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
-    started_at: Optional[datetime] = Field(None)
-    completed_at: Optional[datetime] = Field(None)
+    started_at: datetime | None = Field(None)
+    completed_at: datetime | None = Field(None)
 
     # Identity / linkage
-    execution_id: Optional[UUID] = Field(None)
-    pipeline_id: Optional[UUID] = Field(None)
-    node_id: Optional[str] = Field(None)
-    user_id: Optional[str] = Field(None)
+    execution_id: UUID | None = Field(None)
+    pipeline_id: UUID | None = Field(None)
+    node_id: str | None = Field(None)
+    user_id: str | None = Field(None)
 
     # Result & error
-    result: Optional[Dict[str, Any]] = Field(None)
-    error: Optional[str] = Field(None)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-    metrics: Dict[str, Any] = Field(default_factory=dict)
+    result: dict[str, Any] | None = Field(None)
+    error: str | None = Field(None)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    metrics: dict[str, Any] = Field(default_factory=dict)
 
     # Retry policy
     retry_count: int = Field(0)
     max_retries: int = Field(3)
-    retry_policy: Dict[str, Any] = Field(
+    retry_policy: dict[str, Any] = Field(
         default_factory=lambda: {"retries": 3, "delay_seconds": 5}
     )
 
-    tags: List[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
 
     # ---------------- Mutators ----------------
 
@@ -81,7 +81,7 @@ class BaseJob(BaseModel):
         self.started_at = _utcnow()
         self.updated_at = _utcnow()
 
-    def mark_completed(self, result: Dict[str, Any]) -> None:
+    def mark_completed(self, result: dict[str, Any]) -> None:
         self.status = JobStatus.COMPLETED
         self.completed_at = _utcnow()
         self.updated_at = _utcnow()
@@ -204,7 +204,7 @@ PRIORITY_MAP = {
 # Job factory
 # ---------------------------------------------------------------------------
 
-_RESOURCE_MAP: Dict[JobType, Dict[str, Any]] = {
+_RESOURCE_MAP: dict[JobType, dict[str, Any]] = {
     JobType.DATA_COLLECTION: {"cpu": 2, "memory": "4GB"},
     JobType.DATA_PROCESSING: {"cpu": 4, "memory": "8GB"},
     JobType.TRAINING: {"gpu": 1, "cpu": 8, "memory": "32GB"},
@@ -229,10 +229,10 @@ class JobFactory:
         name: str,
         node_type: NodeType,
         job: BaseJob,
-        description: Optional[str] = None,
-        config: Optional[Dict[str, Any]] = None,
-        tags: Optional[List[str]] = None,
-    ) -> Dict[str, Any]:
+        description: str | None = None,
+        config: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+    ) -> dict[str, Any]:
         """
         Generate job metadata.
 
@@ -256,7 +256,7 @@ class JobFactory:
         }
 
     @staticmethod
-    def get_required_job_resource(job_type: JobType) -> Dict[str, Any]:
+    def get_required_job_resource(job_type: JobType) -> dict[str, Any]:
         """Get required resources for a given job type."""
         return _RESOURCE_MAP.get(job_type, {"cpu": 2, "memory": "4GB"})
 
@@ -265,7 +265,7 @@ class JobFactory:
     @staticmethod
     def create_data_collection_job(
         data_collection_config: DataCollectionConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> DataCollectionJob:
         return DataCollectionJob(
             config=data_collection_config,
@@ -275,8 +275,8 @@ class JobFactory:
 
     @staticmethod
     def create_preprocessing_job(
-        preprocessing_config: Optional[PreprocessingConfig] = None,
-        **kwargs,
+        preprocessing_config: PreprocessingConfig | None = None,
+        **kwargs: Any,
     ) -> PreprocessingJob:
         # Field(...) is a Pydantic construct, not a Python function default.
         if preprocessing_config is None:
@@ -293,7 +293,7 @@ class JobFactory:
         training_config: TrainingConfig,
         model_config: ModelConfig,
         dataset_config: DatasetConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> TrainingJob:
         return TrainingJob(
             train_model_config=model_config,
@@ -308,7 +308,7 @@ class JobFactory:
         finetune_config: FinetuningConfig,
         base_model_config: ModelConfig,
         dataset_config: DatasetConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> FinetuningJob:
         return FinetuningJob(
             config=finetune_config,
@@ -321,7 +321,7 @@ class JobFactory:
     @staticmethod
     def create_optimization_job(
         optimization_config: OptimizationConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> OptimizationJob:
         return OptimizationJob(
             config=optimization_config,
@@ -332,7 +332,7 @@ class JobFactory:
     @staticmethod
     def create_deployment_job(
         deployment_config: DeploymentConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> DeploymentJob:
         return DeploymentJob(
             config=deployment_config,
@@ -343,7 +343,7 @@ class JobFactory:
     @staticmethod
     def create_tokenization_job(
         tokenization_config: TokenizationConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> TokenizationJob:
         return TokenizationJob(
             config=tokenization_config,
@@ -354,7 +354,7 @@ class JobFactory:
     @staticmethod
     def create_evaluation_job(
         evaluation_config: EvaluationConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> EvaluationJob:
         return EvaluationJob(
             config=evaluation_config,
@@ -387,7 +387,7 @@ class JobFactory:
     @staticmethod
     def create_pipeline_job(
         pipeline_config: PipelineConfig,
-        **kwargs,
+        **kwargs: Any,
     ) -> PipelineJob:
         return PipelineJob(
             config=pipeline_config,

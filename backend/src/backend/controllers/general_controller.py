@@ -1,12 +1,13 @@
-# app/controllers/settings_controller.py
+"""Task, dataset and model lists, and the system status behind the general routes."""
 
-from typing import Dict, Any
 import logging
 from datetime import datetime
+from typing import Any
 
 from backend.core.datasets.main import Datasets
 from backend.core.models.main import Models
-from backend.core.tasks import Tasks, TaskCategory, TaskType
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.tasks import TaskCategory, Tasks, TaskType
 
 logger = logging.getLogger(__name__)
 
@@ -14,18 +15,18 @@ logger = logging.getLogger(__name__)
 class GeneralController:
     """Controller for application settings management"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         self.orchestrator = orchestrator
 
-    def get_tasks_by_category(self, category_str: str):
+    def get_tasks_by_category(self, category_str: str) -> Any:
         """Get tasks by category"""
         return [task.value for task in Tasks.get_tasks_by_category(TaskCategory(category_str))]
 
-    def get_task_categories(self):
+    def get_task_categories(self) -> Any:
         """Get all available task categories"""
         return [category.value for category in Tasks.get_task_categories()]
 
-    def get_task_datasets(self, category_str: str):
+    def get_task_datasets(self, category_str: str) -> Any:
         """Get datasets for a specific task type"""
         try:
             datasets = Tasks.get_task_datasets(TaskType(category_str))
@@ -43,7 +44,7 @@ class GeneralController:
                 "text-generation": ["wikitext", "openwebtext"],
             }.get(category_str, ["local_dataset"])
 
-    def get_task_models(self, category_str: str):
+    def get_task_models(self, category_str: str) -> Any:
         """Get models for a specific task type"""
         try:
             models = Tasks.get_task_models(TaskType(category_str))
@@ -61,16 +62,16 @@ class GeneralController:
                 "text-generation": ["gpt2", "distilgpt2"],
             }.get(category_str, ["bert-base-uncased"])
 
-    def get_datasets(self):
+    def get_datasets(self) -> Any:
         """Get all available datasets"""
         return Datasets.get_datasets()
 
-    def get_models(self):
+    def get_models(self) -> Any:
         """Get all available models"""
         return Models.get_available_models()
     
 
-    async def get_system_status(self) -> Dict[str, Any]:
+    async def get_system_status(self) -> dict[str, Any]:
         """
         Get current system status
         """
