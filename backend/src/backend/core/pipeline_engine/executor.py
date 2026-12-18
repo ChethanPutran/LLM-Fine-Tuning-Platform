@@ -481,8 +481,8 @@ class PipelineExecutor:
         from .scheduler import memory_estimate, node_requirements
 
         node = pipeline.nodes[node_id]
-        cpu, memory = node_requirements(node)
-        basis = memory_estimate(node).get("basis")
+        cpu, memory = node_requirements(node, pipeline)
+        basis = memory_estimate(node, pipeline).get("basis")
         node.status = NodeStatus.FAILED
         node.error = (
             f"Not enough free resources to start '{node.name}': needs {cpu:g} CPU and "
