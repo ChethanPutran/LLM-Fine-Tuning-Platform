@@ -15,4 +15,11 @@ export default {
   imageFrame: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3M21 16l-5-5-8 8',
   tableGrid: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18M3 14h18M9 4v16',
   textLines: 'M5 7h14M5 12h9M5 17h12',
+  // Workspace (pipeline canvas): run controls, drawn filled (DesignIcon sx { fill: 'currentColor', stroke: 'none' })
+  pauseFilled: 'M6 5h4v14H6zM14 5h4v14h-4z',
+  stopFilled: 'M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z',
+  playFilled: 'M7 4v16l13-8z',
+  // Assistant: the sparkle of the draft banner (with its small star) and of the chat header
+  sparkles: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
+  sparkle: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z',
 };

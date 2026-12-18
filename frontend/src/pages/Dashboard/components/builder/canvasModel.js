@@ -1,0 +1,198 @@
+// The pipeline canvas's model, shared by the builder's local pipeline and a saved pipeline (GET
+// /pipelines/definitions/{id}): nodes with a position and their run state, edges with the sides they leave and enter
+// by, and the status texts the Workspace design draws. Pure functions, no React.
+
+// The design's node grid: 140 x 64 cards, 170 px apart across and 150 px down, the first at (16, 40).
+export const NODE_W = 140;
+export const NODE_H = 64;
+const COL = 170;
+const ROW = 150;
+const ORIGIN = { x: 16, y: 40 };
+
+/** A local builder stage's status as the canvas's run status. */
+const LOCAL_STATUS = { pending: 'waiting', queued: 'queued', running: 'running', completed: 'completed', failed: 'failed', cancelled: 'stopped', stopped: 'stopped', paused: 'paused' };
+
+/** Depth of each node in the graph (roots 0), for nodes without a saved position. */
+export function nodeLevels(ids, edges) {
+  const level = Object.fromEntries(ids.map((id) => [id, 0]));
+  for (let pass = 0; pass < ids.length; pass += 1) {
+    let changed = false;
+    edges.forEach(({ source, target }) => {
+      if (source in level && target in level && level[target] < level[source] + 1) {
+        level[target] = level[source] + 1;
+        changed = true;
+      }
+    });
+    if (!changed) break;
+  }
+  return level;
+}
+
+/** Positions for nodes that have none: one column per level, rows in order. Saved positions are kept. */
+export function placeNodes(nodes, edges) {
+  const levels = nodeLevels(nodes.map((n) => n.id), edges);
+  const rows = {};
+  return nodes.map((n) => {
+    if (n.position && Number.isFinite(n.position.x) && Number.isFinite(n.position.y)) return n;
+    const level = levels[n.id] ?? 0;
+    const row = rows[level] ?? 0;
+    rows[level] = row + 1;
+    return { ...n, position: { x: ORIGIN.x + level * COL, y: ORIGIN.y + row * ROW } };
+  });
+}
+
+/** The sides an edge leaves its source and enters its target by: across a row, straight down a column, or down
+ * then across (an elbow) to a node lower and to the right. */
+export function edgeSides(a, b) {
+  if (a.y === b.y) return b.x >= a.x ? { from: 'right', to: 'left' } : { from: 'left', to: 'right' };
+  if (a.x === b.x) return b.y > a.y ? { from: 'bottom', to: 'top' } : { from: 'top', to: 'bottom' };
+  if (b.y > a.y && b.x > a.x) return { from: 'bottom', to: 'left' };
+  return { from: 'right', to: 'left' };
+}
+
+// Card sizes for the lines: a stage card, and an assistant draft card (160 wide). Lines across a row meet the cards
+// `mid` px below their top, as in the designs.
+const SHAPES = { stage: { w: NODE_W, h: NODE_H, mid: 33, elbow: 32 }, draft: { w: 160, h: 62, mid: 32, elbow: 32 } };
+
+/** The SVG path of a line from card `a` to card `b` (their top-left positions; `kind` 'stage' or 'draft'). */
+export function edgePath(a, b, kind = 'stage') {
+  const { w, h, mid, elbow } = SHAPES[kind] || SHAPES.stage;
+  if (a.y === b.y) {
+    return b.x >= a.x ? `M${a.x + w} ${a.y + mid} L${b.x} ${b.y + mid}` : `M${a.x} ${a.y + mid} L${b.x + w} ${b.y + mid}`;
+  }
+  const cx = a.x + w / 2;
+  if (a.x === b.x) return b.y > a.y ? `M${cx} ${a.y + h} L${cx} ${b.y}` : `M${cx} ${a.y} L${cx} ${b.y + h}`;
+  if (b.y > a.y && b.x > a.x) return `M${cx} ${a.y + h} L${cx} ${b.y + elbow} L${b.x} ${b.y + elbow}`;
+  const mx = (a.x + w + b.x) / 2;
+  return `M${a.x + w} ${a.y + mid} L${mx} ${a.y + mid} L${mx} ${b.y + mid} L${b.x} ${b.y + mid}`;
+}
+
+/** The canvas nodes of a builder pipeline (local stages). */
+export function nodesFromStages(stages) {
+  return stages.map((s) => ({
+    id: s.id,
+    type: s.type,
+    name: s.name,
+    summary: s.summary || null,
+    settings: s.config || {},
+    position: s.position || null,
+    draft: Boolean(s.draft),
+    run: s.status ? { status: LOCAL_STATUS[s.status] || 'waiting', progress: typeof s.progress === 'number' ? s.progress / 100 : null } : null,
+    error: s.error || null,
+  }));
+}
+
+/** The canvas nodes of a saved pipeline, with its latest run drawn over them. */
+export function nodesFromDefinition(definition) {
+  const run = definition?.latest_run;
+  return (definition?.document?.nodes || []).map((n) => ({
+    id: n.id,
+    type: n.type,
+    name: n.name,
+    summary: n.summary || null,
+    settings: n.settings || {},
+    position: n.position || null,
+    draft: Boolean(n.draft),
+    run: run?.nodes?.[n.id] || null,
+    error: null,
+  }));
+}
+
+const pct = (progress) => `${Math.round((progress || 0) * 100)}%`;
+
+/** The line a running node shows under its name: "Epoch 19 / 30 · 64%", or the percentage. */
+export function runningDetail(run) {
+  if (run?.epoch != null && run?.epochs != null) return `Epoch ${run.epoch} / ${run.epochs} · ${pct(run.progress)}`;
+  return pct(run?.progress);
+}
+
+/** A node's status line: { mark, text, tone } ('● Completed', '○ Waiting', the backend's label when it has one). */
+export function statusLine(run) {
+  const status = run?.status || 'waiting';
+  const words = { waiting: 'Waiting', queued: 'Waiting', running: 'Running', paused: 'Paused', completed: 'Completed', failed: 'Failed', stopped: 'Stopped', skipped: 'Skipped' };
+  const tone = { completed: 'success', running: 'info', paused: 'warning', failed: 'error', stopped: 'warning' }[status] || 'secondary';
+  const hollow = status === 'waiting' || status === 'queued' || status === 'skipped';
+  return { mark: hollow ? '○' : '●', text: run?.label || words[status] || status, tone };
+}
+
+/** The inspector's status line: "Running · epoch 19 of 30", or the status word. */
+export function inspectorStatus(run) {
+  const line = statusLine(run);
+  if (run?.status === 'running' && run.epoch != null && run.epochs != null) {
+    return { ...line, text: `${line.text} · epoch ${run.epoch} of ${run.epochs}` };
+  }
+  return line;
+}
+
+/** An edge is drawn active while its source runs and its target is the next step to start. */
+export const edgeActive = (sourceRun, targetRun) => sourceRun?.status === 'running' && targetRun?.status === 'queued';
+
+/** "06:12": minutes and seconds since the run started. */
+export function elapsed(startedAt, now = Date.now()) {
+  const t = Date.parse(startedAt);
+  if (!Number.isFinite(t)) return '';
+  const s = Math.max(0, Math.floor((now - t) / 1000));
+  const mm = Math.floor(s / 60);
+  return `${String(mm).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** "CPU 8 · RAM 12 GB · GPU none". */
+export function resourcesText(r) {
+  if (!r) return '';
+  return `CPU ${r.cpus} · RAM ${r.ram_gb} GB · GPU ${r.gpus ? r.gpus : 'none'}`;
+}
+
+/** A number setting as the inspector shows it: small values in exponent form (3e-4). */
+export function settingText(value) {
+  if (typeof value === 'number' && value !== 0 && Math.abs(value) < 1e-3) return value.toExponential();
+  return value == null ? '' : String(value);
+}
+
+/** Whether a catalog field applies to these settings (its showWhen: { otherKey: [values] }). */
+export function fieldShown(field, settings) {
+  return Object.entries(field?.showWhen || {}).every(([key, values]) => values.includes(settings?.[key]));
+}
+
+/** The fields the inspector shows for a stage, resolved against its catalog definition. */
+export function inspectorFields(def, settings) {
+  if (!def) return { title: null, controls: [], toggles: [] };
+  const all = [...(def.fields || []), ...(def.advancedFields || [])];
+  const values = { ...Object.fromEntries(all.map((f) => [f.key, f.default])), ...settings };
+  const spec = def.inspector;
+  const picked = spec
+    ? spec.fields.map((f) => ({ ...all.find((x) => x.key === f.key), label: f.label, as: f.as })).filter((f) => f.key)
+    : (def.fields || []).filter((f) => f.type !== 'artifact').map((f) => ({ ...f, as: f.type === 'boolean' ? 'toggle' : 'control' }));
+  const shown = picked.filter((f) => fieldShown(f, values));
+  return {
+    title: spec?.title || 'Settings',
+    values,
+    controls: shown.filter((f) => f.as !== 'toggle'),
+    toggles: shown.filter((f) => f.as === 'toggle'),
+  };
+}
+
+// The assistant's draft steps in a snake: four to a row, every other row right to left (Assistant design).
+const DRAFT = { cols: 4, x0: 20, y0: 60, dx: 195, dy: 170 };
+
+/** Canvas nodes and edges of an assistant's draft proposal: steps not applied yet, in order, each joined to the next. */
+export function draftCanvas(proposal) {
+  if (!proposal || proposal.status === 'applied' || proposal.status === 'discarded') return { nodes: [], edges: [] };
+  const problems = proposal.problems || [];
+  const nodes = (proposal.steps || []).map((step, i) => {
+    const row = Math.floor(i / DRAFT.cols);
+    const col = i % DRAFT.cols;
+    const n = problems.filter((p) => p.step_id === step.id).length;
+    return {
+      id: `draft:${step.id}`,
+      kind: 'draft',
+      name: step.name,
+      summary: step.summary || '',
+      role: step.role || 'transform',
+      problem: n > 0,
+      tag: n ? `Draft · ${n} problem${n > 1 ? 's' : ''}` : 'Draft · not applied',
+      position: { x: DRAFT.x0 + DRAFT.dx * (row % 2 ? DRAFT.cols - 1 - col : col), y: DRAFT.y0 + DRAFT.dy * row },
+    };
+  });
+  const edges = nodes.slice(1).map((n, i) => ({ source: nodes[i].id, target: n.id }));
+  return { nodes, edges };
+}

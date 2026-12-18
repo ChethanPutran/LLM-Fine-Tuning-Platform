@@ -1,204 +1,174 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
-import ReactFlow, {
-  Background,
-  Controls,
-  useNodesState,
-  useEdgesState,
-  MarkerType,
-  addEdge,
-} from 'reactflow';
+// The pipeline canvas (React Flow) as the Workspace design draws it: 140 x 64 step cards on a dotted canvas, joined by
+// straight and elbow lines, the running step ringed in blue with its progress. Draft steps from the assistant
+// (`node.kind === 'draft'`) are the Assistant design's dashed cards with a "Draft" tag, joined by dashed lines.
+// Positions come from the caller (canvasModel.placeNodes or the assistant's layout); the view is not zoomed.
+import { useCallback, useEffect, useMemo } from 'react';
+import ReactFlow, { Handle, Position, useEdgesState, useNodesState } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
+import { categoryColor } from '../../DataPipelines/categories';
+import { NODE_H, NODE_W, edgeActive, edgePath, edgeSides, runningDetail, statusLine } from './builder/canvasModel';
 
-import {getPipelineEdges, getStageLevels} from '../../../utils/pipelineEdges';
+export const DRAFT_W = 160;
 
-/* ------------------------------------------------------------------ */
-/* Constants — hoisted so React Flow doesn't warn about recreations   */
-/* ------------------------------------------------------------------ */
+const SIDES = ['left', 'right', 'top', 'bottom'];
+const POSITION = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
+// Where the lines meet a card: mid-height on the sides (one px below centre, as the design's lines sit), centre of
+// the top and bottom edges.
+const handleSx = (side, h) => ({
+  width: 0, height: 0, minWidth: 0, minHeight: 0, border: 0, background: 'transparent', transform: 'none', pointerEvents: 'none',
+  ...(side === 'left' && { left: 0, top: h, right: 'auto' }),
+  ...(side === 'right' && { left: '100%', top: h, right: 'auto' }),
+  ...(side === 'top' && { top: 0, left: '50%', bottom: 'auto' }),
+  ...(side === 'bottom' && { top: '100%', left: '50%', bottom: 'auto' }),
+});
 
-const NODE_TYPES = {};
-const EDGE_TYPES = {};
+function Handles({ h }) {
+  return SIDES.flatMap((side) => [
+    <Handle key={`s-${side}`} id={`s-${side}`} type="source" position={POSITION[side]} style={handleSx(side, h)} isConnectable={false} />,
+    <Handle key={`t-${side}`} id={`t-${side}`} type="target" position={POSITION[side]} style={handleSx(side, h)} isConnectable={false} />,
+  ]);
+}
 
-const NODE_WIDTH = 180;
-const COLUMN_GAP = 260;
-const ROW_GAP = 110;
-const TOP_MARGIN = 80;
+const TONE = { success: 'success.main', info: 'info.main', warning: 'warning.main', error: 'error.main', secondary: 'text.secondary' };
 
-const baseNodeStyle = {
-  padding: '10px 20px',
-  borderRadius: '10px',
-  fontSize: '14px',
-  color: '#fff',
-  width: NODE_WIDTH,
-  textAlign: 'center',
-  fontWeight: 'bold',
-  boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-  transition: 'all 0.3s ease',
-  cursor: 'pointer',
-  border: 'none',
-};
-
-const baseEdgeStyle = {
-  animated: true,
-  style: { stroke: '#94a3b8', strokeWidth: 2 },
-  markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
-  labelStyle: { fill: '#475569', fontSize: 11, fontWeight: 600 },
-  labelBgStyle: { fill: '#f8fafc', fillOpacity: 0.9 },
-  labelBgPadding: [4, 2],
-  labelBgBorderRadius: 4,
-};
-
-/* ------------------------------------------------------------------ */
-/* Component                                                          */
-/* ------------------------------------------------------------------ */
-
-const PipelineVisualizer = ({
-  pipelineNodes,
-  onNodeClick,
-  onConnect,
-  brokenStageIds = new Set(),
-  cycleStageIds = new Set(),
-}) => {
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-
-  /* ---- Derived edges from artifact refs ---- */
-  const derivedEdges = useMemo(
-    () => getPipelineEdges(pipelineNodes),
-    [pipelineNodes]
+function StageNode({ data }) {
+  const { node, selected } = data;
+  const running = node.run?.status === 'running';
+  const line = statusLine(node.run);
+  const problem = node.problem; // 'cycle' | 'broken' | null
+  const strong = running || selected;
+  return (
+    <Box
+      sx={{
+        position: 'relative', width: NODE_W, height: NODE_H, boxSizing: 'border-box', bgcolor: 'background.paper',
+        border: strong ? '2px solid' : '1px solid', borderStyle: node.draft ? 'dashed' : 'solid', borderRadius: '10px',
+        borderColor: problem === 'cycle' ? 'error.main' : problem === 'broken' ? 'warning.main' : strong ? 'primary.main' : 'control',
+        p: '9px 11px', display: 'flex', flexDirection: 'column', gap: '3px', lineHeight: 'normal', cursor: 'pointer',
+        boxShadow: running ? (t) => `0 0 0 4px ${alpha(t.palette.primary.main, 0.18)}` : '0 1px 3px rgba(0,0,0,0.08)',
+      }}
+    >
+      <Box component="span" sx={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>{node.name}</Box>
+      {running ? (
+        <>
+          <Box component="span" sx={{ fontSize: 11, color: 'info.main', flexShrink: 0 }}>{runningDetail(node.run)}</Box>
+          <Box component="span" sx={{ height: 4, flexShrink: 0, bgcolor: 'divider', borderRadius: '2px', overflow: 'hidden' }}>
+            <Box component="span" sx={{ display: 'block', width: `${Math.round((node.run.progress || 0) * 100)}%`, height: 4, bgcolor: 'primary.main' }} />
+          </Box>
+        </>
+      ) : (
+        <>
+          <Box component="span" sx={{ fontSize: 11, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{node.summary || node.typeName || node.type}</Box>
+          <Box component="span" sx={{ fontSize: 11, color: TONE[line.tone], flexShrink: 0 }}>{`${line.mark} ${line.text}`}</Box>
+        </>
+      )}
+      <Handles h={33} />
+    </Box>
   );
+}
 
-  /* ---- Dependency levels for column layout ---- */
-  const levels = useMemo(
-    () => getStageLevels(pipelineNodes),
-    [pipelineNodes]
-  );
-
-  /* ---- Position nodes by (level, index-within-level) ---- */
-  const positionedNodes = useMemo(() => {
-    const rowByLevel = {};
-    return pipelineNodes.map((node) => {
-      const level = levels[node.id] ?? 0;
-      const row = rowByLevel[level] ?? 0;
-      rowByLevel[level] = row + 1;
-
-      const isBroken = brokenStageIds.has(node.id);
-      const inCycle = cycleStageIds.has(node.id);
-
-      // Outline precedence: cycle (red) > broken (orange)
-      let outline = 'none';
-      let outlineColor = null;
-      if (inCycle) {
-        outline = '3px solid #ef4444';
-        outlineColor = '#ef4444';
-      } else if (isBroken) {
-        outline = '3px solid #f59e0b';
-        outlineColor = '#f59e0b';
-      }
-
-      return {
-        id: node.id,
-        data: {
-          label: node.name,
-          description: node.description,
-          config: node.config,
-          broken: isBroken,
-          inCycle,
-        },
-        position: {
-          x: level * COLUMN_GAP,
-          y: TOP_MARGIN + row * ROW_GAP,
-        },
-        style: {
-          ...baseNodeStyle,
-          background: node.color || '#1976d2',
-          outline,
-          outlineOffset: 2,
-          outlineColor,
-        },
-      };
-    });
-  }, [pipelineNodes, levels, brokenStageIds, cycleStageIds]);
-
-  /* ---- Sync into React Flow's internal state ---- */
-  useEffect(() => {
-    setNodes(positionedNodes);
-    setEdges(derivedEdges.map((e) => ({ ...e, ...baseEdgeStyle })));
-  }, [positionedNodes, derivedEdges, setNodes, setEdges]);
-
-  /* ---- Handlers ---- */
-  const onConnectHandler = useCallback(
-    (params) => {
-      setEdges((eds) => addEdge({ ...params, ...baseEdgeStyle }, eds));
-      if (onConnect) onConnect(params);
-    },
-    [setEdges, onConnect]
-  );
-
-  const handleNodeClick = useCallback(
-    (_event, node) => {
-      if (onNodeClick) onNodeClick(node);
-    },
-    [onNodeClick]
-  );
-
-  /* ---- Empty state ---- */
-  if (!pipelineNodes || pipelineNodes.length === 0) {
-    return (
-      <Box
-        sx={{
-          width: '100%',
-          height: 400,
-          borderRadius: 2,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          bgcolor: 'background.default',
-        }}
-      >
-        <Box textAlign="center">
-          <Typography variant="body1" color="text.secondary">
-            No pipeline stages added yet
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            Add stages from the left panel to build your pipeline
-          </Typography>
-        </Box>
+function DraftNode({ data }) {
+  const { node } = data;
+  return (
+    <Box sx={{
+      position: 'relative', width: DRAFT_W, border: '1.5px dashed', borderColor: node.problem ? 'error.main' : 'assistant.line',
+      borderRadius: '10px', bgcolor: (t) => alpha(t.palette.background.paper, 0.85), fontSize: 12, lineHeight: 'normal', cursor: 'pointer',
+    }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', p: '7px 10px', borderBottom: '1px dashed', borderColor: 'divider' }}>
+        <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: categoryColor(node.role), flexShrink: 0 }} />
+        <Box component="span" sx={{ fontWeight: 600, flexGrow: 1 }}>{node.name}</Box>
       </Box>
-    );
-  }
+      <Box sx={{ p: '6px 10px 8px', color: 'text.secondary', lineHeight: 1.4 }}>{node.summary}</Box>
+      <Box component="span" sx={{
+        position: 'absolute', top: -9, left: 8, fontSize: 10, fontWeight: 600, color: 'assistant.text', bgcolor: 'assistant.tint',
+        border: 1, borderColor: 'assistant.border', px: '6px', borderRadius: '4px',
+      }}
+      >
+        {node.tag}
+      </Box>
+      <Handles h={32} />
+    </Box>
+  );
+}
+
+const NODE_TYPES = { stage: StageNode, draft: DraftNode };
+
+// The line between two cards, drawn from their positions (canvasModel.edgePath) rather than React Flow's handles.
+function ElbowEdge({ id, data, style }) {
+  return <path id={id} d={data.d} fill="none" style={style} className="react-flow__edge-path" />;
+}
+
+const EDGE_TYPES = { elbow: ElbowEdge };
+
+// `dots` is the theme colour of the canvas's dots (the Workspace's, or the lighter ones of the Assistant design).
+export default function PipelineVisualizer({ nodes, edges, selectedId, onNodeClick, origin = { x: 10, y: 10 }, dots = 'graph.dot', sx }) {
+  const theme = useTheme();
+  const [rfNodes, setNodes, onNodesChange] = useNodesState([]);
+  const [rfEdges, setEdges] = useEdgesState([]);
+  const byId = useMemo(() => Object.fromEntries(nodes.map((n) => [n.id, n])), [nodes]);
+
+  useEffect(() => {
+    setNodes(nodes.map((n) => ({
+      id: n.id,
+      type: n.kind === 'draft' ? 'draft' : 'stage',
+      position: n.position,
+      data: { node: n, selected: n.id === selectedId },
+      draggable: n.kind !== 'draft',
+    })));
+  }, [nodes, selectedId, setNodes]);
+
+  // Lines follow the cards as they are dragged: positions come from React Flow's node state.
+  const placed = useMemo(() => Object.fromEntries(rfNodes.map((n) => [n.id, n.position])), [rfNodes]);
+  useEffect(() => {
+    setEdges(edges.filter((e) => byId[e.source] && byId[e.target] && placed[e.source] && placed[e.target]).map((e) => {
+      const a = byId[e.source];
+      const b = byId[e.target];
+      const { from, to } = edgeSides(placed[e.source], placed[e.target]);
+      const draft = a.kind === 'draft' || b.kind === 'draft';
+      return {
+        id: `${e.source}->${e.target}`,
+        source: e.source,
+        target: e.target,
+        sourceHandle: `s-${from}`,
+        targetHandle: `t-${to}`,
+        type: 'elbow',
+        data: { active: edgeActive(a.run, b.run), draft, d: edgePath(placed[e.source], placed[e.target], draft ? 'draft' : 'stage') },
+      };
+    }));
+  }, [edges, byId, placed, setEdges]);
+
+  const handleNodeClick = useCallback((_e, node) => onNodeClick?.(node.id), [onNodeClick]);
 
   return (
     <Box
       sx={{
-        width: '100%', height: 450, borderRadius: 2, overflow: 'hidden', bgcolor: 'background.default',
-        // React Flow's controls follow the theme (light and dark).
-        '& .react-flow__controls-button': {
-          bgcolor: 'background.paper', color: 'text.primary', borderColor: 'divider', fill: 'currentColor',
-        },
-        '& .react-flow__controls-button:hover': { bgcolor: 'action.hover' },
-        '& .react-flow__attribution': { bgcolor: 'transparent' },
+        flexGrow: 1, minHeight: 0, position: 'relative', bgcolor: 'background.canvas',
+        backgroundImage: (t) => `radial-gradient(${dots.split('.').reduce((o, k) => o?.[k], t.palette)} 1px, transparent 1px)`, backgroundSize: '18px 18px',
+        '& .react-flow__node': { cursor: 'pointer' },
+        ...sx,
       }}
     >
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={rfNodes}
+        edges={rfEdges.map((e) => ({
+          ...e,
+          style: e.data.draft
+            ? { stroke: theme.palette.assistant.line, strokeWidth: 1.6, strokeDasharray: '5 4' }
+            : { stroke: e.data.active ? theme.palette.primary.main : theme.palette.graph.edge, strokeWidth: 2 },
+        }))}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnectHandler}
         onNodeClick={handleNodeClick}
-        fitView
-        attributionPosition="bottom-right"
+        defaultViewport={{ x: origin.x, y: origin.y, zoom: 1 }}
         minZoom={0.3}
         maxZoom={2}
-      >
-        <Background variant="dots" gap={20} size={1} />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+        zoomOnScroll={false}
+        nodesConnectable={false}
+        proOptions={{ hideAttribution: true }}
+      />
     </Box>
   );
-};
-
-export default PipelineVisualizer;
+}

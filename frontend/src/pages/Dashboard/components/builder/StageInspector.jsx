@@ -1,0 +1,137 @@
+// The pipeline inspector (Workspace design): the selected step's name and run status, its settings as a compact
+// label / control grid (the stage catalog's `inspector` form, else its main fields), the inputs wired into it, what
+// it produces, and what the scheduler reserved for it. `children` replace the body (the add-stage form).
+import { useState } from 'react';
+import { Box, ButtonBase, Typography } from '@mui/material';
+import { SegmentedControl } from '../../../../components/ui';
+import { fieldLabelSx } from '../../../../components/ui/compactStyles';
+import { inspectorFields, inspectorStatus, resourcesText, settingText } from './canvasModel';
+
+export const BUILDER_INSPECTOR_WIDTH = 280;
+
+const SECTIONS = [{ id: 'settings', label: 'Settings' }, { id: 'inputs', label: 'Inputs' }, { id: 'outputs', label: 'Outputs' }];
+const TONE = { success: 'success.main', info: 'info.main', warning: 'warning.main', error: 'error.main', secondary: 'text.secondary' };
+
+// The design's plain form controls: 24 px, 1 px frame line, 5 px corners, 12 px text.
+const CONTROL_SX = {
+  height: 24, border: 1, borderColor: 'line.frame', borderRadius: '5px', fontSize: 12, fontFamily: 'inherit',
+  bgcolor: 'background.paper', color: 'text.primary',
+};
+
+const CARD_SX = { display: 'flex', justifyContent: 'space-between', p: '6px 8px', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '6px' };
+
+function Control({ field, value, onChange, id }) {
+  if ((field.type === 'select' || field.type === 'multiselect') && field.as !== 'input') {
+    return (
+      <Box component="select" id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)} sx={CONTROL_SX}>
+        {(field.options || []).map((o) => <option key={String(o.value)} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+      </Box>
+    );
+  }
+  const numeric = field.type === 'number' || field.type === 'slider';
+  return (
+    <Box component="input" id={id} value={settingText(value)} sx={{ ...CONTROL_SX, p: '0 6px', boxSizing: 'content-box' }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        onChange(numeric && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw);
+      }} />
+  );
+}
+
+function Toggle({ field, value, onChange, id }) {
+  const on = typeof value === 'number' ? value > 0 : Boolean(value);
+  const label = field.label.replace('{value}', settingText(value));
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <input id={id} type="checkbox" checked={on}
+        onChange={(e) => onChange(typeof value === 'number' ? (e.target.checked ? field.default || 1 : 0) : e.target.checked)} />
+      <label htmlFor={id}>{label}</label>
+    </Box>
+  );
+}
+
+function WiredInputs({ wired, onSelect }) {
+  if (!wired.length) return null;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <Box component="span" sx={fieldLabelSx}>Wired inputs</Box>
+      {wired.map((w) => (
+        <Box key={`${w.input}-${w.fromId}`} sx={CARD_SX}>
+          <span>{w.input}</span>
+          <ButtonBase disableRipple onClick={() => onSelect(w.fromId)} sx={{ color: 'info.main', fontSize: 12, fontFamily: 'inherit', lineHeight: 'normal' }}>{`${w.fromName} ›`}</ButtonBase>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+export default function StageInspector({ node, def, wired = [], resources, onSelect, onChange, actions, children }) {
+  const [section, setSection] = useState('settings');
+  const { title, values, controls, toggles } = inspectorFields(def, node?.settings);
+  const status = inspectorStatus(node?.run);
+  const set = (key) => (v) => onChange?.({ ...(node?.settings || {}), [key]: v });
+
+  return (
+    <Box component="aside" aria-label="Inspector" sx={{
+      flex: `0 0 ${BUILDER_INSPECTOR_WIDTH}px`, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
+      p: '14px 16px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '14px', fontSize: 12,
+      lineHeight: 'normal', overflowY: 'auto',
+      // As in the design, the pane widens to fit its form's controls (min-content), the canvas gives way.
+      minWidth: 'min-content',
+    }}
+    >
+      {children || (!node ? (
+        <Typography sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 'normal' }}>
+          Select a step on the canvas, or pick a stage on the left to add it.
+        </Typography>
+      ) : (
+        <>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700, lineHeight: 'normal' }}>{node.name}</Typography>
+            <Box component="span" sx={{ color: TONE[status.tone] }}>{`${status.mark} ${status.text}`}</Box>
+          </Box>
+          <SegmentedControl variant="plain" fill ariaLabel="Inspector section" value={section} options={SECTIONS} onChange={setSection} />
+          {section === 'settings' && (
+            <>
+              <WiredInputs wired={wired} onSelect={onSelect} />
+              {controls.length > 0 && (
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 10px', alignItems: 'center' }}>
+                  <Box component="span" sx={{ ...fieldLabelSx, gridColumn: '1 / -1' }}>{title}</Box>
+                  {controls.map((f) => (
+                    <Box key={f.key} sx={{ display: 'contents' }}>
+                      <label htmlFor={`insp-${f.key}`}>{f.label}</label>
+                      <Control id={`insp-${f.key}`} field={f} value={values[f.key]} onChange={set(f.key)} />
+                    </Box>
+                  ))}
+                </Box>
+              )}
+              {toggles.length > 0 && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {toggles.map((f) => <Toggle key={f.key} id={`insp-${f.key}`} field={f} value={values[f.key]} onChange={set(f.key)} />)}
+                </Box>
+              )}
+              {actions}
+            </>
+          )}
+          {section === 'inputs' && (wired.length
+            ? <WiredInputs wired={wired} onSelect={onSelect} />
+            : <Box component="span" sx={{ color: 'text.secondary' }}>Nothing is wired into this step.</Box>)}
+          {section === 'outputs' && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <Box component="span" sx={fieldLabelSx}>Produces</Box>
+              {(def?.produces || []).map((p) => (
+                <Box key={p.kind} sx={CARD_SX}><span>{p.label}</span><Box component="span" sx={{ color: 'text.secondary' }}>{p.kind}</Box></Box>
+              ))}
+            </Box>
+          )}
+          {resources && (
+            <Box sx={{ mt: 'auto', p: '10px', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Box component="span" sx={fieldLabelSx}>Reserved resources</Box>
+              <span>{resourcesText(resources)}</span>
+            </Box>
+          )}
+        </>
+      ))}
+    </Box>
+  );
+}

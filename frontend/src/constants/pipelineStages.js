@@ -71,6 +71,12 @@ const STAGE_API = {
  */
 export const STAGE_DEFINITIONS = [];
 
+/**
+ * The builder's stage palette (GET /pipelines/stages `palette`): groups of rows, each naming a stage id, or a planned
+ * stage (`stage: null`, with a note). Filled with STAGE_DEFINITIONS.
+ */
+export const STAGE_PALETTE = [];
+
 /*
  * A catalog field may name an API path (`optionsUrl`) that lists its options,
  * with `optionsValue` / `optionsLabel` naming the item keys. It becomes the
@@ -114,6 +120,7 @@ export function loadStageDefinitions({ force = false } = {}) {
           ...STAGE_API[s.id],
         }));
       STAGE_DEFINITIONS.splice(0, STAGE_DEFINITIONS.length, ...defs);
+      STAGE_PALETTE.splice(0, STAGE_PALETTE.length, ...(Array.isArray(data?.palette) ? data.palette : []));
       return STAGE_DEFINITIONS;
     })
     .catch((err) => {

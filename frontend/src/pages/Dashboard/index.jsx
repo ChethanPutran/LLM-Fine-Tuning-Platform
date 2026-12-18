@@ -11,7 +11,6 @@ import { ExecutionMonitor } from './components/ExecutionMonitor';
 import { DataCollectionMonitor } from './components/DataCollectionMonitor';
 
 import { TabPanel } from './components/TabPanel';
-import { PipelineStatsBar } from './components/PipelineStatsBar';
 import { BuilderTab } from './components/BuilderTab';
 import { HistoryTab } from './components/HistoryTab';
 import { ActiveJobsTab } from './components/ActiveJobsTab';
@@ -72,7 +71,7 @@ const Dashboard = () => {
   const runs = usePipelineRuns();
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [jobDetailsDialog, setJobDetailsDialog] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const autoRefresh = true;
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: '',
@@ -276,6 +275,28 @@ const Dashboard = () => {
     [notify, setCurrentTab]
   );
 
+  // Run a saved pipeline: copy its steps into the builder (registering their jobs) and leave the saved view.
+  const handleCopyDefinition = useCallback(
+    async (definition) => {
+      const known = (definition?.document?.nodes || []).filter((n) => STAGE_DEFINITIONS.some((d) => d.id === n.type));
+      const stages = known.map((n) => {
+        const def = STAGE_DEFINITIONS.find((d) => d.id === n.type);
+        return { id: n.id, type: n.type, name: n.name, description: `${def.name} stage`, config: n.settings || {}, color: def.color, position: n.position, summary: n.summary, status: 'pending', progress: 0 };
+      });
+      notify(`Copying "${definition.name}" into the builder…`, 'info');
+      const rehydrated = await rehydrateJobs(stages);
+      setPipeline(rehydrated);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('pipeline');
+        return next;
+      }, { replace: true });
+      const skipped = (definition?.document?.nodes || []).length - known.length;
+      notify(`Copied into the builder${skipped ? ` (${skipped} step${skipped > 1 ? 's' : ''} without a builder stage left out)` : ''}: press Run to start it`, 'success');
+    },
+    [notify, setPipeline, setSearchParams]
+  );
+
   // After a refresh (or backend restart) make sure every stage's job still
   // exists on the backend; re-create the ones that don't and sync statuses.
   const reconciled = React.useRef(false);
@@ -306,15 +327,14 @@ const Dashboard = () => {
   // -------------------- Render --------------------
   return (
     <Container maxWidth="xl" disableGutters sx={{ position: 'relative' }}>
-      {/* The artifacts design has no live-updates indicator: artifacts are not streamed. */}
-      {DASHBOARD_TABS[currentTab] !== 'artifacts' && (
+      {/* Neither the builder nor the artifacts design has a live-updates indicator. */}
+      {!['builder', 'artifacts'].includes(DASHBOARD_TABS[currentTab]) && (
         <ToolbarActions>
           <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
         </ToolbarActions>
       )}
 
       <TabPanel value={currentTab} index={0}>
-        <PipelineStatsBar pipeline={pipeline} />
         <SectionBoundary name="Pipeline builder" onReset={() => setPipeline([])} resetLabel="Clear pipeline">
         <BuilderTab
           pipeline={pipeline}
@@ -322,10 +342,13 @@ const Dashboard = () => {
           onRun={handleRun}
           onSave={() => setSaveDialogOpen(true)}
           isRunning={execution.isRunning}
-          autoRefresh={autoRefresh}
-          setAutoRefresh={setAutoRefresh}
           notify={notify}
           runStage={execution.runStage}
+          executionId={execution.executionId}
+          executionLogs={execution.executionLogs}
+          definitionId={searchParams.get('pipeline')}
+          onCloseDefinition={handleCopyDefinition}
+          onOpenRuns={() => setCurrentTab(1)}
         />
         </SectionBoundary>
       </TabPanel>

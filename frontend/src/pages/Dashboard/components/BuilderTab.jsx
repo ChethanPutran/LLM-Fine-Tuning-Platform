@@ -1,3 +1,6 @@
+// The pipeline canvas (Workspace design): stage palette | canvas with the run dock under it | inspector, edge to edge
+// under the toolbar. It shows the builder's local pipeline, or a saved pipeline with its latest run (?pipeline=<id>,
+// GET /pipelines/definitions/{id}). Stage forms, options and defaults come from the stage catalog.
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   Box, Typography, Dialog, DialogTitle, DialogContent, DialogActions, DialogContentText, Button, Alert, List, ListItem, ListItemText,
@@ -6,18 +9,29 @@ import { Warning as WarningIcon } from '@mui/icons-material';
 
 import PipelineVisualizer from './PipelineVisualizer';
 import { StageBuilderPanel } from './StageBuilderPanel';
-import { PipelineControls } from './PipelineControls';
-import { PipelineSummary } from './PipelineSummary';
-import { SelectedStageCard } from './SelectedStageCard';
+import StagePalette from './builder/StagePalette';
+import StageInspector from './builder/StageInspector';
+import BuilderDock from './builder/BuilderDock';
+import BuilderToolbar from './builder/BuilderToolbar';
+import AssistantChat from './builder/AssistantChat';
+import { draftCanvas, elapsed, nodesFromDefinition, nodesFromStages, placeNodes } from './builder/canvasModel';
+import * as builderApi from './builder/api';
 import { rehydrateJobs } from '../../../utils/rehydrateJobs';
-import { Panel } from '../../../components/ui';
+import { peekBuilderPrefill, clearBuilderPrefill } from '../../../utils/builderPrefill';
+import { useSearchParams } from 'react-router-dom';
+import { CodeBlock, DesignIcon, fullBleedSx, smallButtonSx } from '../../../components/ui';
+import { alpha } from '@mui/material/styles';
+import { isPreview } from '../../../services/contractPreview';
+import { apiService } from '../../../services/api';
+import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
+import { formatAgo } from '../../../utils/format';
 
 import {
   findBrokenArtifactRefs,
   findInvalidStages,
   describeMissing,
 } from '../../../utils/pipelineDependencies';
-import { findCycle, getStageLevels } from '../../../utils/pipelineEdges';
+import { findCycle, getPipelineEdges, getStageLevels } from '../../../utils/pipelineEdges';
 import {
   canRunStage as canRunStageUtil,
   getUpstreamStageIds,
@@ -48,6 +62,8 @@ const getDownstreamClosure = (startStageId, pipeline) => {
   return closure;
 };
 
+const defOf = (type) => STAGE_DEFINITIONS.find((d) => d.id === type) || null;
+
 /* ------------------------------------------------------------------ */
 /* Component                                                          */
 /* ------------------------------------------------------------------ */
@@ -58,13 +74,167 @@ export const BuilderTab = ({
   onRun,
   onSave,
   isRunning,
-  autoRefresh,
-  setAutoRefresh,
   notify,
   runStage,             // ← from Dashboard: execution.runStage
+  executionId,
+  executionLogs = [],
+  definitionId = null,  // ?pipeline=<id>: a saved pipeline
+  onCloseDefinition,
+  onOpenRuns,
 }) => {
-  const [selectedStage, setSelectedStage] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [view, setView] = useState('canvas');
+  const [dockTab, setDockTab] = useState('log');
+  // Another page (Model Studio "Train") may have left a stage to start from: its form opens in the inspector.
+  const [prefill] = useState(peekBuilderPrefill);
+  const [adding, setAdding] = useState(() => (prefill && defOf(prefill.type) ? { type: prefill.type, config: prefill.config || null } : null));
+  useEffect(() => {
+    if (prefill) clearBuilderPrefill();
+  }, [prefill]);
+
+  /* ---------------- Saved pipeline (?pipeline=) ---------------- */
+
+  const [definition, setDefinition] = useState(null);
+  const [definitionDirty, setDefinitionDirty] = useState(false);
+  const [code, setCode] = useState(null);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!definitionId) return undefined;
+    let alive = true;
+    builderApi.getDefinition(definitionId)
+      .then((d) => {
+        if (!alive) return;
+        setDefinition(d);
+        setPreview(isPreview(d));
+        setDefinitionDirty(false);
+      })
+      .catch((err) => alive && notify(`Could not open the pipeline: ${err.message}`, 'error'));
+    return () => {
+      alive = false;
+    };
+  }, [definitionId, notify]);
+  const saved = Boolean(definitionId && definition);
+
+  useEffect(() => {
+    if (view !== 'code' || !saved) return undefined;
+    let alive = true;
+    builderApi.getDefinitionCode(definition.id).then((c) => alive && setCode(c?.text || '')).catch((err) => alive && setCode(`# ${err.message}`));
+    return () => {
+      alive = false;
+    };
+  }, [view, saved, definition?.id]);
+
+  /* ---------------- Assistant (?assistant=<conversation id>, or "new") ---------------- */
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const conversationId = searchParams.get('assistant');
+  const [conversation, setConversation] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantPreview, setAssistantPreview] = useState(false);
+  useEffect(() => {
+    if (!conversationId) return undefined;
+    let alive = true;
+    const load = conversationId === 'new'
+      ? builderApi.startConversation({ kind: 'pipeline', pipeline: { name: 'Pipeline Canvas', nodes: [], edges: [] }, graph_id: null, dataset_ids: null })
+      : builderApi.getConversation(conversationId);
+    load.then((c) => {
+      if (!alive) return;
+      setConversation(c);
+      setMessages(c.messages || []);
+      setAssistantPreview(isPreview(c));
+    }).catch((err) => alive && notify(`Could not open the assistant: ${err.message}`, 'error'));
+    return () => {
+      alive = false;
+    };
+  }, [conversationId, notify]);
+  const assistant = Boolean(conversationId);
+  const openAssistant = useCallback((open) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (open) next.set('assistant', 'new');
+    else next.delete('assistant');
+    return next;
+  }), [setSearchParams]);
+
+  // The latest drafted pipeline that is still open.
+  const draft = useMemo(() => [...messages].reverse().flatMap((m) => m.proposals || [])
+    .find((p) => p.kind === 'draft_pipeline' && (p.status === 'pending' || p.status === 'partially_applied')) || null, [messages]);
+  const drafts = useMemo(() => (assistant ? draftCanvas(draft) : { nodes: [], edges: [] }), [assistant, draft]);
+
+  const updateProposal = useCallback((next) => setMessages((ms) => ms.map((m) => ({
+    ...m, proposals: (m.proposals || []).map((p) => (p.id === next.id ? next : p)),
+  }))), []);
+  // Record a decision on a proposal; while the API is planned the decision is kept on this page.
+  const decide = useCallback(async (proposal, patch) => {
+    const local = { ...proposal, ...patch };
+    try {
+      const saved = await builderApi.patchProposal(conversation.id, proposal.id, patch);
+      updateProposal(isPreview(saved) ? local : saved);
+    } catch (err) {
+      notify(`Could not update the proposal: ${err.message}`, 'error');
+    }
+  }, [conversation, updateProposal, notify]);
+
+  const acceptStep = useCallback((proposal, step) => {
+    const ids = [...new Set([...(proposal.applied_step_ids || []), step.id])];
+    decide(proposal, { status: ids.length === proposal.steps.length ? 'applied' : 'partially_applied', applied_step_ids: ids });
+  }, [decide]);
+
+  // Apply a draft: its steps that are builder stages join the pipeline (their jobs registered), in order.
+  const applyDraft = useCallback(async () => {
+    if (!draft) return;
+    const known = draft.steps.filter((st) => defOf(st.type));
+    const stages = known.map((st) => {
+      const def = defOf(st.type);
+      return { id: st.id, type: st.type, name: st.name, description: `${def.name} stage`, config: st.config || {}, color: def.color, summary: st.summary, status: 'pending', progress: 0 };
+    });
+    const rehydrated = await rehydrateJobs(stages);
+    setPipeline((prev) => [...prev, ...rehydrated]);
+    await decide(draft, { status: 'applied', applied_step_ids: draft.steps.map((st) => st.id) });
+    const skipped = draft.steps.length - known.length;
+    notify(`Applied ${known.length} step${known.length === 1 ? '' : 's'}${skipped ? `; ${skipped} without a builder stage left out` : ''}`, 'success');
+  }, [draft, setPipeline, decide, notify]);
+
+  // A fix updates steps of the open draft (matched by id).
+  const applyFix = useCallback(async (fix) => {
+    if (draft) {
+      const byId = Object.fromEntries(fix.steps.map((st) => [st.id, st]));
+      // The draft's problems are checked again with the next message; the fix answered them.
+      updateProposal({ ...draft, steps: draft.steps.map((st) => (byId[st.id] ? { ...st, ...byId[st.id], action: st.action } : st)), problems: [] });
+    }
+    await decide(fix, { status: 'applied', applied_step_ids: fix.steps.map((st) => st.id) });
+  }, [draft, updateProposal, decide]);
+
+  const sendToAssistant = useCallback(async (text) => {
+    if (!conversation) return;
+    setMessages((ms) => [...ms, { id: `local-${ms.length}`, role: 'user', text, proposals: [], based_on: [], suggestions: [] }]);
+    setAssistantBusy(true);
+    try {
+      const context = {
+        kind: 'pipeline',
+        pipeline: { name: conversation.title, nodes: pipeline.map((st) => ({ id: st.id, type: st.type, name: st.name, config: st.config })), edges: [] },
+        graph_id: null,
+        dataset_ids: null,
+      };
+      const reply = await builderApi.sendMessage(conversation.id, { text, context, focus_step: null });
+      if (isPreview(reply)) setAssistantPreview(true);
+      setMessages((ms) => [...ms, reply]);
+    } catch (err) {
+      notify(`The assistant could not answer: ${err.message}`, 'error');
+    } finally {
+      setAssistantBusy(false);
+    }
+  }, [conversation, pipeline, notify]);
+
+  // A clock for the run's elapsed time.
+  const [now, setNow] = useState(() => Date.now());
+  const runActive = saved ? definition.latest_run?.status === 'running' : isRunning || pipeline.some((s) => s.status === 'running');
+  useEffect(() => {
+    if (!runActive) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [runActive]);
 
   /* ---------------- Cascade queue state ---------------- */
 
@@ -75,38 +245,82 @@ export const BuilderTab = ({
 
   /* ---------------- Derived analysis ---------------- */
 
-  const brokenRefs = useMemo(
-    () => findBrokenArtifactRefs(pipeline),
-    [pipeline]
-  );
-
-  const invalidStages = useMemo(
-    () => findInvalidStages(pipeline),
-    [pipeline]
-  );
-
+  const brokenRefs = useMemo(() => findBrokenArtifactRefs(pipeline), [pipeline]);
+  const invalidStages = useMemo(() => findInvalidStages(pipeline), [pipeline]);
   const cycle = useMemo(() => findCycle(pipeline), [pipeline]);
 
-  const brokenStageIds = useMemo(
-    () => new Set(brokenRefs.map(({ stage }) => stage.id)),
-    [brokenRefs]
-  );
+  const problems = useMemo(() => {
+    if (saved) return [];
+    const out = [];
+    if (cycle) out.push({ severity: 'error', message: `Circular dependency: ${cycle.map((id) => pipeline.find((s) => s.id === id)?.name ?? id).join(' → ')}. Break the loop before running.` });
+    brokenRefs.forEach(({ stage, fieldLabel }) => out.push({ severity: 'error', message: `${stage.name} → ${fieldLabel} points at an output that no longer exists` }));
+    invalidStages.forEach(({ stage, missing }) => out.push({ severity: 'warning', message: `${stage.name} needs ${describeMissing(missing)}` }));
+    pipeline.filter((s) => !s.jobId).forEach((s) => out.push({ severity: 'error', message: `${s.name} has no backend job: remove and add it again` }));
+    return out;
+  }, [saved, cycle, brokenRefs, invalidStages, pipeline]);
 
-  const cycleStageIds = useMemo(() => new Set(cycle || []), [cycle]);
+  /* ---------------- Canvas model ---------------- */
+
+  const edges = useMemo(() => (saved
+    ? definition.document.edges
+    : getPipelineEdges(pipeline).map((e) => ({ source: e.source, target: e.target, inputs: e.data.fields.map((f) => f.fieldLabel) }))),
+  [saved, definition, pipeline]);
+
+  const nodes = useMemo(() => {
+    const cycleIds = new Set(cycle || []);
+    const brokenIds = new Set(brokenRefs.map(({ stage }) => stage.id));
+    const raw = saved ? nodesFromDefinition(definition) : nodesFromStages(pipeline);
+    return placeNodes(raw.map((n) => ({
+      ...n,
+      typeName: defOf(n.type)?.name,
+      problem: cycleIds.has(n.id) ? 'cycle' : brokenIds.has(n.id) ? 'broken' : null,
+    })), edges);
+  }, [saved, definition, pipeline, edges, cycle, brokenRefs]);
+
+  const runningId = nodes.find((n) => n.run?.status === 'running')?.id || null;
+  const effectiveSelected = nodes.some((n) => n.id === selectedId) ? selectedId : runningId;
+  const selected = nodes.find((n) => n.id === effectiveSelected) || null;
+  const nameOf = (id) => nodes.find((n) => n.id === id)?.name || id;
+  const wired = selected
+    ? edges.filter((e) => e.target === selected.id && (e.input || e.inputs?.length))
+      .map((e) => ({ input: e.input || e.inputs.join(', '), fromId: e.source, fromName: nameOf(e.source) }))
+    : [];
+
+  /* ---------------- Run state for the toolbar and dock ---------------- */
+
+  const run = useMemo(() => {
+    if (saved) {
+      const r = definition.latest_run;
+      return r ? { ...r, elapsed: r.status === 'running' ? elapsed(r.started_at, now) : '' } : null;
+    }
+    if (!runActive && !cascadeActive) return null;
+    const done = pipeline.filter((s) => s.status === 'completed').length;
+    return { execution_id: executionId, status: 'running', step: Math.min(done + 1, pipeline.length), steps: pipeline.length, elapsed: '' };
+  }, [saved, definition, now, runActive, cascadeActive, pipeline, executionId]);
+
+  const logLines = saved
+    ? definition.latest_run?.log_tail || []
+    : executionLogs.map((l) => `${new Date(l.timestamp).toLocaleTimeString([], { hour12: false })}  ${l.message}`);
+  const liveLabel = runningId && run?.status === 'running' ? `${nameOf(runningId)} · live` : null;
 
   /* --------------------------- Add --------------------------- */
 
-  const handleAdd = useCallback(
-    (node) => setPipeline((prev) => [...prev, node]),
-    [setPipeline]
-  );
+  const handleAdd = useCallback((node) => setPipeline((prev) => [...prev, node]), [setPipeline]);
+
+  const pickStage = useCallback((type) => {
+    if (saved) {
+      notify('Saved pipelines are edited once the saved-pipeline API is implemented; add stages to the builder pipeline instead.', 'info');
+      return;
+    }
+    setAdding({ type, config: null });
+  }, [saved, notify]);
 
   /* --------------------------- Remove ------------------------ */
 
   const performRemove = useCallback(
     (id) => {
       setPipeline((prev) => prev.filter((n) => n.id !== id));
-      setSelectedStage((prev) => (prev?.id === id ? null : prev));
+      setSelectedId((prev) => (prev === id ? null : prev));
       notify('Stage removed from pipeline', 'info');
     },
     [setPipeline, notify]
@@ -148,139 +362,107 @@ export const BuilderTab = ({
     if (!pipeline.length) return;
     if (!window.confirm('Clear the entire pipeline? This cannot be undone.')) return;
     setPipeline([]);
-    setSelectedStage(null);
+    setSelectedId(null);
     setRunQueue([]);
     notify('Pipeline cleared', 'info');
   }, [pipeline, setPipeline, notify]);
 
+  const exportText = useMemo(() => JSON.stringify({
+    pipeline,
+    metadata: { version: '1.0', stageCount: pipeline.length, jobIds: pipeline.map((s) => s.jobId).filter(Boolean) },
+  }, null, 2), [pipeline]);
+
   const handleExport = useCallback(() => {
-    const dataStr = JSON.stringify(
-      {
-        pipeline,
-        metadata: {
-          version: '1.0',
-          exportedAt: new Date().toISOString(),
-          stageCount: pipeline.length,
-          jobIds: pipeline.map((s) => s.jobId).filter(Boolean),
-        },
-      },
-      null,
-      2
-    );
-    const uri =
-      'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
+    const uri = `data:application/json;charset=utf-8,${encodeURIComponent(exportText)}`;
     const a = document.createElement('a');
     a.setAttribute('href', uri);
     a.setAttribute('download', `pipeline_${Date.now()}.json`);
     a.click();
     notify('Pipeline exported successfully', 'success');
-  }, [pipeline, notify]);
+  }, [exportText, notify]);
 
   const handleImport = useCallback(() => {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.json';
-
-  input.onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-
-    reader.onload = async (ev) => {
-      try {
-        const parsed = JSON.parse(ev.target.result);
-        const importedPipeline = parsed.pipeline || parsed;
-
-        if (!Array.isArray(importedPipeline)) {
-          throw new Error('Invalid pipeline format');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json';
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const importedPipeline = parsed.pipeline || parsed;
+          if (!Array.isArray(importedPipeline)) throw new Error('Invalid pipeline format');
+          // Structural checks first: don't waste API calls on a pipeline we're going to reject anyway.
+          if (findCycle(importedPipeline)) {
+            notify('Cannot import: pipeline has a circular dependency.', 'error');
+            return;
+          }
+          const problemsFound = findInvalidStages(importedPipeline).length + findBrokenArtifactRefs(importedPipeline).length;
+          notify(`Registering ${importedPipeline.length} job${importedPipeline.length > 1 ? 's' : ''} with the backend…`, 'info');
+          // Imported jobIds refer to a previous backend session: re-register them.
+          const rehydrated = await rehydrateJobs(importedPipeline);
+          setPipeline(rehydrated);
+          setRunQueue([]);
+          const failedJobs = rehydrated.filter((s) => !s.jobId || s.status === 'failed');
+          if (failedJobs.length > 0) notify(`Imported ${rehydrated.length} stages — failed to register: ${failedJobs.map((s) => s.name).join(', ')}`, 'warning');
+          else if (problemsFound > 0) notify(`Imported ${rehydrated.length} stages — ${problemsFound} issue${problemsFound > 1 ? 's' : ''} found`, 'warning');
+          else notify(`Imported ${rehydrated.length} stage${rehydrated.length > 1 ? 's' : ''} — ready to run`, 'success');
+        } catch (err) {
+          console.error(err);
+          notify(`Failed to import pipeline: ${err.message || 'invalid format'}`, 'error');
         }
-
-        /* ---- 1. Structural checks first — don't waste API calls on a
-                    pipeline we're going to reject anyway. ---- */
-        const cyc = findCycle(importedPipeline);
-        if (cyc) {
-          notify(
-            'Cannot import: pipeline has a circular dependency.',
-            'error'
-          );
-          return;
-        }
-
-        const invalid = findInvalidStages(importedPipeline);
-        const broken = findBrokenArtifactRefs(importedPipeline);
-
-        /* ---- 2. Re-register jobs with the backend. Imported jobIds are
-                    stale — refer to a previous backend session. ---- */
-        notify(
-          `Registering ${importedPipeline.length} job${
-            importedPipeline.length > 1 ? 's' : ''
-          } with the backend…`,
-          'info'
-        );
-
-        const rehydrated = await rehydrateJobs(importedPipeline);
-
-        /* ---- 3. Commit to state. ---- */
-        setPipeline(rehydrated);
-        setRunQueue([]);
-
-        /* ---- 4. Report outcome. ---- */
-        const failedJobs = rehydrated.filter(
-          (s) => !s.jobId || s.status === 'failed'
-        );
-        const problems =
-          invalid.length + broken.length + failedJobs.length;
-
-        if (failedJobs.length > 0) {
-          const names = failedJobs.map((s) => s.name).join(', ');
-          notify(
-            `Imported ${rehydrated.length} stages — failed to register: ${names}`,
-            'warning'
-          );
-        } else if (problems > 0) {
-          notify(
-            `Imported ${rehydrated.length} stages — ${problems} issue${
-              problems > 1 ? 's' : ''
-            } found`,
-            'warning'
-          );
-        } else {
-          notify(
-            `Imported ${rehydrated.length} stage${
-              rehydrated.length > 1 ? 's' : ''
-            } — ready to run`,
-            'success'
-          );
-        }
-      } catch (err) {
-        console.error(err);
-        notify(
-          `Failed to import pipeline: ${err.message || 'invalid format'}`,
-          'error'
-        );
-      }
+      };
+      reader.readAsText(file);
     };
+    input.click();
+  }, [setPipeline, notify]);
 
-    reader.readAsText(file);
-  };
+  /* ------------------ Settings from the inspector ------------ */
 
-  input.click();
-}, [setPipeline, notify]);
+  const [pendingSettings, setPendingSettings] = useState(null); // { id, settings } of a local stage, until applied
 
-  /* --------------------------- Misc -------------------------- */
+  const changeSettings = useCallback((settings) => {
+    if (!selected) return;
+    if (saved) {
+      setDefinition((d) => ({
+        ...d,
+        document: { ...d.document, nodes: d.document.nodes.map((n) => (n.id === selected.id ? { ...n, settings } : n)) },
+      }));
+      setDefinitionDirty(true);
+    } else {
+      setPendingSettings({ id: selected.id, settings });
+    }
+  }, [selected, saved]);
 
-  const handleNodeClick = useCallback(
-    (node) => setSelectedStage(pipeline.find((n) => n.id === node.id)),
-    [pipeline]
-  );
+  // A local stage's job was registered with its settings: applying new ones registers the job again.
+  const applySettings = useCallback(async () => {
+    if (!pendingSettings) return;
+    const stage = pipeline.find((s) => s.id === pendingSettings.id);
+    if (!stage) return;
+    const [fresh] = await rehydrateJobs([{ ...stage, config: pendingSettings.settings }]);
+    setPipeline((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
+    setPendingSettings(null);
+    notify(fresh.jobId ? `${stage.name} updated` : `${stage.name}: ${fresh.error}`, fresh.jobId ? 'success' : 'error');
+  }, [pendingSettings, pipeline, setPipeline, notify]);
+
+  const saveDefinition = useCallback(async () => {
+    try {
+      const next = await builderApi.saveDefinition(definition);
+      if (isPreview(next)) {
+        notify('Saving pipelines is planned (PUT /pipelines/definitions/{id}); the change is kept on this page only.', 'warning');
+        return;
+      }
+      setDefinition(next);
+      setDefinitionDirty(false);
+      notify('Pipeline saved', 'success');
+    } catch (err) {
+      notify(`Could not save: ${err.message}`, 'error');
+    }
+  }, [definition, notify]);
 
   /* ------------------ Single-stage execution ----------------- */
-
-  const canRunStageFn = useCallback(
-    (stage) => canRunStageUtil(stage, pipeline),
-    [pipeline]
-  );
 
   /**
    * Dispatch a single stage. Returns Promise<boolean> where `true`
@@ -317,12 +499,7 @@ export const BuilderTab = ({
   const handleRunDownstreamOf = useCallback(
     (startStageId) => {
       if (cascadeActive) {
-        notify(
-          `A cascade is already running (${runQueue.length} stage${
-            runQueue.length > 1 ? 's' : ''
-          } remaining)`,
-          'warning'
-        );
+        notify(`A cascade is already running (${runQueue.length} stage${runQueue.length > 1 ? 's' : ''} remaining)`, 'warning');
         return;
       }
 
@@ -338,21 +515,13 @@ export const BuilderTab = ({
         notify('Nothing to run', 'info');
         return;
       }
-
-      // Guard against missing runStage before committing.
       if (!runStage) {
         notify('Stage execution is not wired up', 'error');
         return;
       }
 
-      const startName =
-        pipeline.find((s) => s.id === startStageId)?.name ?? startStageId;
-      notify(
-        `Cascade starting from ${startName}: ${ordered.length} stage${
-          ordered.length > 1 ? 's' : ''
-        } queued`,
-        'info'
-      );
+      const startName = pipeline.find((s) => s.id === startStageId)?.name ?? startStageId;
+      notify(`Cascade starting from ${startName}: ${ordered.length} stage${ordered.length > 1 ? 's' : ''} queued`, 'info');
 
       dispatchedRef.current.clear();
       setRunQueue(ordered.map((s) => s.id));
@@ -376,26 +545,16 @@ export const BuilderTab = ({
       setRunQueue((q) => q.slice(1));
       return;
     }
-
     // Already finished → advance.
     if (stage.status === 'completed') {
       setRunQueue((q) => q.slice(1));
       return;
     }
-
     // Still running → wait for the next WebSocket status update.
-    if (stage.status === 'running') {
-      return;
-    }
-
+    if (stage.status === 'running') return;
     // Failed → abort the cascade; user must fix and restart.
     if (stage.status === 'failed') {
-      notify(
-        `Cascade aborted: ${stage.name} failed${
-          stage.error ? ` — ${stage.error}` : ''
-        }`,
-        'error'
-      );
+      notify(`Cascade aborted: ${stage.name} failed${stage.error ? ` — ${stage.error}` : ''}`, 'error');
       setRunQueue([]);
       return;
     }
@@ -406,262 +565,216 @@ export const BuilderTab = ({
 
     (async () => {
       const ok = await handleRunStage(nextId);
-      if (!ok) {
-        // Gate failed or API call rejected → abort the whole cascade.
-        setRunQueue([]);
-      }
-      // On success: leave the stage at the front of the queue. The next
-      // WebSocket `execution_update` will flip it to 'running' then
-      // 'completed', and this effect will advance.
+      // Gate failed or API call rejected → abort the whole cascade. On success the stage stays at the front of the
+      // queue until a WebSocket `execution_update` flips it to 'running' then 'completed'.
+      if (!ok) setRunQueue([]);
     })();
   }, [runQueue, pipeline, handleRunStage, notify]);
 
   /* --------------------------- Run gate ---------------------- */
 
-  const hasUnregisteredJobs = pipeline.some((s) => !s.jobId);
-
-const canRun =
-  pipeline.length > 0 &&
-  !isRunning &&
-  brokenRefs.length === 0 &&
-  !cycle &&
-  !hasUnregisteredJobs;
-
   const handleRunGuarded = useCallback(() => {
-  if (cascadeActive) {
-    notify('A cascade is already running', 'warning');
-    return;
-  }
-  if (cycle) {
-    notify('Cannot run: pipeline has a circular dependency.', 'error');
-    return;
-  }
-  if (brokenRefs.length > 0) {
-    notify(
-      `Cannot run: ${brokenRefs.length} field${
-        brokenRefs.length > 1 ? 's' : ''
-      } point to missing outputs.`,
-      'error'
-    );
-    return;
-  }
-  if (hasUnregisteredJobs) {
-    const names = pipeline
-      .filter((s) => !s.jobId)
-      .map((s) => s.name)
-      .join(', ');
-    notify(
-      `Cannot run: these stages have no backend job: ${names}. Remove and re-add them.`,
-      'error'
-    );
-    return;
-  }
-  onRun();
-}, [cycle, brokenRefs, hasUnregisteredJobs, pipeline, onRun, notify, cascadeActive]);
+    if (saved) {
+      onCloseDefinition?.(definition);
+      return;
+    }
+    if (cascadeActive) {
+      notify('A cascade is already running', 'warning');
+      return;
+    }
+    const blocking = problems.filter((p) => p.severity === 'error');
+    if (blocking.length) {
+      setDockTab('problems');
+      notify(`Cannot run: ${blocking.length} problem${blocking.length > 1 ? 's' : ''} (see Problems)`, 'error');
+      return;
+    }
+    onRun();
+  }, [saved, definition, onCloseDefinition, problems, onRun, notify, cascadeActive]);
+
+  const handleValidate = useCallback(() => {
+    setDockTab('problems');
+    notify(problems.length ? `${problems.length} problem${problems.length > 1 ? 's' : ''} found` : 'No problems found', problems.length ? 'warning' : 'success');
+  }, [problems, notify]);
+
+  const handleControl = useCallback(async (action) => {
+    const id = run?.execution_id;
+    if (!id) return;
+    try {
+      await apiService.controlExecution(id, action);
+      notify(`${action === 'pause' ? 'Pause' : 'Stop'} requested`, 'warning');
+    } catch (err) {
+      notify(err?.detail || err?.message || `Could not ${action}`, 'error');
+    }
+  }, [run, notify]);
 
   const pendingProblems = pendingRemoval
     ? pendingRemoval.invalidStages.length + pendingRemoval.brokenRefs.length
     : 0;
 
+  const selectedStage = !saved && selected ? pipeline.find((s) => s.id === selected.id) : null;
+  const stageGate = selectedStage ? canRunStageUtil(selectedStage, pipeline) : { ok: false };
+  const stageActions = selectedStage && !runActive && !cascadeActive && (
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      {pendingSettings?.id === selectedStage.id && <Button variant="contained" onClick={applySettings}>Apply changes</Button>}
+      <Button variant="outlined" disabled={!stageGate.ok} title={stageGate.ok ? 'Run this stage only' : stageGate.reason} onClick={() => handleRunStage(selectedStage.id)}>
+        {selectedStage.status === 'completed' ? 'Re-run stage' : 'Run stage'}
+      </Button>
+      <Button variant="outlined" title="Run this stage and every downstream stage in dependency order" onClick={() => handleRunDownstreamOf(selectedStage.id)}>Run from here</Button>
+      <Button variant="outlined" color="error" onClick={() => handleRemove(selectedStage.id)}>Remove</Button>
+    </Box>
+  );
+  const inspectorNode = selected && pendingSettings?.id === selected.id ? { ...selected, settings: pendingSettings.settings } : selected;
+
   /* --------------------------- Render ------------------------ */
 
+  if (assistant) {
+    const canvasNodes = [...nodes.map((n) => ({ ...n, kind: 'stage' })), ...drafts.nodes];
+    return (
+      <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
+        <BuilderToolbar
+          title="Pipeline Canvas"
+          subtitle={conversation?.title || 'Assistant'}
+          preview={assistantPreview}
+          onValidate={handleValidate}
+          onRun={handleRunGuarded}
+          runDisabled={pipeline.length === 0 || isRunning || cascadeActive}
+          runIcon={false}
+        />
+        {drafts.nodes.length > 0 && (
+          <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '8px 16px', bgcolor: 'assistant.tint', borderBottom: 1, borderColor: 'assistant.border', fontSize: 12 }}>
+            <DesignIcon name="sparkles" size={15} color="assistant.mark" />
+            <Box component="span" sx={{ flexGrow: 1 }}><b>{`Assistant drafted ${drafts.nodes.length} steps.`}</b> Nothing changes until you apply them.</Box>
+            <Button variant="outlined" onClick={() => decide(draft, { status: 'discarded', applied_step_ids: draft.applied_step_ids || [] })} sx={smallButtonSx}>Discard</Button>
+            <Button variant="contained" onClick={applyDraft} sx={smallButtonSx}>Apply All</Button>
+          </Box>
+        )}
+        <Box sx={{ flexGrow: 1, position: 'relative', minHeight: 520, display: 'flex' }}>
+          <PipelineVisualizer nodes={canvasNodes} edges={[...edges, ...drafts.edges]} selectedId={null} origin={{ x: 0, y: 0 }} dots="graph.diffDot" />
+          <Box sx={{
+            position: 'absolute', left: 20, bottom: 16, fontSize: 11, color: 'text.secondary', lineHeight: 'normal',
+            bgcolor: (t) => alpha(t.palette.background.paper, 0.92), border: 1, borderColor: 'divider', borderRadius: '6px', p: '5px 10px',
+          }}
+          >
+            Dashed = draft from the assistant · solid = in your pipeline
+          </Box>
+        </Box>
+        <AssistantChat messages={messages} busy={assistantBusy} onSend={sendToAssistant} onAccept={acceptStep} onApplyFix={applyFix} />
+      </Box>
+    );
+  }
+
   return (
-    <>
-      {/* Cascade progress banner */}
-      {cascadeActive && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          Cascade running — {runQueue.length} stage
-          {runQueue.length > 1 ? 's' : ''} remaining in queue:{' '}
-          {runQueue
-            .map((id) => pipeline.find((s) => s.id === id)?.name ?? id)
-            .join(' → ')}
-        </Alert>
-      )}
-
-      {cycle && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          <strong>Circular dependency detected:</strong>{' '}
-          {cycle
-            .map((id) => pipeline.find((s) => s.id === id)?.name ?? id)
-            .join(' → ')}
-          . Break the loop before running.
-        </Alert>
-      )}
-
-      {brokenRefs.length > 0 && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {brokenRefs.length} field
-          {brokenRefs.length > 1 ? 's are' : ' is'} pointing at outputs
-          that no longer exist:
-          <ul style={{ margin: '4px 0 0 20px' }}>
-            {brokenRefs.map(({ stage, fieldLabel }, i) => (
-              <li key={i}>
-                {stage.name} → {fieldLabel}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
-
-      {!cycle && invalidStages.length > 0 && brokenRefs.length === 0 && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          {invalidStages.length} stage
-          {invalidStages.length > 1 ? 's are' : ' is'} missing upstream
-          prerequisites:
-          <ul style={{ margin: '4px 0 0 20px' }}>
-            {invalidStages.map(({ stage, missing }) => (
-              <li key={stage.id}>
-                {stage.name} — needs {describeMissing(missing)}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
-
-      <PipelineControls
-        onSave={onSave}
-        onExport={handleExport}
-        onImport={handleImport}
-        onClear={handleClearAll}
+    <Box sx={{ ...fullBleedSx, flexWrap: 'nowrap' }}>
+      <BuilderToolbar
+        title={saved ? definition.name : 'Pipeline Canvas'}
+        subtitle={saved ? `Pipeline · edited ${formatAgo(definition.updated_at, now)}` : `${pipeline.length} step${pipeline.length === 1 ? '' : 's'} · not saved`}
+        preview={preview}
+        view={saved ? view : null}
+        onView={setView}
+        run={run}
+        cascadeRemaining={runQueue.length}
+        canControl={Boolean(run?.execution_id)}
+        onPause={() => handleControl('pause')}
+        onStop={() => handleControl('stop')}
+        dirty={saved && definitionDirty}
+        onSave={saveDefinition}
+        onValidate={handleValidate}
         onRun={handleRunGuarded}
-        disabled={pipeline.length === 0}
-        isRunning={isRunning || cascadeActive}
-        canRun={canRun}
-        runBlockReason={hasUnregisteredJobs
-          ? 'Some stages are not registered with the backend. Remove and re-add them.'
-          : ''}
-        autoRefresh={autoRefresh}
-        setAutoRefresh={setAutoRefresh}
+        runDisabled={saved ? false : pipeline.length === 0 || isRunning || cascadeActive}
+        onAssistant={saved ? null : () => openAssistant(true)}
       />
 
-      {/* Add stage · canvas · inspector (the proposed workspace layout). */}
-      <Box sx={{
-        display: 'grid', gap: 2, alignItems: 'start',
-        gridTemplateColumns: { xs: '1fr', md: '280px minmax(0, 1fr)', lg: '280px minmax(0, 1fr) 280px' },
-      }}>
-        <StageBuilderPanel
-          pipeline={pipeline}
-          onAdd={handleAdd}
-          isRunning={isRunning || cascadeActive}
-          notify={notify}
-        />
+      <StagePalette onPick={pickStage} onPlanned={(item) => notify(`${item.label}: ${item.note}`, 'info')} />
 
-        <Panel title={`Canvas${pipeline.length ? ` · ${pipeline.length} stage${pipeline.length !== 1 ? 's' : ''}` : ''}`}
-               bodySx={{ px: 1, pb: 1 }}>
-          <PipelineVisualizer
-            pipelineNodes={pipeline}
-            onNodeClick={handleNodeClick}
-            brokenStageIds={brokenStageIds}
-            cycleStageIds={cycleStageIds}
+      <Box sx={{ flex: '999 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {view === 'code' && saved ? (
+          <Box sx={{ flexGrow: 1, overflow: 'auto', p: '14px 16px' }}>
+            <CodeBlock code={code ?? 'Loading…'} />
+          </Box>
+        ) : (
+          <>
+            <PipelineVisualizer nodes={nodes} edges={edges} selectedId={effectiveSelected} onNodeClick={(id) => { setAdding(null); setSelectedId(id); }} />
+            {!saved && (
+              <Box sx={{ display: 'flex', gap: 1, px: '14px', py: '6px', borderTop: 1, borderColor: 'divider', alignItems: 'center' }}>
+                <Typography sx={{ fontSize: 11, color: 'text.secondary', flexGrow: 1 }}>{pipeline.length ? 'Builder pipeline' : 'Pick a stage on the left to start a pipeline.'}</Typography>
+                <Button size="small" onClick={onSave} disabled={!pipeline.length}>Save to history</Button>
+                <Button size="small" onClick={handleExport} disabled={!pipeline.length}>Export</Button>
+                <Button size="small" onClick={handleImport}>Import</Button>
+                <Button size="small" color="error" onClick={handleClearAll} disabled={!pipeline.length}>Clear</Button>
+              </Box>
+            )}
+          </>
+        )}
+        <BuilderDock tab={dockTab} onTab={setDockTab} logLines={logLines} problems={problems} liveLabel={liveLabel} onOpenRuns={onOpenRuns} />
+      </Box>
+
+      <StageInspector
+        node={inspectorNode}
+        def={selected ? defOf(selected.type) : null}
+        wired={wired}
+        resources={selected?.run?.resources}
+        onSelect={(id) => setSelectedId(id)}
+        onChange={changeSettings}
+        actions={stageActions}
+      >
+        {adding && (
+          <StageBuilderPanel
+            key={adding.type}
+            type={adding.type}
+            initialConfig={adding.config}
+            pipeline={pipeline}
+            onAdd={handleAdd}
+            onCancel={() => setAdding(null)}
+            isRunning={isRunning || cascadeActive}
+            notify={notify}
           />
-        </Panel>
-
-        <Panel title="Inspector" sx={{ gridColumn: { md: '2', lg: 'auto' } }}>
-          {selectedStage ? (
-            <SelectedStageCard
-              stage={selectedStage}
-              onClose={() => setSelectedStage(null)}
-              onRunStage={handleRunStage}
-              onRunDownstreamOf={handleRunDownstreamOf}
-              canRunStage={canRunStageFn}
-              isRunningPipeline={isRunning}
-              isCascadeActive={cascadeActive}
-            />
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              Select a stage on the canvas to see its status and run it.
-            </Typography>
-          )}
-        </Panel>
-      </Box>
-
-      <Box sx={{ mt: 2 }}>
-        <PipelineSummary
-          pipeline={pipeline}
-          onRemove={handleRemove}
-          onRunStage={handleRunStage}
-          onRunDownstreamOf={handleRunDownstreamOf}
-          canRunStage={canRunStageFn}
-          isRunning={isRunning}
-          isCascadeActive={cascadeActive}
-        />
-      </Box>
+        )}
+      </StageInspector>
 
       {/* Removal confirmation dialog */}
-      <Dialog
-        open={!!pendingRemoval}
-        onClose={cancelRemove}
-        maxWidth="sm"
-        fullWidth
-      >
+      <Dialog open={!!pendingRemoval} onClose={cancelRemove} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <WarningIcon color="warning" />
           Removing this stage will break the pipeline
         </DialogTitle>
-
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
             Removing <strong>{pendingRemoval?.stageName}</strong> will leave{' '}
             {pendingProblems === 1 ? 'this issue' : 'these issues'}:
           </DialogContentText>
-
           {pendingRemoval?.invalidStages.length > 0 && (
             <>
-              <Typography variant="subtitle2" sx={{ mt: 1, mb: 0.5 }}>
-                Missing prerequisites
-              </Typography>
+              <Typography variant="subtitle2" sx={{ mt: 1, mb: 0.5 }}>Missing prerequisites</Typography>
               <List dense sx={{ bgcolor: 'action.hover', borderRadius: 1 }}>
                 {pendingRemoval.invalidStages.map(({ stage, missing }) => (
                   <ListItem key={stage.id}>
-                    <ListItemText
-                      primary={stage.name}
-                      secondary={`needs ${describeMissing(missing)}`}
-                      primaryTypographyProps={{ fontWeight: 600 }}
-                    />
+                    <ListItemText primary={stage.name} secondary={`needs ${describeMissing(missing)}`} primaryTypographyProps={{ fontWeight: 600 }} />
                   </ListItem>
                 ))}
               </List>
             </>
           )}
-
           {pendingRemoval?.brokenRefs.length > 0 && (
             <>
-              <Typography variant="subtitle2" sx={{ mt: 2, mb: 0.5 }}>
-                Broken references
-              </Typography>
+              <Typography variant="subtitle2" sx={{ mt: 2, mb: 0.5 }}>Broken references</Typography>
               <List dense sx={{ bgcolor: 'action.hover', borderRadius: 1 }}>
                 {pendingRemoval.brokenRefs.map(({ stage, fieldLabel }, i) => (
                   <ListItem key={`${stage.id}-${i}`}>
-                    <ListItemText
-                      primary={stage.name}
-                      secondary={`"${fieldLabel}" points to a removed output`}
-                      primaryTypographyProps={{ fontWeight: 600 }}
-                    />
+                    <ListItemText primary={stage.name} secondary={`"${fieldLabel}" points to a removed output`} primaryTypographyProps={{ fontWeight: 600 }} />
                   </ListItem>
                 ))}
               </List>
             </>
           )}
-
           <Alert severity="info" sx={{ mt: 2 }}>
-            You can continue, but you'll need to fix{' '}
-            {pendingProblems === 1 ? 'this' : 'these'} before the pipeline will
-            run successfully.
+            You can continue, but you'll need to fix {pendingProblems === 1 ? 'this' : 'these'} before the pipeline will run successfully.
           </Alert>
         </DialogContent>
-
         <DialogActions>
           <Button onClick={cancelRemove}>Cancel</Button>
-          <Button
-            onClick={confirmRemove}
-            color="warning"
-            variant="contained"
-            autoFocus
-          >
-            Remove anyway
-          </Button>
+          <Button onClick={confirmRemove} color="warning" variant="contained" autoFocus>Remove anyway</Button>
         </DialogActions>
       </Dialog>
-    </>
+    </Box>
   );
 };

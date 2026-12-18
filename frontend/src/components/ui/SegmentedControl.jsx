@@ -2,6 +2,8 @@
 // `ariaLabel` names an option whose label is an icon).
 // `variant="pill"` is the designs' .seg: a grey track with the chosen segment raised in white.
 // `variant="track"` is the same control as the studio toolbar's switcher draws it, with taller segments.
+// `variant="plain"` is the pipeline canvas's switcher: segments side by side (no gap), 12 px apart from their text,
+// the chosen one raised but not bold. `fill` stretches the segments to share the control's width (the inspector's).
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 
 const PILL = {
@@ -18,9 +20,18 @@ const TRACK = {
   '& .MuiToggleButton-root': { ...PILL['& .MuiToggleButton-root'], whiteSpace: 'nowrap', lineHeight: 1.5 },
 };
 
-export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default' }) {
-  const base = { pill: PILL, track: TRACK }[variant]
+const PLAIN = {
+  ...PILL, gap: 0,
+  '& .MuiToggleButton-root': {
+    ...PILL['& .MuiToggleButton-root'], px: '12px',
+    '&.Mui-selected, &.Mui-selected:hover': { ...PILL['& .MuiToggleButton-root']['&.Mui-selected, &.Mui-selected:hover'], fontWeight: 400 },
+  },
+};
+
+export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default', fill = false }) {
+  let base = { pill: PILL, track: TRACK, plain: PLAIN }[variant]
     ?? { '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none', lineHeight: 1.6 } };
+  if (fill) base = { ...base, display: 'flex', '& .MuiToggleButton-root': { ...base['& .MuiToggleButton-root'], flex: 1, px: 0 } };
   return (
     <ToggleButtonGroup
       size="small"
@@ -33,7 +44,7 @@ export default function SegmentedControl({ options, value, onChange, ariaLabel, 
       {options.map((o) => (
         <ToggleButton
           key={String(o.id)} value={o.id} disabled={o.disabled} aria-label={o.ariaLabel}
-          sx={variant === 'pill' ? { textTransform: 'none' } : undefined}
+          sx={variant === 'pill' || variant === 'plain' ? { textTransform: 'none' } : undefined}
         >
           {o.label}
         </ToggleButton>
