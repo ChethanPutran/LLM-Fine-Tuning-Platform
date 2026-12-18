@@ -29,6 +29,7 @@ const ApiSdk = lazy(() => import('./pages/ApiSdk'));
 const Bundles = lazy(() => import('./pages/Bundles'));
 const Classroom = lazy(() => import('./pages/Classroom'));
 const Templates = lazy(() => import('./pages/Templates'));
+const Automations = lazy(() => import('./pages/Automations'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -96,6 +97,7 @@ function App() {
                 <Route path="/bundles" element={<Bundles />} />
                 <Route path="/classroom" element={<Classroom />} />
                 <Route path="/templates" element={<Templates />} />
+                <Route path="/automations" element={<Automations />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}
