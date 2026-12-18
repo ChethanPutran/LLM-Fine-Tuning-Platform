@@ -2,7 +2,7 @@
 import { Alert, Box, Typography } from '@mui/material';
 import { Panel } from '../../../components/ui';
 import CheckList from '../../../components/ui/CheckList';
-import BarChart from '../../../components/ui/BarChart';
+import DistributionBars from '../../../components/ui/DistributionBars';
 import VersionStrip from './VersionStrip';
 import { checkRows } from './quality';
 
@@ -17,7 +17,7 @@ export default function StatisticsTab({ stats, quality, versions, version, diff,
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.2fr) minmax(0, 1fr)' } }}>
         <Panel title="Class balance" actions={<Typography variant="caption" color="text.secondary">{unit} per class</Typography>}>
           {stats.classes.length ? (
-            <BarChart
+            <DistributionBars
               labelled
               bars={stats.classes.map((c) => ({ key: c.name, label: c.name, value: c.count, tip: `${c.name}: ${num(c.count)} ${unit} (${(c.share * 100).toFixed(1)}%)` }))}
               ariaLabel={`${unit} per class: ${stats.classes.map((c) => `${c.name} ${num(c.count)}`).join(', ')}`}
@@ -38,7 +38,7 @@ export default function StatisticsTab({ stats, quality, versions, version, diff,
             const last = h.bins[h.bins.length - 1];
             return (
               <Panel key={h.id} title={h.title} actions={<Typography variant="caption" color="text.secondary">{h.note}</Typography>}>
-                <BarChart
+                <DistributionBars
                   height={130}
                   bars={h.bins.map((b) => ({ key: b.lo, value: b.count, tip: `${num(b.lo)}–${num(b.hi)}${h.unit ? ` ${h.unit}` : ''}: ${num(b.count)} ${unit}` }))}
                   range={first ? [num(first.lo), num(last.hi)] : null}
