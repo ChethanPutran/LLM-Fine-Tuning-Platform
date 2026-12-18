@@ -58,7 +58,7 @@ import {
 import { elkLayout } from './layout.js';
 import { createStudioStore } from './store.js';
 import { projectStorageKey } from '../../services/project.js';
-import { DesignIcon, PageHeading, SegmentedControl } from '../../components/ui';
+import { DesignIcon, InspectorPane, PageHeading, SegmentedControl } from '../../components/ui';
 import { formatBytes, formatCount } from '../../utils/format';
 
 // The unsaved draft belongs to the current project (switching projects reloads the app).
@@ -926,53 +926,57 @@ function Studio({ graphId }) {
         </Box>
       )}
 
-      {showSide && (
+      {showSide && !reviewing && (
         <Box
           sx={{
-            flex: reviewing ? '0 0 301px' : '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
+            flex: '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
             minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
           }}
         >
-          {reviewing && (
-            <Box sx={{ height: 52, flexShrink: 0, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', px: '14px', boxSizing: 'border-box' }}>
-              <SegmentedControl
-                variant="track"
-                ariaLabel="Panel"
-                value={panel}
-                onChange={setPanel}
-                // Reviewing problems: Inspector | Problems N | Comments; collaborating: Inspector | Comments N | History.
-                options={panel === 'problems' ? [
-                  { id: 'inspector', label: 'Inspector' },
-                  { id: 'problems', label: `Problems ${(report?.diagnostics || []).length}` },
-                  { id: 'comments', label: 'Comments', disabled: !doc.graphId },
-                ] : [
-                  { id: 'inspector', label: 'Inspector' },
-                  { id: 'comments', label: comments.data ? `Comments ${comments.data.open_count}` : 'Comments' },
-                  { id: 'history', label: 'History' },
-                ]}
-              />
-            </Box>
-          )}
-          {panel === 'inspector' && (
-            <Inspector
-              pkg={pkg}
-              definition={definition}
-              selection={selection}
-              multiple={selected.length > 1 ? selected.length : 0}
-              catalog={studioCatalog}
-              report={report}
-              handlers={handlers}
-              openInstances={openInstances}
-              targetSchema={isMain ? catalog?.target : null}
-              target={target}
-              onTarget={setTarget}
-            />
-          )}
-          {panel === 'problems' && <ValidationPanel {...viewCtx} />}
-          {(panel === 'comments' || panel === 'history') && doc.graphId && <CommentsPanel {...viewCtx} view={panel} comments={comments} />}
+          <Inspector
+            pkg={pkg}
+            definition={definition}
+            selection={selection}
+            multiple={selected.length > 1 ? selected.length : 0}
+            catalog={studioCatalog}
+            report={report}
+            handlers={handlers}
+            openInstances={openInstances}
+            targetSchema={isMain ? catalog?.target : null}
+            target={target}
+            onTarget={setTarget}
+          />
         </Box>
       )}
-
+      {/* Reviewing problems or comments: the panel runs the window's full height, its tabs level with the toolbar. */}
+      {showSide && reviewing && (
+        <InspectorPane
+          width={300}
+          headerSx={{ px: '14px' }}
+          bodySx={{ p: 0, display: 'flex', flexDirection: 'column' }}
+          header={
+            <SegmentedControl
+              variant="track"
+              ariaLabel="Panel"
+              value={panel}
+              onChange={setPanel}
+              // Reviewing problems: Inspector | Problems N | Comments; collaborating: Inspector | Comments N | History.
+              options={panel === 'problems' ? [
+                { id: 'inspector', label: 'Inspector' },
+                { id: 'problems', label: `Problems ${(report?.diagnostics || []).length}` },
+                { id: 'comments', label: 'Comments', disabled: !doc.graphId },
+              ] : [
+                { id: 'inspector', label: 'Inspector' },
+                { id: 'comments', label: comments.data ? `Comments ${comments.data.open_count}` : 'Comments' },
+                { id: 'history', label: 'History' },
+              ]}
+            />
+          }
+        >
+          {panel === 'problems' && <ValidationPanel {...viewCtx} />}
+          {(panel === 'comments' || panel === 'history') && doc.graphId && <CommentsPanel {...viewCtx} view={panel} comments={comments} />}
+        </InspectorPane>
+      )}
 
       {dialog && (
         <GraphDialog

@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import ViewFrame from '../../../../components/ui/ViewFrame';
+import InspectorPane from '../../../../components/ui/InspectorPane';
 import { MONO_STACK } from '../../../../components/Theme';
 import { isPreview } from '../../../../services/contractPreview';
 import GraphPreview from './GraphPreview.jsx';
@@ -184,10 +185,10 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
             : <GraphPreview nodes={view.nodes} edges={view.edges} onNodeClick={setPicked} />}
         </Box>
       </Box>
-      <Box sx={{ width: 311, flexShrink: 0, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-        <TensorStatsHeader node={nodes[nodeId]} nodeId={nodeId} tab={tab} onTab={setTab} />
+      {/* The statistics panel runs the window's full height, its header level with the toolbar, as the design draws it. */}
+      <InspectorPane width={310} header={<TensorStatsHeader node={nodes[nodeId]} nodeId={nodeId} tab={tab} onTab={setTab} />} bodySx={{ p: 0 }}>
         <TensorStatsPanel graphId={graphId} inspection={inspection} nodeId={nodeId} tab={tab} />
-      </Box>
+      </InspectorPane>
     </ViewFrame>
   );
 }
