@@ -1065,6 +1065,16 @@ class PipelineOrchestrator:
             await self._persist_run(execution_id, force=True)
         return await self.run_store.artifacts(kind, limit, project_id)
 
+    async def lineage(
+        self, uri: str, project_id: str | None = None, direction: str = "both", depth: int = 20
+    ) -> dict[str, Any]:
+        """What ``uri`` was made from and what was made from it, across stored runs (d16 §3)."""
+        if self.run_store is None:
+            return {"uri": uri, "nodes": [], "edges": []}
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.lineage(uri, project_id, direction, depth)
+
     async def path_projects(self, path: str) -> set[str]:
         """Projects whose runs produced ``path`` or a folder above it (ISS-0046)."""
         if self.run_store is None:

@@ -101,6 +101,78 @@ class StepLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LineageEdge(Base):
+    """One input of a step leading to one of its outputs (d16 §3 ``lineage_edges``)."""
+
+    __tablename__ = "lineage_edges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(64), index=True)
+    node_id: Mapped[str] = mapped_column(String(128))
+    src_kind: Mapped[str] = mapped_column(String(64))
+    src_uri: Mapped[str] = mapped_column(Text, index=True)
+    dst_kind: Mapped[str] = mapped_column(String(64))
+    dst_uri: Mapped[str] = mapped_column(Text, index=True)
+    relation: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+LINEAGE_MAX_DEPTH = 20
+LINEAGE_MAX_EDGES = 500
+
+
+def _input_kinds() -> dict[str, str]:
+    """Input field path -> the kind of artifact it takes (data, model, tokenizer, model_graph)."""
+    from backend.core.pipeline_engine.artifact_resolver import INPUT_FIELDS
+
+    return {path: kind for fields in INPUT_FIELDS.values() for path, kind, _required in fields}
+
+
+def _relation(step_type: str, src_kind: str) -> str:
+    if step_type == "model_deployment":
+        return "deployed_from"
+    if step_type in ("model_evaluation", "batch_inference"):
+        return "evaluated_on" if step_type == "model_evaluation" else "predicted_with"
+    if src_kind == "data" and step_type in ("model_training", "model_finetuning"):
+        return "trained_on"
+    return "derived_from"
+
+
+_OUTPUT_KIND = {"model_path": "model", "report_path": "report", "endpoint": "endpoint", "model_graph": "model_graph"}
+
+
+def _output_kind(step_type: str, key: str) -> str:
+    """The artifact kind of an output key, in the same words as input kinds (data, model, tokenizer, ...)."""
+    if key == "output_path":
+        return {"tokenization": "tokenizer", "batch_inference": "predictions"}.get(step_type, "data")
+    return _OUTPUT_KIND.get(key, key)
+
+
+def step_lineage(step: dict[str, Any]) -> list[tuple[str, str, str, str, str]]:
+    """(src_kind, src_uri, dst_kind, dst_uri, relation) for every input -> output pair of a step snapshot."""
+    kinds = _input_kinds()
+    step_type = str(step.get("type") or "")
+    inputs = [
+        (kinds.get(field, "input"), value)
+        for field, value in (step.get("resolved_inputs") or {}).items()
+        if isinstance(value, str) and value
+    ]
+    graph_id = (step.get("settings") or {}).get("model_graph")
+    if step_type == "model_graph" and isinstance(graph_id, str) and graph_id:
+        inputs.append(("graph", f"graph:{graph_id}"))
+    outputs = [
+        (_output_kind(step_type, kind), uri)
+        for kind, uri in (step.get("outputs") or {}).items()
+        if kind in OUTPUT_KINDS and kind != "checkpoint" and isinstance(uri, str) and uri
+    ]
+    return [
+        (src_kind, src, dst_kind, dst, _relation(step_type, src_kind))
+        for src_kind, src in inputs
+        for dst_kind, dst in outputs
+        if src != dst
+    ]
+
+
 class RunArtifact(Base):
     __tablename__ = "run_artifacts"
 
@@ -207,7 +279,7 @@ class RunStore:
     async def _save_steps(session: Any, execution_id: str, steps: list[dict[str, Any]]) -> None:
         """Replace the run's step, metric and artifact rows with what the snapshot says now."""
         now = datetime.now(UTC)
-        for model in (PipelineStep, StepMetric, RunArtifact):
+        for model in (PipelineStep, StepMetric, RunArtifact, LineageEdge):
             await session.execute(delete(model).where(model.execution_id == execution_id))
         for step in steps:
             node_id = str(step.get("node_id") or "")[:128]
@@ -242,6 +314,20 @@ class RunStore:
                 if kind in OUTPUT_KINDS and isinstance(uri, str) and uri:
                     session.add(
                         RunArtifact(execution_id=execution_id, node_id=node_id, kind=kind, uri=uri, created_at=now)
+                    )
+            if step.get("status") == "completed":
+                for src_kind, src, dst_kind, dst, relation in step_lineage(step):
+                    session.add(
+                        LineageEdge(
+                            execution_id=execution_id,
+                            node_id=node_id,
+                            src_kind=src_kind,
+                            src_uri=src,
+                            dst_kind=dst_kind,
+                            dst_uri=dst,
+                            relation=relation,
+                            created_at=now,
+                        )
                     )
 
     async def append_log(
@@ -329,6 +415,63 @@ class RunStore:
         async with self._session() as session:
             return {str(p) for p in (await session.execute(query)).scalars()}
 
+    async def lineage(
+        self, uri: str, project_id: str | None = None, direction: str = "both", depth: int = LINEAGE_MAX_DEPTH
+    ) -> dict[str, Any]:
+        """The lineage graph around ``uri``: what it was made from (up) and what was made from it (down).
+
+        Walks stored edges breadth first, ``depth`` hops at most, only through runs of ``project_id`` (all when
+        None). Returns ``{"nodes": [{"uri", "kind"}], "edges": [{"src", "dst", "relation", "execution_id",
+        "node_id", "step_name", "pipeline_name", "started_at"}]}``."""
+        depth = max(1, min(depth, LINEAGE_MAX_DEPTH))
+        kinds: dict[str, str] = {}
+        edges: dict[int, dict[str, Any]] = {}
+        base = (
+            select(LineageEdge, PipelineRun, PipelineStep)
+            .join(PipelineRun, PipelineRun.execution_id == LineageEdge.execution_id)
+            .join(
+                PipelineStep,
+                (PipelineStep.execution_id == LineageEdge.execution_id) & (PipelineStep.node_id == LineageEdge.node_id),
+                isouter=True,
+            )
+        )
+        if project_id is not None:
+            base = base.where(PipelineRun.project_id == project_id)
+        async with self._session() as session:
+            for upstream in (True, False):
+                if direction not in ("both", "up" if upstream else "down"):
+                    continue
+                frontier, seen = {uri}, {uri}
+                for _ in range(depth):
+                    if not frontier or len(edges) >= LINEAGE_MAX_EDGES:
+                        break
+                    near = LineageEdge.dst_uri if upstream else LineageEdge.src_uri
+                    rows = (await session.execute(base.where(near.in_(frontier)))).all()
+                    frontier = set()
+                    for edge, run, step in rows:
+                        kinds.setdefault(edge.src_uri, edge.src_kind)
+                        kinds.setdefault(edge.dst_uri, edge.dst_kind)
+                        edges[edge.id] = {
+                            "src": edge.src_uri,
+                            "dst": edge.dst_uri,
+                            "relation": edge.relation,
+                            "execution_id": edge.execution_id,
+                            "node_id": edge.node_id,
+                            "step_name": step.name if step else edge.node_id,
+                            "pipeline_name": run.pipeline_name,
+                            "started_at": _iso(run.started_at),
+                        }
+                        far = edge.src_uri if upstream else edge.dst_uri
+                        if far not in seen:
+                            seen.add(far)
+                            frontier.add(far)
+        kinds.setdefault(uri, "unknown")
+        return {
+            "uri": uri,
+            "nodes": [{"uri": u, "kind": k} for u, k in kinds.items()],
+            "edges": list(edges.values())[:LINEAGE_MAX_EDGES],
+        }
+
     async def list(
         self, limit: int = 20, exclude: set[str] | None = None, project_id: str | None = None
     ) -> list[dict[str, Any]]:
@@ -370,7 +513,7 @@ class RunStore:
 
     async def delete(self, execution_id: str) -> bool:
         async with self._session() as session, session.begin():
-            for model in (PipelineStep, StepMetric, StepLog, RunArtifact):
+            for model in (PipelineStep, StepMetric, StepLog, RunArtifact, LineageEdge):
                 await session.execute(delete(model).where(model.execution_id == execution_id))
             result = await session.execute(delete(PipelineRun).where(PipelineRun.execution_id == execution_id))
         return bool(result.rowcount)

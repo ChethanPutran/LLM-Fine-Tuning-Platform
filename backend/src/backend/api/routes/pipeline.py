@@ -337,6 +337,18 @@ async def list_run_artifacts(
     return {"artifacts": await controller.orchestrator.list_artifacts(kind, limit, current_project(http_request))}
 
 
+@router.get("/lineage")
+async def get_lineage(
+    http_request: HttpRequest,
+    uri: str = Query(..., min_length=1, max_length=4096, description="An artifact path, endpoint or graph:<id>"),
+    direction: Literal["both", "up", "down"] = Query("both"),
+    depth: int = Query(20, ge=1, le=20),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Lineage of an artifact in the current project: the steps and inputs that made it, and what was made from it."""
+    return await controller.orchestrator.lineage(uri, current_project(http_request), direction, depth)
+
+
 @router.get("/statistics", response_model=StatisticsResponse)
 async def get_pipeline_statistics(
     user_id: Optional[str] = Query(None, description="Filter by user ID"),
