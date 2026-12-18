@@ -11,7 +11,7 @@ import { catalogDefaults } from '../../components/ui/catalogFields';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
 import { formatBytes } from '../../utils/format';
-import { keyLabel } from '../../utils/shipFormat';
+import { keyLabel } from '../../utils/metricFormat';
 import { getExportFormats, startExport } from './api';
 
 const STATUS_ICON = { supported: CheckCircleOutline, not_applicable: RemoveCircleOutline, unsupported: RemoveCircleOutline, coming_soon: Schedule };

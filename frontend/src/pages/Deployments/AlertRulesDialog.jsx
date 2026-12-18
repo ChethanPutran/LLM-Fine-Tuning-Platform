@@ -7,7 +7,7 @@ import {
 } from '@mui/material';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
-import { keyLabel } from '../../utils/shipFormat';
+import { keyLabel } from '../../utils/metricFormat';
 import { getAlertRules, saveAlertRules } from './api';
 
 function RulesEditor({ deploymentId, initial, onClose }) {

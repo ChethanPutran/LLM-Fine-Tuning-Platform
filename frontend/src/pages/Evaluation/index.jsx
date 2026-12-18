@@ -13,7 +13,7 @@ import SliceTable from '../../components/ui/SliceTable';
 import { useRequest } from '../../hooks/useRequest';
 import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
-import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/shipFormat';
+import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
 import { getReport, listReports, reportPdf } from './api';
 import MistakesDialog from './MistakesDialog';
 import SampleThumb from './SampleThumb';

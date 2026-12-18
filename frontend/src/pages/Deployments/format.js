@@ -1,5 +1,5 @@
 // Display helpers shared by the deployment, monitoring and rollout screens.
-import { keyLabel, shortDeploymentId, sinceText } from '../../utils/shipFormat';
+import { keyLabel, shortDeploymentId, sinceText } from '../../utils/metricFormat';
 
 const baseName = (uri) => String(uri || '').replace(/\/+$/, '').split('/').pop();
 

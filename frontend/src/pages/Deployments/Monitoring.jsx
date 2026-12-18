@@ -10,11 +10,11 @@ import PageHeading from '../../components/ui/PageHeading';
 import LineChart from '../../components/ui/LineChart';
 import BarChart from '../../components/ui/BarChart';
 import ChartLegend from '../../components/ui/ChartLegend';
-import { shipTone } from '../../components/ui/shipStatus';
+import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { useRequest } from '../../hooks/useRequest';
 import { formatTime } from '../../utils/format';
-import { formatPercent } from '../../utils/shipFormat';
+import { formatPercent } from '../../utils/metricFormat';
 import { getDeployment, getMonitoring, listAlerts } from './api';
 import { deploymentLine, deploymentTitle } from './format';
 import AlertRulesDialog from './AlertRulesDialog';
@@ -67,7 +67,7 @@ export default function Monitoring() {
             {m.tiles.map((t) => (
               <StatTile key={t.key} label={t.label} value={t.display}
                         hint={t.status
-                          ? <StatusDot tone={shipTone(t.status)} label={[statusLabel(t.status), t.detail].filter(Boolean).join(', ')} size="small" />
+                          ? <StatusDot tone={stateTone(t.status)} label={[statusLabel(t.status), t.detail].filter(Boolean).join(', ')} size="small" />
                           : t.detail} />
             ))}
           </Box>
@@ -103,7 +103,7 @@ export default function Monitoring() {
                       <TableCell sx={{ color: 'text.secondary' }}>{d.measure.toUpperCase()}</TableCell>
                       <TableCell align="right">{d.score}</TableCell>
                       <TableCell>
-                        <StatusDot tone={shipTone(d.status)} label={`${statusLabel(d.status)}${d.since ? ` since ${formatTime(d.since)}` : ''}`} size="small" />
+                        <StatusDot tone={stateTone(d.status)} label={`${statusLabel(d.status)}${d.since ? ` since ${formatTime(d.since)}` : ''}`} size="small" />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -115,7 +115,7 @@ export default function Monitoring() {
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 {(alerts.data?.items || []).map((a) => (
                   <Box key={a.alert_id} sx={{ display: 'flex', flexDirection: 'column' }}>
-                    <StatusDot tone={a.status === 'open' ? shipTone(a.severity) : 'success'} label={a.message} />
+                    <StatusDot tone={a.status === 'open' ? stateTone(a.severity) : 'success'} label={a.message} />
                     <Typography variant="caption" sx={{ pl: 1.75 }}>
                       {formatTime(a.started_at)} · {a.status === 'open' ? 'open' : `resolved ${formatTime(a.resolved_at)}`}
                     </Typography>

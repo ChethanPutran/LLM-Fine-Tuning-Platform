@@ -1,5 +1,5 @@
-// Tones of the model registry, deployment, monitoring and rollout states (d21 "Evaluate and ship"), for <StatusDot
-// tone>. Presentation only: the states themselves come from the API. Unknown states fall back to statusTone.
+// Tones of model registry, deployment, monitoring and rollout states, for <StatusDot tone>. Presentation only: the
+// states come from the API. Unknown states fall back to statusTone.
 import { statusTone } from './status';
 
 const SHIP_TONES = {
@@ -28,5 +28,5 @@ const SHIP_TONES = {
   supported: 'success',
 };
 
-/** The tone of a registry, deployment, monitoring or rollout state. */
-export const shipTone = (status) => SHIP_TONES[String(status || '').toLowerCase()] || statusTone(status);
+/** The tone of a state (production, degraded, passing, below_target, ...). */
+export const stateTone = (status) => SHIP_TONES[String(status || '').toLowerCase()] || statusTone(status);

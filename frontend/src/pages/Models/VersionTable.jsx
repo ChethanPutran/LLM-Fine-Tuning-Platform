@@ -1,10 +1,10 @@
 // A registered model's versions: stage, the run that produced it, headline metrics, size and age.
 import { Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import StatusDot from '../../components/ui/StatusDot';
-import { shipTone } from '../../components/ui/shipStatus';
+import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { formatBytes, formatTime } from '../../utils/format';
-import { formatMetric, keyLabel } from '../../utils/shipFormat';
+import { formatMetric, keyLabel } from '../../utils/metricFormat';
 
 const fromText = (v) => {
   const run = v.source?.run_number ? `Run #${v.source.run_number}` : v.source?.step_name;
@@ -41,7 +41,7 @@ export default function VersionTable({ versions, selected, onSelect }) {
                   <Typography variant="caption" component="div" noWrap sx={{ fontWeight: 400, maxWidth: 220 }}>{v.description}</Typography>
                 )}
               </TableCell>
-              <TableCell>{v.stage ? <StatusDot tone={shipTone(v.stage)} label={statusLabel(v.stage)} /> : '—'}</TableCell>
+              <TableCell>{v.stage ? <StatusDot tone={stateTone(v.stage)} label={statusLabel(v.stage)} /> : '—'}</TableCell>
               <TableCell>{fromText(v)}</TableCell>
               {metricKeys.map((k) => (
                 <TableCell key={k} align="right">

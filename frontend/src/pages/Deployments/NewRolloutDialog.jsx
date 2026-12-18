@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
-import { keyLabel } from '../../utils/shipFormat';
+import { keyLabel } from '../../utils/metricFormat';
 import { getDeployment, getModel, startRollout } from './api';
 
 // RolloutCreate.strategy in the API contract; no endpoint lists strategies yet (reported as a contract gap).

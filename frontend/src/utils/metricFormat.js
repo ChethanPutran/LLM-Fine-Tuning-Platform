@@ -1,4 +1,4 @@
-// Number formatting shared by the ship screens (models, evaluation, deployments, monitoring, rollout).
+// Number and time formatting for metrics, deltas, shares and chart axes.
 
 /** A metric value with fixed decimals; '—' when missing. */
 export function formatMetric(value, digits = 3) {

@@ -8,11 +8,11 @@ import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import LineChart from '../../components/ui/LineChart';
 import ChartLegend from '../../components/ui/ChartLegend';
-import { shipTone } from '../../components/ui/shipStatus';
+import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
-import { keyLabel, shortDeploymentId } from '../../utils/shipFormat';
+import { keyLabel, shortDeploymentId } from '../../utils/metricFormat';
 import { formatDuration } from '../../utils/format';
 import { controlRollout, getRollout, getRolloutMetrics, listRollouts } from './api';
 import NewRolloutDialog from './NewRolloutDialog';
@@ -77,7 +77,7 @@ function RolloutDetail({ rolloutId, listPreview }) {
         title={`Rollout · ${s.model_name} ${cand} → ${shortDeploymentId(s.deployment_id)}`}
         subtitle={`Started ${clock(s.started_at)}${s.started_by ? ` by ${s.started_by}` : ''} · replaces ${base}`}
       >
-        <StatusDot tone={shipTone(s.status)} label={statusLabel(s.status)} />
+        <StatusDot tone={stateTone(s.status)} label={statusLabel(s.status)} />
       </PageHeading>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
@@ -112,7 +112,7 @@ function RolloutDetail({ rolloutId, listPreview }) {
               <Box key={g.metric} sx={{ border: 1, borderColor: 'divider', borderRadius: '8px', px: 1.25, py: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   <Typography sx={{ fontSize: 12, fontWeight: 600, flexGrow: 1 }}>{g.label}</Typography>
-                  <StatusDot tone={shipTone(g.status)} label={statusLabel(g.status)} size="small" />
+                  <StatusDot tone={stateTone(g.status)} label={statusLabel(g.status)} size="small" />
                 </Box>
                 <Typography variant="caption">{g.detail}</Typography>
               </Box>
@@ -159,7 +159,7 @@ export default function Rollout() {
         items={rollouts.map((r) => ({
           id: r.rollout_id,
           primary: `v${r.baseline_version} → v${r.candidate_version} · ${keyLabel(r.strategy)}`,
-          secondary: <StatusDot tone={shipTone(r.status)} label={`${statusLabel(r.status)} · ${r.candidate_percent}%`} size="small" />,
+          secondary: <StatusDot tone={stateTone(r.status)} label={`${statusLabel(r.status)} · ${r.candidate_percent}%`} size="small" />,
         }))}
         selectedId={selected}
         onSelect={(id) => navigate(`${base}/rollouts/${encodeURIComponent(id)}`)}

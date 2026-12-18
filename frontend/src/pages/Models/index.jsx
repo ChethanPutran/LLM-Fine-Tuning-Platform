@@ -12,7 +12,7 @@ import KeyValueList from '../../components/ui/KeyValueList';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
-import { keyLabel } from '../../utils/shipFormat';
+import { keyLabel } from '../../utils/metricFormat';
 import { deployModel, downloadArtifact, getModel, getModelVersion, listModels, updateModelVersion } from './api';
 import VersionTable from './VersionTable';
 import LineageChain from './LineageChain';

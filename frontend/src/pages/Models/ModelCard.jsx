@@ -8,7 +8,7 @@ import PageHeading from '../../components/ui/PageHeading';
 import SliceTable from '../../components/ui/SliceTable';
 import CodeBlock from '../../components/ui/CodeBlock';
 import KeyValueList from '../../components/ui/KeyValueList';
-import { shipTone } from '../../components/ui/shipStatus';
+import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
@@ -96,7 +96,7 @@ export default function ModelCard() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1200 }}>
       <ToolbarActions>
         <PreviewBadge show={preview} />
-        {card?.stage && <StatusDot tone={shipTone(card.stage)} label={statusLabel(card.stage)} />}
+        {card?.stage && <StatusDot tone={stateTone(card.stage)} label={statusLabel(card.stage)} />}
         <Button size="small" variant="outlined" disabled={!card || editing} onClick={() => setEditing(true)}>Edit</Button>
         <Button size="small" variant="outlined" onClick={exportPdf}>Export PDF</Button>
         <Button size="small" variant="contained" onClick={share}>Share…</Button>

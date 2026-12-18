@@ -2,9 +2,9 @@
 // and, when a target is set, whether the slice meets it. Metric labels come from `labels` (key -> label).
 import { Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import StatusDot from './StatusDot';
-import { shipTone } from './shipStatus';
+import { stateTone } from './stateTone';
 import { statusLabel } from './status';
-import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/shipFormat';
+import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
 
 export default function SliceTable({ slices = [], labels = {}, metrics, showDelta = true }) {
   if (!slices.length) {
@@ -34,7 +34,7 @@ export default function SliceTable({ slices = [], labels = {}, metrics, showDelt
               {keys.map((k) => <TableCell key={k} align="right">{formatMetric(s.metrics?.[k])}</TableCell>)}
               {showDelta && <TableCell align="right" sx={{ color: deltaColor(delta) }}>{formatDelta(delta)}</TableCell>}
               {hasStatus && (
-                <TableCell>{s.status && <StatusDot tone={shipTone(s.status)} label={statusLabel(s.status)} size="small" />}</TableCell>
+                <TableCell>{s.status && <StatusDot tone={stateTone(s.status)} label={statusLabel(s.status)} size="small" />}</TableCell>
               )}
             </TableRow>
           );

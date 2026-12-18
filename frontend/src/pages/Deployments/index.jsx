@@ -8,12 +8,12 @@ import { Panel, PreviewBadge, StatTile, StatusDot, ToolbarActions } from '../../
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import CodeBlock from '../../components/ui/CodeBlock';
-import { shipTone } from '../../components/ui/shipStatus';
+import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { MONO_STACK } from '../../components/Theme';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
-import { formatPercent, sinceText } from '../../utils/shipFormat';
+import { formatPercent, sinceText } from '../../utils/metricFormat';
 import { getDeployment, getStageCatalog, listDeployments, removeDeployment, restartDeployment } from './api';
 import { deploymentLine, deploymentTitle, replicaLine } from './format';
 import TryIt from './TryIt';
@@ -90,7 +90,7 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
       {toolbar}
       <PageHeading title={deploymentTitle(s)} subtitle={deploymentLine(s, data.target_label)}>
-        <StatusDot tone={shipTone(s.status)} label={statusLabel(s.status)} />
+        <StatusDot tone={stateTone(s.status)} label={statusLabel(s.status)} />
       </PageHeading>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
@@ -115,7 +115,7 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
       </Panel>
 
       <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}>
-        <StatTile label="Health" value={<StatusDot tone={shipTone(data.health.status)} label={statusLabel(data.health.status)} sx={{ fontSize: 16, fontWeight: 700 }} />}
+        <StatTile label="Health" value={<StatusDot tone={stateTone(data.health.status)} label={statusLabel(data.health.status)} sx={{ fontSize: 16, fontWeight: 700 }} />}
                   hint={`${data.health.path} ${sinceText(data.health.checked_at)} ago${data.health.response_ms ? ` · ${data.health.response_ms} ms` : ''}`} />
         <StatTile label={`Requests, ${t.window}`} value={t.requests.toLocaleString()} hint={`${formatPercent(t.error_rate)} errors`} />
         <StatTile label="Latency p50 / p95" value={`${t.latency_p50_ms ?? '—'} / ${t.latency_p95_ms ?? '—'} ms`} hint={data.runtime_label} />
@@ -148,7 +148,7 @@ export default function Deployments() {
         items={deployments.map((d) => ({
           id: d.deployment_id,
           primary: deploymentTitle(d),
-          secondary: <><StatusDot tone={shipTone(d.status)} label={statusLabel(d.status)} size="small" /> · {replicaLine(d)}</>,
+          secondary: <><StatusDot tone={stateTone(d.status)} label={statusLabel(d.status)} size="small" /> · {replicaLine(d)}</>,
         }))}
         selectedId={selected}
         onSelect={(id) => navigate(`/deployments/${encodeURIComponent(id)}`)}
