@@ -103,7 +103,7 @@ const build = (mode) => {
         defaultProps: { disableElevation: true },
         styleOverrides: {
           // The designs' .btn (outlined, text) and .pri (contained): 28 px high, 13 px type.
-          root: { borderRadius: 6, height: 28, minHeight: 28, padding: '0 12px', fontSize: 13, fontWeight: 400, lineHeight: 'normal' },
+          root: { borderRadius: 6, height: 28, minHeight: 28, minWidth: 0, padding: '0 12px', fontSize: 13, fontWeight: 400, lineHeight: 'normal' },
           contained: { fontWeight: 600, padding: '0 14px' },
           outlined: { borderColor: t.control, color: t.text, backgroundColor: t.window, '&:hover': { borderColor: t.control, backgroundColor: t.inspector } },
           // The designs draw one button size; small buttons are the same .btn / .pri.
