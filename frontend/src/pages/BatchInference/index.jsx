@@ -11,7 +11,8 @@ import PageHeading from '../../components/ui/PageHeading';
 import BarChart from '../../components/ui/BarChart';
 import { MONO_STACK } from '../../components/Theme';
 import { jobDisplayStatus, statusLabel } from '../../components/ui/status';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
 import { errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { formatDuration } from '../../utils/format';
@@ -78,10 +79,10 @@ function JobDetail({ jobId, listPreview, onChanged }) {
   const [notice, setNotice] = useState(null);
   const summaryLoader = useCallback(() => getBatchSummary(jobId), [jobId]);
   const rowsLoader = useCallback(() => listPredictions(jobId, { limit: 7 }), [jobId]);
-  const summary = useRequest(summaryLoader);
-  const rows = useRequest(rowsLoader);
+  const summary = useApiData(summaryLoader);
+  const rows = useApiData(rowsLoader);
   const s = summary.data;
-  const live = Boolean(s && LIVE.includes(s.status) && !summary.preview);
+  const live = Boolean(s && LIVE.includes(s.status) && !isPreview(summary.data));
   useLiveReload(live, summary.reload);
   useLiveReload(live, rows.reload);
 
@@ -105,7 +106,7 @@ function JobDetail({ jobId, listPreview, onChanged }) {
   const running = s?.status === 'running';
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || summary.preview || rows.preview} />
+      <PreviewBadge show={listPreview || isPreview(summary.data) || isPreview(rows.data)} />
       {s && (running || s.status === 'paused') && (
         <>
           <Button size="small" variant="outlined" onClick={() => act(running ? 'pause' : 'resume')}>{running ? 'Pause' : 'Resume'}</Button>
@@ -174,14 +175,14 @@ function JobDetail({ jobId, listPreview, onChanged }) {
 export default function BatchInference() {
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const list = useRequest(listBatchJobs);
+  const list = useApiData(listBatchJobs);
   const jobs = list.data || [];
   const selected = params.get('job') || jobs[0]?.job_id || null;
   const select = (id) => setParams((p) => { const next = new URLSearchParams(p); next.set('job', id); return next; });
 
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={list.preview} /></ToolbarActions>}
+      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Batch jobs"
         loading={list.loading}
@@ -196,7 +197,7 @@ export default function BatchInference() {
         empty="No batch jobs yet. Start one with New batch job…"
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <JobDetail key={selected} jobId={selected} listPreview={list.preview} onChanged={list.reload} />}
+      {selected && <JobDetail key={selected} jobId={selected} listPreview={isPreview(list.data)} onChanged={list.reload} />}
       <NewBatchJobDialog open={creating} onClose={() => setCreating(false)}
                          onCreated={(id) => { setCreating(false); list.reload(); select(id); }} />
     </Box>

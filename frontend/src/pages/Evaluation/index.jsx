@@ -10,7 +10,8 @@ import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import SliceTable from '../../components/ui/SliceTable';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
 import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { deltaColor, formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
@@ -63,7 +64,8 @@ function Report({ reportId, listPreview }) {
   const [notice, setNotice] = useState(null);
   const [showMistakes, setShowMistakes] = useState(false);
   const loader = useCallback(() => getReport(reportId, compare || undefined), [reportId, compare]);
-  const { data, error, preview } = useRequest(loader);
+  const { data, error } = useApiData(loader);
+  const preview = isPreview(data);
 
   const exportPdf = async () => {
     try {
@@ -178,13 +180,13 @@ function Report({ reportId, listPreview }) {
 export default function Evaluation() {
   const navigate = useNavigate();
   const { reportId } = useParams();
-  const list = useRequest(listReports);
+  const list = useApiData(listReports);
   const reports = list.data?.items || [];
   const selected = reportId || reports[0]?.report_id || null;
 
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={list.preview} /></ToolbarActions>}
+      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Reports"
         loading={list.loading}
@@ -198,7 +200,7 @@ export default function Evaluation() {
         empty="No evaluation reports yet. Add an Evaluate step to a pipeline to create one."
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <Report key={selected} reportId={selected} listPreview={list.preview} />}
+      {selected && <Report key={selected} reportId={selected} listPreview={isPreview(list.data)} />}
     </Box>
   );
 }

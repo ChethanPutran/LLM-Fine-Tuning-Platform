@@ -8,8 +8,9 @@ import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import CatalogFieldForm from '../../components/ui/CatalogFieldForm';
 import { catalogDefaults } from '../../components/ui/catalogFields';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { runAction } from '../../utils/plannedAction';
 import { formatBytes } from '../../utils/format';
 import { keyLabel } from '../../utils/metricFormat';
 import { getExportFormats, startExport } from './api';
@@ -24,12 +25,7 @@ function FormatOptions({ format, name, version }) {
   const [notice, setNotice] = useState(null);
   const navigate = useNavigate();
   const run = async () => {
-    try {
-      const result = await startExport(name, version, { format: format.id, options: values, artifact_name: artifactName || null });
-      setNotice(actionNotice(result, `Export started (job ${result.job_id}); the file is saved to Artifacts.`));
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => startExport(name, version, { format: format.id, options: values, artifact_name: artifactName || null }), (r) => `Export started (job ${r.job_id}); the file is saved to Artifacts.`));
   };
   const check = format.check;
   return (
@@ -66,7 +62,8 @@ function FormatOptions({ format, name, version }) {
 export default function Export() {
   const { modelName, version } = useParams();
   const loader = useCallback(() => getExportFormats(modelName, version), [modelName, version]);
-  const { data, error, preview } = useRequest(loader);
+  const { data, error } = useApiData(loader);
+  const preview = isPreview(data);
   const [chosen, setChosen] = useState(null);
   const formats = data?.formats || [];
   const format = formats.find((f) => f.id === chosen) || formats.find((f) => f.id === data?.default_format) || formats[0];

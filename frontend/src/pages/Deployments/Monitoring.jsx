@@ -12,17 +12,16 @@ import BarChart from '../../components/ui/BarChart';
 import ChartLegend from '../../components/ui/ChartLegend';
 import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
 import { formatTime } from '../../utils/format';
-import { formatPercent } from '../../utils/metricFormat';
+import { chartPoints, formatPercent, niceMax } from '../../utils/metricFormat';
 import { getDeployment, getMonitoring, listAlerts } from './api';
 import { deploymentLine, deploymentTitle } from './format';
 import AlertRulesDialog from './AlertRulesDialog';
 
 // The `window` values of GET .../metrics (its query parameter in the contract).
 const WINDOWS = ['1h', '24h', '7d', '30d'];
-
-const LATENCY = [{ label: 'p50', color: 'primary.main' }, { label: 'p95', color: 'warning.main' }];
 
 export default function Monitoring() {
   const navigate = useNavigate();
@@ -32,11 +31,12 @@ export default function Monitoring() {
   const depLoader = useCallback(() => getDeployment(deploymentId), [deploymentId]);
   const metricsLoader = useCallback(() => getMonitoring(deploymentId, span), [deploymentId, span]);
   const alertsLoader = useCallback(() => listAlerts(deploymentId), [deploymentId]);
-  const dep = useRequest(depLoader);
-  const metrics = useRequest(metricsLoader);
-  const alerts = useRequest(alertsLoader);
+  const dep = useApiData(depLoader);
+  const metrics = useApiData(metricsLoader);
+  const alerts = useApiData(alertsLoader);
   const m = metrics.data;
   const s = dep.data?.summary;
+  const latencyMax = niceMax([...chartPoints(m?.latency_p50), ...chartPoints(m?.latency_p95)].map((p) => p.value));
   const classSeries = [
     { label: 'Training', color: 'text.disabled', values: (m?.classes || []).map((c) => c.reference), display: (m?.classes || []).map((c) => formatPercent(c.reference, 0)) },
     { label: `Last ${m?.window || span}`, color: 'primary.main', values: (m?.classes || []).map((c) => c.current), display: (m?.classes || []).map((c) => formatPercent(c.current, 0)) },
@@ -45,7 +45,7 @@ export default function Monitoring() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
       <ToolbarActions>
-        <PreviewBadge show={dep.preview || metrics.preview || alerts.preview} />
+        <PreviewBadge show={isPreview(dep.data) || isPreview(metrics.data) || isPreview(alerts.data)} />
         <ToggleButtonGroup size="small" exclusive value={span} onChange={(_, v) => v && setSpan(v)}
                            sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12 } }}>
           {WINDOWS.map((w) => <ToggleButton key={w} value={w}>{w.replace(/(\d+)/, '$1 ')}</ToggleButton>)}
@@ -73,9 +73,10 @@ export default function Monitoring() {
           </Box>
 
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-            <Panel title="Latency" actions={<ChartLegend series={LATENCY} />}>
-              <LineChart unit="ms" ariaLabel={`Latency p50 and p95 over ${m.window}`}
-                         series={[{ ...LATENCY[0], points: m.latency_p50 }, { ...LATENCY[1], points: m.latency_p95 }]} />
+            <Panel title="Latency">
+              <LineChart unit=" ms" ariaLabel={`Latency p50 and p95 over ${m.window}`} yMax={latencyMax}
+                         series={[{ key: 'p50', label: 'p50', points: chartPoints(m.latency_p50) },
+                           { key: 'p95', label: 'p95', points: chartPoints(m.latency_p95) }]} />
             </Panel>
             <Panel title="Predicted classes" actions={<ChartLegend series={classSeries} />}>
               {m.classes.length

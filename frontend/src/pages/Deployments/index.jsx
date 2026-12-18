@@ -11,8 +11,9 @@ import CodeBlock from '../../components/ui/CodeBlock';
 import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
 import { MONO_STACK } from '../../components/Theme';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { runAction, errorText } from '../../utils/plannedAction';
 import { formatPercent, sinceText } from '../../utils/metricFormat';
 import { getDeployment, getStageCatalog, listDeployments, removeDeployment, restartDeployment } from './api';
 import { deploymentLine, deploymentTitle, replicaLine } from './format';
@@ -32,14 +33,14 @@ const Usage = ({ usage }) => {
   if (!langs.length) return null;
   const current = usage[lang] !== undefined ? lang : langs[0];
   return (
-    <Panel title="Call it from code" bodySx={{ pt: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {langs.length > 1 && (
-        <Tabs value={current} onChange={(_, v) => setLang(v)} sx={{ minHeight: 32, mb: 1, '& .MuiTab-root': { minHeight: 32, py: 0 } }}>
+        <Tabs value={current} onChange={(_, v) => setLang(v)} sx={{ minHeight: 32, '& .MuiTab-root': { minHeight: 32, py: 0 } }}>
           {langs.map((l) => <Tab key={l} value={l} label={l} />)}
         </Tabs>
       )}
-      <CodeBlock copy>{usage[current]}</CodeBlock>
-    </Panel>
+      <CodeBlock title="Call it from code" aside={current} code={usage[current]} />
+    </Box>
   );
 };
 
@@ -47,14 +48,11 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
   const navigate = useNavigate();
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getDeployment(deploymentId), [deploymentId]);
-  const { data, error, preview } = useRequest(loader);
+  const { data, error } = useApiData(loader);
+  const preview = isPreview(data);
 
   const restart = async () => {
-    try {
-      setNotice(actionNotice(await restartDeployment(deploymentId), 'Restarting all replicas.'));
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => restartDeployment(deploymentId), 'Restarting all replicas.'));
   };
   const remove = async () => {
     if (!window.confirm('Remove this deployment? Its containers are stopped and deleted.')) return;
@@ -133,15 +131,15 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
 export default function Deployments() {
   const navigate = useNavigate();
   const { deploymentId } = useParams();
-  const list = useRequest(listDeployments);
-  const catalog = useRequest(getStageCatalog);
+  const list = useApiData(listDeployments);
+  const catalog = useApiData(getStageCatalog);
   const deployments = list.data || [];
   const selected = deploymentId || deployments[0]?.deployment_id || null;
   const soon = comingSoon(catalog.data);
 
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={list.preview} /></ToolbarActions>}
+      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Deployments"
         loading={list.loading}
@@ -156,7 +154,7 @@ export default function Deployments() {
         footer={soon.length ? `Coming soon: ${soon.join(', ')}.` : null}
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <DeploymentDetail key={selected} deploymentId={selected} listPreview={list.preview} onChanged={list.reload} />}
+      {selected && <DeploymentDetail key={selected} deploymentId={selected} listPreview={isPreview(list.data)} onChanged={list.reload} />}
     </Box>
   );
 }

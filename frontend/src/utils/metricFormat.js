@@ -1,4 +1,4 @@
-// Number and time formatting for metrics, deltas, shares and chart axes.
+// Number and time formatting for metrics, deltas, shares and chart series.
 
 /** A metric value with fixed decimals; '—' when missing. */
 export function formatMetric(value, digits = 3) {
@@ -48,11 +48,12 @@ export function sinceText(iso, now = Date.now()) {
   return `${days} ${days === 1 ? 'day' : 'days'}${rest ? ` ${rest} h` : ''}`;
 }
 
-/** A bucket time for a chart axis: "14:00", or "Dec 18" when the series spans more than two days. */
-export function axisTime(iso, spanMs) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return spanMs > 2 * 86400000
-    ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+/** API time points ({ t, v }) as LineChart points ({ t, value }), without empty buckets. */
+export const chartPoints = (points) => (points || []).filter((p) => typeof p.v === 'number').map((p) => ({ t: p.t, value: p.v }));
+
+/** A round top for a chart's y axis a little above the largest value (e.g. 140 -> 200, 91 -> 100). */
+export function niceMax(values) {
+  const max = Math.max(0, ...values) * 1.1 || 1;
+  const step = 10 ** Math.floor(Math.log10(max));
+  return Math.ceil(max / step) * step;
 }

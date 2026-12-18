@@ -2,8 +2,8 @@
 // stage plan and guardrails (POST .../rollouts).
 import { useCallback, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { runAction } from '../../utils/plannedAction';
 import { keyLabel } from '../../utils/metricFormat';
 import { getDeployment, getModel, startRollout } from './api';
 
@@ -20,16 +20,11 @@ export default function NewRolloutDialog({ deploymentId, open, onClose }) {
     const model = dep.summary.model_name ? await getModel(dep.summary.model_name) : null;
     return { current: dep.summary.model_version, versions: model?.versions || [] };
   }, [open, deploymentId]);
-  const { data, error } = useRequest(loader);
+  const { data, error } = useApiData(loader);
   const choices = (data?.versions || []).filter((v) => v.version !== data.current);
 
   const start = async () => {
-    try {
-      const result = await startRollout(deploymentId, { candidate_version: Number(candidate), strategy });
-      setNotice(actionNotice(result, 'Rollout started.'));
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => startRollout(deploymentId, { candidate_version: Number(candidate), strategy }), 'Rollout started.'));
   };
 
   return (

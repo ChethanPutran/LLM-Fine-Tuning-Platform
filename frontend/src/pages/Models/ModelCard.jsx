@@ -10,8 +10,9 @@ import CodeBlock from '../../components/ui/CodeBlock';
 import KeyValueList from '../../components/ui/KeyValueList';
 import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { runAction, errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { getModelCard, modelCardPdf, saveModelCard } from './api';
 
@@ -44,14 +45,13 @@ function Editor({ card, onCancel, onSaved }) {
   }));
   const [error, setError] = useState(null);
   const save = async () => {
-    try {
-      const sections = { ...draft, out_of_scope: draft.out_of_scope.split('\n').map((l) => l.trim()).filter(Boolean) };
-      delete sections.notes;
-      const result = await saveModelCard(card.model_name, card.version, { sections, training_data_notes: draft.notes || null });
-      onSaved(actionNotice(result, 'Model card saved.'));
-    } catch (err) {
-      setError(errorText(err));
-    }
+    const sections = { ...draft, out_of_scope: draft.out_of_scope.split('\n').map((l) => l.trim()).filter(Boolean) };
+    delete sections.notes;
+    const result = await runAction(
+      () => saveModelCard(card.model_name, card.version, { sections, training_data_notes: draft.notes || null }), 'Model card saved.',
+    );
+    if (result.severity === 'error') setError(result.text);
+    else onSaved(result);
   };
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
@@ -77,7 +77,8 @@ export default function ModelCard() {
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getModelCard(modelName, version), [modelName, version]);
-  const { data: card, error, preview, reload } = useRequest(loader);
+  const { data: card, error, reload } = useApiData(loader);
+  const preview = isPreview(card);
 
   const exportPdf = async () => {
     try {
@@ -141,14 +142,17 @@ export default function ModelCard() {
                 <Section title="Limitations and risks"><Text>{card.sections.limitations}</Text></Section>
                 <Section title="Ethical considerations"><Text>{card.sections.ethical_considerations}</Text></Section>
                 {Object.keys(card.usage || {}).length > 0 && (
-                  <Section title="How to use"><CodeBlock copy>{Object.values(card.usage)[0]}</CodeBlock></Section>
+                  <Section title="How to use"><CodeBlock title={Object.keys(card.usage)[0]} code={Object.values(card.usage)[0]} /></Section>
                 )}
               </>
             )}
           </Paper>
           <Paper variant="outlined" sx={{ flex: '0 0 250px', p: 2, borderRadius: '10px', bgcolor: 'action.hover', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             <Typography variant="caption" sx={{ fontWeight: 600, letterSpacing: 0.5 }}>KEY FACTS</Typography>
-            <KeyValueList items={[{ label: 'Licence', value: card.sections.licence }, ...card.facts.filter((f) => f.key !== 'licence')]} />
+            <KeyValueList labelWidth={90} rows={[
+              ['Licence', card.sections.licence],
+              ...card.facts.filter((f) => f.key !== 'licence').map((f) => [f.label, f.value]),
+            ]} />
             <Link component={RouterLink} to={`${modelPath}?version=${version}`} sx={{ fontSize: 12 }}>View lineage →</Link>
             {card.evaluation_report_id && (
               <Link component={RouterLink} to={`/evaluation/${encodeURIComponent(card.evaluation_report_id)}`} sx={{ fontSize: 12 }}>

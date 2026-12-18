@@ -2,7 +2,7 @@
 // then later uses (GET /pipelines/lineage, d16 §3).
 import { useCallback } from 'react';
 import { Box, Chip, Typography } from '@mui/material';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
 import { getLineage } from './api';
 
 const baseName = (uri) => String(uri || '').replace(/\/+$/, '').split('/').pop() || uri;
@@ -32,7 +32,7 @@ const Arrow = () => <Typography component="span" color="text.secondary" sx={{ fo
 
 export default function LineageChain({ uri, label }) {
   const loader = useCallback(() => (uri ? getLineage(uri, 'both') : Promise.resolve(null)), [uri]);
-  const { data, error, loading } = useRequest(loader);
+  const { data, error, loading } = useApiData(loader);
   if (!uri) return <Typography variant="body2" color="text.secondary">No stored artifact for this version.</Typography>;
   if (loading) return <Typography variant="body2" color="text.secondary">Loading lineage…</Typography>;
   if (error) return <Typography variant="body2" color="error.main">{error}</Typography>;

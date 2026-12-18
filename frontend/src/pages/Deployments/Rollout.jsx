@@ -10,9 +10,10 @@ import LineChart from '../../components/ui/LineChart';
 import ChartLegend from '../../components/ui/ChartLegend';
 import { stateTone } from '../../components/ui/stateTone';
 import { statusLabel } from '../../components/ui/status';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
-import { keyLabel, shortDeploymentId } from '../../utils/metricFormat';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { runAction } from '../../utils/plannedAction';
+import { chartPoints, keyLabel, niceMax, shortDeploymentId } from '../../utils/metricFormat';
 import { formatDuration } from '../../utils/format';
 import { controlRollout, getRollout, getRolloutMetrics, listRollouts } from './api';
 import NewRolloutDialog from './NewRolloutDialog';
@@ -34,24 +35,21 @@ function RolloutDetail({ rolloutId, listPreview }) {
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getRollout(rolloutId), [rolloutId]);
   const seriesLoader = useCallback(() => getRolloutMetrics(rolloutId, 'latency_p95_ms'), [rolloutId]);
-  const { data, error, preview, reload } = useRequest(loader);
-  const series = useRequest(seriesLoader);
+  const { data, error, reload } = useApiData(loader);
+  const preview = isPreview(data);
+  const series = useApiData(seriesLoader);
 
   const act = async (action, done) => {
     if (action === 'rollback' && !window.confirm('Roll back? All traffic returns to the baseline version.')) return;
-    try {
-      setNotice(actionNotice(await controlRollout(rolloutId, action), done));
-      reload();
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => controlRollout(rolloutId, action), done));
+    reload();
   };
 
   const s = data?.summary;
   const live = s && (s.status === 'running' || s.status === 'paused');
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || preview || series.preview} />
+      <PreviewBadge show={listPreview || preview || isPreview(series.data)} />
       {s && <Chip size="small" variant="outlined" label={keyLabel(s.strategy)} />}
       {live && (s.status === 'paused'
         ? <Button size="small" variant="outlined" onClick={() => act('resume', 'Rollout resumed.')}>Resume</Button>
@@ -68,7 +66,10 @@ function RolloutDetail({ rolloutId, listPreview }) {
   if (!data) return toolbar;
   const base = `v${s.baseline_version}`;
   const cand = `v${s.candidate_version}`;
-  const lines = [{ label: base, color: 'primary.main' }, { label: cand, color: 'warning.main' }];
+  const lines = series.data
+    ? [{ key: 'baseline', label: base, points: chartPoints(series.data.baseline) },
+      { key: 'candidate', label: cand, points: chartPoints(series.data.candidate) }]
+    : [];
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -122,9 +123,9 @@ function RolloutDetail({ rolloutId, listPreview }) {
             </Alert>
           </Box>
         </Panel>
-        <Panel title="Latency p95" actions={<ChartLegend series={lines} />}>
-          <LineChart unit="ms" ariaLabel={`p95 latency of ${base} and ${cand} since the rollout started`}
-                     series={series.data ? [{ ...lines[0], points: series.data.baseline }, { ...lines[1], points: series.data.candidate }] : []} />
+        <Panel title="Latency p95">
+          <LineChart unit=" ms" ariaLabel={`p95 latency of ${base} and ${cand} since the rollout started`} series={lines}
+                     yMax={niceMax(lines.flatMap((l) => l.points.map((p) => p.value)))} />
           <Box sx={{ display: 'grid', gap: 1.25, mt: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
             {data.tiles.map((t) => <StatTile key={t.key} label={t.label} value={t.display} hint={t.detail} />)}
           </Box>
@@ -139,14 +140,14 @@ export default function Rollout() {
   const { deploymentId, rolloutId } = useParams();
   const [creating, setCreating] = useState(false);
   const loader = useCallback(() => listRollouts(deploymentId), [deploymentId]);
-  const list = useRequest(loader);
+  const list = useApiData(loader);
   const rollouts = list.data?.items || [];
   const selected = rolloutId || rollouts[0]?.rollout_id || null;
   const base = `/deployments/${encodeURIComponent(deploymentId)}`;
 
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={list.preview} /></ToolbarActions>}
+      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Rollouts"
         loading={list.loading}
@@ -166,7 +167,7 @@ export default function Rollout() {
         empty="No rollouts yet. Start one to move traffic to a new version in stages."
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <RolloutDetail key={selected} rolloutId={selected} listPreview={list.preview} />}
+      {selected && <RolloutDetail key={selected} rolloutId={selected} listPreview={isPreview(list.data)} />}
       <NewRolloutDialog deploymentId={deploymentId} open={creating} onClose={() => setCreating(false)} />
     </Box>
   );

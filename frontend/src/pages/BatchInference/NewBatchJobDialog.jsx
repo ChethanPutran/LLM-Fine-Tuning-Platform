@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import CatalogFieldForm from '../../components/ui/CatalogFieldForm';
 import { catalogDefaults } from '../../components/ui/catalogFields';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
 import { errorText } from '../../utils/plannedAction';
 import { createBatchJob, getStageCatalog, listArtifacts } from './api';
 
@@ -44,7 +44,7 @@ export default function NewBatchJobDialog({ open, onClose, onCreated }) {
     const stages = catalog?.stages || catalog || [];
     return { stage: stages.find((s) => s.id === 'batch_inference'), artifacts: artifacts?.artifacts || [] };
   }, [open]);
-  const { data, error } = useRequest(loader);
+  const { data, error } = useApiData(loader);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ fontSize: 15 }}>New batch job</DialogTitle>

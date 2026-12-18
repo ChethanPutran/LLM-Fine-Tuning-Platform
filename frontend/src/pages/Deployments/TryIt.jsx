@@ -69,8 +69,8 @@ export default function TryIt({ deploymentId, routes, inputKind }) {
         {result?.error && <Alert severity="error">{result.error}</Alert>}
         {result?.response && (
           <>
-            <Typography variant="caption">Response · {result.response.status_code} · {Math.round(result.response.elapsed_ms)} ms</Typography>
-            <CodeBlock maxHeight={260}>{result.response.body}</CodeBlock>
+            <CodeBlock title="Response" aside={`${result.response.status_code} · ${Math.round(result.response.elapsed_ms)} ms`}
+                       code={typeof result.response.body === 'string' ? result.response.body : JSON.stringify(result.response.body, null, 2)} />
           </>
         )}
       </Box>

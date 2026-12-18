@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow,
 } from '@mui/material';
-import { useRequest } from '../../hooks/useRequest';
+import { useApiData } from '../../hooks/useApiData';
 import { listMistakes } from './api';
 import SampleThumb from './SampleThumb';
 
@@ -11,7 +11,7 @@ export default function MistakesDialog({ reportId, total, open, onClose }) {
   const [cursor, setCursor] = useState(null);
   const loader = useCallback(() => (open ? listMistakes(reportId, cursor ? { cursor } : {}) : Promise.resolve(null)),
     [open, reportId, cursor]);
-  const { data, error } = useRequest(loader);
+  const { data, error } = useApiData(loader);
   const rows = data?.items || [];
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>

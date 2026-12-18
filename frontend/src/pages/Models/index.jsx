@@ -9,8 +9,9 @@ import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import KeyValueList from '../../components/ui/KeyValueList';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { runAction, errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { keyLabel } from '../../utils/metricFormat';
 import { deployModel, downloadArtifact, getModel, getModelVersion, listModels, updateModelVersion } from './api';
@@ -31,11 +32,11 @@ const modelLine = (m) => {
 };
 
 const Reproducibility = ({ record }) => (record ? (
-  <KeyValueList layout="grid" sx={{ mt: 2 }} items={[
-    { label: 'Code version', value: record.code_version && `commit ${record.code_version}` },
-    { label: 'Environment', value: record.environment },
-    { label: 'Data hash', value: record.data_hash },
-    { label: 'Seed', value: record.seed },
+  <KeyValueList sx={{ mt: 2 }} rows={[
+    ['Code version', record.code_version && `commit ${record.code_version}`],
+    ['Environment', record.environment],
+    ['Data hash', record.data_hash],
+    ['Seed', record.seed],
   ]} />
 ) : null);
 
@@ -45,7 +46,7 @@ function ModelDetail({ name, listPreview }) {
   const [menu, setMenu] = useState(null);
   const [notice, setNotice] = useState(null);
   const modelLoader = useCallback(() => getModel(name), [name]);
-  const model = useRequest(modelLoader);
+  const model = useApiData(modelLoader);
   const versions = model.data?.versions || [];
   const chosen = Number(params.get('version'));
   const selected = versions.find((v) => v.version === chosen)
@@ -55,19 +56,14 @@ function ModelDetail({ name, listPreview }) {
     () => (selectedVersion ? getModelVersion(name, selectedVersion) : Promise.resolve(null)),
     [name, selectedVersion],
   );
-  const detail = useRequest(versionLoader);
+  const detail = useApiData(versionLoader);
   const version = detail.data?.summary ? { ...selected, ...detail.data.summary } : selected;
   const uri = version?.model_uri || version?.uri || null;
 
   const setStage = async (stage) => {
     setMenu(null);
-    try {
-      const result = await updateModelVersion(name, version.version, { stage });
-      setNotice(actionNotice(result, `v${version.version} is now ${stage}.`));
-      model.reload();
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => updateModelVersion(name, version.version, { stage }), `v${version.version} is now ${stage}.`));
+    model.reload();
   };
 
   const download = async () => {
@@ -102,7 +98,7 @@ function ModelDetail({ name, listPreview }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
       <ToolbarActions>
-        <PreviewBadge show={listPreview || model.preview || detail.preview} />
+        <PreviewBadge show={listPreview || isPreview(model.data) || isPreview(detail.data)} />
         <Button size="small" variant="outlined" disabled={!uri} onClick={download}>Download</Button>
         <Button size="small" variant="outlined" disabled={!version} endIcon={<ArrowDropDown />}
                 onClick={(e) => setMenu(e.currentTarget)}>
@@ -155,13 +151,13 @@ function ModelDetail({ name, listPreview }) {
 export default function Models() {
   const navigate = useNavigate();
   const { modelName } = useParams();
-  const list = useRequest(listModels);
+  const list = useApiData(listModels);
   const models = list.data || [];
   const selected = modelName || models[0]?.name || null;
 
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={list.preview} /></ToolbarActions>}
+      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Models"
         loading={list.loading}
@@ -171,7 +167,7 @@ export default function Models() {
         empty="No registered models yet."
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <ModelDetail key={selected} name={selected} listPreview={list.preview} />}
+      {selected && <ModelDetail key={selected} name={selected} listPreview={isPreview(list.data)} />}
     </Box>
   );
 }

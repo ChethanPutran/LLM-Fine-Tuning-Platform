@@ -5,8 +5,8 @@ import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Switch, Table, TableBody, TableCell,
   TableHead, TableRow, TextField,
 } from '@mui/material';
-import { useRequest } from '../../hooks/useRequest';
-import { actionNotice, errorText } from '../../utils/plannedAction';
+import { useApiData } from '../../hooks/useApiData';
+import { runAction } from '../../utils/plannedAction';
 import { keyLabel } from '../../utils/metricFormat';
 import { getAlertRules, saveAlertRules } from './api';
 
@@ -15,11 +15,7 @@ function RulesEditor({ deploymentId, initial, onClose }) {
   const [notice, setNotice] = useState(null);
   const set = (i, patch) => setRules((all) => all.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const save = async () => {
-    try {
-      setNotice(actionNotice(await saveAlertRules(deploymentId, rules), 'Alert rules saved.'));
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-    }
+    setNotice(await runAction(() => saveAlertRules(deploymentId, rules), 'Alert rules saved.'));
   };
   const small = { '& .MuiInputBase-input': { py: 0.5, fontSize: 12 } };
   return (
@@ -67,7 +63,7 @@ function RulesEditor({ deploymentId, initial, onClose }) {
 
 export default function AlertRulesDialog({ deploymentId, open, onClose }) {
   const loader = useCallback(() => (open ? getAlertRules(deploymentId) : Promise.resolve(null)), [open, deploymentId]);
-  const { data, error } = useRequest(loader);
+  const { data, error } = useApiData(loader);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ fontSize: 15 }}>Alert rules</DialogTitle>
