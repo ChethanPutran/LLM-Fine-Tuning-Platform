@@ -32,7 +32,7 @@ export const setProjectId = (projectId) => {
 };
 
 // Opening a project reloads the app, so every page and connection starts over in it.
-export const openProject = (projectId, path = '/dashboard') => {
+export const openProject = (projectId, path = '/overview') => {
   setProjectId(projectId);
   window.location.assign(path);
 };

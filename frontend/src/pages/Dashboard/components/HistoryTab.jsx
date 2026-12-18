@@ -1,5 +1,7 @@
-import { Grid, Card, CardContent, Typography, Box, Paper, Chip } from '@mui/material';
+import { Grid, Card, CardContent, Typography, Box, Paper } from '@mui/material';
 import { HistoryItem } from './HistoryItem';
+import { StatusDot } from '../../../components/ui';
+import { formatTime } from '../../../utils/format';
 
 export const HistoryTab = ({
   pipelineHistory, onLoad, onDelete, onViewDetails,
@@ -45,14 +47,10 @@ export const HistoryTab = ({
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" noWrap>{job.name || job.job_id}</Typography>
-                    <Chip
-                      size="small"
-                      label={job.status}
-                      color={job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : job.status === 'interrupted' ? 'warning' : 'default'}
-                    />
+                    <StatusDot status={job.status} size="small" />
                   </Box>
                   <Typography variant="caption" color="text.secondary" display="block">
-                    {job.created_at ? new Date(job.created_at).toLocaleString() : ''}
+                    {formatTime(job.created_at)}
                     {job.summary?.count !== undefined ? ` · ${job.summary.count} documents` : ''}
                   </Typography>
                   {job.error && (

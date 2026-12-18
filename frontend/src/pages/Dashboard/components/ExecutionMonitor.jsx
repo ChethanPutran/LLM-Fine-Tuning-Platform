@@ -6,7 +6,6 @@ import {
   Typography,
   LinearProgress,
   Box,
-  Chip,
   IconButton,
   Button,
   Alert,
@@ -16,13 +15,11 @@ import {
 import {
   PlayArrow,
   Stop,
-  CheckCircle,
-  Error as ErrorIcon,
-  Pending,
   ExpandMore,
   ExpandLess
 } from '@mui/icons-material';
 import { useExecutionWebSocket } from '../../../hooks/useWebSocket';
+import { StatusDot } from '../../../components/ui';
 
 export const ExecutionMonitor = ({ executionId }) => {
   const [expanded, setExpanded] = useState(false);
@@ -34,36 +31,6 @@ export const ExecutionMonitor = ({ executionId }) => {
     cancelExecution,
     getStatus
   } = useExecutionWebSocket(executionId);
-
-  const getStatusIcon = () => {
-    switch (status?.toLowerCase()) {
-      case 'completed':
-        return <CheckCircle sx={{ color: 'success.main' }} />;
-      case 'failed':
-        return <ErrorIcon sx={{ color: 'error.main' }} />;
-      case 'running':
-        return <PlayArrow sx={{ color: 'info.main' }} />;
-      case 'cancelled':
-        return <Stop sx={{ color: 'warning.main' }} />;
-      default:
-        return <Pending sx={{ color: 'warning.main' }} />;
-    }
-  };
-
-  const getStatusColor = () => {
-    switch (status?.toLowerCase()) {
-      case 'completed':
-        return 'success';
-      case 'failed':
-        return 'error';
-      case 'running':
-        return 'info';
-      case 'cancelled':
-        return 'warning';
-      default:
-        return 'default';
-    }
-  };
 
   if (!executionId) {
     return (
@@ -80,15 +47,10 @@ export const ExecutionMonitor = ({ executionId }) => {
       <CardContent>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {getStatusIcon()}
             <Typography variant="h6">
               Execution: {executionId.substring(0, 8)}...
             </Typography>
-            <Chip
-              label={status || 'pending'}
-              size="small"
-              color={getStatusColor()}
-            />
+            <StatusDot status={status} />
           </Box>
           <Box>
             <IconButton size="small" onClick={getStatus} title="Refresh status">

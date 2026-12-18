@@ -15,6 +15,7 @@ import {
 } from '@mui/icons-material';
 import { apiService } from '../../../services/api';
 import { LineageDialog } from './LineageDialog';
+import { formatTime } from '../../../utils/format';
 
 // Display names for the artifact categories the backend reports; unknown ones show as they come.
 const CATEGORY_LABELS = {
@@ -56,7 +57,6 @@ const formatBytes = (n) => {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 };
 
-const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
 
 const errorMessage = async (err) => {
   const data = err?.response?.data ?? err;
@@ -281,7 +281,7 @@ export const ArtifactsTab = () => {
                         <Chip size="small" label={CATEGORY_LABELS[a.category] || a.category} color={CATEGORY_COLOR[a.category] || 'default'} />
                       </TableCell>
                       <TableCell sx={{ maxWidth: 420 }}>
-                        <Typography variant="body2" fontWeight={500}>{displayName(a.uri)}</Typography>
+                        <Typography variant="body2" fontWeight={500} sx={{ wordBreak: 'break-all' }}>{displayName(a.uri)}</Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
                           {a.uri}{a.location === 's3' ? ' (object-store copy)' : ''}
                         </Typography>

@@ -19,6 +19,7 @@ const ModelStudio = lazy(() => import('./pages/ModelStudio'));
 const Datasets = lazy(() => import('./pages/Datasets'));
 const Access = lazy(() => import('./pages/Access'));
 const Projects = lazy(() => import('./pages/Projects'));
+const Overview = lazy(() => import('./pages/Overview'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -69,14 +70,15 @@ function App() {
                 {/* Dashboard also has its own Settings drawer, so /settings
                     is a standalone page — keep both or delete one. */}
                 <Route path="/projects" element={<Projects />} />
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/" element={<Navigate to="/overview" replace />} />
+                <Route path="/overview" element={<Overview />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/studio/models" element={<ModelStudio />} />
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
-                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}
               </Suspense>

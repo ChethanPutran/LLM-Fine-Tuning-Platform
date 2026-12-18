@@ -6,6 +6,10 @@ export const DASHBOARD_TABS = ['builder', 'runs', 'history', 'jobs', 'logs', 'ar
 
 export const SECTIONS = [
   {
+    label: '',
+    items: [{ id: 'overview', label: 'Overview', icon: 'overview', path: '/overview' }],
+  },
+  {
     label: 'Data',
     items: [{ id: 'datasets', label: 'Datasets', icon: 'datasets', path: '/datasets' }],
   },

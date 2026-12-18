@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Card, CardContent, Box, Typography, Button, FormControl, InputLabel, Select, MenuItem, Chip,
+  Card, CardContent, Box, Typography, Button, FormControl, InputLabel, Select, MenuItem,
 } from '@mui/material';
 import { Refresh as RefreshIcon } from '@mui/icons-material';
 import { apiService } from '../../../services/api';
+import { StatusDot } from '../../../components/ui';
 
 const POLL_MS = 3000;
 
@@ -75,11 +76,7 @@ export const ExecutionLogsTab = ({ executionId }) => {
               </Select>
             </FormControl>
             {current && (
-              <Chip
-                size="small"
-                label={current.status}
-                color={current.status === 'completed' ? 'success' : current.status === 'failed' ? 'error' : 'info'}
-              />
+              <StatusDot status={current.status} />
             )}
             <Button size="small" onClick={load} startIcon={<RefreshIcon />}>Refresh</Button>
           </Box>

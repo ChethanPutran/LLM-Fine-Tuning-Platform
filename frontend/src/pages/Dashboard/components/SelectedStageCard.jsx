@@ -1,29 +1,13 @@
 import {
   Card, CardContent, Box, Typography, Paper, IconButton,
-  Button, Chip, Tooltip, Alert, LinearProgress,
+  Button, Tooltip, Alert, LinearProgress,
 } from '@mui/material';
 import {
   Close as CloseIcon,
   PlayArrow as PlayArrowIcon,
   DoubleArrow as DoubleArrowIcon,
-  CheckCircle as CheckCircleIcon,
-  Error as ErrorIcon,
-  HourglassEmpty as PendingIcon,
-  Sync as RunningIcon,
 } from '@mui/icons-material';
-
-const statusChipProps = (status) => {
-  switch (status) {
-    case 'completed':
-      return { color: 'success', icon: <CheckCircleIcon />, label: 'Completed' };
-    case 'running':
-      return { color: 'info', icon: <RunningIcon />, label: 'Running' };
-    case 'failed':
-      return { color: 'error', icon: <ErrorIcon />, label: 'Failed' };
-    default:
-      return { color: 'default', icon: <PendingIcon />, label: 'Pending' };
-  }
-};
+import { StatusDot } from '../../../components/ui';
 
 export const SelectedStageCard = ({
   stage,
@@ -37,7 +21,6 @@ export const SelectedStageCard = ({
   if (!stage) return null;
 
   const gate = canRunStage ? canRunStage(stage) : { ok: true };
-  const chip = statusChipProps(stage.status);
   const showProgress = stage.status === 'running';
   const actionsDisabled =
     !gate.ok || isRunningPipeline || isCascadeActive || stage.status === 'running';
@@ -61,7 +44,7 @@ export const SelectedStageCard = ({
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Chip size="small" variant="outlined" {...chip} />
+            <StatusDot status={stage.status} />
             <IconButton size="small" onClick={onClose}>
               <CloseIcon fontSize="small" />
             </IconButton>
