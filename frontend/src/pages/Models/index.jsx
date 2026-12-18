@@ -8,6 +8,7 @@ import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
+import KeyValueList from '../../components/ui/KeyValueList';
 import { useRequest } from '../../hooks/useRequest';
 import { actionNotice, errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
@@ -29,23 +30,14 @@ const modelLine = (m) => {
   return `${versions} · ${keyLabel(m.task).toLowerCase()}`;
 };
 
-const Reproducibility = ({ record }) => {
-  if (!record) return null;
-  const rows = [
-    ['Code version', record.code_version && `commit ${record.code_version}`],
-    ['Environment', record.environment],
-    ['Data hash', record.data_hash],
-    ['Seed', record.seed],
-  ];
-  return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.5, mt: 2, fontSize: 12 }}>
-      {rows.map(([label, value]) => [
-        <Typography key={`${label}-l`} variant="caption">{label}</Typography>,
-        <Typography key={`${label}-v`} sx={{ fontSize: 12, wordBreak: 'break-all' }}>{value ?? '—'}</Typography>,
-      ])}
-    </Box>
-  );
-};
+const Reproducibility = ({ record }) => (record ? (
+  <KeyValueList layout="grid" sx={{ mt: 2 }} items={[
+    { label: 'Code version', value: record.code_version && `commit ${record.code_version}` },
+    { label: 'Environment', value: record.environment },
+    { label: 'Data hash', value: record.data_hash },
+    { label: 'Seed', value: record.seed },
+  ]} />
+) : null);
 
 function ModelDetail({ name, listPreview }) {
   const navigate = useNavigate();
