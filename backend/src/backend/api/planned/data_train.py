@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
 from urllib.parse import quote
 
@@ -421,6 +421,7 @@ class DatasetSummary(Contract):
     class_noun: str = Field("classes", description="what the classes are called ('5 grades')")
     current_version: str | None = Field(None, description="version id, e.g. 'v3'")
     produced_by: DatasetProducer | None = Field(None, description="null for uploads")
+    used_by_runs: int | None = Field(None, description="runs that read any version of it, from lineage")
 
 
 class DatasetVersion(Contract):
@@ -2503,6 +2504,64 @@ DATASET_VERSIONS_EXAMPLE = [
 ]
 
 
+# The Datasets screen's dataset: an uploaded image folder with three versions. These are the default examples of
+# GET /datasets/{id}, /statistics, /quality and /versions; the explorer's dataset (ds_8f21) keeps the models' examples.
+_FUNDUS_DAY = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
+DATASETS_SUMMARY_EXAMPLE = {
+    "id": "ds_2c7e",
+    "name": "fundus",
+    "path": "/app/var/data/uploads/ds_2c7e/fundus",
+    "kind": "image_folder",
+    "size_bytes": int(8.2 * _GB),
+    "files": 35126,
+    "created_at": _FUNDUS_DAY.timestamp(),
+    "project_id": "retina",
+    "modality": "image",
+    "item_count": 35126,
+    "class_count": 5,
+    "class_noun": "classes",
+    "current_version": "v3",
+    "produced_by": None,
+    "used_by_runs": 9,
+}
+_FUNDUS_CLASSES = [("No DR", 25810), ("Mild", 2443), ("Moderate", 5292), ("Severe", 873), ("Proliferative", 708)]
+DATASETS_STATISTICS_EXAMPLE = {
+    **DatasetStatistics.EXAMPLE,
+    "classes": [{"name": n, "count": c, "share": round(c / 35126, 3)} for n, c in _FUNDUS_CLASSES],
+    "imbalance_ratio": 36.5,
+    "balance_note": None,
+    "warnings": ["Imbalanced: “No DR” is 73%. Consider class weights or resampling."],
+    "splits": {
+        "items": [
+            {"name": "train", "count": 28100, "share": 0.8},
+            {"name": "validation", "count": 3513, "share": 0.1},
+            {"name": "test", "count": 3513, "share": 0.1},
+        ],
+        "strategy": "Stratified by class · grouped by patient, so one patient's two eyes never cross splits.",
+    },
+}
+DATASETS_QUALITY_EXAMPLE = [
+    {
+        **_check("leakage", "No train/test leakage", "perceptual hash", "good", 0),
+        "summary": "No train/test leakage (perceptual hash)",
+    },
+    {
+        **_check("labels", "Labels", "every label in the class list", "good", 0),
+        "summary": "All labels in the 5 known classes",
+    },
+    _check("near_duplicates", "Near-duplicates", "perceptual hash distance ≤ 4", "review", 14),
+    {
+        **_check("unreadable", "Unreadable files", "every file decoded", "failed", 3),
+        "summary": "3 unreadable files skipped",
+    },
+]
+DATASETS_VERSIONS_EXAMPLE = [
+    {**_version("v3", 12, 35126, "current", "v2"), "is_current": True},
+    {**_version("v2", 10, 35129, "bad files removed", "v1"), "is_current": False},
+    _version("v1", 9, 35140, "raw import", None),
+]
+
+
 # The first page of results for 'diabetic retinopathy' (GET /data-sources/{provider_id}/search).
 HUB_SEARCH_EXAMPLE = {
     "query": "diabetic retinopathy",
@@ -2576,6 +2635,8 @@ planned(
     screen="Datasets",
     summary="One dataset with its version and item/class counts (extends the existing Dataset model; the list endpoint returns the same extended model)",
     response=DatasetSummary,
+    example=DATASETS_SUMMARY_EXAMPLE,
+    examples={"ds_8f21": DatasetSummary.EXAMPLE},
 )
 planned(
     router,
@@ -2584,6 +2645,8 @@ planned(
     screen="Datasets",
     summary="Class balance, splits, image-size and brightness summaries of one version",
     response=DatasetStatistics,
+    example=DATASETS_STATISTICS_EXAMPLE,
+    examples={"ds_8f21": DatasetStatistics.EXAMPLE},
     query={"version": "str - version id; default the current version"},
 )
 planned(
@@ -2593,7 +2656,8 @@ planned(
     screen="Datasets",
     summary="Quality checks of one version (leakage, unknown labels, near-duplicates, unreadable files, label noise, missing labels)",
     response=list[DatasetQualityCheck],
-    example=DATASET_QUALITY_EXAMPLE,
+    example=DATASETS_QUALITY_EXAMPLE,
+    examples={"ds_8f21": DATASET_QUALITY_EXAMPLE},
     query={"version": "str - version id; default current"},
 )
 planned(
@@ -2612,7 +2676,8 @@ planned(
     screen="Datasets",
     summary="Versions of a dataset, newest first (version picker 'v3 (current)')",
     response=list[DatasetVersion],
-    example=DATASET_VERSIONS_EXAMPLE,
+    example=DATASETS_VERSIONS_EXAMPLE,
+    examples={"ds_8f21": DATASET_VERSIONS_EXAMPLE},
 )
 planned(
     router,

@@ -1,5 +1,6 @@
 // A list of checks, each with a status (good, review / warning, failed, ...), a title, how it was checked and a short
-// result on the right: dataset quality checks, reproducibility checks.
+// result on the right: dataset quality checks, reproducibility checks. look="line" puts each check on one line, as
+// siblings of the caller's column (its gap spaces them).
 import { Box, Typography } from '@mui/material';
 import { TONE_COLOR } from './status';
 
@@ -36,8 +37,34 @@ function DesignList({ items, onOpen }) {
   );
 }
 
+/** The one-line check rows of the Datasets design (look="line"): a bold ✓, ! or × and the result, with the action
+ * after a dot ("14 near-duplicates · Review"), 10 px apart. */
+const LINE_MARK = { success: '✓', warning: '!', error: '×', info: '◌', neutral: '–' };
+function LineList({ items, onOpen }) {
+  return (
+    <>
+      {items.map((item) => {
+        const tone = TONE[item.status] || 'neutral';
+        return (
+          <Box key={item.id} sx={{ display: 'flex', gap: '8px', fontSize: 12, lineHeight: 'normal' }}>
+            <Box component="span" aria-hidden sx={{ color: TONE_COLOR[tone], fontWeight: 700 }}>{LINE_MARK[tone]}</Box>
+            <span>{item.action && onOpen ? `${item.title} ·` : item.title}</span>
+            {item.action && onOpen && (
+              <Box component="button" type="button" onClick={() => onOpen(item)}
+                   sx={{ font: 'inherit', color: 'primary.dark', background: 'none', border: 0, cursor: 'pointer', p: 0 }}>
+                {item.action}
+              </Box>
+            )}
+          </Box>
+        );
+      })}
+    </>
+  );
+}
+
 export default function CheckList({ items, onOpen, look }) {
   if (look === 'design') return <DesignList items={items} onOpen={onOpen} />;
+  if (look === 'line') return <LineList items={items} onOpen={onOpen} />;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       {items.map((item) => {

@@ -2,12 +2,13 @@
 // with actions, then one row per item with a primary line and a secondary line (often a status). Selection is the
 // caller's. `note` is a small grey paragraph right after the rows (e.g. targets coming soon). `wrapPrimary` lets a long
 // primary line wrap (as the batch jobs list does) instead of ending in an ellipsis. `width` and `footerSx` go to the
-// ListPane; a `footer` that is not text (a button) is placed as it is.
+// ListPane; a `footer` that is not text (a button) is placed as it is. `inline` puts the secondary text on the same
+// line, at the right ("fundus … Images · v3").
 import { List, ListItemButton, Typography } from '@mui/material';
 import ListPane from './ListPane';
 
 export default function MasterList({
-  title, actions, items, selectedId, onSelect, empty, footer, loading, note, wrapPrimary = false, width, footerSx,
+  title, actions, items, selectedId, onSelect, empty, footer, loading, note, wrapPrimary = false, width, footerSx, inline = false,
 }) {
   const foot = typeof footer === 'string' ? <Typography component="div" variant="caption">{footer}</Typography> : footer;
   return (
@@ -22,12 +23,13 @@ export default function MasterList({
             selected={item.id === selectedId}
             onClick={() => onSelect(item.id)}
             sx={{
-              flexDirection: 'column', alignItems: 'flex-start', gap: '2px', borderRadius: '7px', py: '9px', px: 1.5, mb: '2px',
+              flexDirection: inline ? 'row' : 'column', alignItems: inline ? 'center' : 'flex-start', gap: inline ? '10px' : '2px',
+              borderRadius: '7px', py: inline ? '8px' : '9px', px: 1.5, mb: '2px',
               '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
               '&.Mui-selected .MuiTypography-root, &.Mui-selected [role=status]': { color: 'inherit' },
             }}
           >
-            <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal' }} noWrap={!wrapPrimary}>{item.primary}</Typography>
+            <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal', flexGrow: inline ? 1 : 0 }} noWrap={!wrapPrimary}>{item.primary}</Typography>
             {item.secondary && (
               <Typography component="div" sx={{ fontSize: 12, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{item.secondary}</Typography>
             )}
