@@ -34,15 +34,7 @@ export function useLoad(fn, key) {
   };
 }
 
-/** Readable counts: 1840000 -> "1.84 M". */
-export const formatCount = (n) => {
-  if (n == null || Number.isNaN(Number(n))) return '—';
-  const v = Number(n);
-  if (Math.abs(v) >= 1e9) return `${(v / 1e9).toFixed(2)} B`;
-  if (Math.abs(v) >= 1e6) return `${(v / 1e6).toFixed(2)} M`;
-  if (Math.abs(v) >= 1e4) return `${(v / 1e3).toFixed(1)} k`;
-  return v.toLocaleString();
-};
+export { formatCount } from '../../../../utils/format';
 
 /** "[8, 197, 768]" */
 export const shapeText = (shape) => (Array.isArray(shape) ? `[${shape.join(', ')}]` : String(shape ?? ''));
