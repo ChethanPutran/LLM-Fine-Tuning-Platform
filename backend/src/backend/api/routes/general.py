@@ -108,7 +108,7 @@ async def root():
     return {
         "name": settings.APP_NAME,
         "version": "1.0.0",
-        "description": "LLM Fine-tuning Platform",
+        "description": "Modelwright",
         "docs_url": "/docs",
         "api_prefix": settings.API_V1_PREFIX,
         "websocket_url": "/ws/{client_id}",

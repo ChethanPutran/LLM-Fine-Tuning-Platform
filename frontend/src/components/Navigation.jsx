@@ -54,13 +54,13 @@ const Navigation = ({ children }) => {
   // Page title for the AppBar — falls back to the app name for unknown routes.
   const activeItem = menuItems.find((item) => isActive(item.path));
   // Until a project is opened every route shows the projects page.
-  const pageTitle = !isProjectChosen() || isActive('/projects') ? 'Projects' : activeItem?.text || 'LLM Fine-tuning Platform';
+  const pageTitle = !isProjectChosen() || isActive('/projects') ? 'Projects' : activeItem?.text || 'Modelwright';
 
   const drawerContent = (
     <div>
       <Toolbar>
         <Typography variant="h6" noWrap component="div">
-          LLM Platform
+          Modelwright
         </Typography>
       </Toolbar>
       <Divider />

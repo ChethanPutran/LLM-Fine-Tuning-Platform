@@ -1,4 +1,4 @@
-# CLAUDE.md: LLM Fine-Tuning Platform
+# CLAUDE.md: Modelwright (formerly the LLM Fine-Tuning Platform)
 
 ## Project overview
 

@@ -6,7 +6,7 @@ set -e
 # Backend Startup Script
 # ============================================================
 
-echo "Starting LLM Fine-tuning Platform Backend..."
+echo "Starting Modelwright backend..."
 
 # ------------------------------------------------------------
 # Resolve project root

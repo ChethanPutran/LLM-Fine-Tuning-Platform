@@ -1,6 +1,6 @@
 # Core Backend Modules
 
-The `app.core` package contains the domain logic for the LLM fine-tuning platform. API routes and controllers should stay thin and delegate pipeline work, model operations, data preparation, execution, and deployment behavior to these modules.
+The `app.core` package contains the domain logic for Modelwright. API routes and controllers should stay thin and delegate pipeline work, model operations, data preparation, execution, and deployment behavior to these modules.
 
 ## Module Map
 

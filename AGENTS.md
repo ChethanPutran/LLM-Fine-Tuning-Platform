@@ -1,4 +1,4 @@
-# AGENTS.md: mandatory instructions for AI coding agents (LLM Platform)
+# AGENTS.md: mandatory instructions for AI coding agents (Modelwright)
 
 These rules apply to every AI coding agent (Claude Code, Codex, Cursor, Copilot and others) and to human contributors.
 Read them before writing, changing or reviewing code.

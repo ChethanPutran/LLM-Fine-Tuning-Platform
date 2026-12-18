@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in improving the LLM Fine-Tuning Platform. This guide explains how to set up the project, how to
+Thanks for your interest in improving Modelwright. This guide explains how to set up the project, how to
 propose changes, and what a change needs before it can be merged.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately, as

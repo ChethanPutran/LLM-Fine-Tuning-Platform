@@ -82,7 +82,7 @@ if not summary_path.exists():
     summary_path = MODEL_DIR / "source_training_summary.json"
 SUMMARY = json.loads(summary_path.read_text()) if summary_path.exists() else {}
 
-app = FastAPI(title="LLM Platform model server")
+app = FastAPI(title="Modelwright model server")
 
 # Optional API key (ISS-0024): set API_KEY in the container to require it on every route but /health.
 _API_KEY = os.environ.get("API_KEY", "")
@@ -200,7 +200,7 @@ torch.set_num_threads(int(os.environ.get("NUM_THREADS", "2")))
 gm = graph_runtime.load(MODEL_DIR)
 TRAINED = graph_runtime.training_metrics(MODEL_DIR)
 STARTED = time.time()
-app = FastAPI(title="LLM Platform graph model server")
+app = FastAPI(title="Modelwright graph model server")
 
 # Optional API key (ISS-0024): set API_KEY in the container to require it on every route but /health.
 _API_KEY = os.environ.get("API_KEY", "")
