@@ -29,6 +29,8 @@ Rules:
 - [x] Decide on CD: publish the backend image to GitHub Container Registry on pushes to `main` and on tags. The
   `docker` workflow only builds today; publishing needs `packages: write` and a tagging scheme. `publish.yml`
   (backend and frontend images; `main`, `sha-…`, semver tags). Branch `chore/frontend-hygiene`.
+- [x] Drop the Docker image builds from pull-request CI (`docker.yml` keeps only the Compose file check; images are
+  still built by `publish.yml` on `main` and tags). Branch `ci/drop-docker-image-builds`.
 - [x] Faster CI installs: use the CPU-only torch index for Linux in `backend/pyproject.toml` (`[tool.uv.sources]`).
   Today the locked torch from PyPI pulls CUDA wheels (several GB). Check that local GPU use still works.
 - [x] Faster image rebuilds: a BuildKit cache mount for uv (`--mount=type=cache,target=/root/.cache/uv`) in
