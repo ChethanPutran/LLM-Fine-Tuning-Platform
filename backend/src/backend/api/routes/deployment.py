@@ -4,7 +4,7 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.models import (
     ExecutionStatusResponse,
@@ -16,6 +16,8 @@ from backend.api.models import (
     StatisticsResponse,
 )
 from backend.controllers.deployment_controller import DeploymentController
+from backend.core.auth import current_project
+from backend.core.projects import DEFAULT_PROJECT
 from backend.dependencies.controller import get_deployment_controller
 
 logger = logging.getLogger(__name__)
@@ -186,28 +188,42 @@ async def get_serving_frameworks(
 
 # ---------------------------------------------------------------- containers
 
+async def _deployment_project(deployment_id: str | None) -> str:
+    """The project of the deployment step (its id is the job id); ``default`` for one with no job record."""
+    from backend.dependencies.controller import get_orchestrator
+
+    record = await get_orchestrator().job_record(deployment_id) if deployment_id else None
+    return str((record or {}).get("project_id") or DEFAULT_PROJECT)
+
+
 @router.get("/containers")
-async def list_model_containers() -> dict[str, Any]:
-    """Model server containers started by deployment steps."""
+async def list_model_containers(http_request: Request) -> dict[str, Any]:
+    """Model server containers started by the current project's deployment steps."""
     import asyncio
 
     from backend.core.deployment.deployer import get_deployer
     from backend.core.lm.serving import DeploymentError
 
     try:
-        return {"containers": await asyncio.to_thread(get_deployer().list_deployments)}
+        containers = await asyncio.to_thread(get_deployer().list_deployments)
     except DeploymentError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    project_id = current_project(http_request)
+    return {"containers": [c for c in containers if await _deployment_project(c.get("deployment_id")) == project_id]}
 
 
 @router.delete("/containers/{deployment_id}")
-async def remove_model_containers(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
-    """Stop and remove a deployment's containers (and optionally its image)."""
+async def remove_model_containers(
+    deployment_id: str, http_request: Request, remove_image: bool = False
+) -> dict[str, Any]:
+    """Stop and remove a deployment's containers (and optionally its image); only the current project's."""
     import asyncio
 
     from backend.core.deployment.deployer import get_deployer
     from backend.core.lm.serving import DeploymentError
 
+    if await _deployment_project(deployment_id) != current_project(http_request):
+        raise HTTPException(status_code=404, detail=f"Deployment {deployment_id} not found")
     try:
         return await asyncio.to_thread(get_deployer().remove, deployment_id, remove_image)
     except DeploymentError as e:

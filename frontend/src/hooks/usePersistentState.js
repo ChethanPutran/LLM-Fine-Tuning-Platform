@@ -1,13 +1,14 @@
-// useState that survives a page refresh (localStorage). A corrupt or
+// useState that survives a page refresh (localStorage), kept per project. A corrupt or
 // unexpected stored value falls back to `initial` instead of crashing.
 
 import { useEffect, useState } from 'react';
+import { projectStorageKey } from '../services/project.js';
 
 export const STORAGE_PREFIX = 'llmPlatform.';
 
 const read = (key, initial, validate) => {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + projectStorageKey(key));
     if (raw == null) return initial;
     const value = JSON.parse(raw);
     return !validate || validate(value) ? value : initial;
@@ -20,7 +21,7 @@ export const usePersistentState = (key, initial, validate) => {
   const [value, setValue] = useState(() => read(key, initial, validate));
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+      window.localStorage.setItem(STORAGE_PREFIX + projectStorageKey(key), JSON.stringify(value));
     } catch {
       // storage full or disabled: keep working in memory
     }

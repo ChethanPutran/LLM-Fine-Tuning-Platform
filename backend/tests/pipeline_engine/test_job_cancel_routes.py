@@ -62,7 +62,7 @@ def test_cancel_route_removes_a_known_job_and_refuses_an_unknown_one(
 
 
 @pytest.mark.asyncio
-async def test_statistics_count_running_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_statistics_count_running_jobs() -> None:
     """ISS-0052: ``in_progress_jobs`` counted an always-empty dict against a string and was always 0."""
     from backend.common.enums import JobStatus
     from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
@@ -73,11 +73,6 @@ async def test_statistics_count_running_jobs(monkeypatch: pytest.MonkeyPatch) ->
     orchestrator._jobs = {running.job_id: running, done.job_id: done}
     orchestrator.active_jobs = {}
     orchestrator.active_executions = {}
-
-    async def no_duration(user_id: str | None) -> float:
-        return 0.0
-
-    monkeypatch.setattr(orchestrator, "_calculate_average_duration", no_duration)
     stats = await orchestrator.get_statistics()
     assert stats["total_jobs"] == 2 and stats["in_progress_jobs"] == 1
 

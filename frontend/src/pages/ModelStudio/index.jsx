@@ -86,8 +86,10 @@ import {
 } from './mgirOps.js';
 import { elkLayout } from './layout.js';
 import { createStudioStore } from './store.js';
+import { projectStorageKey } from '../../services/project.js';
 
-const DOC_KEY = `${STORAGE_PREFIX}modelStudio.doc`;
+// The unsaved draft belongs to the current project (switching projects reloads the app).
+const DOC_KEY = STORAGE_PREFIX + projectStorageKey('modelStudio.doc');
 // Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
 const COLLAPSED_HEIGHT = 80; // approximate height of a closed instance node
 const FIT_VIEW = { padding: 0.15, minZoom: 0.5, maxZoom: 1 };

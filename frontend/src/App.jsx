@@ -11,6 +11,7 @@ import { lightTheme, darkTheme, globalStyles } from './components/Theme.jsx';
 import { WebSocketProvider } from './context/WebSocketContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import './App.css';
+import { isProjectChosen } from './services/project.js';
 
 // One chunk per page, loaded on first visit (ISS-0010).
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -18,6 +19,7 @@ const Settings = lazy(() => import('./pages/Settings'));
 const ModelStudio = lazy(() => import('./pages/ModelStudio'));
 const Datasets = lazy(() => import('./pages/Datasets'));
 const Access = lazy(() => import('./pages/Access'));
+const Projects = lazy(() => import('./pages/Projects'));
 
 function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -47,9 +49,16 @@ function App() {
           <BrowserRouter>
             <Navigation>
               <Suspense fallback={<LinearProgress />}>
+              {/* A browser that has not opened a project yet starts on the projects page (ISS-0057). */}
+              {!isProjectChosen() ? (
+              <Routes>
+                <Route path="*" element={<Projects />} />
+              </Routes>
+              ) : (
               <Routes>
                 {/* Dashboard also has its own Settings drawer, so /settings
                     is a standalone page — keep both or delete one. */}
+                <Route path="/projects" element={<Projects />} />
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/studio/models" element={<ModelStudio />} />
@@ -59,6 +68,7 @@ function App() {
                 <Route path="/access" element={<Access />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
+              )}
               </Suspense>
             </Navigation>
 

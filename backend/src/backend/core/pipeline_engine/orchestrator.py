@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+from collections import Counter
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
@@ -1231,35 +1232,29 @@ class PipelineOrchestrator:
             execution_id, len(context.failed_nodes),
         )
 
-    async def _calculate_average_duration(self, user_id: str | None = None) -> float:
-        durations = []
-        for ctx in self.active_executions.values():
-            if ctx.status == "completed" and (user_id is None or ctx.user_id == user_id):
-                if ctx.end_time and ctx.start_time:
-                    durations.append((ctx.end_time - ctx.start_time).total_seconds())
-        return sum(durations) / len(durations) if durations else 0.0
-
     # ==================== Statistics ====================
 
     async def get_statistics(
-        self, job_type: str | None = None, user_id: str | None = None
+        self, job_type: str | None = None, user_id: str | None = None, project_id: str | None = None
     ) -> dict[str, Any]:
+        """Counts of this process's jobs of ``job_type`` (all types when None) in the request's project."""
+        jobs = self.list_jobs(job_type=job_type, user_id=user_id, limit=len(self._jobs) or 1, project_id=project_id)[
+            "jobs"
+        ]
+        by_status = Counter(job.status for job in jobs)
+        durations = [
+            (job.completed_at - job.started_at).total_seconds()
+            for job in jobs
+            if job.status == JobStatus.COMPLETED and job.started_at and job.completed_at
+        ]
         return {
-            "total_jobs": len(self._jobs),
-            "in_progress_jobs": sum(1 for job in self._jobs.values() if job.status == JobStatus.RUNNING),
-            "completed_jobs": sum(
-                1 for ctx in self.active_executions.values() if ctx.status == "completed"
-            ),
-            "failed_jobs": sum(
-                1 for ctx in self.active_executions.values() if ctx.status == "failed"
-            ),
-            "cancelled_jobs": sum(
-                1 for ctx in self.active_executions.values() if ctx.status == "cancelled"
-            ),
-            "removed_jobs": sum(
-                1 for ctx in self.active_executions.values() if ctx.status == "removed"
-            ),
-            "average_duration": await self._calculate_average_duration(user_id),
+            "total_jobs": len(jobs),
+            "in_progress_jobs": by_status[JobStatus.RUNNING],
+            "completed_jobs": by_status[JobStatus.COMPLETED],
+            "failed_jobs": by_status[JobStatus.FAILED],
+            "cancelled_jobs": by_status[JobStatus.CANCELLED],
+            "removed_jobs": by_status[JobStatus.REMOVED],
+            "average_duration": sum(durations) / len(durations) if durations else 0.0,
             "status": "success",
             "message": "Statistics retrieved successfully",
             "error": None,
