@@ -1,16 +1,13 @@
-// The data pipeline's graph, read-only: step cards at their saved positions joined by curves, each with the rows it
-// produced in the last preview or build (node_stats). Clicking a card selects the step.
+// The data pipeline's graph, read-only: step cards at their saved positions on the dotted canvas, joined by curves,
+// each with the backend's one-line summary and the rows it produced in the last preview or build (node_stats).
+// Clicking a card selects the step. Sizes, colours and the legend are the DataPipeline design's.
 import { Box, Typography } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import LegendItem from '../../components/ui/LegendItem.jsx';
 import { categoryColor, CATEGORY_COLOR } from './categories';
 
-const W = 150;
+const W = 140;
 const MID = 38; // y of the ports, from the card's top
-
-const settingsLine = (settings) => Object.values(settings || {})
-  .filter((v) => ['string', 'number', 'boolean'].includes(typeof v))
-  .slice(0, 3)
-  .join(' · ');
 
 const rowsText = (stats) => {
   if (!stats) return '';
@@ -18,78 +15,84 @@ const rowsText = (stats) => {
   return typeof stats.rows_out === 'number' ? `${stats.rows_out.toLocaleString()} rows` : '';
 };
 
+const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function StepCard({ node, spec, stats, selected, onSelect }) {
+  const delta = stats?.delta;
+  return (
+    <Box
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onClick={() => onSelect(node.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(node.id); }}
+      sx={{
+        position: 'absolute', left: node.position?.x || 0, top: node.position?.y || 0, width: W, cursor: 'pointer',
+        borderRadius: '10px', bgcolor: 'background.paper', overflow: 'hidden', fontSize: 12, lineHeight: 'normal',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.08)', border: selected ? '2px solid' : '1px solid',
+        borderColor: selected ? 'primary.main' : 'control', boxSizing: 'content-box',
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', p: '7px 10px', borderBottom: 1, borderColor: 'graph.softLine' }}>
+        <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: categoryColor(spec?.category), flexShrink: 0 }} />
+        <Box component="span" sx={{ fontWeight: 600 }}>{node.title}</Box>
+      </Box>
+      <Box sx={{ p: '6px 10px', color: 'text.secondary', lineHeight: 1.4 }}>{node.summary || spec?.name || node.step}</Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', p: '4px 10px 7px', fontSize: 11 }}>
+        <Box component="span" sx={{ color: 'text.secondary' }}>{rowsText(stats)}</Box>
+        {typeof delta === 'number' && delta !== 0 && (
+          <Box component="span" sx={{ color: delta > 0 ? 'success.main' : 'warning.main' }}>
+            {`${delta > 0 ? '+' : '−'}${Math.abs(delta).toLocaleString()}`}
+          </Box>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
 export default function DataGraph({ document, specs, stats, selectedId, onSelect }) {
   const nodes = document?.nodes || [];
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const specOf = (n) => specs.find((s) => s.id === n.step);
-  const width = Math.max(600, ...nodes.map((n) => (n.position?.x || 0) + W + 40));
-  const height = Math.max(380, ...nodes.map((n) => (n.position?.y || 0) + 140));
+  const width = Math.max(...nodes.map((n) => (n.position?.x || 0) + W + 40), 0);
+  const height = Math.max(...nodes.map((n) => (n.position?.y || 0) + 140), 0);
   const categories = [...new Set(specs.map((s) => s.category))];
 
   return (
     <Box sx={{
-      position: 'relative', overflow: 'auto', minHeight: 420, borderRadius: '10px', border: 1, borderColor: 'divider',
-      bgcolor: 'background.default', backgroundImage: (t) => `radial-gradient(${t.palette.divider} 1px, transparent 1px)`, backgroundSize: '18px 18px',
+      flexGrow: 1, position: 'relative', minHeight: 470, overflow: 'hidden', bgcolor: 'background.canvas',
+      backgroundImage: (t) => `radial-gradient(${t.palette.graph.diffDot} 1px, transparent 1px)`, backgroundSize: '18px 18px',
     }}
     >
-      <Box sx={{ position: 'relative', width, height }}>
-        <svg width={width} height={height} style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
-          {(document?.edges || []).map((e) => {
-            const a = byId[e.source];
-            const b = byId[e.target];
-            if (!a || !b) return null;
-            const x1 = (a.position?.x || 0) + W; const y1 = (a.position?.y || 0) + MID;
-            const x2 = b.position?.x || 0; const y2 = (b.position?.y || 0) + MID;
-            const m = (x1 + x2) / 2;
-            return <path key={`${e.source}-${e.target}`} d={`M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`} fill="none" stroke="#AEAEB2" strokeWidth="1.6" />;
-          })}
-        </svg>
-        {nodes.map((n) => {
-          const spec = specOf(n);
-          const s = stats?.[n.id];
-          const selected = n.id === selectedId;
-          return (
-            <Box
-              key={n.id}
-              role="button"
-              tabIndex={0}
-              aria-pressed={selected}
-              onClick={() => onSelect(n.id)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(n.id); }}
-              sx={{
-                position: 'absolute', left: n.position?.x || 0, top: n.position?.y || 0, width: W, cursor: 'pointer',
-                borderRadius: '10px', bgcolor: 'background.paper', overflow: 'hidden', fontSize: 12, boxShadow: 1,
-                border: selected ? 2 : 1, borderColor: selected ? 'primary.main' : 'divider',
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
-                <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: categoryColor(spec?.category), flexShrink: 0 }} />
-                <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{n.title}</Typography>
-              </Box>
-              <Typography variant="caption" component="div" sx={{ px: 1.25, py: 0.5, lineHeight: 1.4 }} noWrap>
-                {settingsLine(n.settings) || spec?.name || n.step}
-              </Typography>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', px: 1.25, pb: 0.75, fontSize: 11 }}>
-                <Typography variant="caption">{rowsText(s)}</Typography>
-                {typeof s?.delta === 'number' && s.delta !== 0 && (
-                  <Typography variant="caption" sx={{ color: s.delta > 0 ? 'success.main' : 'warning.main' }}>
-                    {s.delta > 0 ? '+' : '−'}{Math.abs(s.delta).toLocaleString()}
-                  </Typography>
-                )}
-              </Box>
-            </Box>
-          );
-        })}
+      <Box sx={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+        <Box sx={{ position: 'relative', width, height }}>
+          <svg width={width} height={height} style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
+            {(document?.edges || []).map((e) => {
+              const a = byId[e.source];
+              const b = byId[e.target];
+              if (!a || !b) return null;
+              const x1 = (a.position?.x || 0) + W; const y1 = (a.position?.y || 0) + MID;
+              const x2 = b.position?.x || 0; const y2 = (b.position?.y || 0) + MID;
+              const m = (x1 + x2) / 2;
+              return <Box component="path" key={`${e.source}-${e.target}`} d={`M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`} fill="none" sx={{ stroke: (t) => t.palette.home.faint }} strokeWidth="1.6" />;
+            })}
+          </svg>
+          {nodes.map((n) => (
+            <StepCard key={n.id} node={n} spec={specOf(n)} stats={stats?.[n.id]} selected={n.id === selectedId} onSelect={onSelect} />
+          ))}
+        </Box>
       </Box>
-      <Box sx={{
-        position: 'sticky', left: 14, bottom: 12, display: 'inline-flex', gap: 1.5, fontSize: 11, bgcolor: 'background.paper',
-        px: 1.25, py: 0.6, borderRadius: '6px', border: 1, borderColor: 'divider', ml: 1.75, mb: 1.5,
-      }}
-      >
-        {categories.map((c) => (
-          <LegendItem key={c} shape="square" color={CATEGORY_COLOR[c] || '#8E8E93'} label={c.charAt(0).toUpperCase() + c.slice(1)} />
-        ))}
-      </Box>
+      {categories.length > 0 && (
+        <Box sx={{
+          position: 'absolute', left: 14, bottom: 12, display: 'flex', gap: '12px', fontSize: 11, lineHeight: 'normal',
+          bgcolor: (t) => alpha(t.palette.background.paper, 0.9), p: '5px 10px', borderRadius: '6px', border: 1, borderColor: 'divider',
+        }}
+        >
+          {categories.map((c) => (
+            <LegendItem key={c} shape="square" dotSize={7} gap="5px" color={CATEGORY_COLOR[c] || '#8E8E93'} label={capitalise(c)} />
+          ))}
+        </Box>
+      )}
     </Box>
   );
 }

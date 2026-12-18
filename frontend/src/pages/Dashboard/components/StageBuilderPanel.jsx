@@ -1,11 +1,7 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { peekBuilderPrefill, clearBuilderPrefill } from '../../../utils/builderPrefill';
-import {
-  Box, Button, List, ListItemButton, ListItemText, Tooltip,
-} from '@mui/material';
-import { Add as AddIcon, ArrowBack as BackIcon, Lock as LockIcon } from '@mui/icons-material';
+import { useState, useCallback, useMemo } from 'react';
+import { Alert, Box, Button, Typography } from '@mui/material';
+import { Add as AddIcon, ArrowBack as BackIcon } from '@mui/icons-material';
 import StageConfig from './StageConfig';
-import { Panel } from '../../../components/ui';
 import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
 import { JOB_CREATORS } from '../../../utils/jobCreators';
 import {
@@ -85,29 +81,21 @@ const collectUsedOutputNames = (pipeline) =>
 /* Component                                                          */
 /* ------------------------------------------------------------------ */
 
+// The add-stage form, shown in the builder's inspector when a palette row is picked: the stage's catalog form and
+// "Add to Pipeline", which registers the stage's job and appends it to the pipeline.
 export const StageBuilderPanel = ({
+  type,
+  initialConfig = null,
   pipeline = [],
   onAdd,
+  onCancel,
   isRunning,
   notify,
 }) => {
-  // Another page (Model Studio "Train") may have left a stage to start from.
-  const [prefill] = useState(peekBuilderPrefill);
-  const [selectedType, setSelectedType] = useState(() => (
-    prefill && STAGE_DEFINITIONS.some((s) => s.id === prefill.type) ? prefill.type : ''
-  ));
-  const [currentConfig, setCurrentConfig] = useState(() => (prefill?.config ? { ...prefill.config } : {}));
-  useEffect(() => {
-    if (prefill) clearBuilderPrefill();
-  }, [prefill]);
+  const selectedType = type;
+  const [currentConfig, setCurrentConfig] = useState(() => (initialConfig ? { ...initialConfig } : {}));
   const [validationErrors, setValidationErrors] = useState({});
   const [loading, setLoading] = useState(false);
-
-  const selectType = (type) => {
-    setSelectedType(type);
-    setCurrentConfig({});
-    setValidationErrors({});
-  };
 
   const { canAdd, describeMissing } = usePipelineDependencies(pipeline);
 
@@ -195,10 +183,10 @@ export const StageBuilderPanel = ({
         jobId: jobResult?.job_id,
       });
 
-      setSelectedType('');
       setCurrentConfig({});
       setValidationErrors({});
       notify(`${stageDef.name} added to pipeline`, 'success');
+      onCancel?.();
     } catch (err) {
       console.error('Failed to create stage job:', err);
       notify(`Failed to create ${stageDef.name} job: ${err.message}`, 'error');
@@ -213,69 +201,37 @@ export const StageBuilderPanel = ({
     canAdd,
     describeMissing,
     onAdd,
+    onCancel,
     notify,
   ]);
 
+  if (!stageDef) return null;
+  const gate = canAdd(selectedType);
   return (
-    <Panel
-      title={stageDef ? stageDef.name : 'Add stage'}
-      actions={stageDef && (
-        <Button size="small" startIcon={<BackIcon />} onClick={() => selectType('')}>
-          Stages
-        </Button>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700, lineHeight: 'normal', flexGrow: 1 }}>{`Add ${stageDef.name}`}</Typography>
+        <Button size="small" startIcon={<BackIcon />} onClick={onCancel}>Back</Button>
+      </Box>
+      {!gate.ok && (
+        <Alert severity="info" sx={{ fontSize: 12 }}>{`Needs ${describeMissing(gate.missing)} upstream: add that stage first.`}</Alert>
       )}
-    >
-        {!stageDef && (
-          <List dense disablePadding>
-            {STAGE_DEFINITIONS.map((s) => {
-              const { ok, missing } = canAdd(s.id);
-              const row = (
-                <ListItemButton
-                  key={s.id}
-                  disabled={!ok || isRunning}
-                  onClick={() => selectType(s.id)}
-                  sx={{ borderRadius: 1.5, gap: 1.25, py: 0.75 }}
-                >
-                  <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: s.color, flexShrink: 0 }} />
-                  <ListItemText
-                    primary={s.name}
-                    secondary={ok ? null : `Needs ${describeMissing(missing)}`}
-                    primaryTypographyProps={{ variant: 'body2', fontWeight: 500 }}
-                    secondaryTypographyProps={{ variant: 'caption' }}
-                  />
-                  {!ok && <LockIcon fontSize="small" color="disabled" />}
-                </ListItemButton>
-              );
-              return ok ? row : (
-                <Tooltip key={s.id} title={`Add ${describeMissing(missing)} first`} placement="right">
-                  <span>{row}</span>
-                </Tooltip>
-              );
-            })}
-          </List>
-        )}
-
-        {stageDef && (
-          <Box>
-            <StageConfig
-              stage={stageDef}
-              config={currentConfig}
-              errors={validationErrors}
-              artifacts={artifacts}
-              onConfigChange={(next) => setCurrentConfig(next)}
-            />
-            <Button
-              fullWidth
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAdd}
-              disabled={isRunning || loading}
-              sx={{ mt: 2, py: 1.5, borderRadius: 2 }}
-            >
-              {loading ? 'Creating...' : 'Add to Pipeline'}
-            </Button>
-          </Box>
-        )}
-    </Panel>
+      <StageConfig
+        stage={stageDef}
+        config={currentConfig}
+        errors={validationErrors}
+        artifacts={artifacts}
+        onConfigChange={(next) => setCurrentConfig(next)}
+      />
+      <Button
+        fullWidth
+        variant="contained"
+        startIcon={<AddIcon />}
+        onClick={handleAdd}
+        disabled={isRunning || loading || !gate.ok}
+      >
+        {loading ? 'Creating...' : 'Add to Pipeline'}
+      </Button>
+    </Box>
   );
 };

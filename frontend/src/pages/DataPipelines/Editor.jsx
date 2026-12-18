@@ -1,9 +1,9 @@
 // One data pipeline (redesign screen "DataPipeline"): its graph (or the steps as a list, or the YAML), the selected
 // step's settings and output, a sampled before/after preview at that step, and Build Dataset.
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { useParams } from 'react-router-dom';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
+import { PageHeading, PreviewBadge, fullBleedSx } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import CodeBlock from '../../components/ui/CodeBlock.jsx';
 import { isPreview } from '../../services/contractPreview.js';
@@ -64,7 +64,10 @@ export default function DataPipelineEditor() {
       if (cancelled) return;
       setPipeline(p);
       flag('pipeline', p);
-      setSelectedId((cur) => cur ?? p?.document?.nodes?.[p.document.nodes.length - 1]?.id ?? null);
+      // The last preview run on the pipeline is cached with it; it shows until a new one runs.
+      if (p?.latest_preview) setPreview((cur) => cur ?? p.latest_preview);
+      // Open on the step of the cached preview, else the last step.
+      setSelectedId((cur) => cur ?? p?.latest_preview?.node_id ?? p?.document?.nodes?.[p.document.nodes.length - 1]?.id ?? null);
     }).catch((e) => !cancelled && setNotice({ severity: 'error', text: errorText(e) }));
     api.listDataPipelines().then((list) => { if (!cancelled) setSummary((list || []).find((p) => p.id === id) || null); }).catch(() => {});
     api.listDatasets().then((d) => { if (!cancelled) setDatasets(Array.isArray(d) ? d : []); }).catch(() => {});
@@ -118,39 +121,36 @@ export default function DataPipelineEditor() {
   const diagnostics = (preview?.diagnostics || []).filter((d) => !d.node_id || d.node_id === node?.id);
   const previewNode = preview && nodes.find((n) => n.id === preview.node_id);
 
+  const subtitle = `Data pipeline${summary?.output_dataset_name ? ` · writes dataset ${summary.output_dataset_name}` : ''}`;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, maxWidth: 1500 }}>
-      <ToolbarActions>
+    <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
+      <PageHeading title={pipeline?.name || 'Data pipeline'} subtitle={pipeline ? subtitle : undefined}>
         <PreviewBadge show={Object.values(previewFlags).some(Boolean)} />
-        <SegmentedControl ariaLabel="View" value={view} options={VIEWS} onChange={setView} />
+        <SegmentedControl variant="pill" ariaLabel="View" value={view} options={VIEWS} onChange={setView} />
         {dirty && <Button variant="outlined" onClick={save} disabled={busy}>Save</Button>}
-        <Button variant="outlined" onClick={runPreview} disabled={busy || !node}>Preview {SAMPLE_ROWS} rows</Button>
+        <Button variant="outlined" onClick={runPreview} disabled={busy || !node}>{`Preview ${SAMPLE_ROWS} rows`}</Button>
         <Button variant="contained" onClick={build} disabled={busy || !pipeline}>Build Dataset</Button>
-      </ToolbarActions>
+      </PageHeading>
 
-      {pipeline && (
-        <Box>
-          <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{pipeline.name}</Typography>
-          <Typography variant="caption">
-            Data pipeline{summary?.output_dataset_name ? ` · writes dataset ${summary.output_dataset_name}` : ''} · revision {pipeline.revision}
-          </Typography>
-        </Box>
-      )}
       {!pipeline && !notice && <LinearProgress />}
-      {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
+      {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)} sx={{ borderRadius: 0 }}>{notice.text}</Alert>}
 
       {pipeline && (
-        <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 280px' } }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-            {view === 'graph' && <DataGraph document={pipeline.document} specs={specs} stats={stats} selectedId={selectedId} onSelect={setSelectedId} />}
-            {view === 'steps' && <StepsTable pipeline={{ ...pipeline, node_stats: stats }} specs={specs} onSelect={setSelectedId} />}
-            {view === 'yaml' && (
+        <>
+          {view === 'graph' && <DataGraph document={pipeline.document} specs={specs} stats={stats} selectedId={selectedId} onSelect={setSelectedId} />}
+          {view === 'steps' && (
+            <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
+              <StepsTable pipeline={{ ...pipeline, node_stats: stats }} specs={specs} onSelect={setSelectedId} />
+            </Box>
+          )}
+          {view === 'yaml' && (
+            <Box sx={{ flexGrow: 1, overflow: 'auto', p: '14px 16px' }}>
               <CodeBlock code={yaml ? yaml.text : 'Loading…'} sx={{ minHeight: 200 }} />
-            )}
-            {preview && <PreviewPane pipelineId={id} preview={preview} nodeTitle={previewNode?.title || preview.node_id} />}
-          </Box>
+            </Box>
+          )}
+          {preview && <PreviewPane pipelineId={id} preview={preview} nodeTitle={previewNode?.title || preview.node_id} />}
           <StepInspector node={node} spec={spec} stats={stats[node?.id]} diagnostics={diagnostics} onChange={changeNode} optionsFor={optionsFor} />
-        </Box>
+        </>
       )}
     </Box>
   );

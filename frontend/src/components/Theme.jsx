@@ -70,6 +70,13 @@ export const tokens = {
     // Ship screens: a Finder path selection and the rollout's current-stage tint.
     pathSelected: '#DCDCE0',
     chartOrangeTint: '#FFF7EE',
+    // The assistant's drafts (Assistant design): purple mark, tag text, tints and the dashed draft lines.
+    assistantMark: '#8E44AD',
+    assistantText: '#6B2F87',
+    assistantTint: '#F3EBFA',
+    assistantBorder: '#E2D2F0',
+    assistantLine: '#B9A3CC',
+    acceptedTint: '#E9F6EC',
     presence: ['#007AFF', '#8E44AD', '#E07A00', '#1E7B34', '#C41E1E'],
     heatRamp: ['#F5F9FF', '#DCEBFF', '#B3D3FF', '#7DB3FF', '#3D8BF0', '#0B5CC8'],
     // Status colours always come with a label or an icon, never alone.
@@ -140,6 +147,12 @@ export const tokens = {
     placeholder: '#8E8E93',
     pathSelected: '#3A3A3C',
     chartOrangeTint: '#33240F',
+    assistantMark: '#BF5AF2',
+    assistantText: '#D7A6F2',
+    assistantTint: '#2E2236',
+    assistantBorder: '#4A3558',
+    assistantLine: '#7E6A90',
+    acceptedTint: '#12301B',
     presence: ['#0A84FF', '#BF5AF2', '#FF9F0A', '#30D158', '#FF453A'],
     heatRamp: ['#16202C', '#13304F', '#174777', '#1F63A6', '#2F80D8', '#64B5FF'],
     success: '#30D158',
@@ -176,6 +189,7 @@ const build = (mode) => {
         iconPurple: t.iconPurple, iconOrange: t.iconOrange, selectedTint: t.homeSelectedTint, choiceTint: t.choiceTint, scrim: t.scrim, textStrong: t.textStrong,
       },
       divider: t.hairline,
+      assistant: { mark: t.assistantMark, text: t.assistantText, tint: t.assistantTint, border: t.assistantBorder, line: t.assistantLine, accepted: t.acceptedTint },
       control: t.control,
       gridline: t.gridline,
       // The rollout's current-stage tint.
