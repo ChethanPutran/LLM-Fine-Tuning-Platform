@@ -42,6 +42,7 @@ export const SECTIONS = [
       { id: 'plugins', label: 'Plugins', icon: 'plugins', path: '/plugins' },
       { id: 'audit', label: 'Audit log', icon: 'audit', path: '/audit' },
       { id: 'sdk', label: 'API & SDK', icon: 'sdk', path: '/sdk' },
+      { id: 'bundles', label: 'Bundles', icon: 'bundles', path: '/bundles' },
     ],
   },
 ];
