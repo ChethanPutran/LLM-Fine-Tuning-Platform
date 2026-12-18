@@ -1,44 +1,47 @@
 // Statistics of a dataset version: class balance, quality checks, histograms and the version history.
-import { Alert, Box, Typography } from '@mui/material';
-import { Panel } from '../../../components/ui';
+import { Alert, Box, Link } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import { Panel, cardHeadSx } from '../../../components/ui';
 import CheckList from '../../../components/ui/CheckList';
 import DistributionBars from '../../../components/ui/DistributionBars';
 import VersionStrip from './VersionStrip';
 import { checkRows } from './quality';
 
 const num = (v) => Number(v).toLocaleString();
+const lab = { fontSize: 11, color: 'text.secondary' };
+const note = (text) => <Box component="span" sx={lab}>{text}</Box>;
 
-export default function StatisticsTab({ stats, quality, versions, version, diff, unit }) {
+export default function StatisticsTab({ stats, quality, versions, version, diff, unit, classNoun = 'class' }) {
   if (!stats) return null;
   if (stats.state === 'computing') return <Alert severity="info">The statistics of this version are being computed.</Alert>;
   if (stats.state === 'failed') return <Alert severity="error">{stats.error || 'The statistics could not be computed.'}</Alert>;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.2fr) minmax(0, 1fr)' } }}>
-        <Panel title="Class balance" actions={<Typography variant="caption" color="text.secondary">{unit} per class</Typography>}>
+    <>
+      <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)' }}>
+        <Panel variant="card" headerSx={cardHeadSx} title="Class balance" actions={note(`${unit} per ${classNoun}`)}>
           {stats.classes.length ? (
             <DistributionBars
+              look="design"
               labelled
-              bars={stats.classes.map((c) => ({ key: c.name, label: c.name, value: c.count, tip: `${c.name}: ${num(c.count)} ${unit} (${(c.share * 100).toFixed(1)}%)` }))}
-              ariaLabel={`${unit} per class: ${stats.classes.map((c) => `${c.name} ${num(c.count)}`).join(', ')}`}
+              bars={stats.classes.map((c) => ({ key: c.name, label: c.short_label || c.name, value: c.count, tip: `${c.name}: ${num(c.count)} ${unit} (${(c.share * 100).toFixed(1)}%)` }))}
+              ariaLabel={`${unit} per ${classNoun}: ${stats.classes.map((c) => `${c.name} ${num(c.count)}`).join(', ')}`}
             />
-          ) : <Typography variant="body2" color="text.secondary">No labels: this data is unlabelled.</Typography>}
-          <Typography variant="caption" color="text.secondary" component="div">
-            {[stats.imbalance_ratio ? `Imbalance ratio ${stats.imbalance_ratio} : 1` : null, ...stats.warnings].filter(Boolean).join(' · ')}
-          </Typography>
+          ) : note('No labels: this data is unlabelled.')}
+          {note([stats.imbalance_ratio ? `Imbalance ratio ${stats.imbalance_ratio} : 1` : null, stats.balance_note, ...stats.warnings].filter(Boolean).join(' · '))}
         </Panel>
-        <Panel title="Quality checks">
-          {quality?.length ? <CheckList items={checkRows(quality)} /> : <Typography variant="body2" color="text.secondary">No checks yet.</Typography>}
+        <Panel variant="card" headerSx={cardHeadSx} title="Quality checks">
+          {quality?.length ? <CheckList look="design" items={checkRows(quality)} /> : note('No checks yet.')}
         </Panel>
       </Box>
       {stats.histograms.length > 0 && (
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' } }}>
+        <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
           {stats.histograms.map((h) => {
             const first = h.bins[0];
             const last = h.bins[h.bins.length - 1];
             return (
-              <Panel key={h.id} title={h.title} actions={<Typography variant="caption" color="text.secondary">{h.note}</Typography>}>
+              <Panel variant="card" headerSx={cardHeadSx} key={h.id} title={h.title} actions={note(h.note)}>
                 <DistributionBars
+                  look="design"
                   height={130}
                   bars={h.bins.map((b) => ({ key: b.lo, value: b.count, tip: `${num(b.lo)}–${num(b.hi)}${h.unit ? ` ${h.unit}` : ''}: ${num(b.count)} ${unit}` }))}
                   range={first ? [num(first.lo), num(last.hi)] : null}
@@ -50,10 +53,15 @@ export default function StatisticsTab({ stats, quality, versions, version, diff,
         </Box>
       )}
       {versions?.length > 0 && (
-        <Panel title="Versions">
-          <VersionStrip versions={versions} selected={version} diff={diff} unit={unit} />
+        <Panel
+          variant="card"
+          headerSx={cardHeadSx}
+          title="Versions"
+          actions={<Link component={RouterLink} to="/dashboard?tab=builder" underline="none" sx={{ fontSize: 12, color: 'primary.dark' }}>Open data pipeline</Link>}
+        >
+          <VersionStrip versions={versions} selected={version} diff={diff} look="design" />
         </Panel>
       )}
-    </Box>
+    </>
   );
 }

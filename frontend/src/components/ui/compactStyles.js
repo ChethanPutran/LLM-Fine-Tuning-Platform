@@ -39,3 +39,14 @@ export const designTileSx = {
 export const fullBleedSx = {
   m: '-18px -20px', height: 'calc(100vh - 52px)', minHeight: 480, display: 'flex', lineHeight: 'normal',
 };
+
+// The data and training designs' table inside a card: compactTableSx with grey semibold head text, light row rules
+// (#F0F0F2) and normal line height. Spread into a <Table sx>.
+export const cardTableSx = {
+  '& .MuiTableCell-root': { ...compactTableSx['& .MuiTableCell-root'], lineHeight: 'normal' },
+  '& .MuiTableCell-head': { ...compactTableSx['& .MuiTableCell-head'], fontWeight: 600, color: 'text.secondary', borderBottomColor: 'divider' },
+  '& .MuiTableCell-body': { borderBottomColor: 'gridline' },
+};
+
+// A <Panel variant="card"> title at the design's normal line height (pass as headerSx).
+export const cardHeadSx = { '& .MuiTypography-root': { lineHeight: 'normal' } };

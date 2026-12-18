@@ -47,6 +47,12 @@ export const tokens = {
     control: '#D2D2D7',
     frame: '#C7C8CD',
     accentTint: '#E3EEFF',
+    // Data and training screens: a failure card's outline and a skipped step's mark, the purple PREVIEW tag fill,
+    // and avatar fills of people in a list, in order (labelers, team members).
+    errorRule: '#F3C2C2',
+    skippedMark: '#C7C7CC',
+    secondaryTint: '#F4ECF8',
+    avatars: ['#E07A00', '#8E44AD', '#0058B8', '#1E7B34'],
     selectedRow: '#007AFF',
     // Graph canvases (Model Studio): dotted background, edges, I/O nodes, form fields, soft row lines.
     canvas: '#F7F7F9',
@@ -127,6 +133,10 @@ export const tokens = {
     control: '#48484A',
     frame: '#5A5A5E',
     accentTint: '#1A3A5C',
+    errorRule: 'rgba(255, 69, 58, 0.4)',
+    skippedMark: '#48484A',
+    secondaryTint: 'rgba(191, 90, 242, 0.18)',
+    avatars: ['#FF9F0A', '#BF5AF2', '#64B5FF', '#30D158'],
     selectedRow: '#0A84FF',
     canvas: '#1A1A1C',
     canvasDot: '#3A3A3C',
@@ -183,9 +193,9 @@ const build = (mode) => {
       error: { main: t.error, contrastText: '#FFFFFF' },
       text: { primary: t.text, secondary: t.textSecondary, tertiary: t.textTertiary },
       background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint, listSelected: t.listSelected, subtle: t.subtle, track: t.track, note: t.note, inspector: t.inspector, tint: t.tint, canvas: t.canvas,
-        pathSelected: t.pathSelected, rowLine: t.rowLine },
+        pathSelected: t.pathSelected, rowLine: t.rowLine, secondaryTint: t.secondaryTint },
       // Lines the designs draw besides the hairline divider: popover and window frames, control borders.
-      line: { frame: t.frame, control: t.control },
+      line: { frame: t.frame, control: t.control, error: t.errorRule, skipped: t.skippedMark },
       windowBar: { line: t.barLine, tab: t.tabText, tabOn: t.tabOn },
       home: {
         unreadTint: t.unreadTint, faint: t.faint, heroTint: t.heroTint, warnTint: t.warnTint, warnText: t.warnText,
@@ -198,6 +208,9 @@ const build = (mode) => {
       // The rollout's current-stage tint.
       chart: { orangeTint: t.chartOrangeTint },
       switchOn: t.switchOn,
+      // Avatar fills of people in a list, in order; a log excerpt on a dark panel, in both appearances.
+      avatars: t.avatars,
+      terminal: { bg: '#1D1D1F', text: '#E5E5EA', lineNumber: '#8E8E93', warning: '#FFD60A', error: '#FFD5D2', errorRow: 'rgba(255,69,58,0.28)' },
       graph: {
         dot: t.canvasDot, edge: t.edge, ioNode: t.ioNode, field: t.field, softLine: t.softLine, control: t.control,
         lineNumber: t.lineNumber, selectedTint: t.selectedTint, customTint: t.customTint, customBar: t.customBar,

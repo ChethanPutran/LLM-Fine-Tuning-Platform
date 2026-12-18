@@ -4,6 +4,8 @@
 import { Box, Typography, useTheme } from '@mui/material';
 
 const PAD = { left: 44, right: 14, top: 14, bottom: 22 };
+// look="card": the designs' card chart (420 x 200): light grid, an axis line along the bottom, dots with a white ring.
+const CARD_PAD = { left: 40, right: 10, top: 16, bottom: 24 };
 const DEFAULT_COLORS = ['primary', 'warning', 'secondary', 'success', 'info'];
 
 /** Up to `count` round tick values between lo and hi. */
@@ -26,9 +28,12 @@ const fmtDefault = (v) => {
 
 export default function XYChart({
   series, height = 200, xLog = false, yDomain, xDomain, yFormat = fmtDefault, xTicks, refLines = [], markers = [],
-  ariaLabel, legend, width = 600,
+  ariaLabel, legend, width, look, yTicks, pad: padOverride, xLabelOffset,
 }) {
-  const W = width;
+  // xLabelOffset: x tick labels' baseline distance from the bottom edge (default 8 in the card look, else 6).
+  const card = look === 'card';
+  const pad = { ...(card ? CARD_PAD : PAD), ...padOverride };
+  const W = width ?? (card ? 420 : 600);
   const theme = useTheme();
   const color = (c, i) => {
     const key = c || DEFAULT_COLORS[i % DEFAULT_COLORS.length];
@@ -48,9 +53,10 @@ export default function XYChart({
     y1 += pad;
   }
   const H = height;
-  const sx = (x) => PAD.left + ((tx(x) - x0) / ((x1 - x0) || 1)) * (W - PAD.left - PAD.right);
-  const sy = (y) => H - PAD.bottom - ((y - y0) / ((y1 - y0) || 1)) * (H - PAD.top - PAD.bottom);
-  const grid = niceTicks(y0, y1, 4).filter((v) => v >= y0 && v <= y1);
+  const sx = (x) => pad.left + ((tx(x) - x0) / ((x1 - x0) || 1)) * (W - pad.left - pad.right);
+  const sy = (y) => H - pad.bottom - ((y - y0) / ((y1 - y0) || 1)) * (H - pad.top - pad.bottom);
+  const grid = (yTicks || niceTicks(y0, y1, 4)).filter((v) => v >= y0 && v <= y1);
+  const gridColor = card ? theme.palette.gridline : theme.palette.divider;
   const bottomTicks = xTicks || (all.length ? [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x))].map((v) => ({ value: v, label: fmtDefault(v) })) : []);
   const showLegend = legend ?? series.length > 1;
   const text = theme.palette.text.secondary;
@@ -75,26 +81,27 @@ export default function XYChart({
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={ariaLabel} style={{ display: 'block' }}>
           {grid.map((g) => (
             <g key={g}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={sy(g)} y2={sy(g)} stroke={theme.palette.divider} strokeWidth="1" />
-              <text x={PAD.left - 6} y={sy(g) + 3} textAnchor="end" fontSize="10" fill={text}>{yFormat(g)}</text>
+              <line x1={pad.left} x2={W - pad.right} y1={sy(g)} y2={sy(g)} stroke={gridColor} strokeWidth="1" />
+              <text x={pad.left - 6} y={sy(g) + 3} textAnchor="end" fontSize="10" fill={text}>{yFormat(g)}</text>
             </g>
           ))}
+          {card && <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke={theme.palette.line.control} />}
           {bottomTicks.map((t, i) => (
-            <text key={`${t.value}-${t.label}`} x={sx(t.value)} y={H - 6} fontSize="10" fill={text}
-                  textAnchor={i === 0 && bottomTicks.length > 1 ? 'start' : i === bottomTicks.length - 1 && i > 0 ? 'end' : 'middle'}>
+            <text key={`${t.value}-${t.label}`} x={sx(t.value)} y={H - (xLabelOffset ?? (card ? 8 : 6))} fontSize="10" fill={text}
+                  textAnchor={t.anchor || (i === 0 && bottomTicks.length > 1 ? 'start' : i === bottomTicks.length - 1 && i > 0 ? 'end' : 'middle')}>
               {t.label}
             </text>
           ))}
           {markers.map((m) => (
             <g key={`${m.x}-${m.label}`}>
-              <line x1={sx(m.x)} x2={sx(m.x)} y1={PAD.top} y2={H - PAD.bottom} stroke={theme.palette.divider} strokeDasharray="2 3" />
+              <line x1={sx(m.x)} x2={sx(m.x)} y1={pad.top} y2={H - pad.bottom} stroke={theme.palette.divider} strokeDasharray="2 3" />
               <title>{m.label}</title>
             </g>
           ))}
           {refLines.map((r) => (
             <g key={`${r.y}-${r.label}`}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={sy(r.y)} y2={sy(r.y)} stroke={color(r.color || 'error', 0)} strokeWidth="1.5" strokeDasharray="5 4" />
-              {r.label && <text x={PAD.left + 4} y={sy(r.y) - 5} fontSize="10" fill={theme.palette.text.primary}>{r.label}</text>}
+              <line x1={pad.left} x2={W - pad.right} y1={sy(r.y)} y2={sy(r.y)} stroke={color(r.color || 'error', 0)} strokeWidth="1.5" strokeDasharray="5 4" />
+              {r.label && <text x={pad.left + 4} y={sy(r.y) - 5} fontSize="10" fill={theme.palette.text.primary}>{r.label}</text>}
             </g>
           ))}
           {series.map((s, i) => {
@@ -106,14 +113,26 @@ export default function XYChart({
                   <polyline points={pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ')}
                             fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
                 )}
+                {s.labelLast && pts.length > 0 && (() => {
+                  const last = pts[pts.length - 1];
+                  return (
+                    <g>
+                      <circle cx={sx(last.x)} cy={sy(last.y)} r={4} fill={c} stroke={theme.palette.background.paper} strokeWidth={2} />
+                      <text x={sx(last.x) + 8} y={sy(last.y) + 4} fontSize="11" fill={theme.palette.text.primary}>{(s.labelFormat || yFormat)(last.y)}</text>
+                    </g>
+                  );
+                })()}
                 {pts.map((p) => (
                   <circle key={`${p.x}-${p.y}-${p.tip || ''}`} cx={sx(p.x)} cy={sy(p.y)}
                           r={p.r ?? (s.dots ? 3.5 : 6)}
                           fill={p.fill ? color(p.fill, i) : s.dots ? c : 'transparent'}
                           stroke={p.stroke ? color(p.stroke, i) : s.dots ? theme.palette.background.paper : 'none'}
-                          strokeWidth={s.dots ? 1.5 : 0}>
+                          strokeWidth={p.strokeWidth ?? (s.dots ? (card ? 2 : 1.5) : 0)}>
                     {p.tip && <title>{p.tip}</title>}
                   </circle>
+                ))}
+                {pts.filter((p) => p.label).map((p) => (
+                  <text key={`label-${p.x}`} x={sx(p.x)} y={sy(p.y) - 12} textAnchor="middle" fontSize="11" fontWeight="600" fill={theme.palette.text.primary}>{p.label}</text>
                 ))}
               </g>
             );

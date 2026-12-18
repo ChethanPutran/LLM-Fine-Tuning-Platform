@@ -53,7 +53,9 @@ export async function downloadArtifact(uri, name) {
 }
 
 /** Why a step failed, with a log excerpt, the machine at failure and suggested fixes. */
-export const getFailure = (id, nodeId) => apiService.request(`${run(id)}/nodes/${encodeURIComponent(nodeId)}/failure`);
+export const getFailure = (id, nodeId) => apiService.request(
+  nodeId ? `${run(id)}/nodes/${encodeURIComponent(nodeId)}/failure` : `${run(id)}/failure`,
+);
 /** Resource samples of a step over time (GPU memory, utilisation, RAM). */
 export const getResources = (id, nodeId) => apiService.request(`${run(id)}/nodes/${encodeURIComponent(nodeId)}/resources`);
 

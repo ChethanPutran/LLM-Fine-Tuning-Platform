@@ -1,36 +1,50 @@
 // Why a run failed (d21 "FailedRun", /runs/:executionId/failure?step=<node>): the steps, the error with its likely
 // cause and a log excerpt, the step's GPU memory over time, suggested fixes and the machine at failure.
-import { Alert, Box, Button, LinearProgress, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatusDot, ToolbarActions } from '../../../components/ui';
+import { DesignIcon, Panel, PreviewBadge, fullBleedSx, cardHeadSx } from '../../../components/ui';
+import { MONO_STACK } from '../../../components/Theme';
 import ActionNotice from '../../../components/ui/ActionNotice';
-import KeyValueList from '../../../components/ui/KeyValueList';
-import ScreenHeader from '../../../components/ui/ScreenHeader';
+import PageHeading from '../../../components/ui/PageHeading';
 import StepStrip from '../../../components/ui/StepStrip';
 import XYChart from '../../../components/ui/XYChart';
 import useApiData from '../../../hooks/useApiData';
 import usePlannedAction from '../../../hooks/usePlannedAction';
 import { isPreview } from '../../../services/contractPreview';
-import { formatDuration, formatTime } from '../../../utils/format';
-import { getFailure, getResources, listRuns, rerun } from '../api';
+import { formatDuration, formatStamp } from '../../../utils/format';
+import { getFailure, getResources, rerun } from '../api';
 import { secondsBetween } from '../time';
 
 // The button of each fix action (the contract's SuggestedFix.action values).
 const FIX_BUTTON = { rerun: 'Retry', edit_recipe: 'Edit Recipe', open_checkpoints: 'Open Checkpoints' };
-const LINE_COLOR = { error: '#FFD5D2', warning: '#FFD60A' };
+const LINE = { error: 'terminal.error', warning: 'terminal.warning' };
+const lab = { fontSize: 11, color: 'text.secondary' };
+const dot = (color) => ({ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', mr: '5px', verticalAlign: '1px', bgcolor: color });
+const grid = { display: 'grid', gap: '14px', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 1fr)' };
+
+/** Where the step failed, as its strip line: "failed · epoch 3, step 412". */
+const failedNote = (at) => ['failed', [at.epoch != null && `epoch ${at.epoch}`, at.step != null && `step ${at.step}`].filter(Boolean).join(', ')]
+  .filter(Boolean).join(' · ');
+
+/** The y axis of the memory chart: grid lines a third of the limit apart (rounded), half a step of room above it. */
+function memoryAxis(limit, values) {
+  const top = limit || Math.max(...values, 1);
+  const step = [1, 2, 4, 8, 16, 32, 64, 128].find((s) => s >= top / 3) || 128;
+  return { domain: [0, top + step / 2], ticks: Array.from({ length: Math.ceil(top / step) }, (_, i) => i * step) };
+}
 
 export default function FailedRun() {
   const { executionId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const runs = useApiData(() => listRuns(100), 'runs');
-  const run = (runs.data || []).find((r) => r.execution_id === executionId);
-  const nodeId = params.get('step') || run?.steps?.find((s) => s.status === 'failed')?.node_id || null;
-  const failure = useApiData(() => nodeId && getFailure(executionId, nodeId), `fail|${executionId}|${nodeId}`);
+  const step = params.get('step');
+  const failure = useApiData(() => getFailure(executionId, step), `fail|${executionId}|${step}`);
+  const f = failure.data;
+  const nodeId = f?.node_id;
   const usage = useApiData(() => nodeId && getResources(executionId, nodeId), `res|${executionId}|${nodeId}`);
   const action = usePlannedAction();
-  const f = failure.data;
   const u = usage.data;
+  const run = f?.run;
 
   const applyFix = async (fix) => {
     if (fix.action === 'open_checkpoints') { navigate(`/runs/${encodeURIComponent(executionId)}/checkpoints`); return; }
@@ -39,84 +53,111 @@ export default function FailedRun() {
     if (res?.execution_id) navigate('/dashboard?tab=runs');
   };
   const primary = f?.suggested_fixes.find((x) => x.primary);
-
-  if (!runs.loading && !nodeId) return <Alert severity="info">This run has no failed step.</Alert>;
+  const limit = u?.limits.gpu_memory_gb;
+  const points = (u?.samples || []).filter((p) => p.gpu_memory_gb != null).map((p, i) => ({ x: p.step ?? i, y: p.gpu_memory_gb, tip: `${p.step != null ? `step ${p.step}` : p.t}: ${p.gpu_memory_gb} GB` }));
+  const axis = memoryAxis(limit, points.map((p) => p.y));
+  if (points.length && limit != null && points[points.length - 1].y >= limit) {
+    // The point where it ran out of memory.
+    Object.assign(points[points.length - 1], { r: 5, fill: 'error', stroke: 'background.paper', strokeWidth: 2 });
+  }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
+      <PageHeading
+        title={run ? `Run #${run.number} · ${run.pipeline_name}` : 'Failed run'}
+        subtitle={run ? [
+          run.started_at && `Started ${formatStamp(run.started_at)}`,
+          run.ended_at && `stopped after ${formatDuration(secondsBetween(run.started_at, run.ended_at), { spaced: true })}`,
+          run.machine,
+        ].filter(Boolean).join(' · ') : null}
+        beside={f && <Box component="span" sx={{ fontSize: 12, fontWeight: 600, color: 'error.main', lineHeight: 'normal' }}><Box component="span" sx={dot('error.main')} />Failed</Box>}
+      >
         <PreviewBadge show={isPreview(f) || isPreview(u)} />
-        <Button variant="outlined" size="small" component={RouterLink} to="/dashboard?tab=logs">Open Full Logs</Button>
-        <Button variant="outlined" size="small" disabled={!f} onClick={() => navigator.clipboard?.writeText(`${f.error_type}: ${f.message}`)}>Copy Error</Button>
-        {primary && <Button variant="contained" size="small" disabled={action.busy} onClick={() => applyFix(primary)}>{primary.title}</Button>}
-      </ToolbarActions>
-
-      <ScreenHeader
-        back={{ to: '/dashboard?tab=runs', label: 'Runs' }}
-        title={run?.pipeline_name || executionId}
-        subtitle={run ? `Started ${formatTime(run.started_at)} · stopped after ${formatDuration(secondsBetween(run.started_at, run.ended_at))}` : null}
-        status={<StatusDot status="failed" />}
-      />
+        <Button variant="outlined" component={RouterLink} to="/dashboard?tab=logs">Open Full Logs</Button>
+        <Button variant="outlined" disabled={!f} onClick={() => navigator.clipboard?.writeText(`${f.error_type}: ${f.message}`)}>Copy Error</Button>
+        {primary && <Button variant="contained" disabled={action.busy} onClick={() => applyFix(primary)}>{primary.button_label || primary.title}</Button>}
+      </PageHeading>
       <ActionNotice notice={action.notice} onClose={action.clear} />
-      {(runs.loading || failure.loading) && <LinearProgress />}
-      {failure.error && <Alert severity="error">{failure.error}</Alert>}
-
-      {run && (
-        <StepStrip steps={run.steps.map((s) => ({
-          key: s.node_id, name: s.name, status: s.status,
-          sub: s.node_id === nodeId && f ? `failed${f.failed_at.epoch != null ? ` · epoch ${f.failed_at.epoch}` : ''}${f.failed_at.step != null ? `, step ${f.failed_at.step}` : ''}` : s.status,
-        }))} />
-      )}
-
-      {f && (
-        <>
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.25fr) minmax(0, 1fr)' } }}>
-            <Panel title={<Box component="span" sx={{ color: 'error.main' }}>{f.title}</Box>} sx={{ borderColor: 'error.light' }}>
-              {f.explanation && (
-                <Typography sx={{ fontSize: 12, lineHeight: 1.5, mb: 1 }}><b>Likely cause:</b> {f.explanation}</Typography>
-              )}
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
-                {f.error_type} after {formatDuration(f.failed_at.elapsed_seconds)}
-              </Typography>
-              <Box component="pre" sx={{ m: 0, py: 1, bgcolor: '#1D1D1F', color: '#E5E5EA', borderRadius: '8px', fontSize: 11.5, overflowX: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                {f.log_excerpt.map((l) => (
-                  <Box key={l.line} sx={{ px: 1.25, color: LINE_COLOR[l.level] || 'inherit', bgcolor: l.level === 'error' ? 'rgba(255,69,58,0.28)' : 'transparent' }}>
-                    <Box component="span" sx={{ color: '#8E8E93' }}>{l.line}  </Box>{l.message}
+      {failure.loading && <LinearProgress />}
+      <Box sx={{ p: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto' }}>
+        {failure.error && <Alert severity="error">{failure.error}</Alert>}
+        {run && (
+          <StepStrip look="design" steps={run.steps.map((s) => ({
+            key: s.node_id, name: s.name, status: s.status,
+            sub: s.node_id === f.node_id ? failedNote(f.failed_at) : s.note || s.status,
+          }))} />
+        )}
+        {f && (
+          <>
+            <Box sx={grid}>
+              <Panel variant="card" headerSx={cardHeadSx} sx={{ borderColor: 'line.error' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <DesignIcon name="errorCircle" size={18} strokeWidth={2.2} color="error.main" />
+                  <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: 'error.main' }}>{f.title}</Box>
+                </Box>
+                {f.explanation && <Box component="span" sx={{ fontSize: 12, lineHeight: 1.5 }}><b>Likely cause:</b> {f.explanation}</Box>}
+                <Box component="pre" sx={{ m: 0, p: '10px 0', bgcolor: 'terminal.bg', color: 'terminal.text', borderRadius: '8px', fontFamily: MONO_STACK, fontSize: 11, lineHeight: 1.55, whiteSpace: 'pre', overflow: 'hidden' }}>
+                  {f.log_excerpt.map((l) => (
+                    <Box key={l.line} sx={{ px: '10px', color: LINE[l.level] || 'terminal.text', bgcolor: l.level === 'error' ? 'terminal.errorRow' : 'transparent' }}>
+                      <Box component="span" sx={{ color: 'terminal.lineNumber' }}>{`${l.line}  `}</Box>{l.message}
+                    </Box>
+                  ))}
+                </Box>
+              </Panel>
+              <Panel
+                variant="card"
+                headerSx={cardHeadSx}
+                title="GPU memory during the run"
+                actions={u && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: 11 }}>
+                    <span><Box component="span" sx={dot('primary.main')} />Allocated</span>
+                    {limit != null && <Box component="span" sx={{ color: 'text.secondary' }}>{`- - ${limit} GB limit`}</Box>}
+                  </Box>
+                )}
+              >
+                {u ? (
+                  <XYChart
+                    look="card"
+                    series={[{ id: 'gpu', label: 'Allocated', points }]}
+                    legend={false}
+                    yDomain={axis.domain}
+                    yTicks={axis.ticks}
+                    xDomain={u.steps_total ? [0, u.steps_total] : undefined}
+                    refLines={limit != null ? [{ y: limit, label: `${limit} GB limit` }] : []}
+                    yFormat={(v) => `${v} GB`}
+                    xTicks={u.markers.map((m) => ({ value: m.step, label: m.label, anchor: 'middle' }))}
+                    ariaLabel="GPU memory by step, with the device limit"
+                  />
+                ) : <Box component="span" sx={lab}>{usage.error || 'No resource samples.'}</Box>}
+              </Panel>
+            </Box>
+            <Box sx={grid}>
+              <Panel variant="card" headerSx={cardHeadSx} title="Suggested fixes">
+                {f.suggested_fixes.map((fix) => (
+                  <Box key={fix.id} sx={{ display: 'flex', alignItems: 'center', gap: '12px', p: '9px 11px', border: 1, borderColor: 'divider', borderRadius: '8px', fontSize: 12 }}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px', flexGrow: 1 }}>
+                      <Box component="span" sx={{ fontWeight: 600 }}>{fix.title}</Box>
+                      <Box component="span" sx={lab}>{fix.description}</Box>
+                    </Box>
+                    <Button variant="outlined" disabled={action.busy} onClick={() => applyFix(fix)} sx={{ height: 26, minHeight: 26, fontSize: 12 }}>
+                      {FIX_BUTTON[fix.action] || fix.action}
+                    </Button>
                   </Box>
                 ))}
-              </Box>
-            </Panel>
-            <Panel title="GPU memory during the step">
-              {u ? (
-                <XYChart
-                  series={[{ id: 'gpu', label: 'Allocated', points: u.samples.filter((p) => p.gpu_memory_gb != null).map((p, i) => ({ x: p.step ?? i, y: p.gpu_memory_gb, tip: `${p.step != null ? `step ${p.step}` : formatTime(p.t)}: ${p.gpu_memory_gb} GB` })) }]}
-                  refLines={u.limits.gpu_memory_gb ? [{ y: u.limits.gpu_memory_gb, label: `${u.limits.gpu_memory_gb} GB limit` }] : []}
-                  markers={u.markers.map((m) => ({ x: m.step, label: m.label }))}
-                  yFormat={(v) => `${v} GB`}
-                  xTicks={u.markers.map((m) => ({ value: m.step, label: m.label }))}
-                  ariaLabel="GPU memory by step, with the device limit"
-                />
-              ) : <Typography variant="body2" color="text.secondary">{usage.error || 'No resource samples.'}</Typography>}
-            </Panel>
-          </Box>
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.25fr) minmax(0, 1fr)' } }}>
-            <Panel title="Suggested fixes" bodySx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              {f.suggested_fixes.map((fix) => (
-                <Paper key={fix.id} variant="outlined" sx={{ p: 1.25, display: 'flex', alignItems: 'center', gap: 1.5, borderRadius: '8px' }}>
-                  <Box sx={{ flexGrow: 1 }}>
-                    <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{fix.title}</Typography>
-                    <Typography variant="caption" color="text.secondary">{fix.description}</Typography>
-                  </Box>
-                  <Button size="small" variant="outlined" disabled={action.busy} onClick={() => applyFix(fix)}>{FIX_BUTTON[fix.action] || fix.action}</Button>
-                </Paper>
-              ))}
-            </Panel>
-            <Panel title="Machine at failure">
-              <KeyValueList rows={f.machine.map((m) => [m.label, m.value])} />
-            </Panel>
-          </Box>
-        </>
-      )}
+              </Panel>
+              <Panel variant="card" headerSx={cardHeadSx} title="Machine at failure">
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: 12 }}>
+                  {f.machine.map((m) => [
+                    <Box key={`${m.label}-k`} component="span" sx={lab}>{m.label}</Box>,
+                    <span key={`${m.label}-v`}>{m.value}</span>,
+                  ])}
+                </Box>
+                {f.settings_note && <Box component="span" sx={lab}>{f.settings_note}</Box>}
+              </Panel>
+            </Box>
+          </>
+        )}
+      </Box>
     </Box>
   );
 }

@@ -10,3 +10,4 @@ export const saveRecipe = (id, body) => apiService.request(recipe(id), { method:
 /** Peak memory, time, cost and where it fits, for unsaved settings (null = the saved revision). */
 export const estimateRecipe = (id, settings) => apiService.request(`${recipe(id)}/estimate`, { method: 'POST', data: { settings } });
 export const runRecipe = (id, body) => apiService.request(`${recipe(id)}/run`, { method: 'POST', data: body });
+export const getRecipeForm = (id) => apiService.request(`${recipe(id)}/form`);

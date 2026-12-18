@@ -1,25 +1,55 @@
 // Federated training (d21 "Federated", /federated; a preview): a job's sites, global accuracy by round, each site's
-// contribution to the latest round, and its federated settings; pause and stop.
+// contribution to the latest round, and its federated settings in the side pane; pause and stop.
 import { useState } from 'react';
-import { Alert, Box, Button, Chip, LinearProgress, Paper, Typography } from '@mui/material';
-import { Apartment, Lock } from '@mui/icons-material';
-import { Panel, PreviewBadge, StatusDot, ToolbarActions } from '../../components/ui';
+import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { DesignIcon, Panel, PreviewBadge, StatusDot, cardTableSx, cardHeadSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
-import ComparisonTable from '../../components/ui/ComparisonTable';
-import KeyValueList from '../../components/ui/KeyValueList';
-import ScreenHeader from '../../components/ui/ScreenHeader';
+import PageHeading from '../../components/ui/PageHeading';
 import ToolbarSelect from '../../components/ui/ToolbarSelect';
 import XYChart from '../../components/ui/XYChart';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
 import { isPreview } from '../../services/contractPreview';
-import { formatTime } from '../../utils/format';
+import { formatAgo } from '../../utils/format';
 import { controlJob, getContributions, getJob, getOptions, getRounds, listJobs, saveSettings } from './api';
 import SettingsPanel from './SettingsPanel';
 
-const SITE_STATUS = { connected: ['healthy', 'Connected'], slow: ['paused', 'Slow link'], disconnected: ['failed', 'Disconnected'] };
-const CONTRIBUTION = { included: ['healthy', 'Included'], included_late: ['paused', 'Included, late'], excluded: ['failed', 'Excluded'] };
+// Site and contribution states: tone colour, mark and label.
+const SITE_STATUS = { connected: ['success.main', '●', 'Connected'], slow: ['warning.main', '▲', 'Slow link'], disconnected: ['error.main', '✕', 'Disconnected'] };
+const CONTRIBUTION = { included: ['success.main', '●', 'Included'], included_late: ['warning.main', '▲', 'Included, late'], excluded: ['error.main', '✕', 'Excluded'] };
 const LIVE = new Set(['running', 'paused', 'pending']);
+const lab = { fontSize: 11, color: 'text.secondary' };
+const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Round ticks along the x axis: 1, every tenth round, and the last. */
+const roundTicks = (total) => [1, ...Array.from({ length: Math.floor((total - 1) / 10) }, (_, i) => (i + 1) * 10).filter((r) => r < total - 10), total]
+  .map((r) => ({ value: r, label: `round ${r}`, anchor: 'middle' }));
+
+function SiteCard({ site, sampleNoun, now }) {
+  const [color, mark, label] = SITE_STATUS[site.status];
+  return (
+    <Panel variant="card" headerSx={cardHeadSx} sx={{ gap: '6px' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <DesignIcon name="hospital" size={16} color="primary.main" sx={{ flexShrink: 1 }} />
+        <Box component="span" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{site.name}</Box>
+        <Box component="span" sx={{ fontSize: 11, color }}>{mark} {label}</Box>
+      </Box>
+      {site.location && <Box component="span" sx={lab}>{site.location}</Box>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '3px 10px', fontSize: 12 }}>
+        <Box component="span" sx={lab}>{`Local ${sampleNoun}`}</Box>
+        <span>{site.local_samples.toLocaleString()}</span>
+        {site.last_round != null && (
+          <>
+            <Box component="span" sx={lab}>Last round</Box>
+            <span>{`round ${site.last_round}${site.last_seen_at ? ` · ${formatAgo(site.last_seen_at, now, { short: true })}` : ''}`}</span>
+          </>
+        )}
+        {site.hardware && <><Box component="span" sx={lab}>Hardware</Box><span>{site.hardware}</span></>}
+      </Box>
+    </Panel>
+  );
+}
 
 export default function Federated() {
   const jobs = useApiData(listJobs);
@@ -37,86 +67,77 @@ export default function Federated() {
   const act = async (name) => { if (await action.run(() => controlJob(jobId, name), `Federated job ${name === 'stop' ? 'stopped' : name === 'pause' ? 'paused' : 'resumed'}.`)) job.reload(); };
   const points = (rounds.data || []).filter((r) => r.global_accuracy != null).map((r) => ({ x: r.round, y: r.global_accuracy, tip: `Round ${r.round}: ${r.global_accuracy.toFixed(2)}` }));
 
+  if (jobs.error) return <Alert severity="error">{jobs.error}</Alert>;
+  if (!jobs.loading && !jobId) return <Alert severity="info">No federated jobs in this project.</Alert>;
+  if (!j) return <LinearProgress />;
+
+  const total = j.settings.rounds;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1500 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', mt: '-18px', mx: '-20px', px: '20px', lineHeight: 'normal' }}>
+      <PageHeading
+        title={`Federated training · ${j.name}`}
+        tag={j.preview ? 'PREVIEW' : undefined}
+        subtitle={`${j.model_label} · ${plural(j.sites.length, j.site_noun || 'site')} · coordinator on ${j.coordinator}`}
+      >
         <PreviewBadge show={preview} />
         {(jobs.data?.length || 0) > 1 && <ToolbarSelect ariaLabel="Federated job" value={jobId} onChange={setPicked} options={jobs.data.map((x) => ({ id: x.id, label: x.name }))} />}
-        {j && <StatusDot status={j.status} label={`${j.status.charAt(0).toUpperCase()}${j.status.slice(1)} · round ${j.round} of ${j.settings.rounds}`} />}
-        {j && LIVE.has(j.status) && (
+        <StatusDot status={j.status} label={`${capital(j.status)} · round ${j.round} of ${total}`} sx={{ display: 'inline', fontWeight: 400, lineHeight: 'normal', '& > span': { display: 'inline-block', mr: '5px', verticalAlign: '1px' } }} />
+        {LIVE.has(j.status) && (
           <>
-            <Button variant="outlined" size="small" disabled={action.busy} onClick={() => act(j.status === 'paused' ? 'resume' : 'pause')}>{j.status === 'paused' ? 'Resume' : 'Pause'}</Button>
-            <Button variant="outlined" size="small" color="error" disabled={action.busy} onClick={() => act('stop')}>Stop</Button>
+            <Button variant="outlined" disabled={action.busy} onClick={() => act(j.status === 'paused' ? 'resume' : 'pause')}>{j.status === 'paused' ? 'Resume' : 'Pause'}</Button>
+            <Button variant="outlined" disabled={action.busy} onClick={() => act('stop')}>Stop</Button>
           </>
         )}
-      </ToolbarActions>
-      {(jobs.loading || job.loading) && <LinearProgress />}
-      {jobs.error && <Alert severity="error">{jobs.error}</Alert>}
-      {!jobs.loading && !jobId && <Alert severity="info">No federated jobs in this project.</Alert>}
-      {j && (
-        <>
-          <Box>
-            <ScreenHeader
-              title={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>Federated training · {j.name}{j.preview && <Chip size="small" color="secondary" variant="outlined" label="PREVIEW" sx={{ height: 18, fontSize: 10, fontWeight: 700 }} />}</Box>}
-              subtitle={`${j.model_label} · ${j.sites.length} site${j.sites.length === 1 ? '' : 's'} · coordinator on ${j.coordinator}`}
-            />
-            <LinearProgress variant="determinate" value={(100 * j.round) / (j.settings.rounds || 1)} sx={{ mt: 1, height: 3 }} />
-          </Box>
-          <ActionNotice notice={action.notice} onClose={action.clear} />
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
-            <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {j.settings.secure_aggregation && (
-                <Alert severity="info" icon={<Lock fontSize="small" />}>
-                  Data stays at the sites: each site trains locally and sends only model updates, combined with secure aggregation.
-                </Alert>
-              )}
-              <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
-                {j.sites.map((site) => {
-                  const [status, label] = SITE_STATUS[site.status];
-                  return (
-                    <Paper key={site.id} variant="outlined" sx={{ p: 1.5, borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Apartment sx={{ fontSize: 16, color: 'primary.main' }} />
-                        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{site.name}</Typography>
-                        <StatusDot size="small" status={status} label={label} />
-                      </Box>
-                      {site.location && <Typography variant="caption" color="text.secondary">{site.location}</Typography>}
-                      <KeyValueList rows={[
-                        ['Local samples', site.local_samples.toLocaleString()],
-                        site.last_round != null && ['Last round', `round ${site.last_round}${site.last_seen_at ? ` · ${formatTime(site.last_seen_at)}` : ''}`],
-                        site.hardware && ['Hardware', site.hardware],
-                      ]} />
-                    </Paper>
-                  );
-                })}
-              </Box>
-              <Panel title="Global model accuracy by round" actions={<Typography variant="caption" color="text.secondary">weighted over the sites’ held-out splits</Typography>}>
-                <XYChart height={170} series={[{ id: 'acc', label: 'Global accuracy', dots: true, points }]}
-                         xDomain={[1, j.settings.rounds]} xTicks={[{ value: 1, label: 'round 1' }, { value: j.settings.rounds, label: `round ${j.settings.rounds}` }]}
-                         ariaLabel="Global model accuracy by round" />
-              </Panel>
-              <Panel title={`Contribution by site, round ${j.round}`} bodySx={{ px: 0 }}>
-                <ComparisonTable
-                  ariaLabel="Contribution by site"
-                  labelHeader="Site"
-                  columns={[{ key: 'n', label: 'Samples used' }, { key: 'w', label: 'Weight' }, { key: 'loss', label: 'Local loss' }, { key: 'norm', label: 'Update norm' }, { key: 's', label: 'Status' }]}
-                  rows={(contributions.data || []).map((c) => {
-                    const [status, label] = CONTRIBUTION[c.status];
-                    return {
-                      key: c.site_id, label: c.site_name,
-                      values: {
-                        n: c.samples_used.toLocaleString(), w: c.weight.toFixed(2), loss: c.local_loss.toFixed(2), norm: c.update_norm.toFixed(2),
-                        s: <StatusDot size="small" status={status} label={c.late_by_seconds ? `${label} by ${Math.round(c.late_by_seconds / 60)} m` : label} />,
-                      },
-                    };
-                  })}
-                />
-              </Panel>
-            </Box>
-            {options.data && <SettingsPanel key={jobId} job={j} options={options.data} busy={action.busy} onSave={async (s) => { if (await action.run(() => saveSettings(jobId, s), 'Settings saved; they apply from the next round.')) job.reload(); }} />}
-          </Box>
-        </>
+      </PageHeading>
+      <LinearProgress variant="determinate" value={(100 * j.round) / (total || 1)}
+                      sx={{ mx: '-20px', mb: '2px', height: 3, bgcolor: 'divider', '& .MuiLinearProgress-bar': { transition: 'none' } }} />
+      <ActionNotice notice={action.notice} onClose={action.clear} />
+      {j.privacy_note && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '10px 12px', borderRadius: '8px', bgcolor: 'background.tint', color: 'info.main', fontSize: 12 }}>
+          <DesignIcon name="lock" size={16} strokeWidth={2} color="info.main" />
+          <span>{j.privacy_note}</span>
+        </Box>
       )}
+      <Box sx={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+        {j.sites.map((site) => <SiteCard key={site.id} site={site} sampleNoun={j.sample_noun || 'samples'} now={j.as_of ? Date.parse(j.as_of) : undefined} />)}
+      </Box>
+      <Panel variant="card" headerSx={cardHeadSx} title="Global model accuracy by round" actions={<Box component="span" sx={lab}>evaluated on each site&apos;s held-out split, weighted</Box>}>
+        <XYChart look="card" width={820} height={170} pad={{ top: 10 }}
+                 series={[{ id: 'acc', label: 'Global accuracy', labelLast: true, labelFormat: (v) => v.toFixed(2), points }]}
+                 yDomain={[0.3, 0.95]} yTicks={[0.4, 0.6, 0.8]} yFormat={(v) => v.toFixed(1)}
+                 xDomain={[1, total]} xTicks={roundTicks(total)}
+                 ariaLabel="Global model accuracy by round" />
+      </Panel>
+      <Panel variant="card" headerSx={cardHeadSx} title={`Contribution by site, round ${j.round}`} sx={{ pb: '6px' }}>
+        <Table aria-label="Contribution by site" sx={cardTableSx}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Site</TableCell>
+              <TableCell align="right">Samples used</TableCell>
+              <TableCell align="right">Weight</TableCell>
+              <TableCell align="right">Local loss</TableCell>
+              <TableCell align="right">Update norm</TableCell>
+              <TableCell>Status</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {(contributions.data || []).map((c) => {
+              const [color, mark, label] = CONTRIBUTION[c.status];
+              return (
+                <TableRow key={c.site_id}>
+                  <TableCell>{c.site_name}</TableCell>
+                  <TableCell align="right">{c.samples_used.toLocaleString()}</TableCell>
+                  <TableCell align="right">{c.weight.toFixed(2)}</TableCell>
+                  <TableCell align="right">{c.local_loss.toFixed(2)}</TableCell>
+                  <TableCell align="right">{c.update_norm.toFixed(2)}</TableCell>
+                  <TableCell sx={{ color }}>{mark} {c.late_by_seconds ? `${label} by ${Math.round(c.late_by_seconds / 60)} m` : label}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Panel>
+      {options.data && <SettingsPanel key={jobId} job={j} options={options.data} busy={action.busy} onSave={async (s) => { if (await action.run(() => saveSettings(jobId, s), 'Settings saved; they apply from the next round.')) job.reload(); }} />}
     </Box>
   );
 }

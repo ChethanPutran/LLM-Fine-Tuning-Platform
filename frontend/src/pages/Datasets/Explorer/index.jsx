@@ -1,13 +1,11 @@
 // Dataset explorer (d21 "DatasetExplorer", /datasets/:datasetId): samples, statistics, quality checks and versions of
 // one dataset version. Opened from the Datasets list.
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Box, Button, LinearProgress } from '@mui/material';
-import { PlayArrow } from '@mui/icons-material';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { PreviewBadge, ToolbarActions } from '../../../components/ui';
-import ScreenHeader from '../../../components/ui/ScreenHeader';
+import { Alert, Box, Button, LinearProgress, Link } from '@mui/material';
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { PreviewBadge, fullBleedSx } from '../../../components/ui';
+import PageHeading from '../../../components/ui/PageHeading';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
-import ToolbarSelect from '../../../components/ui/ToolbarSelect';
 import useApiData from '../../../hooks/useApiData';
 import { isPreview } from '../../../services/contractPreview';
 import { setBuilderPrefill } from '../../../utils/builderPrefill';
@@ -25,7 +23,7 @@ const TABS = [
   { id: 'versions', label: 'Versions' },
 ];
 const UNIT = { image: 'images', text: 'records', table: 'rows' };
-const day = (iso) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export default function DatasetExplorer() {
   const { datasetId } = useParams();
@@ -61,11 +59,19 @@ export default function DatasetExplorer() {
   const unit = UNIT[summary.data?.modality] || 'items';
   const preview = [summary, versions, stats, quality, diff].some((r) => isPreview(r.data));
   const producer = summary.data?.produced_by;
-  const subtitle = [
+  const counts = [
     summary.data?.item_count != null ? `${summary.data.item_count.toLocaleString()} ${unit}` : null,
-    summary.data?.class_count != null ? `${summary.data.class_count} classes` : null,
-    producer ? `built by ${producer.pipeline_name}` : 'uploaded',
+    summary.data?.class_count != null ? `${summary.data.class_count} ${summary.data.class_noun || 'classes'}` : null,
   ].filter(Boolean).join(' · ');
+  const producerName = producer?.pipeline_name;
+  // A stable node, so the toolbar heading is not set again on every render.
+  const subtitle = useMemo(() => (
+    <>
+      {producerName
+        ? <>{`${counts}${counts ? ' · ' : ''}built by `}<Link component={RouterLink} to="/dashboard?tab=builder" underline="none" sx={{ color: 'primary.dark' }}>{producerName}</Link></>
+        : `${counts}${counts ? ' · ' : ''}uploaded`}
+    </>
+  ), [counts, producerName]);
 
   const useInPipeline = () => {
     const target = builderTarget(dataset);
@@ -79,25 +85,25 @@ export default function DatasetExplorer() {
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
+      <PageHeading back={{ to: '/datasets', label: 'Datasets' }} title={dataset.name || datasetId} subtitle={subtitle}>
         <PreviewBadge show={preview} />
-        <ToolbarSelect
-          ariaLabel="Version" value={version} onChange={setPicked} minWidth={150}
-          options={versionList.map((v) => ({ id: v.version, label: `${v.version} · ${day(v.created_at)}${v.is_current ? ' (current)' : ''}` }))}
-        />
-        <SegmentedControl ariaLabel="View" value={tab} onChange={setTab} options={TABS} />
-        <Button variant="contained" size="small" startIcon={<PlayArrow />} disabled={!dataset.path} onClick={useInPipeline}>
-          Use in Pipeline
-        </Button>
-      </ToolbarActions>
-
-      <ScreenHeader back={{ to: '/datasets', label: 'Datasets' }} title={dataset.name || datasetId} subtitle={subtitle} />
+        {versionList.length > 0 && (
+          <Box component="select" aria-label="Version" value={version} onChange={(e) => setPicked(e.target.value)}
+               sx={{ height: 26, border: 1, borderColor: 'line.frame', borderRadius: '6px', font: 'inherit', fontSize: 12, color: 'text.primary', bgcolor: 'background.paper' }}>
+            {versionList.map((v) => <option key={v.version} value={v.version}>{v.is_current ? `${v.version} · ${day(v.created_at)}` : v.version}</option>)}
+          </Box>
+        )}
+        <SegmentedControl variant="pill" ariaLabel="View" value={tab} onChange={setTab} options={TABS} />
+        <Button variant="outlined" disabled={!dataset.path} onClick={useInPipeline}>Use in Pipeline</Button>
+      </PageHeading>
       {(summary.loading || stats.loading) && <LinearProgress />}
+      <Box sx={{ p: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto' }}>
       {summary.error && <Alert severity="error">{summary.error}</Alert>}
 
       {tab === 'statistics' && (
-        <StatisticsTab stats={stats.data} quality={quality.data} versions={versionList} version={version} diff={diff.data} unit={unit} />
+        <StatisticsTab stats={stats.data} quality={quality.data} versions={versionList} version={version} diff={diff.data} unit={unit}
+                       classNoun={(summary.data?.class_noun || 'classes').replace(/sses$/, 'ss').replace(/s$/, '')} />
       )}
       {tab === 'samples' && (
         <SamplesTab datasetId={datasetId} version={version} classes={stats.data?.classes || []} isImage={summary.data?.modality === 'image'} />
@@ -106,6 +112,7 @@ export default function DatasetExplorer() {
       {tab === 'versions' && (
         <VersionsTab versions={versionList} selected={version} onSelect={setPicked} diff={diff.data} unit={unit} />
       )}
+      </Box>
     </Box>
   );
 }

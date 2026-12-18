@@ -1,25 +1,44 @@
 // A run's steps in a row, joined by lines: a status mark, the step name and a short line under it.
-// steps: [{ key, name, sub, status }] (status as in status.js).
+// steps: [{ key, name, sub, status }] (status as in status.js). look="design": the designs' strip, where a skipped
+// step is a light grey mark with grey text, each step's line takes its status colour and the last keeps an empty line.
 import { Box, Typography } from '@mui/material';
 import { TONE_COLOR, statusTone } from './status';
 
 const MARK = { success: '✓', error: '!', info: '●', warning: '■', neutral: '–' };
+// Design look: mark fill, name colour and joining line per tone.
+const DESIGN = {
+  success: ['success.main', 'text.primary', 'success.main'],
+  error: ['error.main', 'error.main', 'line.control'],
+  neutral: ['line.skipped', 'text.secondary', 'divider'],
+};
 
-export default function StepStrip({ steps }) {
+export default function StepStrip({ steps, look }) {
+  const design = look === 'design';
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', fontSize: 12 }} role="list" aria-label="Steps">
+    <Box sx={{ display: 'flex', alignItems: 'center', fontSize: 12, lineHeight: design ? 'normal' : undefined }} role="list" aria-label="Steps">
       {steps.map((s, i) => {
         const tone = statusTone(s.status);
+        const [fill, nameColor, line] = DESIGN[tone] || DESIGN.neutral;
+        const last = i === steps.length - 1;
         return (
-          <Box key={s.key} role="listitem" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: '1 1 0', minWidth: 0 }}>
-            <Box component="span" aria-hidden sx={{ width: 20, height: 20, flex: '0 0 20px', borderRadius: '50%', bgcolor: TONE_COLOR[tone], color: '#FFFFFF', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Box key={s.key} role="listitem" sx={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1 1 0', minWidth: 0 }}>
+            <Box component="span" aria-hidden sx={{ width: 20, height: 20, flex: '0 0 20px', borderRadius: '50%', bgcolor: design ? fill : TONE_COLOR[tone], color: '#FFFFFF', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {MARK[tone]}
             </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography noWrap sx={{ fontSize: 12, fontWeight: 600, color: tone === 'error' ? 'error.main' : 'text.primary' }}>{s.name}</Typography>
-              {s.sub && <Typography noWrap variant="caption" color="text.secondary" component="div">{s.sub}</Typography>}
-            </Box>
-            {i < steps.length - 1 && <Box sx={{ flexGrow: 1, height: 2, mx: 1, minWidth: 12, bgcolor: tone === 'success' ? 'success.main' : 'divider' }} />}
+            {design ? (
+              <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <Box component="span" sx={{ fontWeight: 600, color: nameColor }}>{s.name}</Box>
+                {s.sub && <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{s.sub}</Box>}
+              </Box>
+            ) : (
+              <Box sx={{ minWidth: 0 }}>
+                <Typography noWrap sx={{ fontSize: 12, fontWeight: 600, color: tone === 'error' ? 'error.main' : 'text.primary' }}>{s.name}</Typography>
+                {s.sub && <Typography noWrap variant="caption" color="text.secondary" component="div">{s.sub}</Typography>}
+              </Box>
+            )}
+            {design
+              ? <Box sx={{ flexGrow: 1, height: 2, mx: '8px', bgcolor: last ? 'transparent' : line }} />
+              : !last && <Box sx={{ flexGrow: 1, height: 2, mx: 1, minWidth: 12, bgcolor: tone === 'success' ? 'success.main' : 'divider' }} />}
           </Box>
         );
       })}

@@ -1,13 +1,15 @@
 // Data sources (d21 "DataSources", /data-sources): browse public hubs and connected storage, search a hub with filters
 // and fit notes, and import a result as a dataset or a new version of one.
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Chip, InputAdornment, LinearProgress, TextField, Typography } from '@mui/material';
-import { Search } from '@mui/icons-material';
+import { Alert, Box, Button, InputBase, LinearProgress } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { DesignIcon, PreviewBadge, fullBleedSx } from '../../components/ui';
+import ActionNotice from '../../components/ui/ActionNotice';
+import ListPane from '../../components/ui/ListPane';
+import PageHeading from '../../components/ui/PageHeading';
 import SegmentedControl from '../../components/ui/SegmentedControl';
-import ToolbarSelect from '../../components/ui/ToolbarSelect';
 import useApiData from '../../hooks/useApiData';
+import usePlannedAction from '../../hooks/usePlannedAction';
 import { isPreview } from '../../services/contractPreview';
 import { getConnections, getFilters, getProviders, searchHub } from './api';
 import ImportDialog from './ImportDialog';
@@ -15,6 +17,7 @@ import ResultCard from './ResultCard';
 import SourcesPane from './SourcesPane';
 
 const TYPE_LABEL = { datasets: 'Datasets', models: 'Models' };
+const field = { height: 26, border: 1, borderColor: 'line.frame', borderRadius: '5px', fontSize: 12, bgcolor: 'background.paper', boxSizing: 'border-box' };
 
 export default function DataSources() {
   const navigate = useNavigate();
@@ -24,11 +27,13 @@ export default function DataSources() {
   const [picked, setPicked] = useState(null);
   const provider = providerList.find((p) => p.id === picked)
     || providerList.find((p) => p.kind === 'hub' && p.status === 'available') || null;
+  const action = usePlannedAction();
 
-  const [text, setText] = useState('');
+  // null until the user types: the box then shows the query the results answer.
+  const [text, setText] = useState(null);
   const [q, setQ] = useState('');
   useEffect(() => {
-    const t = setTimeout(() => setQ(text.trim()), 400);
+    const t = setTimeout(() => setQ((text ?? '').trim()), 400);
     return () => clearTimeout(t);
   }, [text]);
   const [typeChoice, setType] = useState(null);
@@ -54,63 +59,81 @@ export default function DataSources() {
 
   const preview = [providers, connections, filters, results].some((r) => isPreview(r.data));
   const items = results.data?.items || [];
+  const selected = selectedRef ?? items.find((i) => !i.imported)?.ref;
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, alignItems: 'start', maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
+      <PageHeading
+        title={provider?.name || 'Data sources'}
+        beside={provider && (
+          <Box sx={{ ...field, width: 318, minWidth: 0, flexShrink: 1, display: 'flex', alignItems: 'center', gap: '6px', px: '8px' }}>
+            <DesignIcon name="search" size={13} strokeWidth={2} color="text.secondary" />
+            <InputBase value={text ?? results.data?.query ?? ''} onChange={(e) => setText(e.target.value)} placeholder={`Search ${provider.name}`}
+                       inputProps={{ 'aria-label': `Search ${provider.name}` }} sx={{ fontSize: 12, flexGrow: 1, '& input': { p: 0, height: 24 }, '& input::placeholder': { color: 'text.primary', opacity: 1 } }} />
+          </Box>
+        )}
+      >
         <PreviewBadge show={preview} />
         {provider?.result_types?.length > 1 && (
-          <SegmentedControl ariaLabel="Result type" value={type} onChange={setType}
+          <SegmentedControl variant="pill" ariaLabel="Result type" value={type} onChange={setType}
                             options={provider.result_types.map((t) => ({ id: t, label: TYPE_LABEL[t] || t }))} />
         )}
         {provider && (
-          <ToolbarSelect ariaLabel="Sort" value={sort} onChange={setSort} minWidth={170} options={provider.sort_options.map((o) => ({ id: o.value, label: o.label }))} />
+          <Box component="select" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}
+               sx={{ ...field, font: 'inherit', borderRadius: '6px', fontSize: 12, color: 'text.primary' }}>
+            {provider.sort_options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Box>
         )}
-      </ToolbarActions>
-
-      <Panel title="Sources" bodySx={{ px: 1, pb: 1 }}>
+      </PageHeading>
+      <ListPane
+        title="Sources"
+        actions={(
+          <Button variant="outlined" sx={{ height: 24, minHeight: 24, fontSize: 12, fontWeight: 400 }}
+                  onClick={() => action.run(() => Promise.reject(new Error('Storage connections are added through the API for now (ISS-0065).')), null)}>
+            Add Connection…
+          </Button>
+        )}
+      >
         {providers.error && <Alert severity="error">{providers.error}</Alert>}
         <SourcesPane providers={providerList} connections={connections.data || []} selected={provider?.id} onSelect={setPicked} />
-      </Panel>
+      </ListPane>
+      <ActionNotice notice={action.notice} onClose={action.clear} />
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{provider?.name || 'Data sources'}</Typography>
-          <TextField
-            size="small" placeholder={`Search ${provider?.name || ''}`} value={text} onChange={(e) => setText(e.target.value)} disabled={!provider}
-            sx={{ width: 340, '& .MuiInputBase-root': { height: 32, fontSize: 13 } }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 16 }} /></InputAdornment> } }}
-          />
-        </Box>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', pb: 1, borderBottom: 1, borderColor: 'divider' }}>
-          {(filters.data || []).map((f) => (
-            <Chip key={f.id} size="small" label={f.label} title={f.group} onClick={() => toggleFilter(f.id)}
-                  color={activeFilters.includes(f.id) ? 'primary' : 'default'} variant={activeFilters.includes(f.id) ? 'filled' : 'outlined'} />
-          ))}
-          <Box sx={{ flexGrow: 1 }} />
-          {results.data?.total != null && (
-            <Typography variant="caption" color="text.secondary">{results.data.total.toLocaleString()} results</Typography>
-          )}
-        </Box>
-        {results.loading && <LinearProgress />}
-        {results.error && <Alert severity="error">{results.error}</Alert>}
-        {!results.loading && !items.length && provider && <Typography color="text.secondary" variant="body2">No results.</Typography>}
-        {!provider && !providers.loading && <Typography color="text.secondary" variant="body2">No public source is available.</Typography>}
-        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))' }}>
-          {items.map((item) => (
-            <ResultCard
-              key={item.ref}
-              item={item}
-              selected={item.ref === selectedRef}
-              onSelect={() => setSelectedRef(item.ref)}
-              onImport={setImporting}
-              onOpen={(imported) => navigate(`/datasets/${encodeURIComponent(imported.dataset_id)}`)}
-            />
-          ))}
-        </Box>
-        {type === 'models' && (
-          <Alert severity="info">Model results are listed for reference; importing a model is done from the model import screen.</Alert>
+      <Box sx={{ p: '10px 20px', display: 'flex', gap: '8px', flexWrap: 'wrap', borderBottom: 1, borderColor: 'gridline' }}>
+        {(filters.data || []).map((f) => {
+          const on = activeFilters.includes(f.id);
+          return (
+            <Box key={f.id} component="button" type="button" title={f.group} onClick={() => toggleFilter(f.id)}
+                 sx={{ font: 'inherit', p: '3px 10px', borderRadius: '12px', fontSize: 12, lineHeight: 'normal', cursor: 'pointer', border: 1, borderColor: on ? 'primary.main' : 'line.control', bgcolor: on ? 'background.tint' : 'background.paper', color: on ? 'info.main' : 'text.primary' }}>
+              {f.label}
+            </Box>
+          );
+        })}
+        <Box sx={{ flexGrow: 1 }} />
+        {results.data?.total != null && (
+          <Box component="span" sx={{ fontSize: 11, color: 'text.secondary', alignSelf: 'center' }}>{`${results.data.total.toLocaleString()} results`}</Box>
         )}
+      </Box>
+      {results.loading && <LinearProgress />}
+      {results.error && <Alert severity="error">{results.error}</Alert>}
+      {!results.loading && !items.length && provider && <Box sx={{ p: '14px 20px', fontSize: 12, color: 'text.secondary' }}>No results.</Box>}
+      {!provider && !providers.loading && <Box sx={{ p: '14px 20px', fontSize: 12, color: 'text.secondary' }}>No public source is available.</Box>}
+      <Box sx={{ p: '14px 20px', display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', alignContent: 'start' }}>
+        {items.map((item) => (
+          <ResultCard
+            key={item.ref}
+            item={item}
+            selected={item.ref === selected}
+            onSelect={() => setSelectedRef(item.ref)}
+            onImport={setImporting}
+            onOpen={(imported) => navigate(`/datasets/${encodeURIComponent(imported.dataset_id)}`)}
+          />
+        ))}
+      </Box>
+      <Box sx={{ m: 'auto 20px 16px', p: '10px 12px', borderRadius: '8px', bgcolor: 'background.tint', color: 'info.main', fontSize: 12, lineHeight: 1.45 }}>
+        {type === 'models'
+          ? 'Model results are listed for reference; importing a model is done from the model import screen.'
+          : 'Imports run in the sandbox and become a new dataset version in this project. Remote code in dataset scripts is off by default.'}
       </Box>
       {importing && <ImportDialog providerId={provider.id} item={importing} onClose={() => setImporting(null)} />}
     </Box>
