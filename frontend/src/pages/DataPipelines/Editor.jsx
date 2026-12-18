@@ -5,6 +5,7 @@ import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableH
 import { useParams } from 'react-router-dom';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import Segmented from '../../components/ui/Segmented.jsx';
+import CodeBlock from '../../components/ui/CodeBlock.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
 import * as api from './api';
@@ -144,9 +145,7 @@ export default function DataPipelineEditor() {
             {view === 'graph' && <DataGraph document={pipeline.document} specs={specs} stats={stats} selectedId={selectedId} onSelect={setSelectedId} />}
             {view === 'steps' && <StepsTable pipeline={{ ...pipeline, node_stats: stats }} specs={specs} onSelect={setSelectedId} />}
             {view === 'yaml' && (
-              <Box component="pre" sx={{ m: 0, p: 1.5, borderRadius: '10px', border: 1, borderColor: 'divider', bgcolor: 'background.paper', fontSize: 12, overflow: 'auto', minHeight: 200 }}>
-                {yaml ? yaml.text : 'Loading…'}
-              </Box>
+              <CodeBlock minHeight={200}>{yaml ? yaml.text : 'Loading…'}</CodeBlock>
             )}
             {preview && <PreviewPane pipelineId={id} preview={preview} nodeTitle={previewNode?.title || preview.node_id} />}
           </Box>

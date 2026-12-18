@@ -1,6 +1,7 @@
 // The data pipeline's graph, read-only: step cards at their saved positions joined by curves, each with the rows it
 // produced in the last preview or build (node_stats). Clicking a card selects the step.
 import { Box, Typography } from '@mui/material';
+import LegendItem from '../../components/ui/LegendItem.jsx';
 import { categoryColor, CATEGORY_COLOR } from './categories';
 
 const W = 150;
@@ -86,10 +87,7 @@ export default function DataGraph({ document, specs, stats, selectedId, onSelect
       }}
       >
         {categories.map((c) => (
-          <Box key={c} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: CATEGORY_COLOR[c] || '#8E8E93' }} />
-            {c.charAt(0).toUpperCase() + c.slice(1)}
-          </Box>
+          <LegendItem key={c} shape="square" color={CATEGORY_COLOR[c] || '#8E8E93'} label={c.charAt(0).toUpperCase() + c.slice(1)} />
         ))}
       </Box>
     </Box>

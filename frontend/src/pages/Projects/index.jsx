@@ -43,7 +43,8 @@ export default function Projects() {
   const [projects, setProjects] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [error, setError] = useState(null);
-  const [dialog, setDialog] = useState(null); // { project } to edit, { template } (or {}) to create
+  // { project } to edit, { template } (or {}) to create; ?new=1 (the onboarding checklist) opens the create sheet.
+  const [dialog, setDialog] = useState(() => (new URLSearchParams(window.location.search).get('new') ? {} : null));
   const current = isProjectChosen() ? getProjectId() : null;
 
   const [version, setVersion] = useState(0); // bump to list again
@@ -169,11 +170,12 @@ export default function Projects() {
         <ProjectDialog
           open
           project={dialog.project || null}
+          initialTemplateId={dialog.template?.id || null}
           onClose={() => setDialog(null)}
-          onDone={(saved) => {
+          onDone={(saved, template) => {
             setDialog(null);
             if (dialog.project) load();
-            else startProject(saved, dialog.template);
+            else startProject(saved, template);
           }}
         />
       )}

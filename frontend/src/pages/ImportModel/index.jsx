@@ -8,6 +8,7 @@ import {
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
 import Segmented from '../../components/ui/Segmented.jsx';
+import LegendItem from '../../components/ui/LegendItem.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes } from '../../utils/format';
 import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
@@ -31,8 +32,8 @@ function Analysis({ result }) {
       <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>How it will look in Model Studio</Typography>
-          <Legend color="primary.main" label={`Visual ${result.visual_nodes}`} />
-          <Legend color="text.disabled" label={`Opaque ${result.opaque_nodes}`} />
+          <LegendItem color="primary.main" label={`Visual ${result.visual_nodes}`} />
+          <LegendItem color="text.disabled" label={`Opaque ${result.opaque_nodes}`} />
         </Box>
         <Box sx={{ display: 'flex', height: 12, gap: '2px' }} title={`${result.visual_nodes} visual nodes, ${result.opaque_nodes} opaque external nodes`}>
           <Box sx={{ flex: `${result.visual_nodes / total} 1 0`, bgcolor: 'primary.main', borderRadius: '4px 0 0 4px' }} />
@@ -54,12 +55,6 @@ function Analysis({ result }) {
     </>
   );
 }
-
-const Legend = ({ color, label }) => (
-  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 11 }}>
-    <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: color }} />{label}
-  </Box>
-);
 
 export default function ImportModel() {
   const navigate = useNavigate();
