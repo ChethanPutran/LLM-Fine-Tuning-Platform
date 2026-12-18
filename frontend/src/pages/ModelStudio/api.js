@@ -10,6 +10,7 @@ export const getComponents = () => req('/model-studio/components');
 export const validatePackage = (pkg, { definition = null, target = null, dryRun = false } = {}) =>
   req('/model-studio/validate', { method: 'POST', data: { package: pkg, definition, target, dry_run: dryRun } });
 export const generateCode = (pkg) => req('/model-studio/codegen', { method: 'POST', data: { package: pkg } });
+export const getGraph = (graphId) => req(graph(graphId));
 export const getRevisions = (graphId) => req(`${graph(graphId)}/revisions`);
 export const getRevision = (graphId, revision) => req(`${graph(graphId)}/revisions/${encodeURIComponent(revision)}`);
 export const saveGraph = (graphId, pkg) => req(graph(graphId), { method: 'PUT', data: { package: pkg } });

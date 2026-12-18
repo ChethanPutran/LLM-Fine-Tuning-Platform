@@ -752,7 +752,7 @@ function Studio() {
   const onFix = (op) => commit((p) => applyFix(p, op, studioCatalog));
   const viewCtx = {
     pkg, graphId: doc.graphId, catalog: studioCatalog, report, validating, definition, defName, selection,
-    onSelect: focusNode, onFix, onLoad: loadPackage, onExport: exportProject,
+    onSelect: focusNode, onFix, onLoad: loadPackage, onExport: exportProject, onReplace: (next) => commit(() => next),
   };
 
   return (

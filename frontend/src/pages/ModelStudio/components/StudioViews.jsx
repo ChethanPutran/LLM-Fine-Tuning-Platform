@@ -2,10 +2,12 @@
 // a dialog or a side panel. `ctx` is the studio state the views read (package, report, selection) and its actions.
 import { useState } from 'react';
 import { Box, Button, Tooltip } from '@mui/material';
-import { ReportProblemOutlined } from '@mui/icons-material';
+import { Code, ReportProblemOutlined } from '@mui/icons-material';
 import ValidationPanel from './views/ValidationPanel.jsx';
+import CodeView from './views/CodeView.jsx';
 
 const VIEWS = [
+  { key: 'code', label: 'Code', icon: Code, View: CodeView, tip: 'The graph next to its generated model.py' },
   { key: 'problems', label: 'Problems', icon: ReportProblemOutlined, View: ValidationPanel, tip: 'Problems grouped by severity, with fixes' },
 ];
 
