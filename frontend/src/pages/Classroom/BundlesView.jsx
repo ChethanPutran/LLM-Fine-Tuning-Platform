@@ -1,0 +1,31 @@
+// Bundles published to the course; students download them.
+import { Alert, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Panel } from '../../components/ui';
+import { useApiData } from '../../hooks/useApiData';
+import { formatTime } from '../../utils/format';
+import { getCourseBundles } from './api';
+
+export default function BundlesView({ onDownload }) {
+  const { data, error, loading } = useApiData(getCourseBundles);
+  if (loading) return <LinearProgress />;
+  if (error) return <Alert severity="error">Could not load the course bundles: {error}</Alert>;
+  return (
+    <Panel title="Published bundles" bodySx={{ px: 0, pb: 0.5 }}>
+      {data.length === 0 ? <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 1 }}>Nothing published yet.</Typography> : (
+        <Table size="small" aria-label="Published bundles">
+          <TableHead><TableRow><TableCell>Title</TableCell><TableCell>File</TableCell><TableCell>Published</TableCell><TableCell /></TableRow></TableHead>
+          <TableBody>
+            {data.map((b) => (
+              <TableRow key={b.id} hover>
+                <TableCell>{b.title}</TableCell>
+                <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{b.file_name}</TableCell>
+                <TableCell sx={{ color: 'text.secondary' }}>{formatTime(b.published_at)}</TableCell>
+                <TableCell align="right"><Button size="small" onClick={() => onDownload(b)}>Download</Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Panel>
+  );
+}

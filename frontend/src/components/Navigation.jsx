@@ -26,6 +26,7 @@ import {
   ReceiptLong as AuditIcon,
   Code as SdkIcon,
   Archive as BundlesIcon,
+  School as ClassroomIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -55,6 +56,7 @@ const ICONS = {
   audit: AuditIcon,
   sdk: SdkIcon,
   bundles: BundlesIcon,
+  classroom: ClassroomIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
