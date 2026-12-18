@@ -46,7 +46,7 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 189 new endpoints are registered as planned.
+- 190 new endpoints are registered as planned.
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -397,6 +397,31 @@ Rules that run pipelines on a trigger (schedule, dataset change, metric, webhook
 - Notify '#ml-team' implies a chat integration (Slack?) that does not exist; in-app notifications only for now?
 - Metric trigger and 'roll back if error rate >2%' depend on Monitoring and Rollout contracts; ship those types disabled?
 - Dataset change detection needs dataset versions/row counts over time; the datasets store has neither.
+
+### EmptyStates
+
+What Runs, Datasets, Models and Deployments show when the project has nothing in them: a centred empty state (title,
+help, a primary and a secondary button, an optional command-line hint) and, below it, a band "Other empty states in
+this project" with a dashed card for each other area that is empty too. Built as `components/ProjectEmptyScreen.jsx`
+on the shared `components/ui/EmptyState.jsx`.
+
+**Uses today**
+
+| Endpoint | What the screen uses |
+|---|---|
+| `GET /pipelines/executions` | Runs is empty when the list is (also counted for the band). |
+| `GET /datasets` | Datasets is empty when the list is. |
+| `GET /models`, `GET /deployment/deployments` | Models and Deployments are empty when their lists are (planned; their examples are not empty). |
+
+**New (planned)**
+
+| Endpoint | Purpose | Response | Backend notes |
+|---|---|---|---|
+| `GET /workspace/empty-states` | Title, help text, buttons and command-line hint per area, and the project's name and state for the toolbar subtitle ('Bird sounds · new project') | ProjectEmptyStates | Static copy per area plus the current project (X-Project-Id): `project_label` 'new project' while the project has no runs. `EmptyStateAction.target` names a screen (pipeline_canvas, templates, dataset_upload, data_sources, model_import, training_recipes, deployments, batch_inference); the frontend maps it to its route (`navigation/objectRoutes.js` `emptyStatePath`). |
+
+**Open questions**
+
+- 'Learn More' on the models card opens Training recipes; should it open a user-guide page once one exists?
 
 ## Model Studio
 

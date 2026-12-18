@@ -26,4 +26,6 @@ export default {
   plus: 'M12 5v14M5 12h14',
   listLines: 'M4 6h16M4 12h16M4 18h10',
   graphNodes: 'M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8.5 6.5l7 4.5M8.5 17.5l7-4.5',
+  // EmptyStates (the deployments card; datasets use `database`, models the sidebar's `models`)
+  rocket: 'M12 3c3 2 5 5 5 9l-2 4H9l-2-4c0-4 2-7 5-9zM9 16l-2 4M15 16l2 4',
 };

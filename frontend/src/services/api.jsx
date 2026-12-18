@@ -926,6 +926,11 @@ class APIService {
     return this.request('/workspace/sidebar');
   }
 
+  // What each screen shows when the project has nothing in it: title, help, buttons, CLI hint (planned, d21).
+  getEmptyStates() {
+    return this.request('/workspace/empty-states');
+  }
+
   getMe() {
     return this.request('/auth/me');
   }

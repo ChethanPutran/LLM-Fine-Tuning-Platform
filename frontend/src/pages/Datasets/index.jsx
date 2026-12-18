@@ -1,12 +1,14 @@
 // Uploaded datasets (CSV, Parquet, JSONL, JSON, TXT, or a ZIP such as an image folder): the newest version of each
 // in the list pane, and the chosen one on the right as a preview of its files, its statistics or its versions. Files
 // live under DATA_STORAGE_PATH/uploads (/datasets API); counts, statistics, quality checks and versions come from the
-// planned dataset endpoints (d21 "Datasets").
-import { useMemo, useRef, useState } from 'react';
+// planned dataset endpoints (d21 "Datasets"). Without datasets the screen is the Datasets empty state; ?upload=1 (an
+// empty state's Upload… elsewhere) opens the file picker on arrival.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileDetails, MasterList, PreviewBadge, SegmentedControl } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
+import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import useApiData from '../../hooks/useApiData';
 import { apiService } from '../../services/api';
 import { isPreview } from '../../services/contractPreview';
@@ -37,6 +39,8 @@ const newestByName = (datasets) => {
 export default function Datasets() {
   const navigate = useNavigate();
   const input = useRef(null);
+  const [params, setParams] = useSearchParams();
+  const wantsUpload = params.get('upload') === '1';
   const [selectedId, setSelectedId] = useState(null);
   const [view, setView] = useState('statistics');
   const [picked, setPicked] = useState(null);
@@ -84,15 +88,35 @@ export default function Datasets() {
     list.reload();
   };
 
+  useEffect(() => {
+    if (!wantsUpload) return;
+    // Still within the click that opened this screen, so the browser lets the picker open.
+    input.current?.click();
+    setParams((p) => { const next = new URLSearchParams(p); next.delete('upload'); return next; }, { replace: true });
+  }, [wantsUpload, setParams]);
+
   const useInPipeline = () => {
     const target = builderTarget(dataset);
     setBuilderPrefill(target.stage, target.config);
     navigate('/dashboard?tab=builder');
   };
 
+  const picker = <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />;
+  if (list.data && datasets.length === 0) {
+    return (
+      <>
+        {picker}
+        <ProjectEmptyScreen area="datasets" title="Datasets" onAction={{ dataset_upload: () => input.current?.click() }}>
+          {progress !== null && <LinearProgress variant={progress ? 'determinate' : 'indeterminate'} value={Math.round((progress || 0) * 100)} />}
+          {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
+        </ProjectEmptyScreen>
+      </>
+    );
+  }
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', lineHeight: 'normal' }}>
-      <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+      {picker}
       <MasterList
         title="Datasets"
         width={270}

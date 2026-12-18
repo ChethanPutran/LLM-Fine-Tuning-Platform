@@ -63,3 +63,4 @@ export { default as SelectCaret } from './SelectCaret';
 export { default as ToggleSwitch } from './ToggleSwitch';
 export { default as ToolbarSearch } from './ToolbarSearch';
 export { default as Dot } from './Dot';
+export { default as EmptyState } from './EmptyState';

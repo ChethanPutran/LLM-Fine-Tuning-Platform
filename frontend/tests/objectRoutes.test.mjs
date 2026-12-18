@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { objectPath, pagePath } = await import('../src/navigation/objectRoutes.js');
+const { emptyStatePath, objectPath, pagePath } = await import('../src/navigation/objectRoutes.js');
 
 test('object references open their screen, unknown kinds open nothing', () => {
   assert.equal(objectPath({ kind: 'run', id: 'e1' }), '/dashboard?tab=runs');
@@ -15,4 +15,13 @@ test('backend page keys map to routes', () => {
   assert.equal(pagePath('templates'), '/templates');
   assert.equal(pagePath('new_project'), '/projects?new=1');
   assert.equal(pagePath('nope'), null);
+});
+
+test('empty-state buttons open their screens, unknown targets open nothing', () => {
+  assert.equal(emptyStatePath('pipeline_canvas'), '/dashboard?tab=builder');
+  assert.equal(emptyStatePath('dataset_upload'), '/datasets?upload=1');
+  assert.equal(emptyStatePath('data_sources'), '/data-sources');
+  assert.equal(emptyStatePath('model_import'), '/studio/import');
+  assert.equal(emptyStatePath('batch_inference'), '/batch-inference');
+  assert.equal(emptyStatePath('somewhere'), null);
 });
