@@ -37,6 +37,7 @@ export const SECTIONS = [
     label: 'Admin',
     items: [
       { id: 'compute', label: 'Compute', icon: 'compute', path: '/compute' },
+      { id: 'team', label: 'Team', icon: 'team', path: '/team' },
     ],
   },
 ];

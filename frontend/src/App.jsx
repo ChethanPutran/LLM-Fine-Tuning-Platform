@@ -21,6 +21,7 @@ const Access = lazy(() => import('./pages/Access'));
 const Projects = lazy(() => import('./pages/Projects'));
 const Overview = lazy(() => import('./pages/Overview'));
 const Compute = lazy(() => import('./pages/Compute'));
+const Team = lazy(() => import('./pages/Team'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -80,6 +81,7 @@ function App() {
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />
+                <Route path="/team" element={<Team />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}

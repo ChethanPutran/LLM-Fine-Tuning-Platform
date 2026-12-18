@@ -20,6 +20,7 @@ import {
   Article as LogsIcon,
   Inventory2 as ArtifactsIcon,
   Dns as ComputeIcon,
+  Group as TeamIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -43,6 +44,7 @@ const ICONS = {
   logs: LogsIcon,
   artifacts: ArtifactsIcon,
   compute: ComputeIcon,
+  team: TeamIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
