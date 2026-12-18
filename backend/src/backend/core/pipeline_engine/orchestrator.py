@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.api.websocket import manager
-from backend.common.enums import ExecutionEvent, JobPriority, NodeType
+from backend.common.enums import ExecutionEvent, JobPriority, JobStatus, NodeType
 from backend.common.job_models import BaseJob
 from backend.core.config import settings
 from backend.core.execution.async_executor import AsyncExecutor
@@ -1237,9 +1237,7 @@ class PipelineOrchestrator:
     ) -> dict[str, Any]:
         return {
             "total_jobs": len(self._jobs),
-            "in_progress_jobs": sum(
-                1 for job in self.active_jobs.values() if job.status == "in_progress"
-            ),
+            "in_progress_jobs": sum(1 for job in self._jobs.values() if job.status == JobStatus.RUNNING),
             "completed_jobs": sum(
                 1 for ctx in self.active_executions.values() if ctx.status == "completed"
             ),

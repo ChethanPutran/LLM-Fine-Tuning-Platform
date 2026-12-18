@@ -245,6 +245,18 @@ class BaseController(ABC):
                 "error": "Invalid job ID"   
             }
 
+    async def cancel_job(self, job_id: str) -> dict[str, Any] | None:
+        """Stop a job's run and mark it removed (the per-stage ``DELETE /jobs/{id}`` routes, ISS-0051).
+
+        Returns the same dict as ``remove_job``, or None when the id is not a known job."""
+        try:
+            job_uuid = UUID(job_id)
+        except ValueError:
+            return None
+        if self._get_job(job_uuid) is None:
+            return None
+        return await self.remove_job(job_id)
+
     async def list_jobs(
         self,
         status: Optional[str] = None,
