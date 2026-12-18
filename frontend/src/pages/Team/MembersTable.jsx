@@ -3,6 +3,7 @@
 import { Box, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import UsageMeter from '../../components/ui/UsageMeter';
+import SelectCaret from '../../components/ui/SelectCaret';
 import { compactTableSx } from '../../components/ui/compactStyles';
 import { formatLastSeen } from '../../utils/format';
 import { roleLabel } from './roles';
@@ -24,7 +25,6 @@ const selectSx = {
   width: 92,
   '& .MuiInputBase-root': { height: 26, fontSize: 12, borderRadius: '5px' },
   '& .MuiSelect-select': { py: 0, pl: '8px', pr: '20px !important' },
-  '& .MuiSelect-icon': { right: 2, fontSize: 16 },
 };
 
 export default function MembersTable({ users, roles, me, onRole }) {
@@ -47,7 +47,7 @@ export default function MembersTable({ users, roles, me, onRole }) {
           const select = (
             <TextField
               select size="small" value={u.role} sx={selectSx}
-              slotProps={{ htmlInput: { 'aria-label': `Role of ${u.name}` }, select: { readOnly: locked } }}
+              slotProps={{ htmlInput: { 'aria-label': `Role of ${u.name}` }, select: { readOnly: locked, IconComponent: SelectCaret } }}
               onChange={(e) => onRole(u, e.target.value)}
             >
               {roles.map((r) => <MenuItem key={r.id} value={r.id} sx={{ fontSize: 12 }}>{roleLabel(r.id)}</MenuItem>)}
@@ -57,7 +57,7 @@ export default function MembersTable({ users, roles, me, onRole }) {
             <TableRow key={u.id} sx={{ opacity: u.disabled ? 0.55 : 1 }}>
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <InitialsAvatar name={u.name} id={u.id} size={26} muted={u.disabled} />
+                  <InitialsAvatar name={u.name} id={u.id} size={26} muted={u.disabled} twoLetters />
                   <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 1.25 }} noWrap>{u.name}{u.disabled ? ' (disabled)' : ''}</Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.25 }} noWrap>

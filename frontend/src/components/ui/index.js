@@ -56,3 +56,4 @@ export { compactTableSx, compactInputSx, fieldLabelSx } from './compactStyles';
 export { default as Callout } from './Callout';
 export { default as DesignIcon } from './DesignIcon';
 export { default as Tag } from './Tag';
+export { default as SelectCaret } from './SelectCaret';

@@ -136,3 +136,19 @@ export function formatLastSeen(iso, now = Date.now()) {
   if (days < 7) return new Date(t).toLocaleDateString('en-GB', { weekday: 'short' });
   return formatShortDate(iso);
 }
+
+/** An event time as the audit log shows it: "Today 11:42", "Yesterday 18:20", "Mon 17:11" (within a week), else
+ * "12 Oct 09:02"; '' when missing. */
+export function formatEventTime(iso, now = Date.now()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(d.getTime())) / 86400000);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  let day = formatShortDate(iso);
+  if (days === 0) day = 'Today';
+  else if (days === 1) day = 'Yesterday';
+  else if (days > 1 && days < 7) day = d.toLocaleDateString('en-GB', { weekday: 'short' });
+  return `${day} ${time}`;
+}

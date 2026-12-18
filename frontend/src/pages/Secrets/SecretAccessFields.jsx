@@ -4,6 +4,7 @@
 import { Box, Chip, MenuItem, TextField, Typography } from '@mui/material';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { compactInputSx, fieldLabelSx } from '../../components/ui/compactStyles';
+import SelectCaret from '../../components/ui/SelectCaret';
 
 const SCOPES = [{ id: 'project', label: 'Project' }, { id: 'run', label: 'Single run' }];
 
@@ -41,6 +42,7 @@ export default function SecretAccessFields({ value, onChange, stages, runs, comp
             htmlInput: { 'aria-label': 'Stages that may use it' },
             select: {
               multiple: true,
+              IconComponent: compact ? SelectCaret : undefined,
               renderValue: (ids) => (compact ? ids.map(label).join(', ') : (
                 <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                   {ids.map((id) => <Chip key={id} size="small" label={label(id)} />)}
