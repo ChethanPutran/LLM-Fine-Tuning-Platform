@@ -7,13 +7,13 @@ import {
   Add as AddIcon,
   Folder as FolderIcon,
   FolderOpen as FolderOpenIcon,
-  UnfoldMore as ChevronsIcon,
   ViewList as AllIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject, setProjectId } from '../services/project.js';
 import ProjectDialog from './ProjectDialog.jsx';
+import { DesignIcon } from './ui';
 
 const SHOWN = 6; // the rest are on the projects page
 
@@ -60,19 +60,19 @@ export default function ProjectSwitcher({ onNavigate }) {
   const go = (fn) => () => { close(); fn(); onNavigate?.(); };
 
   return (
-    <Box sx={{ mb: 0.5 }}>
+    <Box>
       <ButtonBase
         onClick={(e) => setAnchor(e.currentTarget)}
         aria-haspopup="menu"
         aria-label={`Project: ${label}`}
         sx={{
-          width: '100%', height: 34, px: 1.25, gap: 1, justifyContent: 'flex-start', borderRadius: '7px',
+          width: '100%', height: 34, px: 1.25, gap: 1, mb: 1, justifyContent: 'flex-start', borderRadius: '7px',
           border: 1, borderColor: 'divider', bgcolor: 'background.paper',
         }}
       >
-        <FolderOpenIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+        <DesignIcon name="folder" size={15} color="primary.main" />
         <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1, textAlign: 'left' }}>{label}</Typography>
-        <ChevronsIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+        <DesignIcon name="chevronUpDown" size={12} strokeWidth={2} color="text.secondary" />
       </ButtonBase>
       <Menu
         anchorEl={anchor}

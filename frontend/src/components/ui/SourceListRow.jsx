@@ -1,5 +1,8 @@
-// One row of a macOS-style source list: the app sidebar and the Settings section list.
+// One row of a macOS-style source list: the app sidebar and the Settings section list. `icon` is an icon component, or
+// the name of a design icon (components/ui/designIcons), drawn as in the designs.
 import { ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
+import DesignIcon from './DesignIcon';
+import { DESIGN_ICONS } from './designIcons';
 
 export default function SourceListRow({ icon, label, active, onClick, current = 'page', count }) {
   const Icon = icon;
@@ -11,12 +14,12 @@ export default function SourceListRow({ icon, label, active, onClick, current = 
       sx={{
         height: 30,
         px: 1.25,
-        mb: '1px',
+        mb: '2px',
         '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
       }}
     >
-      <ListItemIcon sx={{ minWidth: 26, color: active ? 'inherit' : 'primary.main' }}>
-        <Icon sx={{ fontSize: 16 }} />
+      <ListItemIcon sx={{ minWidth: 23, color: active ? 'inherit' : 'primary.main' }}>
+        {typeof icon === 'string' ? <DesignIcon name={icon} size={15} /> : <Icon sx={{ fontSize: 16 }} />}
       </ListItemIcon>
       <ListItemText primary={label} slotProps={{ primary: { fontSize: 13, noWrap: true } }} />
       {count != null && (
