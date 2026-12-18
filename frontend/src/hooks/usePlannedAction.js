@@ -1,10 +1,9 @@
-// Run a screen action (create, run, delete, ...) and say what happened. A planned endpoint answers with its contract
-// example (marked isPreview): the action did not happen, so the notice says so instead of reporting success.
+// A screen action (create, run, delete, ...) with its notice and busy state, on top of utils/plannedAction.js: a
+// planned endpoint answers with its contract example, so the notice says the action did not happen.
 import { useCallback, useState } from 'react';
-import { isPreview } from '../services/contractPreview';
-import { errorText } from './useApiData';
+import { PLANNED_ACTION_TEXT, runAction } from '../utils/plannedAction';
 
-export const PLANNED_NOTICE = 'Not available yet: the backend for this action is planned.';
+export const PLANNED_NOTICE = PLANNED_ACTION_TEXT;
 
 export default function usePlannedAction() {
   const [notice, setNotice] = useState(null);
@@ -14,22 +13,12 @@ export default function usePlannedAction() {
    * for an empty one); null when it did not happen. */
   const run = useCallback(async (action, done) => {
     setBusy(true);
-    try {
-      const result = await action();
-      if (isPreview(result)) {
-        setNotice({ severity: 'info', text: PLANNED_NOTICE });
-        return null;
-      }
-      const text = typeof done === 'function' ? done(result) : done;
-      if (text) setNotice({ severity: 'success', text });
-      // An empty answer (204) still means it worked.
-      return result === undefined || result === null || result === '' ? true : result;
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err) });
-      return null;
-    } finally {
-      setBusy(false);
-    }
+    const { severity, text, data } = await runAction(action, done);
+    setBusy(false);
+    if (text) setNotice({ severity, text });
+    if (severity !== 'success') return null;
+    // An empty answer (204) still means it worked.
+    return data === undefined || data === null || data === '' ? true : data;
   }, []);
 
   const clear = useCallback(() => setNotice(null), []);
