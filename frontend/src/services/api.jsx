@@ -2,6 +2,7 @@
 import axios from 'axios';
 import { getToken, signalAuthRequired } from './auth.js';
 import { getProjectId } from './project.js';
+import { contractExample, isPlannedResponse } from './contractPreview.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -52,6 +53,8 @@ class APIService {
       });
       return response.data;
     } catch (error) {
+      // A planned endpoint (501): answer with its contract example, marked as preview data (d21).
+      if (isPlannedResponse(error)) return contractExample(this.client, options.method, endpoint);
       console.error(`API Error (${endpoint}):`, error.response?.data || error.message);
       const payload = error.response?.data || error;
       if (payload && typeof payload === 'object' && error.response) {

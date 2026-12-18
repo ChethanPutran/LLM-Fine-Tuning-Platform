@@ -8,9 +8,11 @@
 Every proposed screen (the design canvas) has its API written down before either side builds it, so the frontend and
 the backend can work at the same time:
 
-- **Frontend:** build the screen against the contract. Until the endpoint exists, mock it from the model's example in
-  `GET /openapi.json` (`components.schemas.<Model>.examples[0]`), or from the `EXAMPLE` in the Python module. The 501
-  response says which screen the route belongs to.
+- **Frontend:** build the screen against the contract and call the endpoint through `apiService`. Until the endpoint
+  exists it answers 501, and `services/contractPreview.js` answers in its place with the response example from
+  `GET /openapi.json` (`components.schemas.<Model>.examples[0]`, lists and pages built around it), marked so that
+  `isPreview(data)` is true; the screen then shows `<PreviewBadge>` in the toolbar. No example data lives in the
+  frontend, and the screen switches to real data by itself when the backend route is implemented.
 - **Backend:** implement the endpoint with the same path and models. Move the models to the real route module (or
   import them from `api/planned/`), register the real route, and delete the `planned(...)` call. A real route always
   wins: the planned router is included last in `main.py`.
