@@ -45,7 +45,9 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [listSlot, setListSlot] = useState(null);
   const [listWidth, setListWidth] = useState(0);
   const chrome = useMemo(() => ({ setHeading, listSlot, setListWidth }), [listSlot]);
-  const contentLeft = SIDEBAR_WIDTH + listWidth;
+  // As in the designs, the list pane's width (250 px) excludes its 1 px right border.
+  const paneWidth = listWidth ? listWidth + 1 : 0;
+  const contentLeft = SIDEBAR_WIDTH + paneWidth;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
@@ -186,7 +188,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           top: 0,
           bottom: 0,
           left: { sm: SIDEBAR_WIDTH },
-          width: { xs: '100%', sm: listWidth },
+          width: { xs: '100%', sm: paneWidth },
           mt: { xs: `${TOOLBAR_HEIGHT}px`, sm: 0 },
           maxHeight: { xs: 320, sm: 'none' },
           bgcolor: 'background.listPane',
