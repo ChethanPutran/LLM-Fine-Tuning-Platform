@@ -41,9 +41,14 @@ class SidebarSummary(Contract):
             "artifacts": 31,
         },
         "status": SidebarStatus.EXAMPLE,
+        "executor": {"label": "Local · 2 workers idle", "tone": "success"},
     }
     counts: dict[str, int] = Field(description="count shown next to a sidebar item, by item id (navigation/sections.js)")
     status: SidebarStatus
+    executor: SidebarStatus = Field(
+        description="where pipeline steps run and how busy the workers are, e.g. 'Local · 2 workers idle' "
+        "(footer of the projects home sidebar)"
+    )
 
 
 class ActivityEvent(Contract):
@@ -2524,6 +2529,6 @@ planned(
     "GET",
     "/workspace/sidebar",
     screen="Sidebar",
-    summary="Counts next to the sidebar items and the executor status line at the bottom of the sidebar",
+    summary="Counts next to the sidebar items, the compute status line and the executor line of the projects home sidebar",
     response=SidebarSummary,
 )

@@ -22,4 +22,8 @@ export default {
   // Assistant: the sparkle of the draft banner (with its small star) and of the chat header
   sparkles: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
   sparkle: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z',
+  // Main (projects home): the sidebar
+  plus: 'M12 5v14M5 12h14',
+  listLines: 'M4 6h16M4 12h16M4 18h10',
+  graphNodes: 'M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8.5 6.5l7 4.5M8.5 17.5l7-4.5',
 };

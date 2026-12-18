@@ -60,7 +60,7 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
     <Box role="dialog" aria-label="Notifications" sx={{ width: 380, maxWidth: '100vw' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, pt: 1.5, pb: 1.25 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 600, flexGrow: 1 }}>Notifications</Typography>
-        <Link component="button" underline="none" sx={{ fontSize: 12, color: 'primary.dark' }} onClick={readAll}>Mark all as read</Link>
+        <Link component="button" underline="none" sx={{ fontSize: 12, lineHeight: 'normal', color: 'primary.dark' }} onClick={readAll}>Mark all as read</Link>
         <Tooltip title="Notification settings">
           <IconButton size="small" aria-label="Notification settings" sx={{ width: 24, height: 24, color: 'text.secondary' }}
             onClick={() => { onClose(); navigate('/settings'); }}>

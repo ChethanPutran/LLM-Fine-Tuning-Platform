@@ -11,6 +11,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
+import ProjectsHomeSidebar, { HOME_SIDEBAR_WIDTH } from './ProjectsHomeSidebar.jsx';
 import NotificationsButton from './notifications/NotificationsButton.jsx';
 import CommandPalette from './commandPalette/CommandPalette.jsx';
 import { openCommandPalette } from './commandPalette/openPalette.js';
@@ -34,7 +35,7 @@ function FooterLink({ onClick, sx, children }) {
 }
 
 // Colour of the workspace status dot, by tone.
-const TONE_DOT = { success: 'success.main', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled' };
+const TONE_DOT = { success: 'home.statusDot', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled' };
 
 const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -53,20 +54,24 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
     () => ({ setHeading, listSlot, setListWidth, besideSlot, inspectorSlot, setInspectorWidth }),
     [listSlot, besideSlot, inspectorSlot],
   );
+  const location = useLocation();
+  const chosen = isProjectChosen();
+  // The projects home has its own sidebar (projects, Platform rows); until a project is opened every route shows the
+  // projects page (ISS-0057), so it has that sidebar too.
+  const home = !chosen || location.pathname === '/projects';
+  const sidebarWidth = home ? HOME_SIDEBAR_WIDTH : SIDEBAR_WIDTH;
   // As in the designs, the list pane's width (250 px) excludes its 1 px right border.
   const paneWidth = listWidth ? listWidth + 1 : 0;
-  const contentLeft = SIDEBAR_WIDTH + paneWidth;
+  const contentLeft = sidebarWidth + paneWidth;
   // The inspector pane's width likewise excludes its 1 px left border.
   const inspectorOuter = inspectorWidth ? inspectorWidth + 1 : 0;
   const contentWidth = `calc(100% - ${contentLeft + inspectorOuter}px)`;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
-  const location = useLocation();
-  const chosen = isProjectChosen();
-  // Item counts and the status line under the sections (GET /workspace/sidebar).
+  // Item counts and the status lines under the sections (GET /workspace/sidebar).
   const loadSummary = useCallback(() => apiService.getSidebarSummary(), []);
-  const summary = useApiData(chosen ? loadSummary : null).data;
+  const summary = useApiData(loadSummary).data;
   const counts = summary?.counts || {};
 
   // Until a project is opened every route shows the projects page (ISS-0057).
@@ -79,11 +84,16 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   };
 
   // The top 26 px of the designs' sidebar hold the macOS window buttons; the space is kept so rows line up.
-  const sidebar = (
+  const sidebar = home ? (
+    <ProjectsHomeSidebar
+      status={summary?.executor}
+      dotColor={TONE_DOT[summary?.executor?.tone] || 'text.disabled'}
+      onNavigate={() => isMobile && setMobileOpen(false)}
+    />
+  ) : (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, pt: '40px', pb: '12px', boxSizing: 'border-box' }}>
       <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
-      {chosen ? (
-        SECTIONS.map((section) => (
+      {SECTIONS.map((section) => (
           <List
             key={section.label || 'project'}
             dense
@@ -110,12 +120,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               />
             ))}
           </List>
-        ))
-      ) : (
-        <Typography sx={{ fontSize: 12, color: 'text.secondary', px: 1.25, pt: 2 }}>
-          Open or create a project to start.
-        </Typography>
-      )}
+      ))}
       <Box sx={{ flexGrow: 1 }} />
       <Box
         component="nav"
@@ -134,7 +139,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
     </Box>
   );
 
-  const drawerPaper = { boxSizing: 'border-box', width: SIDEBAR_WIDTH };
+  const drawerPaper = { boxSizing: 'border-box', width: sidebarWidth };
 
   return (
     <>
@@ -147,7 +152,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
-        <Toolbar variant="dense" disableGutters sx={{ minHeight: `${TOOLBAR_HEIGHT - 1}px !important`, px: '16px', py: '8px', gap: '10px' }}>
+        <Toolbar variant="dense" disableGutters sx={{ minHeight: `${TOOLBAR_HEIGHT - 1}px !important`, px: home ? '20px' : '16px', py: '8px', gap: home ? '12px' : '10px' }}>
           <IconButton
             color="inherit"
             aria-label="open sidebar"
@@ -173,7 +178,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { sm: SIDEBAR_WIDTH }, flexShrink: { sm: 0 } }} aria-label="Sidebar">
+      <Box component="nav" sx={{ width: { sm: sidebarWidth }, flexShrink: { sm: 0 } }} aria-label="Sidebar">
         <Drawer
           variant="temporary"
           open={mobileOpen}
@@ -201,7 +206,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           position: { xs: 'static', sm: 'fixed' },
           top: 0,
           bottom: 0,
-          left: { sm: SIDEBAR_WIDTH },
+          left: { sm: sidebarWidth },
           width: { xs: '100%', sm: paneWidth },
           mt: { xs: `${TOOLBAR_HEIGHT}px`, sm: 0 },
           maxHeight: { xs: 320, sm: 'none' },

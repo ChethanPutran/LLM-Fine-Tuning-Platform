@@ -1,10 +1,11 @@
 // One row of a macOS-style source list: the app sidebar and the Settings section list. `icon` is an icon component, or
-// the name of a design icon (components/ui/designIcons), drawn as in the designs.
+// the name of a design icon (components/ui/designIcons), drawn as in the designs. `height`, `iconColor` and `iconSx` fit
+// the rows of the projects home sidebar (30 px, grey or blue icons with square line ends).
 import { ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import DesignIcon from './DesignIcon';
 import { DESIGN_ICONS } from './designIcons';
 
-export default function SourceListRow({ icon, label, active, onClick, current = 'page', count }) {
+export default function SourceListRow({ icon, label, active, onClick, current = 'page', count, height = 27, iconColor = 'primary.main', iconSx }) {
   const Icon = icon;
   return (
     <ListItemButton
@@ -12,14 +13,14 @@ export default function SourceListRow({ icon, label, active, onClick, current = 
       onClick={onClick}
       aria-current={active ? current : undefined}
       sx={{
-        height: 27,
+        height,
         px: 1.25,
-        flex: '0 0 27px',
+        flex: `0 0 ${height}px`,
         '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
       }}
     >
-      <ListItemIcon sx={{ minWidth: 23, color: active ? 'inherit' : 'primary.main' }}>
-        {typeof icon === 'string' ? <DesignIcon name={icon} size={15} /> : <Icon sx={{ fontSize: 16 }} />}
+      <ListItemIcon sx={{ minWidth: 23, color: active ? 'inherit' : iconColor }}>
+        {typeof icon === 'string' ? <DesignIcon name={icon} size={15} sx={iconSx} /> : <Icon sx={{ fontSize: 16 }} />}
       </ListItemIcon>
       <ListItemText primary={label} sx={{ my: 0 }} slotProps={{ primary: { fontSize: 13, lineHeight: 'normal', noWrap: true } }} />
       {count != null && (

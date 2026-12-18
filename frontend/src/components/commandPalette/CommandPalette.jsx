@@ -164,7 +164,7 @@ export default function CommandPalette({ isDarkMode = false, onToggleTheme }) {
       fullWidth
       maxWidth={false}
       sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
-      slotProps={{ paper: { sx: { width: 642, maxWidth: '90vw', mt: '110px', borderRadius: '14px', borderColor: 'line.frame', boxShadow: '0 30px 80px rgba(0,0,0,0.30)' } } }}
+      slotProps={{ backdrop: { sx: { bgcolor: 'home.scrim' } }, paper: { sx: { width: 642, maxWidth: '90vw', mt: '110px', borderRadius: '14px', borderColor: 'line.frame', boxShadow: '0 30px 80px rgba(0,0,0,0.30)' } } }}
     >
       {open && <Palette onClose={() => setOpen(false)} isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}
     </Dialog>

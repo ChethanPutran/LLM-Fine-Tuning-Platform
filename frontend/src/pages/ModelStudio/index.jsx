@@ -100,9 +100,11 @@ const endpointKey = (ep) => {
   return e.node === GRAPH_IN || e.node === GRAPH_OUT ? { node: `${e.node}:${e.port}`, handle: e.port } : { node: e.node, handle: e.port };
 };
 
-function Studio() {
+function Studio({ graphId }) {
   const navigate = useNavigate();
-  const { graphId: routeGraphId } = useParams();
+  const params = useParams();
+  // The graph in the URL (/studio/models/:graphId), or the one a sheet over the studio names (?graph=).
+  const routeGraphId = graphId ?? params.graphId;
   const flow = useReactFlow();
   const canvasRef = useRef(null);
 
@@ -173,8 +175,10 @@ function Studio() {
         setCatalog({ ...components, byId });
         setTemplates(tmpl);
         setLoadError(null);
-        if (!useStudioStore.getState().doc) {
-          load({ graphId: null, pkg: structuredClone(tmpl[1]?.package || tmpl[0].package), dirty: true });
+        // A new working copy starts from the first starter graph (the list may also hold ranked choices without one).
+        const starter = tmpl.filter((t) => t.package)[1] || tmpl.find((t) => t.package);
+        if (!useStudioStore.getState().doc && starter) {
+          load({ graphId: null, pkg: structuredClone(starter.package), dirty: true });
         }
       })
       .catch((err) => alive && setLoadError(errorText(err)));
@@ -1024,10 +1028,21 @@ function formatSchemaError(err) {
   return errorText(err);
 }
 
-export default function ModelStudio() {
+export default function ModelStudio({ graphId }) {
   return (
     <ReactFlowProvider>
-      <Studio />
+      <Studio graphId={graphId} />
     </ReactFlowProvider>
+  );
+}
+
+/** Model Studio with a sheet over it (the new-model wizard, the import sheet); ?graph= names the graph behind it. */
+export function OverStudio({ children }) {
+  const [search] = useSearchParams();
+  return (
+    <>
+      <ModelStudio graphId={search.get('graph') || undefined} />
+      {children}
+    </>
   );
 }

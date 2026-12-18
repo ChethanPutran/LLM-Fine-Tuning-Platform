@@ -29,6 +29,8 @@ export const tokens = {
     // Home & build screens (palette.home): unread notification row, faint marks, hero and warning tints, icon tiles,
     // the selected and chosen card tints, the dialog scrim and strong body text.
     unreadTint: '#F5F9FF',
+    // The green dot of the sidebar's status lines.
+    statusDot: '#28A745',
     faint: '#AEAEB2',
     heroTint: '#F2F7FF',
     warnTint: '#FFF4E5',
@@ -108,6 +110,7 @@ export const tokens = {
     tint: 'rgba(100, 181, 255, 0.16)',
     orange: '#FF9F0A',
     unreadTint: '#14243A',
+    statusDot: '#30D158',
     faint: '#636366',
     heroTint: '#1A2230',
     warnTint: '#3A2A12',
@@ -186,7 +189,7 @@ const build = (mode) => {
       windowBar: { line: t.barLine, tab: t.tabText, tabOn: t.tabOn },
       home: {
         unreadTint: t.unreadTint, faint: t.faint, heroTint: t.heroTint, warnTint: t.warnTint, warnText: t.warnText,
-        iconPurple: t.iconPurple, iconOrange: t.iconOrange, selectedTint: t.homeSelectedTint, choiceTint: t.choiceTint, scrim: t.scrim, textStrong: t.textStrong,
+        iconPurple: t.iconPurple, iconOrange: t.iconOrange, selectedTint: t.homeSelectedTint, choiceTint: t.choiceTint, scrim: t.scrim, textStrong: t.textStrong, statusDot: t.statusDot,
       },
       divider: t.hairline,
       assistant: { mark: t.assistantMark, text: t.assistantText, tint: t.assistantTint, border: t.assistantBorder, line: t.assistantLine, accepted: t.acceptedTint },

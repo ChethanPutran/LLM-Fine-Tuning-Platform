@@ -2,10 +2,11 @@
 // The projects home (redesign screen "Main") starts a project from a template and lists the existing ones with their
 // last run, run and artifact counts and last change; a browser that has not opened a project yet starts here.
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Alert, Box, ButtonBase, CircularProgress, IconButton, InputBase, Tooltip, Typography } from '@mui/material';
 import { DeleteOutline as DeleteIcon, Edit as EditIcon } from '@mui/icons-material';
 import { apiService } from '../../services/api';
-import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject } from '../../services/project.js';
+import { DEFAULT_PROJECT, getProjectId, isDefaultProject, isProjectChosen, openProject, orderProjects, projectLabel } from '../../services/project.js';
 import ProjectDialog from '../../components/ProjectDialog.jsx';
 import { DesignIcon, SegmentedControl, ToolbarActions } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
@@ -71,7 +72,7 @@ function ProjectActions({ project, onEdit, onDelete }) {
 }
 
 function ProjectRow({ project, current, last, onEdit, onDelete }) {
-  const isDefault = project.id === DEFAULT_PROJECT || project.is_default;
+  const isDefault = isDefaultProject(project);
   const stats = project.stats;
   const [runText, runColor] = lastRunText(stats?.last_run);
   const faint = current ? 'inherit' : 'text.secondary';
@@ -90,7 +91,7 @@ function ProjectRow({ project, current, last, onEdit, onDelete }) {
       }}
     >
       <Box component="span" sx={{ fontWeight: current ? 600 : 500, color: isDefault && !current ? 'text.secondary' : 'inherit', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {isDefault ? `${project.name} (shared)` : project.name}
+        {projectLabel(project)}
       </Box>
       <Box component="span" sx={{ color: current ? 'inherit' : isDefault ? 'text.secondary' : runColor }}>{runText}</Box>
       <span>{stats ? stats.runs : '—'}</span>
@@ -128,8 +129,16 @@ export default function Projects() {
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [view, setView] = useState('list');
-  // { project } to edit, { template } (or {}) to create; ?new=1 (the onboarding checklist) opens the create sheet.
-  const [dialog, setDialog] = useState(() => (new URLSearchParams(window.location.search).get('new') ? {} : null));
+  // { project } to edit, { template } (or {}) to create; ?new=1 (the onboarding checklist, the sidebar's New Project
+  // button) opens the create sheet, on the template named by ?template= if any.
+  const [params, setParams] = useSearchParams();
+  const [picked, setPicked] = useState(null);
+  const linkedTemplate = params.get('template');
+  const dialog = picked || (params.get('new') ? (linkedTemplate ? { template: { id: linkedTemplate } } : {}) : null);
+  const setDialog = (next) => {
+    setPicked(next);
+    if (!next && params.get('new')) setParams({}, { replace: true });
+  };
   const current = isProjectChosen() ? getProjectId() : null;
 
   const [version, setVersion] = useState(0); // bump to list again
@@ -170,19 +179,11 @@ export default function Projects() {
   };
 
   const q = query.trim().toLowerCase();
-  const ordered = (projects || [])
-    .filter((p) => !q || [p.name, p.description].some((s) => String(s || '').toLowerCase().includes(q)))
-    .slice()
-    .sort((a, b) => {
-      if (a.id === DEFAULT_PROJECT) return 1; // the shared default last: new work goes into named projects
-      if (b.id === DEFAULT_PROJECT) return -1;
-      const at = a.stats?.modified_at || a.created_at || '';
-      const bt = b.stats?.modified_at || b.created_at || '';
-      return String(bt).localeCompare(String(at));
-    });
+  const ordered = orderProjects(projects)
+    .filter((p) => !q || [p.name, p.description].some((s) => String(s || '').toLowerCase().includes(q)));
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '36px', maxWidth: 1121, pl: { md: '45px' }, pr: { md: '36px' }, pt: { md: '31px' } }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '36px', maxWidth: 1112, pl: { md: '36px' }, pr: { md: '36px' }, pt: { md: '31px' } }}>
       <PageHeading title="Projects" />
       <ToolbarActions>
         <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: '6px', height: 28, px: '10px', bgcolor: 'background.note', borderRadius: '7px', width: 240, boxSizing: 'border-box', fontSize: 13, color: 'text.secondary' }}>

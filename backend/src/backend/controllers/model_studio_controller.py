@@ -15,7 +15,7 @@ from backend.core.model_studio.export import export_project
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
-from backend.core.model_studio.templates import TEMPLATES, get_template
+from backend.core.model_studio.templates import TemplateChoice, get_template, listed, ranked
 from backend.core.model_studio.validator import analyze, report
 from backend.core.projects import DEFAULT_PROJECT
 
@@ -36,8 +36,11 @@ class ModelStudioController:
         }
 
     @staticmethod
-    def templates() -> list[dict[str, Any]]:
-        return TEMPLATES
+    def templates(modality: str | None = None, task_id: str | None = None) -> list[TemplateChoice]:
+        """The starter graphs; with a modality or task, only the fitting ones, ranked (the new-model wizard)."""
+        if modality is None and task_id is None:
+            return listed()
+        return ranked(modality, task_id)
 
     @staticmethod
     def template(template_id: str) -> dict[str, Any] | None:
