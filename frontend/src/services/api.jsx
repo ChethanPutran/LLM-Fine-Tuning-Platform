@@ -812,6 +812,11 @@ class APIService {
   }
 
   // ============= Settings APIs =============
+  // The configuration that takes effect, by section and group, read-only (set in backend/.env). Admins only.
+  getSettingsCatalog() {
+    return this.request('/settings/catalog');
+  }
+
   getSettings() {
     return this.request('/settings/');
   }

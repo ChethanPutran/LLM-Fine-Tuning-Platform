@@ -208,6 +208,8 @@ var/                            runtime output (git-ignored), see Configuration
   `checkpoint()` in loops, and add a test with a fake HTTP client.
 - **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →
   artifact resolver → stage catalog → frontend API map → tests).
+- **A setting on the Settings screen:** add the field to `core/settings_catalog.py` (only settings the code reads); the
+  screen renders the catalog and needs no change.
 - **A deployment target:** until implemented, list it in `PLANNED_TARGETS` (it shows as "coming soon" and fails clearly
   if forced).
 

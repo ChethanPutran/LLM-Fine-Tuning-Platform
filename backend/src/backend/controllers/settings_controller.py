@@ -3,38 +3,19 @@
 import json
 import logging
 import os
-import re
 from datetime import UTC, datetime
 from typing import Any, cast
 
 from backend.api.websocket import manager
 from backend.core.config import settings
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.settings_catalog import mask_url_credentials, storage_locations
 
 logger = logging.getLogger(__name__)
 
 
-_URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@")
-
-
-def mask_url_credentials(value: str) -> str:
-    """Hide the user:password part of URLs (redis://:secret@host, postgresql://user:pw@host)."""
-    return _URL_CREDENTIALS.sub(r"\g<scheme>***@", value)
-
-
 STORAGE_LOCATIONS_KEY = "storage_locations"
 LEGACY_STORAGE_KEYS = ("data_path", "model_path", "temp_path")
-
-
-def storage_locations() -> dict[str, str]:
-    """Where runs read and write, as resolved from backend/.env (RUNTIME_PATH and friends)."""
-    return {
-        "runtime": str(settings.RUNTIME_PATH),
-        "data": str(settings.DATA_STORAGE_PATH),
-        "models": str(settings.MODEL_STORAGE_PATH),
-        "temp": str(settings.TEMP_PATH),
-        "logs": str(settings.LOG_PATH),
-    }
 
 
 class SettingsController:

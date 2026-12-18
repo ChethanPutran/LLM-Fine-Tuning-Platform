@@ -1,0 +1,227 @@
+"""The Settings screen's content (``GET /settings/catalog``): the platform configuration that takes effect.
+
+Every entry is a value the code reads from ``backend/.env`` (``core/config.py``), shown read-only with the variable
+that sets it; changing one means editing ``.env`` and restarting the API. Secrets are reported as set or not set, never
+shown, and credentials inside URLs are masked. Settings that nothing reads are not listed (ISS-0060).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from backend.core.config import Settings, settings
+
+FieldType = Literal["text", "number", "boolean", "path", "list", "secret"]
+
+_URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@")
+
+
+def mask_url_credentials(value: str) -> str:
+    """Hide the user:password part of URLs (redis://:secret@host, postgresql://user:pw@host)."""
+    return _URL_CREDENTIALS.sub(r"\g<scheme>***@", value)
+
+
+def storage_locations(cfg: Settings = settings) -> dict[str, str]:
+    """Where runs read and write, as resolved from backend/.env (RUNTIME_PATH and friends)."""
+    return {
+        "runtime": str(cfg.RUNTIME_PATH),
+        "data": str(cfg.DATA_STORAGE_PATH),
+        "models": str(cfg.MODEL_STORAGE_PATH),
+        "temp": str(cfg.TEMP_PATH),
+        "logs": str(cfg.LOG_PATH),
+    }
+
+
+class SettingField(BaseModel):
+    key: str = Field(..., description="The environment variable that sets it")
+    label: str
+    type: FieldType
+    value: Any = Field(None, description="The effective value; for a secret, whether it is set")
+    help: str = ""
+
+
+class SettingGroup(BaseModel):
+    title: str
+    description: str = ""
+    fields: list[SettingField]
+
+
+class SettingSection(BaseModel):
+    id: str
+    label: str
+    icon: str = Field(..., description="Icon key the UI maps to a picture")
+    description: str = ""
+    groups: list[SettingGroup]
+
+
+def _field(cfg: Settings, key: str, label: str, type_: FieldType, help_: str = "") -> SettingField:
+    raw = getattr(cfg, key)
+    if type_ == "secret":
+        value: Any = bool(raw)
+    elif type_ == "list":
+        value = [str(v) for v in raw]
+    elif type_ == "path":
+        value = str(raw)
+    elif isinstance(raw, str):
+        value = mask_url_credentials(raw)
+    elif hasattr(raw, "value"):  # enums
+        value = raw.value
+    else:
+        value = raw
+    return SettingField(key=key, label=label, type=type_, value=value, help=help_)
+
+
+def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
+    """The effective configuration, grouped for the Settings screen."""
+
+    def f(key: str, label: str, type_: FieldType, help_: str = "") -> SettingField:
+        return _field(cfg, key, label, type_, help_)
+
+    return [
+        SettingSection(
+            id="general",
+            label="General",
+            icon="general",
+            groups=[
+                SettingGroup(
+                    title="Application",
+                    fields=[
+                        f("APP_NAME", "Application name", "text", "Shown in the API title and logs."),
+                        f("ENVIRONMENT", "Environment", "text"),
+                        f("DEBUG", "Debug mode", "boolean", "More logging and SQL echo."),
+                    ],
+                ),
+            ],
+        ),
+        SettingSection(
+            id="execution",
+            label="Execution",
+            icon="execution",
+            groups=[
+                SettingGroup(
+                    title="Pipelines",
+                    description="How pipeline steps are run.",
+                    fields=[
+                        f(
+                            "ORCHESTRATION_BACKEND",
+                            "Orchestration backend",
+                            "text",
+                            "local runs steps in the API process; shared_memory runs them on Redis-backed workers.",
+                        ),
+                        f("PIPELINE_WORKERS", "Pipeline workers", "number", "Steps that run at once in local mode."),
+                        f("REDIS_URL", "Redis", "text", "Used by shared_memory mode."),
+                        f("SHARED_MEMORY_LEASE_SECONDS", "Worker lease (s)", "number"),
+                        f("SHARED_MEMORY_NODE_TIMEOUT_SECONDS", "Step timeout (s)", "number", "0 means no limit."),
+                    ],
+                ),
+            ],
+        ),
+        SettingSection(
+            id="storage",
+            label="Storage",
+            icon="storage",
+            groups=[
+                SettingGroup(
+                    title="Folders",
+                    description="Where runs read and write. Relative values are resolved under the runtime folder.",
+                    fields=[
+                        f("RUNTIME_PATH", "Runtime folder", "path"),
+                        f("DATA_STORAGE_PATH", "Data", "path"),
+                        f("MODEL_STORAGE_PATH", "Models", "path"),
+                        f("TEMP_PATH", "Temporary files", "path"),
+                        f("LOG_PATH", "Logs", "path"),
+                    ],
+                ),
+                SettingGroup(
+                    title="Run history and artifacts",
+                    fields=[
+                        f("RUN_STORE_URL", "Run history database", "text", "Empty means SQLite at var/runs.db."),
+                        f(
+                            "ARTIFACT_STORE",
+                            "Artifact store",
+                            "text",
+                            "local keeps files; s3 also uploads step outputs.",
+                        ),
+                        f("S3_ENDPOINT_URL", "S3 endpoint", "text", "Empty means AWS S3."),
+                        f("S3_BUCKET", "S3 bucket", "text"),
+                        f("S3_REGION", "S3 region", "text"),
+                        f("S3_ACCESS_KEY_ID", "S3 access key", "secret"),
+                        f("S3_SECRET_ACCESS_KEY", "S3 secret key", "secret"),
+                    ],
+                ),
+            ],
+        ),
+        SettingSection(
+            id="data",
+            label="Data",
+            icon="data",
+            groups=[
+                SettingGroup(
+                    title="Inputs and uploads",
+                    fields=[
+                        f("MAX_UPLOAD_MB", "Upload limit (MB)", "number"),
+                        f(
+                            "INPUT_PATH_ROOTS",
+                            "Extra input folders",
+                            "list",
+                            "Folders stage inputs may read besides the runtime folder.",
+                        ),
+                        f("INPUT_PATH_CHECK", "Check input paths", "boolean"),
+                        f(
+                            "SCRAPER_ALLOW_PRIVATE_NETWORKS",
+                            "Scrapers may reach private networks",
+                            "boolean",
+                            "Off blocks scrapers from local and private addresses.",
+                        ),
+                    ],
+                ),
+            ],
+        ),
+        SettingSection(
+            id="security",
+            label="Security",
+            icon="security",
+            groups=[
+                SettingGroup(
+                    title="Sign-in",
+                    description="With no API tokens and no OIDC issuer, the platform runs without sign-in.",
+                    fields=[
+                        f("API_TOKENS", "Bootstrap admin tokens", "secret"),
+                        f("OIDC_ISSUER", "OIDC issuer", "text"),
+                        f("OIDC_CLIENT_ID", "OIDC client id", "text"),
+                        f("OIDC_AUDIENCE", "OIDC audience", "text"),
+                        f("OIDC_SCOPES", "OIDC scopes", "text"),
+                        f("OIDC_ROLE_CLAIM", "Role claim", "text"),
+                        f("OIDC_DEFAULT_ROLE", "Default role", "text"),
+                    ],
+                ),
+                SettingGroup(
+                    title="Browser access",
+                    fields=[f("CORS_ORIGINS", "Allowed origins", "list")],
+                ),
+            ],
+        ),
+        SettingSection(
+            id="deployment",
+            label="Deployment",
+            icon="deployment",
+            groups=[
+                SettingGroup(
+                    title="Model containers",
+                    fields=[
+                        f(
+                            "DEPLOY_RUNNER_URL",
+                            "Deploy runner",
+                            "text",
+                            "Empty means the API uses the local Docker socket.",
+                        ),
+                        f("DEPLOY_RUNNER_TOKEN", "Deploy runner token", "secret"),
+                        f("DEPLOY_NETWORK", "Docker network", "text"),
+                    ],
+                ),
+            ],
+        ),
+    ]

@@ -8,6 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.controllers.settings_controller import SettingsController
+from backend.core import auth
+from backend.core.identity import Principal
+from backend.core.settings_catalog import SettingSection, settings_catalog
 from backend.dependencies.controller import get_settings_controller
 
 logger = logging.getLogger(__name__)
@@ -30,6 +33,14 @@ class SettingsResponse(BaseModel):
     """Response model for settings"""
     settings: dict[str, Any]
     message: str | None = None
+
+
+@router.get("/catalog", response_model=list[SettingSection])
+async def get_settings_catalog(principal: Principal = Depends(auth.current_principal)) -> list[SettingSection]:
+    """The configuration that takes effect, by section, read-only (set in backend/.env). Admins only: it names
+    the platform's infrastructure; secrets are reported as set or not set."""
+    auth.require(principal, "admin")
+    return settings_catalog()
 
 
 @router.get("/", response_model=SettingsResponse)
