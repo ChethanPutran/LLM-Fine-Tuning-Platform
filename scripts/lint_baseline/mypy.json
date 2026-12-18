@@ -19,9 +19,8 @@
   "no-untyped-def": 10
  },
  "backend/src/backend/api/routes/general.py": {
-  "no-any-return": 1,
   "no-untyped-call": 2,
-  "no-untyped-def": 17
+  "no-untyped-def": 16
  },
  "backend/src/backend/api/routes/optimization.py": {
   "attr-defined": 1,

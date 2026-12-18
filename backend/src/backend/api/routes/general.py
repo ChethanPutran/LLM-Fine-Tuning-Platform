@@ -2,13 +2,13 @@
 
 from datetime import datetime
 
-from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends, HTTPException
+from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends, HTTPException, Query, Request
 import logging
 from typing import Any, Dict, Literal, Optional
 from uuid import UUID
 
 
-from backend.core.auth import require_websocket_token
+from backend.core.auth import current_project, require_websocket_token
 from backend.core.config import settings
 from backend.dependencies.controller import get_general_controller
 from backend.controllers.general_controller import GeneralController
@@ -76,40 +76,28 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str,
         logger.info(f"Client {client_id} disconnected")
 
 
-def _job_summary(job) -> Dict[str, Any]:
-    """Compact, JSON-safe view of a job for the Active Jobs and History tabs."""
-    data = job.model_dump(mode="json", exclude={"result", "metadata"})
-    config = getattr(job, "config", None)
-    topic = getattr(config, "topic", None) if config is not None else None
-    job_type = data.get("job_type") or "job"
-    name = job_type.replace("_", " ").capitalize() + (f": {topic}" if topic else "")
-    result = job.result or {}
-    from backend.core.pipeline_engine.control import controls, step_scope
-
-    try:
-        control = controls.node_state(*step_scope(job.execution_id, job.node_id, job.job_id))
-    except Exception:
-        control = None
-    data.update({
-        "control": control,
-        "id": data["job_id"],
-        "name": name,
-        "type": job_type,
-        "summary": {k: result[k] for k in ("count", "output_path", "total_characters", "elapsed_seconds") if k in result},
-    })
-    return data
-
-
 @router.get("/jobs")
 async def list_all_jobs(
     status: Optional[str] = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=1000),
 ) -> Dict[str, Any]:
-    """Every registered job of every type, newest first."""
+    """Jobs of every type in the current project, newest first: this process's, then earlier ones from the run
+    store (status ``interrupted`` when the server stopped while they ran; ISS-0004)."""
     from backend.dependencies.controller import get_orchestrator
 
-    listing = get_orchestrator().list_jobs(status=status, limit=limit)
-    return {"total": listing["total"], "jobs": [_job_summary(j) for j in listing["jobs"]]}
+    jobs = await get_orchestrator().list_jobs_with_history(status=status, limit=limit)
+    return {"total": len(jobs), "jobs": jobs}
+
+
+@router.get("/jobs/{job_id}")
+async def get_job_record(job_id: str, request: Request) -> Dict[str, Any]:
+    """One job of the current project, live or stored."""
+    from backend.dependencies.controller import get_orchestrator
+
+    job = await get_orchestrator().job_record(job_id)
+    if job is None or job.get("project_id") != current_project(request):
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    return job
 
 
 # Root endpoint
