@@ -22,6 +22,7 @@ import {
   Dns as ComputeIcon,
   Group as TeamIcon,
   Key as SecretsIcon,
+  Extension as PluginsIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -47,6 +48,7 @@ const ICONS = {
   compute: ComputeIcon,
   team: TeamIcon,
   secrets: SecretsIcon,
+  plugins: PluginsIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };

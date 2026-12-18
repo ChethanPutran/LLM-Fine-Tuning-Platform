@@ -39,6 +39,7 @@ export const SECTIONS = [
       { id: 'compute', label: 'Compute', icon: 'compute', path: '/compute' },
       { id: 'team', label: 'Team', icon: 'team', path: '/team' },
       { id: 'secrets', label: 'Secrets', icon: 'secrets', path: '/secrets' },
+      { id: 'plugins', label: 'Plugins', icon: 'plugins', path: '/plugins' },
     ],
   },
 ];
