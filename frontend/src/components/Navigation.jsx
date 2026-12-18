@@ -31,6 +31,7 @@ import {
   Bolt as AutomationsIcon,
   Transform as DataPipelinesIcon,
   ModelTraining as ModelsIcon,
+  Assessment as EvaluationIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -67,6 +68,7 @@ const ICONS = {
   bundles: BundlesIcon,
   classroom: ClassroomIcon,
   models: ModelsIcon,
+  evaluation: EvaluationIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
