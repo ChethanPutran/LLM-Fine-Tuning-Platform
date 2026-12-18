@@ -179,7 +179,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>›</Box>
             </Box>
           )}
-          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <Box sx={{ display: heading?.untitled ? 'none' : 'flex', flexDirection: 'column', minWidth: 0 }}>
             <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal', display: 'flex', alignItems: 'center', gap: 1 }} noWrap>
               {heading?.title || title}
               {heading?.tag && (

@@ -1,9 +1,16 @@
-// Log lines in a monospaced list: line number, local time, level and the message with search matches marked.
+// Log lines in a monospaced list on the log paper: line number, local time, a level chip and the message with search
+// matches marked (the current match stronger, its row tinted); a warning's row is tinted too.
 import { Box, Button, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { MONO_STACK } from '../../../components/Theme.jsx';
 import { utcDate } from '../time';
 
-const LEVEL_TONE = { error: 'error', warning: 'warning' };
+// Level chips: fill and text by level.
+const CHIP = {
+  warning: ['home.warnTint', 'graph.noteText'],
+  error: ['error.main', 'error.contrastText'],
+};
+const CHIP_DEFAULT = ['gridline', 'text.secondary'];
 
 const time = (iso) => {
   const d = utcDate(iso);
@@ -20,7 +27,7 @@ function Highlight({ text, query, current }) {
   for (let i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, i + q.length)) {
     parts.push(text.slice(at, i));
     parts.push(
-      <Box component="mark" key={i} sx={{ bgcolor: current ? 'warning.main' : 'warning.light', color: 'common.black', borderRadius: '2px', px: '1px' }}>
+      <Box component="mark" key={i} sx={{ bgcolor: current ? 'log.hitCurrent' : 'log.hit', color: 'text.primary', borderRadius: '2px', px: '1px' }}>
         {text.slice(i, i + q.length)}
       </Box>,
     );
@@ -35,8 +42,8 @@ export default function LogLines({ items, query, matches, currentLine, wrap, has
     <Box
       ref={boxRef}
       sx={{
-        flexGrow: 1, minHeight: 0, overflow: 'auto', py: 1, bgcolor: 'background.default',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11.5, lineHeight: 1.75,
+        flexGrow: 1, minHeight: 0, overflow: 'auto', py: 1, bgcolor: 'log.paper',
+        fontFamily: MONO_STACK, fontSize: 11.5, lineHeight: 1.75,
       }}
     >
       {hasEarlier && (
@@ -48,28 +55,23 @@ export default function LogLines({ items, query, matches, currentLine, wrap, has
         <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1, fontFamily: 'inherit' }}>No log lines.</Typography>
       )}
       {items.map((l) => {
-        const tone = LEVEL_TONE[l.level];
         const isCurrent = l.line === currentLine;
         const isMatch = matches.has(l.line);
+        const [chipBg, chipFg] = CHIP[l.level] || CHIP_DEFAULT;
         return (
           <Box
             key={l.line}
             id={`log-line-${l.line}`}
             sx={{
-              display: 'flex', gap: 1.5, px: 2,
-              bgcolor: (t) => (isCurrent ? t.palette.action.selected : tone ? alpha(t.palette[tone].main, 0.08) : 'transparent'),
+              display: 'flex', gap: '12px', px: 2,
+              bgcolor: (t) => (isCurrent ? t.palette.log.currentRow : l.level === 'warning' ? t.palette.log.warnRow
+                : l.level === 'error' ? alpha(t.palette.error.main, 0.08) : 'transparent'),
             }}
           >
-            <Box component="span" sx={{ width: 44, flex: '0 0 44px', textAlign: 'right', color: 'text.disabled' }}>{l.line}</Box>
+            <Box component="span" sx={{ minWidth: 30, flex: '0 0 auto', textAlign: 'right', color: 'home.faint' }}>{l.line}</Box>
             <Box component="span" sx={{ flex: '0 0 92px', color: 'text.secondary' }}>{time(l.timestamp)}</Box>
-            <Box component="span" sx={{ flex: '0 0 60px' }}>
-              <Box
-                component="span"
-                sx={{
-                  fontSize: 10, fontWeight: 600, px: '5px', borderRadius: '3px', textTransform: 'uppercase',
-                  bgcolor: tone ? `${tone}.main` : 'action.hover', color: tone ? `${tone}.contrastText` : 'text.secondary',
-                }}
-              >
+            <Box component="span" sx={{ flex: '0 0 52px' }}>
+              <Box component="span" sx={{ fontSize: 10, fontWeight: 600, px: '5px', borderRadius: '3px', textTransform: 'uppercase', bgcolor: chipBg, color: chipFg }}>
                 {l.level}
               </Box>
             </Box>
