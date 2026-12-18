@@ -2,13 +2,14 @@
 // a dialog or a side panel. `ctx` is the studio state the views read (package, report, selection) and its actions.
 import { useState } from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
-import { BarChart, ChatBubbleOutline, Code, Extension, Inventory2Outlined, ReportProblemOutlined } from '@mui/icons-material';
+import { BarChart, ChatBubbleOutline, Code, Difference, Extension, Inventory2Outlined, ReportProblemOutlined } from '@mui/icons-material';
 import ValidationPanel from './views/ValidationPanel.jsx';
 import CodeView from './views/CodeView.jsx';
 import PackageOverview from './views/PackageOverview.jsx';
 import ComponentLibrary from './views/ComponentLibrary.jsx';
 import TensorInspector from './views/TensorInspector.jsx';
 import CommentsPanel from './views/CommentsPanel.jsx';
+import GraphDiff from './views/GraphDiff.jsx';
 
 const VIEWS = [
   { key: 'code', label: 'Code', icon: Code, View: CodeView, tip: 'The graph next to its generated model.py' },
@@ -16,6 +17,7 @@ const VIEWS = [
   { key: 'components', label: 'Components', icon: Extension, View: ComponentLibrary, tip: 'Browse components; write, test and register custom ones' },
   { key: 'inspect', label: 'Inspect', icon: BarChart, View: TensorInspector, needsGraph: true, tip: 'Run one batch and inspect each node\'s tensors' },
   { key: 'comments', label: 'Comments', icon: ChatBubbleOutline, View: CommentsPanel, needsGraph: true, tip: 'Comment threads on nodes and the revision history' },
+  { key: 'diff', label: 'Compare revisions', icon: Difference, View: GraphDiff, needsGraph: true, tip: 'Diff two revisions, see size deltas and the runs trained on them' },
   { key: 'problems', label: 'Problems', icon: ReportProblemOutlined, View: ValidationPanel, tip: 'Problems grouped by severity, with fixes' },
 ];
 
