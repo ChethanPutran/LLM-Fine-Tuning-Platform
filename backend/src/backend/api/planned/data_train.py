@@ -10,6 +10,7 @@ from pydantic import Field
 
 from backend.api.planned.base import Contract, Page, planned
 from backend.api.planned.common import JobAccepted, ModelVersionSummary
+from backend.api.run_logs import LogEntry
 
 router = APIRouter()
 
@@ -982,49 +983,6 @@ class LabelingTaskLabelersItem(Contract):
     labelled: int
 
 
-class LogEntry(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "line": 4304,
-        "timestamp": "2026-12-18T11:30:47.233Z",
-        "level": "info",
-        "node_id": "train",
-        "message": "epoch 13/20 done train_loss 0.4731 val_loss 0.5049 val_acc 0.901 (12.1 s)",
-    }
-    line: int = Field(description="stable line number within the run")
-    timestamp: datetime
-    level: Literal["debug", "info", "warning", "error"]
-    node_id: str | None = Field(None)
-    message: str
-
-
-class LogEntryPage(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "items": [
-            {
-                "line": 4301,
-                "timestamp": "2026-12-18T11:30:35.822Z",
-                "level": "warning",
-                "node_id": "train",
-                "message": "dataloader worker 3 slow: batch took 1.9 s (median 0.21 s); disk read wait",
-            }
-        ],
-        "next_cursor": None,
-        "prev_cursor": "l4100",
-        "total": 4318,
-    }
-    items: list[LogEntry]
-    next_cursor: str | None = Field(None)
-    prev_cursor: str | None = Field(None, description="for scrolling up from an 'around' page")
-    total: int = Field(description="lines matching node/levels")
-
-
-class LogSearchResult(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {"q": "val_acc", "lines": [4297, 4303, 4304, 4305], "truncated": False}
-    q: str
-    lines: list[int] = Field(description="matching line numbers in order")
-    truncated: bool
-
-
 class Recipe(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "rc_resnet18_ft",
@@ -1494,14 +1452,6 @@ class RunStep(Contract):
     memory_reserved_gb: float | None = Field(None)
 
 
-class StepLogSummary(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {"node_id": "train", "lines": 2100, "warnings": 1, "errors": 0}
-    node_id: str | None = Field(None, description="null for run-level lines")
-    lines: int
-    warnings: int
-    errors: int
-
-
 class StepResourceUsage(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "node_id": "train",
@@ -1804,9 +1754,6 @@ LabelingTaskClassesItem.model_rebuild()
 LabelingTaskCreate.model_rebuild()
 LabelingTaskExportFormatsItem.model_rebuild()
 LabelingTaskLabelersItem.model_rebuild()
-LogEntry.model_rebuild()
-LogEntryPage.model_rebuild()
-LogSearchResult.model_rebuild()
 Recipe.model_rebuild()
 RecipeEstimate.model_rebuild()
 RecipeEstimateCost.model_rebuild()
@@ -1832,7 +1779,6 @@ RunRecordInputsItem.model_rebuild()
 RunRecordRerunsItem.model_rebuild()
 RunRecordStartedBy.model_rebuild()
 RunStep.model_rebuild()
-StepLogSummary.model_rebuild()
 StepResourceUsage.model_rebuild()
 StepResourceUsageLimits.model_rebuild()
 StepResourceUsageMarkersItem.model_rebuild()
@@ -2263,47 +2209,6 @@ planned(
     screen="FailedRun",
     summary="Resource samples of a step over time (GPU memory chart with the device limit)",
     response=StepResourceUsage,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/log-entries",
-    screen="Logs",
-    summary="Structured log lines, filterable and paged by line number",
-    response=LogEntryPage,
-    query={
-        "node_id": "str - one step",
-        "levels": "str - comma list of debug|info|warning|error; default all",
-        "q": "str - substring to highlight (does not filter)",
-        "around": "int - line number to centre the page on (jump to a match)",
-        "limit": "int - default 200, max 2000",
-        "cursor": "str - opaque; pages forward from the last line",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/log-search",
-    screen="Logs",
-    summary="Line numbers matching a search ('3 of 12', ↑ ↓ navigation)",
-    response=LogSearchResult,
-    query={"q": "str - required, min 2 chars", "node_id": "str", "levels": "str"},
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/log-summary",
-    screen="Logs",
-    summary="Per-step line, warning and error counts (sidebar badges, footer '4,318 lines · 1 warning · 0 errors')",
-    response=list[StepLogSummary],
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/logs/download",
-    screen="Logs",
-    summary="Download logs as text",
-    query={"node_id": "str - one step; omit for all", "levels": "str"},
 )
 planned(
     router,

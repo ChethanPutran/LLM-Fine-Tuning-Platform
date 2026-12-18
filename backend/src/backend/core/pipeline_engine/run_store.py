@@ -23,7 +23,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, Connection, DateTime, Float, Index, Integer, String, Text, delete, inspect, select, update
+from sqlalchemy import (
+    JSON,
+    Connection,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    String,
+    Text,
+    case,
+    delete,
+    func,
+    inspect,
+    select,
+    update,
+)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -116,6 +131,32 @@ class LineageEdge(Base):
     dst_uri: Mapped[str] = mapped_column(Text, index=True)
     relation: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# Stored log levels as handlers wrote them, per level the Logs screen filters by (lower-cased).
+LOG_LEVEL_SPELLINGS: dict[str, tuple[str, ...]] = {
+    "debug": ("debug", "trace"),
+    "info": ("info", "success", "notice"),
+    "warning": ("warning", "warn"),
+    "error": ("error", "critical", "fatal", "exception"),
+}
+LOG_LEVELS = tuple(LOG_LEVEL_SPELLINGS)
+
+
+def log_level(raw: str) -> str:
+    """A stored level as one of debug, info, warning, error (unknown ones count as info)."""
+    lowered = (raw or "").lower()
+    return next((level for level, spellings in LOG_LEVEL_SPELLINGS.items() if lowered in spellings), "info")
+
+
+def _log_entry(row: StepLog) -> dict[str, Any]:
+    return {
+        "line": row.id,
+        "timestamp": _iso(row.created_at),
+        "level": log_level(row.level),
+        "node_id": row.node_id,
+        "message": row.message,
+    }
 
 
 LINEAGE_MAX_DEPTH = 20
@@ -229,8 +270,25 @@ class JobRecord(Base):
 UNFINISHED_JOBS = ("pending", "queued", "running", "retrying")
 # Fields of the Jobs list view that are stored; configs are not (they may hold credentials).
 JOB_RECORD_KEYS = (
-    "job_id", "job_type", "name", "type", "status", "priority", "progress", "created_at", "updated_at", "started_at",
-    "completed_at", "execution_id", "pipeline_id", "node_id", "user_id", "error", "metrics", "summary", "project_id",
+    "job_id",
+    "job_type",
+    "name",
+    "type",
+    "status",
+    "priority",
+    "progress",
+    "created_at",
+    "updated_at",
+    "started_at",
+    "completed_at",
+    "execution_id",
+    "pipeline_id",
+    "node_id",
+    "user_id",
+    "error",
+    "metrics",
+    "summary",
+    "project_id",
 )
 
 
@@ -427,6 +485,99 @@ class RunStore:
                 for r in rows
             ]
 
+    def _log_query(self, execution_id: str, node_id: str | None, levels: Sequence[str] | None) -> Any:
+        query = select(StepLog).where(StepLog.execution_id == str(execution_id))
+        if node_id:
+            query = query.where(StepLog.node_id == node_id)
+        if levels:
+            raw = [spelling for level in levels for spelling in LOG_LEVEL_SPELLINGS.get(level, (level,))]
+            query = query.where(func.lower(StepLog.level).in_(raw))
+        return query
+
+    async def log_entries(
+        self,
+        execution_id: str,
+        node_id: str | None = None,
+        levels: Sequence[str] | None = None,
+        after: int | None = None,
+        before: int | None = None,
+        around: int | None = None,
+        limit: int = 200,
+    ) -> dict[str, Any]:
+        """One page of structured log lines (``line`` is the stored row id, stable within the run).
+
+        ``after`` pages forward, ``before`` backward, ``around`` centres the page on a line (jump to a search match).
+        Returns ``{"items", "total", "has_more_after", "has_more_before"}``.
+        """
+        base = self._log_query(execution_id, node_id, levels)
+        async with self._session() as session:
+            total = (await session.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+            if around is not None:
+                half = limit // 2
+                up = await session.execute(base.where(StepLog.id < around).order_by(StepLog.id.desc()).limit(half))
+                down = await session.execute(base.where(StepLog.id >= around).order_by(StepLog.id).limit(limit - half))
+                rows = list(reversed(list(up.scalars()))) + list(down.scalars())
+            elif before is not None:
+                result = await session.execute(base.where(StepLog.id < before).order_by(StepLog.id.desc()).limit(limit))
+                rows = list(reversed(list(result.scalars())))
+            else:
+                if after is not None:
+                    base = base.where(StepLog.id > after)
+                rows = list((await session.execute(base.order_by(StepLog.id).limit(limit))).scalars())
+            first, last = (rows[0].id, rows[-1].id) if rows else (None, None)
+            more_after = more_before = False
+            if rows:
+                check = self._log_query(execution_id, node_id, levels)
+                more_after = (await session.execute(check.where(StepLog.id > last).limit(1))).first() is not None
+                more_before = (await session.execute(check.where(StepLog.id < first).limit(1))).first() is not None
+        return {
+            "items": [_log_entry(r) for r in rows],
+            "total": total,
+            "has_more_after": more_after,
+            "has_more_before": more_before,
+        }
+
+    async def log_search(
+        self,
+        execution_id: str,
+        text: str,
+        node_id: str | None = None,
+        levels: Sequence[str] | None = None,
+        cap: int = 1000,
+    ) -> tuple[list[int], bool]:
+        """Line numbers whose message contains ``text`` (case-insensitive), in order; True when cut at ``cap``."""
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = (
+            self._log_query(execution_id, node_id, levels)
+            .with_only_columns(StepLog.id)
+            .where(func.lower(StepLog.message).like(f"%{escaped.lower()}%", escape="\\"))
+            .order_by(StepLog.id)
+            .limit(cap + 1)
+        )
+        async with self._session() as session:
+            lines = list((await session.execute(query)).scalars())
+        return lines[:cap], len(lines) > cap
+
+    async def log_summary(self, execution_id: str) -> list[dict[str, Any]]:
+        """Per step (``node_id`` None for run-level lines): line, warning and error counts."""
+        level = func.lower(StepLog.level)
+        query = (
+            select(
+                StepLog.node_id,
+                func.count(),
+                func.sum(case((level.in_(LOG_LEVEL_SPELLINGS["warning"]), 1), else_=0)),
+                func.sum(case((level.in_(LOG_LEVEL_SPELLINGS["error"]), 1), else_=0)),
+            )
+            .where(StepLog.execution_id == str(execution_id))
+            .group_by(StepLog.node_id)
+            .order_by(func.min(StepLog.id))
+        )
+        async with self._session() as session:
+            rows = (await session.execute(query)).all()
+        return [
+            {"node_id": node, "lines": int(n), "warnings": int(w or 0), "errors": int(e or 0)} for node, n, w, e in rows
+        ]
+
     async def metrics(self, execution_id: str, node_id: str | None = None) -> dict[str, dict[str, list[list[float]]]]:
         """``{node_id: {metric: [[step, value], ...]}}`` for one run."""
         query = select(StepMetric).where(StepMetric.execution_id == str(execution_id))
@@ -612,7 +763,9 @@ class RunStore:
                     record = {k: data[k] for k in JOB_RECORD_KEYS if k in data}
                     row = await session.get(JobRecord, job_id)
                     if row is None:
-                        row = JobRecord(job_id=job_id, created_at=_parse_time(data.get("created_at")) or datetime.now(UTC))
+                        row = JobRecord(
+                            job_id=job_id, created_at=_parse_time(data.get("created_at")) or datetime.now(UTC)
+                        )
                         session.add(row)
                     progress = data.get("progress")
                     row.project_id = str(data.get("project_id") or DEFAULT_PROJECT)[:64]

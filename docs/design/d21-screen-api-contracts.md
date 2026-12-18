@@ -52,7 +52,7 @@ the route, and record and filter `project_id` for every new store of user resour
   (`pause`, `resume`, `stop`). Implement re-run as a new action of that route, with `RerunRequest` as an optional body.
 - `GET /pipelines/templates` (and its `{id}` and `instantiate` routes) return a placeholder today and are not used by
   the UI (ISS-0059); the Templates screen replaces their shapes.
-- `GET /pipelines/executions/{id}/logs` accepts `node_id` but ignores it (ISS-0061); the Logs screen needs it.
+- `GET /pipelines/executions/{id}/logs` ignored `node_id` (ISS-0061, fixed).
 - LM checkpoints are deleted after a completed run (`core/lm/trainer.py`), so the Checkpoints screen needs a
   retention setting first.
 
@@ -969,7 +969,8 @@ Per-step structured log viewer for a run with level filter, search with match na
 | `GET /pipelines/executions/{execution_id}` | Step list with status ('Running · epoch 14 of 20') — new RunDetail, see Runs. |
 | `WS /ws/{client_id}` | Follow mode: subscribe to the execution; log events must carry a LogEntry (line, level, node_id) — see backend_notes of log-entries. |
 
-**New (planned)**
+**New (implemented)**: served by `api/routes/pipeline.py` from the run store (`step_logs`); models in `api/run_logs.py`.
+Line numbers are the stored row ids (increasing, not contiguous); cursors are `a<line>` / `b<line>`.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

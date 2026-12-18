@@ -1092,9 +1092,14 @@ class PipelineOrchestrator:
     async def get_execution_logs(
         self, execution_id: UUID, node_id: str = "*"
     ) -> list[str] | None:
+        step = None if node_id in ("*", "", None) else node_id
+        if step is not None and self.run_store is not None:  # stored lines keep their step (ISS-0061)
+            return await self.run_store.logs(str(execution_id), step) or None
         logs = await self.state_manager.get_logs(execution_id)
         if not logs and self.run_store is not None:  # after a restart, or once the Redis copy expired
             logs = await self.run_store.logs(str(execution_id)) or None
+        if logs and step is not None:  # live lines read "<time> - [level] [node] message"
+            logs = [line for line in logs if f"] [{step}] " in str(line)]
         return logs
 
     async def get_execution_metrics(self, execution_id: UUID, node_id: str | None = None) -> dict[str, Any]:
