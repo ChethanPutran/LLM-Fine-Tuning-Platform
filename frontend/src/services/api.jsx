@@ -55,7 +55,7 @@ class APIService {
     } catch (error) {
       // A planned endpoint (501): answer with its contract example, marked as preview data (d21).
       if (isPlannedResponse(error)) return contractExample(this.client, options.method, endpoint);
-      console.error(`API Error (${endpoint}):`, error.response?.data || error.message);
+      console.error('API Error (%s):', endpoint, error.response?.data || error.message);
       const payload = error.response?.data || error;
       if (payload && typeof payload === 'object' && error.response) {
         // Non-enumerable, so it does not show up where the error body is printed.
