@@ -21,6 +21,11 @@ Slice 2 (d17 §9): a bearer token is one of
 Authentication is on when ``API_TOKENS`` or ``OIDC_ISSUER`` is set. Each request then needs the role for its action:
 reads need ``viewer``; creating, editing and running need ``developer``; deployments need ``maintainer``; settings and
 other people's users and tokens need ``admin``. The principal is left in ``request.state.principal``.
+
+Requests act in one project (ISS-0045), named by the ``X-Project-Id`` header (``default`` when absent). The role
+checked is the caller's role in that project (``IdentityStore.project_role``), and the project is left in
+``request.state.project_id`` for the routes that list or open runs, graphs and datasets. ``/auth`` and ``/projects``
+are not project-scoped: they check the platform role.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from starlette.responses import JSONResponse
 from backend.core import oidc
 from backend.core.config import settings
 from backend.core.identity import ANONYMOUS, ENV_ADMIN, Action, Principal, get_identity_store
+from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +66,8 @@ READ_ONLY_POSTS = (
     "/tokenization/decode",
 )
 JWT_DOTS = 2  # header.payload.signature
+PROJECT_HEADER = b"x-project-id"
+UNSCOPED_PREFIXES = ("/auth/", "/projects")  # check the platform role; the routes handle projects themselves
 OIDC_CACHE_SECONDS = 60
 OIDC_CACHE_SIZE = 1000
 
@@ -188,12 +196,25 @@ def current_principal(request: Request) -> Principal:
     return principal or ANONYMOUS
 
 
+def current_project(request: Request) -> str:
+    """Route dependency: the project the request acts in (``default`` outside the API prefix)."""
+    project_id: str | None = getattr(request.state, "project_id", None)
+    return project_id or DEFAULT_PROJECT
+
+
 def require(principal: Principal, action: Action) -> None:
     if not principal.can(action):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Your role ({principal.role}) does not allow this ({action})",
         )
+
+
+def _header(headers: list[tuple[bytes, bytes]], wanted: bytes) -> str | None:
+    for name, value in headers:
+        if name.lower() == wanted:
+            return value.decode("latin-1").strip() or None
+    return None
 
 
 def _bearer(headers: list[tuple[bytes, bytes]]) -> str | None:
@@ -224,7 +245,23 @@ class TokenAuthMiddleware:
             )
             await response(scope, receive, send)
             return
-        action = action_for(scope.get("method", "GET"), scope["path"][len(self.prefix) :])
+        path = scope["path"][len(self.prefix) :]
+        project_id = _header(scope.get("headers", []), PROJECT_HEADER) or DEFAULT_PROJECT
+        if not path.startswith(UNSCOPED_PREFIXES):
+            try:
+                role = await get_identity_store().project_role(principal, project_id)
+            except SQLAlchemyError as exc:
+                logger.error("Identity store unavailable, refusing the request: %s", exc)
+                role = None
+            if role is None:
+                response = JSONResponse(
+                    {"detail": f"Project {project_id!r} does not exist or you are not a member"},
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+                await response(scope, receive, send)
+                return
+            principal = principal.acting_as(role)
+        action = action_for(scope.get("method", "GET"), path)
         if not principal.can(action):
             response = JSONResponse(
                 {"detail": f"Your role ({principal.role}) does not allow this ({action})"},
@@ -232,7 +269,8 @@ class TokenAuthMiddleware:
             )
             await response(scope, receive, send)
             return
-        scope.setdefault("state", {})["principal"] = principal
+        state = scope.setdefault("state", {})
+        state["principal"], state["project_id"] = principal, project_id
         await self.app(scope, receive, send)
 
     def _protected(self, scope: Scope) -> bool:

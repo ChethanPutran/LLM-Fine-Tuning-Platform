@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from uuid import UUID
 import logging
 
-from backend.core.auth import current_principal, require
+from backend.core.auth import current_principal, current_project, require
 from backend.dependencies.controller import get_pipeline_controller
 from backend.controllers.pipeline_controller import PipelineController
 from backend.api.models import (ExecutePipelineRequest, CreatePipelineJobRequest, LogsResponse, RequestBase, TemplateListResponse, ValidationResponse)
@@ -17,7 +17,19 @@ from backend.api.models import ExecutionStatusResponse, JobCreationResponse, Job
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/pipelines", tags=["pipelines"])
+async def _execution_in_project(http_request: HttpRequest) -> None:
+    """Routes that name a run answer 404 for a run of another project (ISS-0045), as for an unknown one."""
+    execution_id = http_request.path_params.get("execution_id")
+    if not execution_id:
+        return
+    from backend.dependencies.controller import get_orchestrator
+
+    project_id = await get_orchestrator().execution_project(execution_id)
+    if project_id is not None and project_id != current_project(http_request):
+        raise HTTPException(status_code=404, detail=f"Execution {execution_id} not found")
+
+
+router = APIRouter(prefix="/pipelines", tags=["pipelines"], dependencies=[Depends(_execution_in_project)])
 
 
 DEPLOYING_STAGES = ("deployment", "model_deployment")
@@ -28,6 +40,25 @@ def _require_deploy_role_for_deployments(pipeline_json: dict[str, Any] | None, h
     nodes = (pipeline_json or {}).get("nodes") or []
     if any(isinstance(n, dict) and n.get("type") in DEPLOYING_STAGES for n in nodes):
         require(current_principal(http_request), "deploy")
+
+
+async def _require_graphs_in_project(pipeline_json: dict[str, Any] | None, http_request: HttpRequest) -> None:
+    """Steps may only use Model Studio graphs of the run's own project (ISS-0045)."""
+    from backend.api.routes.model_studio import get_model_studio_controller
+    from backend.core.model_studio.store import GraphNotFoundError
+
+    project_id = current_project(http_request)
+    for node in (pipeline_json or {}).get("nodes") or []:
+        config = node.get("config") if isinstance(node, dict) else None
+        graph_id = config.get("model_graph") if isinstance(config, dict) else None
+        if not isinstance(graph_id, str) or not graph_id.startswith("mg_"):
+            continue
+        try:
+            graph_project = await get_model_studio_controller().graph_project(graph_id)
+        except GraphNotFoundError:
+            continue  # the step reports the unknown graph when it runs
+        if graph_project != project_id:
+            raise HTTPException(status_code=400, detail=f"Model graph '{graph_id}' is not in this project")
 
 
 @router.post("/execute", response_model=ExecutionStatusResponse)
@@ -42,6 +73,7 @@ async def execute_pipeline(
     This endpoint creates and executes a pipeline in one step.
     """
     _require_deploy_role_for_deployments(request.config.pipeline_json, http_request)
+    await _require_graphs_in_project(request.config.pipeline_json, http_request)
     try:
         result = await controller.execute_pipeline(
             user_id=request.user_id,
@@ -49,7 +81,8 @@ async def execute_pipeline(
         ) if not request.config.pipeline_json else await controller.execute_pipeline_definition(
             pipeline_json=request.config.pipeline_json,
             user_id=request.user_id,
-            priority=request.priority
+            priority=request.priority,
+            project_id=current_project(http_request),
         )
         return ExecutionStatusResponse(**result)
         
@@ -210,11 +243,15 @@ async def cancel_execution(
 
 @router.get("/executions")
 async def list_executions(
+    http_request: HttpRequest,
     limit: int = Query(20, ge=1, le=200),
     controller: PipelineController = Depends(get_pipeline_controller),
 ) -> Dict[str, Any]:
-    """Recent pipeline executions, newest first (for the Execution Logs tab)."""
-    return {"executions": await controller.orchestrator.list_executions_with_history(limit=limit)}
+    """Recent pipeline executions of the current project, newest first (for the Execution Logs tab)."""
+    executions = await controller.orchestrator.list_executions_with_history(
+        limit=limit, project_id=current_project(http_request)
+    )
+    return {"executions": executions}
 
 
 @router.get("/executions/{execution_id}/logs", response_model=LogsResponse)
@@ -250,14 +287,15 @@ async def get_execution_metrics(
 
 @router.get("/artifacts")
 async def list_run_artifacts(
+    http_request: HttpRequest,
     kind: str | None = Query(
         None, description="model_path | output_path | report_path | endpoint | checkpoint | model_graph"
     ),
     limit: int = Query(100, ge=1, le=1000),
     controller: PipelineController = Depends(get_pipeline_controller),
 ) -> dict[str, Any]:
-    """Outputs of stored runs with the step that produced them, newest first (ISS-0004)."""
-    return {"artifacts": await controller.orchestrator.list_artifacts(kind, limit)}
+    """Outputs of the current project's stored runs with the step that produced them, newest first (ISS-0004)."""
+    return {"artifacts": await controller.orchestrator.list_artifacts(kind, limit, current_project(http_request))}
 
 
 @router.get("/statistics", response_model=StatisticsResponse)

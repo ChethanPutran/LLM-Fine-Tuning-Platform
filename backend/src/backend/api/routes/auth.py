@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 
 from backend.core import auth, oidc
 from backend.core.identity import (
-    ENV_ADMIN_SUBJECT,
     MAX_TOKEN_DAYS,
     ROLE_DESCRIPTIONS,
     ROLES,
@@ -48,13 +47,7 @@ def _bad_request(exc: IdentityError) -> HTTPException:
 
 
 async def _own_user_id(principal: Principal) -> str:
-    """The user record behind the caller. The bootstrap admin (API_TOKENS) and the anonymous user get one on demand."""
-    if principal.user_id:
-        return principal.user_id
-    store = get_identity_store()
-    subject = ENV_ADMIN_SUBJECT if principal.via in ("env-token", "anonymous") else principal.subject
-    user = await store.user_by_subject(subject) or await store.upsert_user(subject, "admin", "admin")
-    return str(user["id"])
+    return await get_identity_store().user_id_for(principal)
 
 
 @router.get("/config")

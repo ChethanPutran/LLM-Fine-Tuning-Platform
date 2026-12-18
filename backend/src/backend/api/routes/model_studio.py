@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.controllers.model_studio_controller import ModelStudioController
+from backend.core.auth import current_project
 from backend.core.model_studio.codegen import CodegenError
 from backend.core.model_studio.config import GraphTarget
 from backend.core.model_studio.mgir import ModelPackage
@@ -17,13 +18,27 @@ from backend.core.model_studio.store import GraphNotFoundError
 logger = logging.getLogger(__name__)
 
 studio_router = APIRouter(prefix="/model-studio", tags=["model-studio"])
-graphs_router = APIRouter(prefix="/model-graphs", tags=["model-studio"])
-
 _controller = ModelStudioController()
 
 
 def get_model_studio_controller() -> ModelStudioController:
     return _controller
+
+
+async def _graph_in_project(request: Request) -> None:
+    """Routes that name a graph answer 404 for a graph of another project (ISS-0045), as for an unknown one."""
+    graph_id = request.path_params.get("graph_id")
+    if not graph_id:
+        return
+    try:
+        project_id = await _controller.graph_project(graph_id)
+    except GraphNotFoundError:
+        return  # the route reports the unknown graph
+    if project_id != current_project(request):
+        raise HTTPException(status_code=404, detail=f"Model graph '{graph_id}' not found")
+
+
+graphs_router = APIRouter(prefix="/model-graphs", tags=["model-studio"], dependencies=[Depends(_graph_in_project)])
 
 
 class PackageRequest(BaseModel):
@@ -80,16 +95,20 @@ async def generate_code(
 
 @graphs_router.get("")
 async def list_graphs(
+    request: Request,
     controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> list[dict[str, Any]]:
-    return await controller.list_graphs()
+    """The current project's graphs (``X-Project-Id``)."""
+    return await controller.list_graphs(current_project(request))
 
 
 @graphs_router.post("", status_code=201)
 async def create_graph(
-    request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+    request: PackageRequest,
+    http_request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> dict[str, Any]:
-    return await controller.create_graph(request.package)
+    return await controller.create_graph(request.package, current_project(http_request))
 
 
 @graphs_router.get("/{graph_id}")

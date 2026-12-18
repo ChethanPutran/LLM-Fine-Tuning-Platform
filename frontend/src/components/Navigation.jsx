@@ -24,6 +24,7 @@ import {
   VpnKey as AccessIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
+import ProjectSwitcher from './ProjectSwitcher';
 
 const drawerWidth = 240;
 
@@ -61,6 +62,7 @@ const Navigation = ({ children }) => {
         </Typography>
       </Toolbar>
       <Divider />
+      <ProjectSwitcher />
       <List>
         {menuItems.map((item) => {
           const active = isActive(item.path);

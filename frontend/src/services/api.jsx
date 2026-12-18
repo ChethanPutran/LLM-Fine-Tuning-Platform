@@ -1,6 +1,7 @@
 // src/services/api.js
 import axios from 'axios';
 import { getToken, signalAuthRequired } from './auth.js';
+import { getProjectId } from './project.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -15,6 +16,7 @@ class APIService {
     this.client.interceptors.request.use((config) => {
       const token = getToken();
       if (token) config.headers.Authorization = `Bearer ${token}`;
+      config.headers['X-Project-Id'] = getProjectId();
       return config;
     });
     this.client.interceptors.response.use(
@@ -906,6 +908,30 @@ class APIService {
   }
   updateUser(userId, body) {
     return this.request(`/auth/users/${encodeURIComponent(userId)}`, { method: 'PATCH', data: body });
+  }
+
+  // Projects (ISS-0045): runs, graphs and datasets belong to the project sent as X-Project-Id
+  listProjects() {
+    return this.request('/projects');
+  }
+  createProject(body) {
+    return this.request('/projects', { method: 'POST', data: body });
+  }
+  listProjectMembers(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/members`);
+  }
+  listProjectCandidates(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/candidates`);
+  }
+  setProjectMember(projectId, userId, role) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'PUT', data: { role },
+    });
+  }
+  removeProjectMember(projectId, userId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    });
   }
 }
 

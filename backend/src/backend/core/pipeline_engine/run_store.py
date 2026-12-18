@@ -27,6 +27,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from backend.core.projects import DEFAULT_PROJECT
+
 logger = logging.getLogger(__name__)
 
 UNFINISHED = ("created", "running", "paused", "pending")
@@ -53,6 +55,7 @@ class PipelineRun(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    project_id: Mapped[str] = mapped_column(String(64), default=DEFAULT_PROJECT, index=True)
 
     __table_args__ = (Index("ix_pipeline_runs_started_at", "started_at"),)
 
@@ -193,6 +196,7 @@ class RunStore:
                 row.started_at = _parse_time(data.get("started_at"))
                 row.ended_at = _parse_time(data.get("ended_at"))
                 row.error = data.get("error")
+                row.project_id = str(data.get("project_id") or DEFAULT_PROJECT)[:64]
                 row.snapshot = data
                 row.updated_at = datetime.now(UTC)
                 await self._save_steps(session, execution_id, data.get("steps") or [])
@@ -280,7 +284,9 @@ class RunStore:
                 out.setdefault(r.node_id, {}).setdefault(r.name, []).append([r.step, r.value])
         return out
 
-    async def artifacts(self, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    async def artifacts(
+        self, kind: str | None = None, limit: int = 100, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
         """Outputs of stored runs, newest first, with the step that made them."""
         query = (
             select(RunArtifact, PipelineStep, PipelineRun)
@@ -292,6 +298,8 @@ class RunStore:
         )
         if kind:
             query = query.where(RunArtifact.kind == kind)
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
         query = query.order_by(PipelineRun.started_at.desc(), RunArtifact.id).limit(limit)
         async with self._session() as session:
             return [
@@ -309,14 +317,19 @@ class RunStore:
                 for art, step, run in (await session.execute(query)).all()
             ]
 
-    async def list(self, limit: int = 20, exclude: set[str] | None = None) -> list[dict[str, Any]]:
-        """Stored snapshots, newest first, skipping ``exclude`` (runs the caller already has in memory)."""
+    async def list(
+        self, limit: int = 20, exclude: set[str] | None = None, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Stored snapshots, newest first, skipping ``exclude`` (runs the caller already has in memory).
+
+        ``project_id`` keeps one project's runs; None keeps all."""
         exclude = exclude or set()
+        query = select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(limit + len(exclude))
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
         try:
             async with self._session() as session:
-                rows = await session.execute(
-                    select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(limit + len(exclude))
-                )
+                rows = await session.execute(query)
                 runs = []
                 for row in rows.scalars():
                     if row.execution_id in exclude:
@@ -328,6 +341,7 @@ class RunStore:
                             "ended_at": _iso(row.ended_at),
                             "control": None,
                             "stored": True,
+                            "project_id": row.project_id,
                         }
                     )
                 return runs[:limit]
@@ -338,7 +352,9 @@ class RunStore:
     async def get(self, execution_id: str) -> dict[str, Any] | None:
         async with self._session() as session:
             row = await session.get(PipelineRun, execution_id)
-            return {**row.snapshot, "status": row.status, "stored": True} if row else None
+            if row is None:
+                return None
+            return {**row.snapshot, "status": row.status, "stored": True, "project_id": row.project_id}
 
     async def delete(self, execution_id: str) -> bool:
         async with self._session() as session, session.begin():

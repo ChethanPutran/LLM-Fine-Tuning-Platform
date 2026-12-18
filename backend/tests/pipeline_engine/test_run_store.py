@@ -56,7 +56,7 @@ async def test_orchestrator_merges_memory_and_history(tmp_path: Path, monkeypatc
     orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
     orchestrator.run_store = store
     live = _run("live", "running", "2026-12-18T10:00:00+00:00", completed_nodes=["n1"])
-    monkeypatch.setattr(orchestrator, "list_executions", lambda limit=20: [live])
+    monkeypatch.setattr(orchestrator, "list_executions", lambda limit=20, project_id=None: [live])
     runs = await orchestrator.list_executions_with_history(10)
     assert [r["execution_id"] for r in runs] == ["live", "old"]
     assert runs[0] is live and runs[1]["stored"] is True

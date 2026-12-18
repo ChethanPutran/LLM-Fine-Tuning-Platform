@@ -229,7 +229,8 @@ var/                            runtime output (git-ignored), see Configuration
 
 - Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/auth.py`, `core/identity.py`, `core/oidc.py`). With it on, every
   route needs a role: `auth.action_for` maps method and path to an action, and a new route that writes, deploys or
-  changes settings must fall under the right prefix or call `auth.require`. Without auth the platform is for local,
+  changes settings must fall under the right prefix or call `auth.require`. Requests act in the project named by
+  `X-Project-Id` (`auth.current_project`); a new store of user resources records `project_id` and filters by it. Without auth the platform is for local,
   trusted use. Do not expose port 8000.
 - Scrapers go through `PoliteHttpClient`, which refuses non-public addresses (ISS-0023). Keep new HTTP fetching on it.
 - Quantized models are int8 state dicts loaded with `weights_only=True`; never add a `weights_only=False` load (ISS-0003).

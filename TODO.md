@@ -65,7 +65,8 @@ Rules:
 - [x] Artifact, step-log and metrics tables with Alembic migrations (ISS-0004, d16). Branch `feat/run-store-tables`.
 - [x] Opt-in API tokens, UI token prompt (ISS-0001 slice 1). Branch `feat/platform-foundations`.
 - [x] OIDC sign-in, users and platform roles; token management in the UI (ISS-0001 slice 2). Branch `feat/auth-roles`.
-- [ ] Per-project roles once projects exist (ISS-0045).
+- [x] Projects and per-project roles (ISS-0045). Branch `feat/projects`.
+- [ ] Close the remaining project-scoping gaps: WebSockets, literal input paths, legacy job routes (ISS-0046).
 - [x] Object storage behind an artifact store interface (S3 API; SeaweedFS in Compose). Branch `feat/artifact-store`.
 - [x] Decide on the legacy packages (ISS-0007, ISS-0008): unreachable modules and Spark removed.
 
