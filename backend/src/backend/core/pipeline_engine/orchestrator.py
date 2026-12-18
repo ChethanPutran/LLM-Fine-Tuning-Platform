@@ -665,6 +665,8 @@ class PipelineOrchestrator:
             "name": node.name,
             "type": node.type.value,
             "status": status,
+            "started_at": node.start_time.isoformat() if node.start_time else None,
+            "ended_at": node.end_time.isoformat() if node.end_time else None,
             "job_id": str(job.job_id) if job is not None else None,
             "progress": progress,
             "error": node.error,

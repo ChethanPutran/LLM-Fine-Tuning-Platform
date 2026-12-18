@@ -109,8 +109,10 @@ Rules:
 - [x] UI redesign phase 2a: shared UI components (`components/ui`: StatusDot, ToolbarActions, StatTile, Panel, one status
   tone map), a project Overview page as the project home, the old dashboard header / stats cards / tab strip removed,
   Artifacts name overflow fixed. Branch `feat/ui-shared-components`.
-- [ ] UI redesign phase 2b: Projects home (templates, recent list), Runs (live loss chart, step timeline), Datasets (list
-  + preview), Settings as a preferences window.
+- [x] UI redesign phase 2b (Runs): step timeline on the run detail; steps report `started_at` / `ended_at`. Branch
+  `feat/runs-step-timeline`. (Training curves per step were already there: `TrainingCharts`.)
+- [ ] UI redesign phase 2c: Projects home (templates, recent list), Datasets (list + preview), Settings as a preferences
+  window.
 - [ ] UI redesign phase 3: Pipeline Canvas and Model Studio in the new layout (actions in the toolbar, inspector panel).
 - [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
   report, lineage, compute, batch inference, export).

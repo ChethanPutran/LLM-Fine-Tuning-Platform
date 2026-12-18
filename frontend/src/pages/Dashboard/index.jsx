@@ -313,7 +313,7 @@ const Dashboard = () => {
         <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
       </ToolbarActions>
 
-      <TabPanel value={currentTab} index={0}>
+      <TabPanel value={currentTab} index={0} pt={0}>
         <PipelineStatsBar pipeline={pipeline} theme={theme} />
         <SectionBoundary name="Pipeline builder" onReset={() => setPipeline([])} resetLabel="Clear pipeline">
         <BuilderTab
@@ -330,7 +330,7 @@ const Dashboard = () => {
         </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={1}>
+      <TabPanel value={currentTab} index={1} pt={0}>
         <SectionBoundary name="Pipeline runs">
           <PipelineRunsTab
             runs={runs.runs}
@@ -345,7 +345,7 @@ const Dashboard = () => {
         </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={2}>
+      <TabPanel value={currentTab} index={2} pt={0}>
         <SectionBoundary name="History">
         <HistoryTab
           pipelineHistory={pipelineHistory}
@@ -361,7 +361,7 @@ const Dashboard = () => {
         </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={3}>
+      <TabPanel value={currentTab} index={3} pt={0}>
         <SectionBoundary name="Active jobs">
         <ActiveJobsTab
           activeJobs={jobs.activeJobs}
@@ -373,13 +373,13 @@ const Dashboard = () => {
         </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={4}>
+      <TabPanel value={currentTab} index={4} pt={0}>
         <SectionBoundary name="Execution logs">
           <ExecutionLogsTab executionId={execution.executionId} />
         </SectionBoundary>
       </TabPanel>
 
-      <TabPanel value={currentTab} index={5}>
+      <TabPanel value={currentTab} index={5} pt={0}>
         <SectionBoundary name="Artifacts">
           <ArtifactsTab />
         </SectionBoundary>
