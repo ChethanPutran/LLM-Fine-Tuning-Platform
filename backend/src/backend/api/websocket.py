@@ -1,13 +1,15 @@
 # app/api/websocket.py
+"""WebSocket connection manager and the /ws endpoints for live execution and job updates."""
 
-from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends
+import json
+import logging
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from backend.core.auth import require_websocket_token, websocket_subprotocol
 from backend.core.projects import DEFAULT_PROJECT
-from typing import Dict, Set, Any, Optional
-import json
-import logging
-from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +29,12 @@ def _socket_can(websocket: WebSocket, action: str) -> bool:
 class ConnectionManager:
     """WebSocket connection manager for real-time updates"""
     
-    def __init__(self):
-        self.active_connections: Dict[str, Set[WebSocket]] = {}
-        self.execution_subscribers: Dict[str, Set[WebSocket]] = {}
-        self.job_subscribers: Dict[str, Set[WebSocket]] = {}
+    def __init__(self) -> None:
+        self.active_connections: dict[str, set[WebSocket]] = {}
+        self.execution_subscribers: dict[str, set[WebSocket]] = {}
+        self.job_subscribers: dict[str, set[WebSocket]] = {}
     
-    async def connect(self, websocket: WebSocket, client_id: str):
+    async def connect(self, websocket: WebSocket, client_id: str) -> None:
         """Connect a client"""
         await websocket.accept(subprotocol=websocket_subprotocol(websocket))
         if client_id not in self.active_connections:
@@ -40,7 +42,7 @@ class ConnectionManager:
         self.active_connections[client_id].add(websocket)
         logger.info(f"Client {client_id} connected")
     
-    def disconnect(self, websocket: WebSocket, client_id: str):
+    def disconnect(self, websocket: WebSocket, client_id: str) -> None:
         """Disconnect a client"""
         if client_id in self.active_connections:
             self.active_connections[client_id].discard(websocket)
@@ -62,7 +64,7 @@ class ConnectionManager:
         logger.debug(f"WebSocket subscribed to execution {execution_id}")
         return True
     
-    async def unsubscribe_from_execution(self, websocket: WebSocket, execution_id: str):
+    async def unsubscribe_from_execution(self, websocket: WebSocket, execution_id: str) -> None:
         """Unsubscribe from execution updates"""
         if execution_id in self.execution_subscribers:
             self.execution_subscribers[execution_id].discard(websocket)
@@ -84,7 +86,7 @@ class ConnectionManager:
         logger.debug(f"WebSocket subscribed to job {job_id}")
         return True
     
-    async def unsubscribe_from_job(self, websocket: WebSocket, job_id: str):
+    async def unsubscribe_from_job(self, websocket: WebSocket, job_id: str) -> None:
         """Unsubscribe from job updates"""
         if job_id in self.job_subscribers:
             self.job_subscribers[job_id].discard(websocket)
@@ -92,7 +94,7 @@ class ConnectionManager:
                 del self.job_subscribers[job_id]
             logger.debug(f"WebSocket unsubscribed from job {job_id}")
     
-    async def broadcast_execution_update(self, execution_id: str, data: Dict[str, Any]):
+    async def broadcast_execution_update(self, execution_id: str, data: dict[str, Any]) -> None:
         """Broadcast execution update to subscribers"""
         if execution_id in self.execution_subscribers:
             message = json.dumps({
@@ -112,7 +114,7 @@ class ConnectionManager:
             for ws in disconnected:
                 await self.unsubscribe_from_execution(ws, execution_id)
     
-    async def broadcast_job_update(self, job_id: str, data: Dict[str, Any]):
+    async def broadcast_job_update(self, job_id: str, data: dict[str, Any]) -> None:
         """Broadcast job update to subscribers"""
         if job_id in self.job_subscribers:
             message = json.dumps({
@@ -132,7 +134,7 @@ class ConnectionManager:
             for ws in disconnected:
                 await self.unsubscribe_from_job(ws, job_id)
     
-    async def broadcast_to_client(self, client_id: str, data: Dict[str, Any]):
+    async def broadcast_to_client(self, client_id: str, data: dict[str, Any]) -> None:
         """Broadcast to all connections of a client"""
         if client_id in self.active_connections:
             message = json.dumps(data)
@@ -148,22 +150,22 @@ class ConnectionManager:
             for ws in disconnected:
                 self.disconnect(ws, client_id)
     
-    async def send_personal_message(self, message: str, websocket: WebSocket):
+    async def send_personal_message(self, message: str, websocket: WebSocket) -> None:
         """Send a personal message to a specific websocket"""
         try:
             await websocket.send_text(message)
         except Exception as e:
             logger.error(f"Failed to send personal message: {e}")
     
-    async def notify_job_update(self, job_id: str, data: Dict[str, Any]):
+    async def notify_job_update(self, job_id: str, data: dict[str, Any]) -> None:
         """Notify all subscribers about job update"""
         await self.broadcast_job_update(job_id, data)
     
-    async def notify_execution_update(self, execution_id: str, data: Dict[str, Any]):
+    async def notify_execution_update(self, execution_id: str, data: dict[str, Any]) -> None:
         """Notify all subscribers about execution update"""
         await self.broadcast_execution_update(execution_id, data)
 
-    async def broadcast_to_all_clients(self, data: Dict[str, Any]):
+    async def broadcast_to_all_clients(self, data: dict[str, Any]) -> None:
         """Broadcast a message to all connected clients of the project it concerns (all, if it names none)."""
         from backend.dependencies.controller import get_orchestrator
 
@@ -189,7 +191,7 @@ manager = ConnectionManager()
 
 
 @router.websocket("/executions/{execution_id}")
-async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
+async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str) -> None:
     """
     WebSocket endpoint for real-time execution updates
     """
@@ -241,7 +243,7 @@ async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
                         logger.error(f"Failed to cancel execution: {e}")
                         await websocket.send_text(json.dumps({
                             "type": "error",
-                            "message": f"Failed to cancel execution: {str(e)}"
+                            "message": f"Failed to cancel execution: {e!s}"
                         }))
                 
                 elif message_type == "status":
@@ -259,7 +261,7 @@ async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
                         logger.error(f"Failed to get status: {e}")
                         await websocket.send_text(json.dumps({
                             "type": "error",
-                            "message": f"Failed to get status: {str(e)}"
+                            "message": f"Failed to get status: {e!s}"
                         }))
                         
             except json.JSONDecodeError:
@@ -276,7 +278,7 @@ async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
 
 
 @router.websocket("/jobs/{job_id}")
-async def websocket_job_endpoint(websocket: WebSocket, job_id: str):
+async def websocket_job_endpoint(websocket: WebSocket, job_id: str) -> None:
     """
     WebSocket endpoint for real-time job updates
     """
@@ -329,7 +331,7 @@ async def websocket_job_endpoint(websocket: WebSocket, job_id: str):
                         logger.error(f"Failed to cancel job: {e}")
                         await websocket.send_text(json.dumps({
                             "type": "error",
-                            "message": f"Failed to cancel job: {str(e)}"
+                            "message": f"Failed to cancel job: {e!s}"
                         }))
                 
                 elif message_type == "status":
@@ -359,7 +361,7 @@ async def websocket_job_endpoint(websocket: WebSocket, job_id: str):
                         logger.error(f"Failed to get job status: {e}")
                         await websocket.send_text(json.dumps({
                             "type": "error",
-                            "message": f"Failed to get job status: {str(e)}"
+                            "message": f"Failed to get job status: {e!s}"
                         }))
                         
             except json.JSONDecodeError:
@@ -376,7 +378,7 @@ async def websocket_job_endpoint(websocket: WebSocket, job_id: str):
 
 
 @router.websocket("/client/{client_id}")
-async def websocket_client_endpoint(websocket: WebSocket, client_id: str):
+async def websocket_client_endpoint(websocket: WebSocket, client_id: str) -> None:
     """
     WebSocket endpoint for client-specific updates
     """

@@ -1,16 +1,18 @@
 # app/api/routes/preprocessing.py
+"""Preprocessing routes: create, run and inspect preprocessing jobs and uploads."""
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
-from typing import Optional, Dict, Any
 import json
 import logging
+from typing import Any
 
-from backend.common.job_models import PreprocessingConfig
-from backend.dependencies.controller import get_preprocessing_controller
-from backend.controllers.preprocessing_controller import PreprocessingController
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+
 from backend.api.models import StartPreprocessingRequest
 from backend.api.routes.datasets import get_dataset_controller
+from backend.controllers.preprocessing_controller import PreprocessingController
 from backend.core.datasets.store import DatasetError, DatasetTooLargeError
+from backend.core.preprocessing.config import PreprocessingConfig
+from backend.dependencies.controller import get_preprocessing_controller
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +20,11 @@ router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
 
 
 
-@router.post("/add", response_model=Dict[str, Any])
+@router.post("/add", response_model=dict[str, Any])
 async def create_preprocessing_job(
     request: StartPreprocessingRequest,
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Create a preprocessing job"""
     try:
         # Create the job
@@ -35,17 +37,17 @@ async def create_preprocessing_job(
         return result
         
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to create preprocessing job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/execute/{job_id}", response_model=Dict[str, Any])
+@router.post("/execute/{job_id}", response_model=dict[str, Any])
 async def execute_preprocessing_job(
     job_id: str,
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Execute an existing preprocessing job"""
     try:
         result = await controller.execute_job(job_id)
@@ -59,16 +61,16 @@ async def execute_preprocessing_job(
         raise
     except Exception as e:
         logger.error(f"Failed to execute preprocessing job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/upload", response_model=Dict[str, Any])
+@router.post("/upload", response_model=dict[str, Any])
 async def upload_and_preprocess(
     file: UploadFile = File(...),
     config: str = Form(...),
     auto_execute: bool = Form(True),
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Upload a file and start preprocessing"""
     try:
         # Parse config
@@ -97,21 +99,21 @@ async def upload_and_preprocess(
         return result
         
     except json.JSONDecodeError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid JSON config: {e}")
+        raise HTTPException(status_code=400, detail=f"Invalid JSON config: {e}") from e
     except DatasetTooLargeError as e:
         raise HTTPException(status_code=413, detail=str(e)) from e
     except DatasetError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to upload and preprocess: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/status/{job_id}", response_model=Dict[str, Any])
+@router.get("/status/{job_id}", response_model=dict[str, Any])
 async def get_preprocessing_status(
     job_id: str,
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Get preprocessing job status"""
     status = await controller.get_job_status(job_id)
     if not status:
@@ -119,14 +121,14 @@ async def get_preprocessing_status(
     return status
 
 
-@router.get("/jobs", response_model=Dict[str, Any])
+@router.get("/jobs", response_model=dict[str, Any])
 async def list_preprocessing_jobs(
-    status: Optional[str] = Query(None, description="Filter by job status"),
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    status: str | None = Query(None, description="Filter by job status"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     limit: int = Query(50, ge=1, le=100, description="Number of jobs to return"),
     offset: int = Query(0, ge=0, description="Number of jobs to skip"),
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """List all preprocessing jobs with pagination and filters"""
     result = await controller.list_jobs(
         status=status,
@@ -137,11 +139,11 @@ async def list_preprocessing_jobs(
     return result
 
 
-@router.delete("/jobs/{job_id}", response_model=Dict[str, Any])
+@router.delete("/jobs/{job_id}", response_model=dict[str, Any])
 async def cancel_preprocessing_job(
     job_id: str,
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Cancel a preprocessing job"""
     cancelled = await controller.cancel_job(job_id)
     if cancelled:
@@ -149,25 +151,25 @@ async def cancel_preprocessing_job(
     raise HTTPException(status_code=400, detail="Job cannot be cancelled or not found")
 
 
-@router.get("/statistics", response_model=Dict[str, Any])
+@router.get("/statistics", response_model=dict[str, Any])
 async def get_preprocessing_statistics(
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Get preprocessing statistics"""
     try:
         stats = await controller.get_statistics(user_id=user_id)
         return stats
     except Exception as e:
         logger.error(f"Failed to get preprocessing statistics: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/metrics/{job_id}", response_model=Dict[str, Any])
+@router.get("/metrics/{job_id}", response_model=dict[str, Any])
 async def get_preprocessing_metrics(
     job_id: str,
     controller: PreprocessingController = Depends(get_preprocessing_controller)
-):
+) -> dict[str, Any]:
     """Get detailed preprocessing metrics"""
     status = await controller.get_job_status(job_id)
     if not status:
@@ -176,11 +178,12 @@ async def get_preprocessing_metrics(
     if status.get("status") != "completed":
         raise HTTPException(status_code=400, detail="Job not completed yet")
     
-    return status.get("metrics", {})
+    metrics: dict[str, Any] = status.get("metrics", {})
+    return metrics
 
 
-@router.get("/supported-formats", response_model=Dict[str, Any])
-async def get_supported_formats():
+@router.get("/supported-formats", response_model=dict[str, Any])
+async def get_supported_formats() -> dict[str, Any]:
     """Get supported input/output formats"""
     return {
         "input_formats": ["csv", "json", "parquet", "txt", "html", "pdf", "docx"],

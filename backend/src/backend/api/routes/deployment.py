@@ -1,15 +1,22 @@
 # app/api/routes/deployment.py
+"""Deployment routes: deployment jobs, running model servers, targets and frameworks."""
 
-from aiohttp import request
-from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
 import logging
+from typing import Any
 
-from backend.dependencies.controller import get_deployment_controller
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from backend.api.models import (
+    ExecutionStatusResponse,
+    JobCreationResponse,
+    JobStatusResponse,
+    ListJobsResponse,
+    ListResourcesResponse,
+    StartDeploymentRequest,
+    StatisticsResponse,
+)
 from backend.controllers.deployment_controller import DeploymentController
-from backend.api.models import ListResourcesResponse, RequestBase, StartDeploymentRequest
-from backend.api.models import ExecutionStatusResponse, JobCreationResponse, JobStatusResponse, ListJobsResponse, StartCollectionRequest, StatisticsResponse 
+from backend.dependencies.controller import get_deployment_controller
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +26,7 @@ router = APIRouter(prefix="/deployment", tags=["deployment"])
 async def create_deployment_job(
     request: StartDeploymentRequest,
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> JobCreationResponse:
     """Create a deployment job"""
     try:
         # Create the job
@@ -35,17 +42,17 @@ async def create_deployment_job(
         return JobCreationResponse(**result)
         
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to create deployment job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/execute/{job_id}", response_model=ExecutionStatusResponse)
 async def execute_deployment_job(
     job_id: str,
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> ExecutionStatusResponse:
     """Execute an existing deployment job"""
     try:
         result = await controller.execute_job(job_id)
@@ -59,14 +66,14 @@ async def execute_deployment_job(
         raise
     except Exception as e:
         logger.error(f"Failed to execute deployment job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/status/{job_id}", response_model=JobStatusResponse)
 async def get_deployment_status(
     job_id: str,
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> JobStatusResponse:
     """Get deployment job status"""
     status = await controller.get_job_status(job_id)
     if not status:
@@ -76,13 +83,13 @@ async def get_deployment_status(
 
 @router.get("/jobs", response_model=ListJobsResponse)
 async def list_deployment_jobs(
-    status: Optional[str] = Query(None, description="Filter by job status"),
-    serving_framework: Optional[str] = Query(None, description="Filter by serving framework"),
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    status: str | None = Query(None, description="Filter by job status"),
+    serving_framework: str | None = Query(None, description="Filter by serving framework"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     limit: int = Query(50, ge=1, le=100, description="Number of jobs to return"),
     offset: int = Query(0, ge=0, description="Number of jobs to skip"),
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> ListJobsResponse:
     """List all deployment jobs with pagination and filters"""
     result = await controller.list_jobs(
         status=status,
@@ -94,10 +101,10 @@ async def list_deployment_jobs(
     return ListJobsResponse(**result)
 
 
-@router.get("/active", response_model=List[Dict[str, Any]])
+@router.get("/active", response_model=list[dict[str, Any]])
 async def list_active_deployments(
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> list[dict[str, Any]]:
     """List all active deployments"""
     jobs = await controller.list_jobs()
     active_deployments = [job for job in jobs.get("jobs", []) if job.get("status") == "deployed"]
@@ -116,11 +123,11 @@ async def list_active_deployments(
 #     raise HTTPException(status_code=404, detail="Deployment not found")
 
 
-@router.delete("/jobs/{job_id}", response_model=Dict[str, Any])
+@router.delete("/jobs/{job_id}", response_model=dict[str, Any])
 async def cancel_deployment_job(
     job_id: str,
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> dict[str, Any]:
     """Cancel a deployment job"""
     cancelled = await controller.cancel_job(job_id)
     if cancelled:
@@ -130,21 +137,21 @@ async def cancel_deployment_job(
 
 @router.get("/statistics", response_model=StatisticsResponse)
 async def get_deployment_statistics(
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     controller: DeploymentController = Depends(get_deployment_controller)
-):
+) -> StatisticsResponse:
     """Get deployment statistics"""
     try:
         stats = await controller.get_statistics(user_id=user_id)
         return StatisticsResponse(**stats)
     except Exception as e:
         logger.error(f"Failed to get deployment statistics: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/targets",  response_model=ListResourcesResponse)
 async def get_deployment_targets(
-):
+) -> ListResourcesResponse:
     """Get available deployment targets"""
     return ListResourcesResponse(
         items=[
@@ -162,7 +169,7 @@ async def get_deployment_targets(
 
 @router.get("/frameworks", response_model=ListResourcesResponse)
 async def get_serving_frameworks(
-):
+) -> ListResourcesResponse:
     """Get available serving frameworks"""
     return ListResourcesResponse(
         items=[
@@ -180,7 +187,7 @@ async def get_serving_frameworks(
 # ---------------------------------------------------------------- containers
 
 @router.get("/containers")
-async def list_model_containers() -> Dict[str, Any]:
+async def list_model_containers() -> dict[str, Any]:
     """Model server containers started by deployment steps."""
     import asyncio
 
@@ -190,11 +197,11 @@ async def list_model_containers() -> Dict[str, Any]:
     try:
         return {"containers": await asyncio.to_thread(get_deployer().list_deployments)}
     except DeploymentError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @router.delete("/containers/{deployment_id}")
-async def remove_model_containers(deployment_id: str, remove_image: bool = False) -> Dict[str, Any]:
+async def remove_model_containers(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
     """Stop and remove a deployment's containers (and optionally its image)."""
     import asyncio
 
@@ -204,4 +211,4 @@ async def remove_model_containers(deployment_id: str, remove_image: bool = False
     try:
         return await asyncio.to_thread(get_deployer().remove, deployment_id, remove_image)
     except DeploymentError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e

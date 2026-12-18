@@ -1,22 +1,33 @@
 # app/api/routes/pipeline.py
+"""Pipeline routes: execute pipelines, run controls, executions, templates and validation."""
 
-from urllib import request
+
+import logging
+import os
+from typing import Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import Request as HttpRequest
-from typing import Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
-from uuid import UUID
-import logging
-import os
 
+from backend.api.models import (
+    CreatePipelineJobRequest,
+    ExecutePipelineRequest,
+    ExecutionStatusResponse,
+    JobCreationResponse,
+    JobStatusResponse,
+    ListJobsResponse,
+    LogsResponse,
+    StatisticsResponse,
+    TemplateListResponse,
+    ValidationResponse,
+)
+from backend.controllers.pipeline_controller import PipelineController
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
 from backend.core.projects import project_of
 from backend.dependencies.controller import get_pipeline_controller
-from backend.controllers.pipeline_controller import PipelineController
-from backend.api.models import (ExecutePipelineRequest, CreatePipelineJobRequest, LogsResponse, RequestBase, TemplateListResponse, ValidationResponse)
-from backend.api.models import ExecutionStatusResponse, JobCreationResponse, JobStatusResponse, ListJobsResponse, StartCollectionRequest, StatisticsResponse 
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +115,7 @@ async def execute_pipeline(
     request: ExecutePipelineRequest,
     http_request: HttpRequest,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ExecutionStatusResponse:
     """
     Execute a pipeline from JSON definition
     
@@ -126,10 +137,10 @@ async def execute_pipeline(
         return ExecutionStatusResponse(**result)
         
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to execute pipeline: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/add", response_model=JobCreationResponse)
@@ -137,7 +148,7 @@ async def create_pipeline_job(
     request: CreatePipelineJobRequest,
     http_request: HttpRequest,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> JobCreationResponse:
     """
     Create a pipeline execution job
     
@@ -163,17 +174,17 @@ async def create_pipeline_job(
         return JobCreationResponse(**result)
         
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to create pipeline job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/execute/{job_id}", response_model=ExecutionStatusResponse)
 async def execute_pipeline_job(
     job_id: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ExecutionStatusResponse:
     """
     Execute an existing pipeline job
     
@@ -191,14 +202,14 @@ async def execute_pipeline_job(
         raise
     except Exception as e:
         logger.error(f"Failed to execute pipeline job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/status/{job_id}", response_model=JobStatusResponse)
 async def get_pipeline_job_status(
     job_id: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> JobStatusResponse:
     """
     Get pipeline job status
     
@@ -212,12 +223,12 @@ async def get_pipeline_job_status(
 
 @router.get("/jobs", response_model=ListJobsResponse)
 async def list_pipeline_jobs(
-    status: Optional[str] = Query(None, description="Filter by job status"),
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    status: str | None = Query(None, description="Filter by job status"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     limit: int = Query(50, ge=1, le=100, description="Number of jobs to return"),
     offset: int = Query(0, ge=0, description="Number of jobs to skip"),
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ListJobsResponse:
     """
     List all pipeline jobs with pagination and filters
     
@@ -236,7 +247,7 @@ async def list_pipeline_jobs(
 async def cancel_pipeline_job(
     job_id: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> JobStatusResponse:
     """
     Cancel a pipeline job
     
@@ -252,7 +263,7 @@ async def cancel_pipeline_job(
 async def get_execution_status(
     execution_id: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ExecutionStatusResponse:
     """
     Get execution status directly
     
@@ -268,7 +279,7 @@ async def get_execution_status(
 async def cancel_execution(
     execution_id: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ExecutionStatusResponse:
     """
     Cancel a running execution
     
@@ -285,7 +296,7 @@ async def list_executions(
     http_request: HttpRequest,
     limit: int = Query(20, ge=1, le=200),
     controller: PipelineController = Depends(get_pipeline_controller),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Recent pipeline executions of the current project, newest first (for the Execution Logs tab)."""
     executions = await controller.orchestrator.list_executions_with_history(
         limit=limit, project_id=current_project(http_request)
@@ -296,10 +307,10 @@ async def list_executions(
 @router.get("/executions/{execution_id}/logs", response_model=LogsResponse)
 async def get_execution_logs(
     execution_id: UUID,
-    node_id: Optional[str] = Query(None, description="Filter logs by node ID"),
+    node_id: str | None = Query(None, description="Filter logs by node ID"),
     tail: int = Query(100, ge=1, le=10000, description="Number of lines to return from the end"),
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> LogsResponse:
     """
     Get logs for an execution
     
@@ -351,9 +362,9 @@ async def get_lineage(
 
 @router.get("/statistics", response_model=StatisticsResponse)
 async def get_pipeline_statistics(
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> StatisticsResponse:
     """
     Get pipeline statistics
     
@@ -364,13 +375,13 @@ async def get_pipeline_statistics(
         return StatisticsResponse(**stats)
     except Exception as e:
         logger.error(f"Failed to get pipeline statistics: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/templates", response_model=TemplateListResponse)
 async def get_pipeline_templates(
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> TemplateListResponse:
     """
     Get available pipeline templates
     
@@ -388,14 +399,14 @@ async def get_pipeline_templates(
             )
     except Exception as e:
         logger.error(f"Failed to get pipeline templates: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/templates/{template_name}", response_model=TemplateListResponse)
 async def get_pipeline_template(
     template_name: str,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> TemplateListResponse:
     """
     Get a specific pipeline template by name
     
@@ -418,15 +429,15 @@ async def get_pipeline_template(
         raise
     except Exception as e:
         logger.error(f"Failed to get pipeline template: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/templates/{template_name}/instantiate", response_model=Dict[str, Any])
+@router.post("/templates/{template_name}/instantiate", response_model=dict[str, Any])
 async def instantiate_template(
     template_name: str,
-    config: Optional[Dict[str, Any]] = None,
+    config: dict[str, Any] | None = None,
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> dict[str, Any]:
     """
     Instantiate a pipeline template
     
@@ -435,17 +446,17 @@ async def instantiate_template(
     try:
         return await controller.instantiate_template(template_name, config=config)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to instantiate template: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/validate", response_model=ValidationResponse)
 async def validate_pipeline(
-    pipeline_json: Dict[str, Any],
+    pipeline_json: dict[str, Any],
     controller: PipelineController = Depends(get_pipeline_controller)
-):
+) -> ValidationResponse:
     """
     Validate a pipeline definition
     
@@ -489,12 +500,12 @@ async def control_execution(
     execution_id: UUID,
     action: Literal["pause", "resume", "stop"],
     controller: PipelineController = Depends(get_pipeline_controller),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Pause, resume or stop a whole pipeline run."""
     try:
         return await controller.orchestrator.control_execution(execution_id, action)
     except (KeyError, ValueError) as exc:
-        raise _control_error(exc)
+        raise _control_error(exc) from exc
 
 
 @router.post("/executions/{execution_id}/nodes/{node_id}/{action}")
@@ -503,16 +514,16 @@ async def control_execution_node(
     node_id: str,
     action: Literal["pause", "resume", "stop"],
     controller: PipelineController = Depends(get_pipeline_controller),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Pause, resume or stop one step of a pipeline run."""
     try:
         return await controller.orchestrator.control_node(execution_id, node_id, action)
     except (KeyError, ValueError) as exc:
-        raise _control_error(exc)
+        raise _control_error(exc) from exc
 
 
 class NodeSettingsUpdate(BaseModel):
-    settings: Dict[str, Any] = Field(..., description="Settings to change, e.g. {\"limit\": 200}")
+    settings: dict[str, Any] = Field(..., description="Settings to change, e.g. {\"limit\": 200}")
 
 
 @router.patch("/executions/{execution_id}/nodes/{node_id}/settings")
@@ -521,18 +532,18 @@ async def update_execution_node_settings(
     node_id: str,
     body: NodeSettingsUpdate,
     controller: PipelineController = Depends(get_pipeline_controller),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Change the settings of a step that hasn't started yet."""
     try:
         return await controller.orchestrator.update_node_settings(execution_id, node_id, body.settings)
     except (KeyError, ValueError) as exc:
-        raise _control_error(exc)
+        raise _control_error(exc) from exc
     except Exception as exc:  # pydantic validation of the new settings
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/stages")
-async def get_stage_catalog() -> Dict[str, Any]:
+async def get_stage_catalog() -> dict[str, Any]:
     """Stages the builder can add, with their settings forms and options."""
     from backend.core.pipeline_engine.stage_catalog import stage_catalog
 
