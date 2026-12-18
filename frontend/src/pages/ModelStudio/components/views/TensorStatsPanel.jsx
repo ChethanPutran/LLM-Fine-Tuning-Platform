@@ -99,15 +99,15 @@ function Attention({ graphId, inspection, nodeId, heads }) {
   );
 }
 
-/** The panel's 52 px header: the node, and Params | Output. */
+/** The contents of the panel's 52 px header (InspectorPane draws the bar): the node, and Params | Output. */
 export function TensorStatsHeader({ node, nodeId, tab, onTab }) {
   return (
-    <Box sx={{ height: 52, flexShrink: 0, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', px: '16px', gap: '8px' }}>
+    <>
       <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: KIND_COLOUR[node?.category] || 'primary.main' }} />
       <Box component="span" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{node?.label || nodeId || 'Tensor inspector'}</Box>
       <Box sx={{ flexGrow: 1 }} />
       <SegmentedControl variant="track" ariaLabel="Statistics of" value={tab} onChange={onTab} options={[{ id: 'params', label: 'Params' }, { id: 'output', label: 'Output' }]} />
-    </Box>
+    </>
   );
 }
 

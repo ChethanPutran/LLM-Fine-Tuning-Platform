@@ -23,7 +23,8 @@ function Problem({ d, group, nodeLabel, onFix, onSelect }) {
         <Box component="span" sx={{ fontWeight: 700, color: group.color }}>{group.mark} {group.title}</Box>
         {d.node && <Box component="span" sx={LAB}>· {nodeLabel(d.node)}</Box>}
       </Box>
-      <Box component="span" sx={{ fontWeight: 600 }} title={d.code}>{d.message}</Box>
+      {/* The headline without the node prefix when the validator gives one (the node is named above). */}
+      <Box component="span" sx={{ fontWeight: 600 }} title={d.title ? `${d.code}: ${d.message}` : d.code}>{d.title || d.message}</Box>
       {d.detail && <Box component="span" sx={{ color: 'text.secondary' }}>{d.detail}</Box>}
       <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
         {(d.fixes || []).map((fix, j) => (
@@ -43,7 +44,7 @@ export default function ValidationPanel({ report, definition, catalog, onSelect,
   const diagnostics = report?.diagnostics || [];
   const nodeLabel = (id) => {
     const n = definition?.nodes?.find((x) => x.id === id);
-    return (n && catalog?.byId?.[n.op]?.label) || id;
+    return n?.label || (n && catalog?.byId?.[n.op]?.label) || id;
   };
 
   return (
@@ -53,7 +54,12 @@ export default function ValidationPanel({ report, definition, catalog, onSelect,
       )}
       {report && diagnostics.length === 0 && <Typography sx={{ fontSize: 12 }}>No problems. Every edge has a checked shape.</Typography>}
       {GROUPS.map((g) => {
-        const items = diagnostics.filter((d) => (d.severity || 'info') === g.severity);
+        // In graph order, so the list reads along the model (problems without a node last).
+        const rank = (d) => {
+          const i = (definition?.nodes || []).findIndex((n) => n.id === d.node);
+          return i < 0 ? Infinity : i;
+        };
+        const items = diagnostics.filter((d) => (d.severity || 'info') === g.severity).sort((a, b) => rank(a) - rank(b));
         if (!items.length) return null;
         return (
           <Box key={g.severity} sx={{ display: 'contents' }}>

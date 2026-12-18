@@ -37,6 +37,8 @@ export const getAttention = (graphId, id, params) =>
   req(`${graph(graphId)}/inspections/${encodeURIComponent(id)}/attention`, { params });
 
 // ---- CoEditing --------------------------------------------------------------------------------------------------
+// The live room's snapshot (the socket's first message; GET returns it too).
+export const getLiveRoom = (graphId) => req(`${graph(graphId)}/live`);
 export const listComments = (graphId, status = 'open') => req(`${graph(graphId)}/comments`, { params: { status } });
 export const addComment = (graphId, data) => req(`${graph(graphId)}/comments`, { method: 'POST', data });
 export const replyComment = (graphId, commentId, text) =>

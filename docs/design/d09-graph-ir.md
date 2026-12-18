@@ -240,7 +240,8 @@ Conventions shown here:
 - Parameter values are literals or **expressions** prefixed with `=` evaluated against the enclosing definition's params (`"=out_ch"`, `"=2*d_model"`). Expressions use a small, safe grammar (arithmetic, comparisons, `and/or/not`, `min/max/floor/ceil`), parsed with a dedicated parser, never `eval`.
 - Port references are `node:port`; `$in:` and `$out:` refer to the definition's own ports.
 - Output port types are inferred. For `BasicBlock` with `stride=2` the validator derives `y: float32 [B, out_ch, floor((H-1)/2)+1, floor((W-1)/2)+1]` and shows `8×128×16×16` with example bindings.
-- `layout` is outside the semantic content. The **content hash** (sha256 of canonical JSON with sorted keys, `layout` and `doc` removed) identifies a revision for caching, reproducibility records ([d16](d16-storage-and-experiments.md)) and codegen.
+- Nodes may carry a display `label` ("Classifier head") and a short `note` shown in place of the parameter summary; graph ports may carry a `label` ("Image input") and a `note`. They are display text only.
+- `layout` is outside the semantic content. `layout["$view"][<definition>] = {"nodes": "card"}` draws that definition's nodes as cards (a title row and a caption, left-to-right edges) instead of single-line nodes. The **content hash** (sha256 of canonical JSON with sorted keys, `layout`, `doc` and the display `label`/`note` removed) identifies a revision for caching, reproducibility records ([d16](d16-storage-and-experiments.md)) and codegen.
 
 ### 5.2 Transformer block and TinyGPT (repeat, tying, integer inputs)
 

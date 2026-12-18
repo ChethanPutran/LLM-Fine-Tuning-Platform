@@ -34,7 +34,8 @@ export function ThreadPin({ thread, size = 20, sx }) {
   );
 }
 
-function Avatar({ person, size = 22 }) {
+/** A participant's avatar in their presence colour (`sx` adds styles, e.g. the toolbar stack's ring). */
+export function Avatar({ person, size = 22, fontSize = 9, sx }) {
   const theme = useTheme();
   const colours = theme.palette.graph.presence;
   return (
@@ -42,9 +43,10 @@ function Avatar({ person, size = 22 }) {
       name={person?.name}
       id={person?.id}
       size={size}
-      fontSize={9}
+      fontSize={fontSize}
       initials={person?.initials}
       color={person?.color != null ? colours[person.color % colours.length] : null}
+      sx={sx}
     />
   );
 }

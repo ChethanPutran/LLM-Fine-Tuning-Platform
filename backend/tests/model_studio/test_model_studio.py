@@ -83,6 +83,72 @@ def test_generated_code_is_deterministic_and_runs_on_cpu() -> None:
     assert out.shape == (2, 10)
 
 
+def test_display_labels_leave_the_content_hash_and_code_unchanged() -> None:
+    package = _template("small_resnet_cnn")
+    labelled = copy.deepcopy(package)
+    _model(labelled)["inputs"][0]["label"] = "Image input"
+    node = _model(labelled)["nodes"][0]
+    node["label"], node["note"] = "Stem", "32 · 3×3"
+    plain, shown = ModelPackage.model_validate(package), ModelPackage.model_validate(labelled)
+    assert shown.definitions["Model"].nodes[0].label == "Stem"
+    assert content_hash(shown) == content_hash(plain)
+    assert generate(analyze(shown))["files"] == generate(analyze(plain))["files"]
+
+
+def _probe(nodes: list[dict[str, Any]], edges: list[dict[str, str]]) -> list[dict[str, Any]]:
+    package = {
+        "name": "probe",
+        "symbols": {"B": {"example": 2}},
+        "submodels": {"model": {"definition": "Model"}},
+        "definitions": {
+            "Model": {
+                "inputs": [
+                    {"name": "x", "type": {"dtype": "float32", "shape": ["B", 768]}},
+                    {"name": "age", "type": {"dtype": "float32", "shape": ["B", 1]}},
+                ],
+                "outputs": [{"name": "y"}],
+                "nodes": nodes,
+                "edges": edges,
+            }
+        },
+    }
+    return list(report(analyze(ModelPackage.model_validate(package)))["diagnostics"])
+
+
+def test_problems_have_a_headline_a_reason_and_the_shapes() -> None:
+    linear = {"id": "lin", "op": "core.nn.Linear@1", "params": {"in_features": 512, "out_features": 4}}
+    pool = {"id": "pool", "op": "core.act.ReLU@1", "params": {}, "label": "CLS pool"}
+    edges = [{"src": "$in:x", "dst": "pool:x"}, {"src": "pool:out", "dst": "lin:x"}, {"src": "lin:out", "dst": "$out:y"}]
+    (shape,) = _probe([pool, linear], edges)
+    assert shape["title"] == "Linear in_features 512 does not match its input 768"
+    assert shape["detail"] == "CLS pool outputs [B,768], so this layer cannot accept it."
+    assert (shape["actual"], shape["expected"]) == ("[B,768]", "[B,512]")
+    assert shape["fixes"][0]["label"] == "Set in_features to 768"
+
+
+def test_missing_input_is_offered_the_one_dangling_output() -> None:
+    nodes = [
+        {"id": "emb", "op": "core.nn.Linear@1", "params": {"in_features": 1, "out_features": 4}},
+        {"id": "drop", "op": "core.nn.Dropout@1", "params": {"p": 0.1}, "label": "Dropout"},
+        {"id": "cat", "op": "core.math.concat@1", "params": {"dim": 1}},
+    ]
+    edges = [
+        {"src": "$in:age", "dst": "emb:x"},
+        {"src": "emb:out", "dst": "drop:x"},
+        {"src": "$in:x", "dst": "cat:a"},
+        {"src": "cat:out", "dst": "$out:y"},
+    ]
+    diagnostics = _probe(nodes, edges)
+    (missing,) = [d for d in diagnostics if d["code"] == "E-STRUCT-004"]
+    assert missing["title"] == "Missing input on Concat port b"
+    assert missing["detail"] == "Concat needs both a and b. The Dropout output is not connected to anything."
+    assert missing["fixes"] == [
+        {"label": "Connect Dropout output", "op": {"type": "connect", "src": "drop:out", "dst": "cat:b"}}
+    ]
+    # Connecting it is the fix for the dead branch too, so it is not reported a second time.
+    assert not [d for d in diagnostics if d["code"] == "W-STRUCT-101"]
+
+
 def test_multi_output_lstm_unpacks_used_ports() -> None:
     package = _template("lstm_sequence_classifier")
     source = generate(analyze(ModelPackage.model_validate(package)))["files"]["model.py"]

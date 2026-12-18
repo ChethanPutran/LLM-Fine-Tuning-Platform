@@ -29,6 +29,8 @@ import {
 } from '../mgirOps.js';
 import { formatBytes, formatCount } from '../../../utils/format';
 import { MONO_STACK } from '../../../components/Theme';
+import { plural } from './views/viewUtils.js';
+
 
 /** Text input that keeps its own draft and commits on blur or Enter. Re-keyed when the stored value changes. */
 const DraftField = ({ value, onCommit, error, helperText, ...props }) => {
@@ -213,7 +215,7 @@ const NodeInspector = ({ pkg, node, manifest, report, problems, taken, onParam, 
         <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{manifest?.label || node.op}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', minWidth: 0 }}>
           {manifest?.subgraph ? (
-            <span>Reusable block · {countInstances(pkg, node.op)} instances</span>
+            <span>Reusable block · {plural(countInstances(pkg, node.op), 'instance')}</span>
           ) : (
             <CompactField
               key={`id.${node.id}`}
@@ -232,7 +234,7 @@ const NodeInspector = ({ pkg, node, manifest, report, problems, taken, onParam, 
       {nodeProblems.map((d, i) => (
         <Typography key={i} sx={{ fontSize: 12, color: d.severity === 'warning' ? 'warning.main' : 'error.main' }}>{d.message}</Typography>
       ))}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 187px', gap: '8px 10px', alignItems: 'center' }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 188px', gap: '8px 10px', alignItems: 'center' }}>
         <Box component="span" sx={SECTION}>Parameters</Box>
         {order.length === 0 && <Box component="span" sx={{ gridColumn: '1 / -1', color: 'text.secondary' }}>No parameters.</Box>}
         {order.map((name) => (
@@ -391,7 +393,7 @@ const TARGET_FIELDS = ['backend', 'device', 'precision'];
 const TargetFields = ({ schema, target, onTarget, info }) => {
   const props = schema?.properties || {};
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 187px', gap: '8px 10px', alignItems: 'center' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 188px', gap: '8px 10px', alignItems: 'center' }}>
       <Box component="span" sx={SECTION}>Run target</Box>
       {TARGET_FIELDS.filter((f) => props[f]?.enum).map((f) => (
         <Box key={f} sx={{ display: 'contents' }}>
