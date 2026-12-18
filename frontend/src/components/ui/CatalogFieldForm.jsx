@@ -1,12 +1,14 @@
 // The fields of one stage from the stage catalog (GET /pipelines/stages) as a compact form outside the pipeline
 // builder: artifact fields pick a stored artifact (or take a typed path), numbers and text use the catalog's defaults.
-import { Autocomplete, MenuItem, Stack, TextField } from '@mui/material';
+import { Autocomplete, FormControlLabel, MenuItem, Stack, Switch, TextField } from '@mui/material';
+import { fieldKey, fieldLabel } from './catalogFields';
 
 export default function CatalogFieldForm({ fields, values, onChange, artifacts = [] }) {
   const set = (key, value) => onChange({ ...values, [key]: value });
   return (
     <Stack spacing={1.75}>
-      {fields.map((f) => {
+      {fields.map((field) => {
+        const f = { ...field, key: fieldKey(field), label: fieldLabel(field) };
         if (f.type === 'artifact') {
           const options = artifacts
             .filter((a) => !f.accept?.length || f.accept.includes(a.kind))
@@ -15,6 +17,12 @@ export default function CatalogFieldForm({ fields, values, onChange, artifacts =
             <Autocomplete key={f.key} freeSolo size="small" options={[...new Set(options)]} value={values[f.key] || ''}
                           onInputChange={(_, v) => set(f.key, v)}
                           renderInput={(params) => <TextField {...params} label={f.label} helperText={f.helperText} />} />
+          );
+        }
+        if (f.type === 'boolean' || f.type === 'checkbox') {
+          return (
+            <FormControlLabel key={f.key} label={f.label} sx={{ '& .MuiFormControlLabel-label': { fontSize: 12 } }}
+                              control={<Switch size="small" checked={Boolean(values[f.key])} onChange={(e) => set(f.key, e.target.checked)} />} />
           );
         }
         if (f.type === 'select') {
