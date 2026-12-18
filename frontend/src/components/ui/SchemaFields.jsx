@@ -5,8 +5,14 @@
 // variant 'compact' is the designs' inspector form: a small grey label above a 26 px input. `valueLabels` (by key) is
 // the backend's display text of a value: the name of a selected id the options do not list, or a text value in words
 // (shown until the field is focused).
+// variant 'inspector' is the pipeline inspectors' form (DataPipeline design): a semibold grey label above the control,
+// a pill switcher for a choice of up to three, a switch with its value for a 'probability', and a bar with a small
+// value box for a ranged slider.
 import { useState } from 'react';
 import { Box, FormControlLabel, InputBase, MenuItem, Select, Slider, Stack, Switch, TextField, Typography } from '@mui/material';
+import SegmentedControl from './SegmentedControl';
+import ToggleSwitch from './ToggleSwitch';
+import { fieldLabelSx } from './compactStyles';
 
 const COMPACT_INPUT = {
   height: 28, fontSize: 12, borderRadius: '5px', border: 1, borderColor: 'line.frame', bgcolor: 'background.paper',
@@ -17,7 +23,11 @@ const COMPACT_INPUT = {
 // The design's inputs draw no dropdown arrow.
 const NoIcon = () => null;
 
-function CompactField({ field, current, options, valueLabel, onChange, disabled }) {
+const FieldLabel = ({ label, strong }) => (
+  <Typography sx={{ ...(strong ? fieldLabelSx : { fontSize: 11, color: 'text.secondary' }), lineHeight: 'normal' }}>{label}</Typography>
+);
+
+function CompactField({ field, current, options, valueLabel, onChange, disabled, strongLabel = false }) {
   const [focused, setFocused] = useState(false);
   let control;
   if (field.type === 'select') {
@@ -47,7 +57,53 @@ function CompactField({ field, current, options, valueLabel, onChange, disabled 
   }
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>{field.label}</Typography>
+      <FieldLabel label={field.label} strong={strongLabel} />
+      {control}
+    </Box>
+  );
+}
+
+// The design's slider: a 4 px bar filled in the accent up to the value, and the value in a small box beside it.
+const BAR_SX = {
+  flexGrow: 1, height: 4, p: '0 !important', borderRadius: '2px',
+  '& .MuiSlider-rail': { bgcolor: 'control', opacity: 1 },
+  '& .MuiSlider-track': { border: 0, borderRadius: '2px 0 0 2px' },
+  '& .MuiSlider-thumb': { width: 12, height: 12, opacity: 0, '&:hover, &.Mui-focusVisible, &.Mui-active': { opacity: 1 } },
+};
+
+function InspectorField({ field, current, options, onChange, disabled }) {
+  let control = null;
+  if (field.type === 'select' && options.length > 0 && options.length <= 3) {
+    control = (
+      <SegmentedControl variant="pill" ariaLabel={field.label} value={current} sx={{ display: 'flex' }}
+        options={options.map((o) => ({ id: o.value, label: o.label, disabled: disabled || o.disabled }))} onChange={onChange} />
+    );
+  } else if (field.type === 'probability') {
+    const p = Number(current) || 0;
+    control = (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <ToggleSwitch checked={p > 0} disabled={disabled} label={field.label} onChange={(on) => onChange(on ? field.default || 0.5 : 0)} />
+        <Typography sx={{ fontSize: 12, lineHeight: 'normal' }}>{`p = ${p}`}</Typography>
+      </Box>
+    );
+  } else if (field.type === 'slider' && typeof field.min === 'number' && typeof field.max === 'number') {
+    control = (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <Slider size="small" min={field.min} max={field.max} step={field.step ?? 1} value={Number(current) || 0}
+          disabled={disabled} onChange={(_, v) => onChange(v)} aria-label={field.label} sx={BAR_SX} />
+        <InputBase type="number" value={current} disabled={disabled}
+          onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+          inputProps={{ 'aria-label': `${field.label} value`, min: field.min, max: field.max, step: field.step }}
+          sx={{ ...COMPACT_INPUT, width: 52, flexShrink: 0 }} />
+      </Box>
+    );
+  }
+  if (!control) {
+    return <CompactField field={field} current={current} options={options} onChange={onChange} disabled={disabled} strongLabel />;
+  }
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <FieldLabel label={field.label} strong />
       {control}
     </Box>
   );
@@ -60,6 +116,9 @@ const optionList = (field, optionsFor) => {
 
 function Field({ field, value, onChange, optionsFor, disabled, variant, valueLabel }) {
   const current = value === undefined || value === null ? field.default ?? '' : value;
+  if (variant === 'inspector' && !['boolean', 'checkbox'].includes(field.type)) {
+    return <InspectorField field={field} current={current} options={optionList(field, optionsFor)} onChange={onChange} disabled={disabled} />;
+  }
   if (variant === 'compact' && !['boolean', 'checkbox'].includes(field.type) && !(field.type === 'slider' && typeof field.min === 'number')) {
     return <CompactField field={field} current={current} options={optionList(field, optionsFor)} valueLabel={valueLabel} onChange={onChange} disabled={disabled} />;
   }
@@ -105,7 +164,7 @@ function Field({ field, value, onChange, optionsFor, disabled, variant, valueLab
 export default function SchemaFields({ fields, values, onChange, optionsFor, disabled, variant = 'standard', valueLabels }) {
   if (!fields?.length) return null;
   return (
-    <Stack spacing={variant === 'compact' ? 1 : 1.5}>
+    <Stack spacing={{ compact: 1, inspector: '12px' }[variant] ?? 1.5}>
       {fields.map((f) => (
         <Field key={f.key} field={f} value={values?.[f.key]} optionsFor={optionsFor} disabled={disabled}
                variant={variant} valueLabel={valueLabels?.[f.key]}

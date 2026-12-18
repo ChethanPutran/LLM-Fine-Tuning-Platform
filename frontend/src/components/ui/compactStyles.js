@@ -33,3 +33,9 @@ export const designTileSx = {
   flex: '1 1 140px', p: '10px 12px', borderRadius: '8px', gap: '2px',
   '& .MuiTypography-root': { lineHeight: 'normal' },
 };
+
+// A screen drawn edge to edge under the toolbar (a canvas with its own panes): cancels the shell's 18 px 20 px padding
+// and fills the window height below the 52 px toolbar.
+export const fullBleedSx = {
+  m: '-18px -20px', height: 'calc(100vh - 52px)', minHeight: 480, display: 'flex', lineHeight: 'normal',
+};

@@ -294,7 +294,11 @@ class AutomationTypeSpec(Contract):
     id: str
     label: str
     description: str
-    fields_: list[dict[str, Any]] = Field(description="stage-catalog field schema", alias="fields")
+    fields_: list[dict[str, Any]] = Field(
+        description="stage-catalog field schema; besides its types, 'probability' is a 0..1 chance drawn as a switch"
+        " (off = 0) with its value",
+        alias="fields",
+    )
     disabled: bool
 
 
@@ -368,6 +372,84 @@ class DataNodeStats(Contract):
     cached_at: datetime | None = Field(None)
 
 
+# The Augment step's cached preview as the DataPipeline design shows it: 8 of 200 sampled rows, originals and
+# augmented copies in turn, and the class-balance warning.
+_FUNDUS_PREVIEW: dict[str, Any] = {
+    "preview_id": "pv_71",
+    "node_id": "aug",
+    "sampled_rows": 200,
+    "samples": [
+        {
+            "id": "s1",
+            "label": "original",
+            "before_file": "s1_before.jpg",
+            "after_file": "s1_after.jpg",
+            "fields": {"label": "No DR"},
+        },
+        {
+            "id": "s2",
+            "label": "augmented",
+            "before_file": "s2_before.jpg",
+            "after_file": "s2_after.jpg",
+            "fields": {"label": "No DR"},
+        },
+        {
+            "id": "s3",
+            "label": "original",
+            "before_file": "s3_before.jpg",
+            "after_file": "s3_after.jpg",
+            "fields": {"label": "Mild"},
+        },
+        {
+            "id": "s4",
+            "label": "augmented",
+            "before_file": "s4_before.jpg",
+            "after_file": "s4_after.jpg",
+            "fields": {"label": "Mild"},
+        },
+        {
+            "id": "s5",
+            "label": "original",
+            "before_file": "s5_before.jpg",
+            "after_file": "s5_after.jpg",
+            "fields": {"label": "Moderate"},
+        },
+        {
+            "id": "s6",
+            "label": "augmented",
+            "before_file": "s6_before.jpg",
+            "after_file": "s6_after.jpg",
+            "fields": {"label": "Moderate"},
+        },
+        {
+            "id": "s7",
+            "label": "original",
+            "before_file": "s7_before.jpg",
+            "after_file": "s7_after.jpg",
+            "fields": {"label": "Severe"},
+        },
+        {
+            "id": "s8",
+            "label": "augmented",
+            "before_file": "s8_before.jpg",
+            "after_file": "s8_after.jpg",
+            "fields": {"label": "Severe"},
+        },
+    ],
+    "schema": [{"name": "image", "role": "input", "dtype": "uint8", "shape": [3, 224, 224]}],
+    "stats": [{"name": "label", "kind": "categorical", "counts": {"No DR": 120, "Proliferative": 4}}],
+    "node_stats": {},
+    "diagnostics": [
+        {
+            "node_id": "aug",
+            "severity": "warning",
+            "message": 'Class "Proliferative" has 214 rows. Consider oversampling in the Split step.',
+            "field": None,
+        }
+    ],
+}
+
+
 class DataPipeline(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "dp_fundus_prep",
@@ -376,31 +458,141 @@ class DataPipeline(Contract):
         "document": {
             "nodes": [
                 {
+                    "id": "src",
+                    "step": "image_folder",
+                    "title": "Image folder",
+                    "summary": "var/data/fundus-2025",
+                    "settings": {"path": "var/data/fundus-2025"},
+                    "position": {"x": 20, "y": 60},
+                },
+                {
+                    "id": "clean",
+                    "step": "remove_bad_files",
+                    "title": "Remove bad files",
+                    "summary": "corrupt · duplicates",
+                    "settings": {"corrupt": True, "duplicates": True},
+                    "position": {"x": 190, "y": 60},
+                },
+                {
+                    "id": "label",
+                    "step": "labels_from_csv",
+                    "title": "Labels from CSV",
+                    "summary": "labels.csv · grade",
+                    "settings": {"file": "labels.csv", "column": "grade"},
+                    "position": {"x": 190, "y": 220},
+                },
+                {
+                    "id": "resize",
+                    "step": "resize_normalise",
+                    "title": "Resize + normalise",
+                    "summary": "224 × 224 · ImageNet",
+                    "settings": {"size": 224, "normalise": "imagenet"},
+                    "position": {"x": 360, "y": 140},
+                },
+                {
+                    "id": "split",
+                    "step": "split",
+                    "title": "Split",
+                    "summary": "80 / 10 / 10 · stratified",
+                    "settings": {"ratios": [0.8, 0.1, 0.1], "stratified": True},
+                    "position": {"x": 530, "y": 140},
+                },
+                {
                     "id": "aug",
                     "step": "augment",
                     "title": "Augment",
-                    "settings": {"apply_to": "train", "hflip_p": 0.5, "rotation_degrees": 15, "copies": 2},
+                    "summary": "flip · rotate · jitter",
+                    "settings": {
+                        "apply_to": "train",
+                        "hflip_p": 0.5,
+                        "rotation_degrees": 15,
+                        "colour_jitter": "brightness 0.2 · contrast 0.2",
+                        "copies": 2,
+                    },
                     "position": {"x": 530, "y": 300},
-                }
+                },
+                {
+                    "id": "out",
+                    "step": "write_dataset",
+                    "title": "Write dataset",
+                    "summary": "fundus-2025-clean",
+                    "settings": {"dataset": "fundus-2025-clean", "format": "parquet"},
+                    "position": {"x": 700, "y": 220},
+                },
             ],
-            "edges": [{"source": "split", "target": "aug"}],
+            "edges": [
+                {"source": "src", "target": "clean"},
+                {"source": "src", "target": "label"},
+                {"source": "clean", "target": "resize"},
+                {"source": "label", "target": "resize"},
+                {"source": "resize", "target": "split"},
+                {"source": "split", "target": "aug"},
+                {"source": "split", "target": "out"},
+                {"source": "aug", "target": "out"},
+            ],
         },
         "node_stats": {
+            "src": {
+                "rows_in": None,
+                "rows_out": 8412,
+                "delta": None,
+                "outputs": None,
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
+            "clean": {
+                "rows_in": 8412,
+                "rows_out": 8276,
+                "delta": -136,
+                "outputs": None,
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
+            "label": {
+                "rows_in": 8412,
+                "rows_out": 8276,
+                "delta": None,
+                "outputs": None,
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
+            "resize": {
+                "rows_in": 8276,
+                "rows_out": 8276,
+                "delta": None,
+                "outputs": None,
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
+            "split": {
+                "rows_in": 8276,
+                "rows_out": 8276,
+                "delta": None,
+                "outputs": "3 splits",
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
             "aug": {
                 "rows_in": 6620,
                 "rows_out": 19860,
                 "delta": 13240,
-                "outputs": "19,860 rows",
-                "cached_at": "2026-12-18T10:09:00Z",
-            }
+                "outputs": None,
+                "cached_at": "2026-12-18T06:09:00Z",
+            },
+            "out": {
+                "rows_in": 19860,
+                "rows_out": None,
+                "delta": None,
+                "outputs": "Parquet + images",
+                "cached_at": None,
+            },
         },
-        "updated_at": "2026-12-18T09:55:00Z",
+        "latest_preview": _FUNDUS_PREVIEW,
+        "updated_at": "2026-12-18T05:55:00Z",
     }
     id: str
     name: str
     revision: int
     document: DataPipelineDocument
     node_stats: dict[str, DataNodeStats]
+    latest_preview: DataPreview | None = Field(
+        None, description="the last preview run on this pipeline (cached), shown under the graph until a new one runs"
+    )
     updated_at: datetime
 
 
@@ -415,12 +607,14 @@ class DataPipelineNode(Contract):
         "id": "src",
         "step": "image_folder",
         "title": "Image folder",
-        "settings": {"dataset_id": "ds_fundus_2025"},
+        "summary": "var/data/fundus-2025",
+        "settings": {"path": "var/data/fundus-2025"},
         "position": {"x": 20, "y": 60},
     }
     id: str
     step: str = Field(description="DataStepSpec.id")
     title: str
+    summary: str | None = Field(None, description="one line under the title on the graph, from the settings")
     settings: dict[str, Any]
     position: dict[str, float]
 
@@ -452,31 +646,7 @@ class DataPipelineWrite(Contract):
 
 
 class DataPreview(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "preview_id": "pv_71",
-        "node_id": "aug",
-        "sampled_rows": 200,
-        "samples": [
-            {
-                "id": "s1",
-                "label": "augmented",
-                "before_file": "s1_before.jpg",
-                "after_file": "s1_after.jpg",
-                "fields": {"label": "Moderate"},
-            }
-        ],
-        "schema": [{"name": "image", "role": "input", "dtype": "uint8", "shape": [3, 224, 224]}],
-        "stats": [{"name": "label", "kind": "categorical", "counts": {"No DR": 120, "Proliferative": 4}}],
-        "node_stats": {},
-        "diagnostics": [
-            {
-                "node_id": "split",
-                "severity": "warning",
-                "message": 'Class "Proliferative" has 214 rows. Consider oversampling in the Split step.',
-                "field": None,
-            }
-        ],
-    }
+    EXAMPLE: ClassVar[dict[str, Any]] = _FUNDUS_PREVIEW
     preview_id: str
     node_id: str
     sampled_rows: int
@@ -522,7 +692,22 @@ class DataStepSpec(Contract):
                 "options": [{"value": "train", "label": "Train only"}, {"value": "all", "label": "All splits"}],
                 "default": "train",
             },
-            {"key": "rotation_degrees", "label": "Rotation, degrees", "type": "number", "default": 15},
+            {"key": "hflip_p", "label": "Horizontal flip", "type": "probability", "default": 0.5},
+            {
+                "key": "rotation_degrees",
+                "label": "Rotation, degrees",
+                "type": "slider",
+                "min": 0,
+                "max": 45,
+                "default": 15,
+            },
+            {
+                "key": "colour_jitter",
+                "label": "Colour jitter",
+                "type": "text",
+                "default": "brightness 0.2 · contrast 0.2",
+            },
+            {"key": "copies", "label": "Copies per image", "type": "number", "min": 1, "max": 10, "default": 2},
         ],
         "disabled": False,
     }
@@ -530,7 +715,11 @@ class DataStepSpec(Contract):
     name: str
     category: Literal["source", "transform", "split", "output"]
     description: str
-    fields_: list[dict[str, Any]] = Field(description="stage-catalog field schema", alias="fields")
+    fields_: list[dict[str, Any]] = Field(
+        description="stage-catalog field schema; besides its types, 'probability' is a 0..1 chance drawn as a switch"
+        " (off = 0) with its value",
+        alias="fields",
+    )
     disabled: bool
 
 
@@ -1909,6 +2098,74 @@ planned(
     response=PipelineCode,
     query={"format": "Literal['yaml','python'] (default 'yaml')"},
 )
+# The data steps of the fundus-prep graph, as the DataPipeline design shows them: one source, the transforms, a split
+# and an output (the legend's order).
+DATA_STEPS_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "id": "image_folder",
+        "name": "Image folder",
+        "category": "source",
+        "description": "Images in class sub-folders, or a flat folder with a labels file.",
+        "fields": [{"key": "path", "label": "Folder", "type": "text"}],
+        "disabled": False,
+    },
+    {
+        "id": "remove_bad_files",
+        "name": "Remove bad files",
+        "category": "transform",
+        "description": "Drops files that do not decode and exact duplicates.",
+        "fields": [
+            {"key": "corrupt", "label": "Corrupt files", "type": "boolean", "default": True},
+            {"key": "duplicates", "label": "Duplicates", "type": "boolean", "default": True},
+        ],
+        "disabled": False,
+    },
+    {
+        "id": "labels_from_csv",
+        "name": "Labels from CSV",
+        "category": "transform",
+        "description": "Joins a label column from a CSV file by file name.",
+        "fields": [
+            {"key": "file", "label": "CSV file", "type": "text"},
+            {"key": "column", "label": "Label column", "type": "text"},
+        ],
+        "disabled": False,
+    },
+    {
+        "id": "resize_normalise",
+        "name": "Resize + normalise",
+        "category": "transform",
+        "description": "Resizes images to a square and normalises the channels.",
+        "fields": [
+            {"key": "size", "label": "Size, px", "type": "number", "min": 16, "max": 1024, "default": 224},
+            {
+                "key": "normalise",
+                "label": "Normalise",
+                "type": "select",
+                "options": [{"value": "imagenet", "label": "ImageNet"}, {"value": "none", "label": "None"}],
+                "default": "imagenet",
+            },
+        ],
+        "disabled": False,
+    },
+    {
+        "id": "split",
+        "name": "Split",
+        "category": "split",
+        "description": "Train, validation and test splits, stratified by label.",
+        "fields": [{"key": "stratified", "label": "Stratified", "type": "boolean", "default": True}],
+        "disabled": False,
+    },
+    DataStepSpec.EXAMPLE,
+    {
+        "id": "write_dataset",
+        "name": "Write dataset",
+        "category": "output",
+        "description": "Writes the result as a new dataset version.",
+        "fields": [{"key": "dataset", "label": "Dataset", "type": "text"}],
+        "disabled": False,
+    },
+]
 planned(
     router,
     "GET",
@@ -1916,6 +2173,7 @@ planned(
     screen="DataPipeline",
     summary="Catalog of data steps (source, transform, split, output) with their form fields",
     response=list[DataStepSpec],
+    example=DATA_STEPS_EXAMPLE,
 )
 planned(
     router,

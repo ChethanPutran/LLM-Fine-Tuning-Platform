@@ -54,7 +54,7 @@ export { default as LinkListPane } from './LinkListPane';
 export { default as InspectorPane, INSPECTOR_WIDTH } from './InspectorPane';
 export { default as Pill } from './Pill';
 export {
-  compactTableSx, compactInputSx, designPageSx, designTileSx, fieldLabelSx, smallButtonSx,
+  compactTableSx, compactInputSx, designPageSx, designTileSx, fieldLabelSx, fullBleedSx, smallButtonSx,
 } from './compactStyles';
 export { default as Callout } from './Callout';
 export { default as DesignIcon } from './DesignIcon';

@@ -1,8 +1,7 @@
-// The sampled preview at one step (POST /data-pipelines/{id}/previews): before/after samples, the schema and the
-// column statistics.
+// The sampled preview at one step (POST /data-pipelines/{id}/previews, or the pipeline's cached latest_preview): the
+// before/after samples, the schema and the column statistics, in a band under the graph (DataPipeline design).
 import { useState } from 'react';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
-import { Panel } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import { previewFileUrl } from './api';
 
@@ -12,7 +11,7 @@ function Sample({ pipelineId, previewId, sample }) {
   const file = sample.after_file || sample.before_file;
   const values = Object.entries(sample.fields || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.4, width: 96 }}>
+    <Box title={values || undefined} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
       <Box
         role="img"
         aria-label={values || sample.id}
@@ -21,8 +20,7 @@ function Sample({ pipelineId, previewId, sample }) {
           backgroundImage: file ? `url("${previewFileUrl(pipelineId, previewId, file)}")` : 'none',
         }}
       />
-      {sample.label && <Typography variant="caption">{sample.label}</Typography>}
-      {values && <Typography variant="caption" noWrap sx={{ maxWidth: 96 }}>{values}</Typography>}
+      {sample.label && <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>{sample.label}</Typography>}
     </Box>
   );
 }
@@ -35,17 +33,17 @@ const statText = (s) => {
 export default function PreviewPane({ pipelineId, preview, nodeTitle }) {
   const [view, setView] = useState('samples');
   return (
-    <Panel
-      title={`Preview after "${nodeTitle}"`}
-      actions={(
-        <>
-          <Typography variant="caption">{preview.samples.length} of {preview.sampled_rows.toLocaleString()} sampled rows · before → after</Typography>
-          <SegmentedControl ariaLabel="Preview view" value={view} options={VIEWS} onChange={setView} />
-        </>
-      )}
-    >
+    <Box component="section" aria-label="Preview" sx={{ borderTop: 1, borderColor: 'divider', p: '12px 16px', display: 'flex', flexDirection: 'column', gap: '8px', lineHeight: 'normal' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Typography component="h2" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{`Preview after "${nodeTitle}"`}</Typography>
+        <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>
+          {`${preview.samples.length} of ${preview.sampled_rows.toLocaleString()} sampled rows · before → after`}
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <SegmentedControl variant="pill" ariaLabel="Preview view" value={view} options={VIEWS} onChange={setView} />
+      </Box>
       {view === 'samples' && (
-        <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {preview.samples.map((s) => <Sample key={s.id} pipelineId={pipelineId} previewId={preview.preview_id} sample={s} />)}
         </Box>
       )}
@@ -69,6 +67,6 @@ export default function PreviewPane({ pipelineId, preview, nodeTitle }) {
           </TableBody>
         </Table>
       )}
-    </Panel>
+    </Box>
   );
 }

@@ -1,47 +1,55 @@
-// The selected data step: its settings (fields from GET /data-pipelines/steps), what it produced, and the diagnostics
-// the last preview reported for it.
-import { Alert, Box, Divider, Typography } from '@mui/material';
-import { Panel, StatusDot } from '../../components/ui';
+// The selected data step in the inspector pane (DataPipeline design): its settings (fields from GET
+// /data-pipelines/steps), what it produced, and the diagnostics the last preview reported for it.
+import { Box, Typography } from '@mui/material';
+import { Callout, InspectorPane } from '../../components/ui';
 import SchemaFields from '../../components/ui/SchemaFields.jsx';
-import { formatTime } from '../../utils/format';
+import { fieldLabelSx } from '../../components/ui/compactStyles';
+import { formatAgo } from '../../utils/format';
 import { categoryColor } from './categories';
 
-const Row = ({ label, children }) => (
-  <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-    <Typography variant="caption">{label}</Typography>
-    <Typography sx={{ fontSize: 12 }}>{children}</Typography>
+export const STEP_INSPECTOR_WIDTH = 280;
+
+const Row = ({ label, children, color }) => (
+  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+    <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{label}</Box>
+    <Box component="span" sx={{ color }}>{children}</Box>
   </Box>
 );
 
+function Header({ node, spec }) {
+  return (
+    <>
+      <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: categoryColor(spec?.category), flexShrink: 0 }} />
+      <Typography component="h2" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }} noWrap>{node?.title || 'Step'}</Typography>
+      <Box sx={{ flexGrow: 1 }} />
+      {spec && <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>{spec.category.charAt(0).toUpperCase() + spec.category.slice(1)}</Typography>}
+    </>
+  );
+}
+
 export default function StepInspector({ node, spec, stats, diagnostics, onChange, optionsFor }) {
-  if (!node) {
-    return <Panel title="Step"><Typography variant="body2" color="text.secondary">Select a step on the graph.</Typography></Panel>;
-  }
   const num = (v) => (typeof v === 'number' ? v.toLocaleString() : '—');
   return (
-    <Panel
-      title={(
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-          <Box component="span" sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: categoryColor(spec?.category) }} />
-          {node.title}
+    <InspectorPane width={STEP_INSPECTOR_WIDTH} header={<Header node={node} spec={spec} />}>
+      {!node ? (
+        <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>Select a step on the graph.</Typography>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', lineHeight: 'normal' }}>
+          <SchemaFields variant="inspector" fields={spec?.fields} values={node.settings} optionsFor={optionsFor}
+            onChange={(settings) => onChange({ ...node, settings })} />
+          <Box sx={{ borderTop: 1, borderColor: 'divider', pt: '12px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: 12 }}>
+            <Box component="span" sx={fieldLabelSx}>Step output</Box>
+            <Row label="Rows in">{num(stats?.rows_in)}</Row>
+            <Row label="Rows out">{num(stats?.rows_out)}</Row>
+            <Row label="Cached" color={stats?.cached_at ? 'success.main' : undefined}>
+              {stats?.cached_at ? `● Yes, ${formatAgo(stats.cached_at)}` : 'No'}
+            </Row>
+          </Box>
+          {diagnostics.map((d) => (
+            <Callout key={d.message} tone="warning" sx={{ borderRadius: '8px', lineHeight: 1.45 }}>{d.message}</Callout>
+          ))}
         </Box>
       )}
-      actions={spec && <Typography variant="caption" sx={{ textTransform: 'capitalize' }}>{spec.category}</Typography>}
-    >
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        {spec?.description && <Typography variant="caption">{spec.description}</Typography>}
-        <SchemaFields fields={spec?.fields} values={node.settings} optionsFor={optionsFor} onChange={(settings) => onChange({ ...node, settings })} />
-        <Divider />
-        <Typography variant="overline" color="text.secondary">Step output</Typography>
-        <Row label="Rows in">{num(stats?.rows_in)}</Row>
-        <Row label="Rows out">{num(stats?.rows_out)}</Row>
-        <Row label="Cached">
-          {stats?.cached_at ? <StatusDot size="small" status="completed" label={`Yes, ${formatTime(stats.cached_at)}`} /> : 'No'}
-        </Row>
-        {diagnostics.map((d) => (
-          <Alert key={d.message} severity={d.severity === 'error' ? 'error' : 'warning'} sx={{ fontSize: 12 }}>{d.message}</Alert>
-        ))}
-      </Box>
-    </Panel>
+    </InspectorPane>
   );
 }
