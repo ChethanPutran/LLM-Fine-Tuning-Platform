@@ -32,6 +32,7 @@ import {
   Transform as DataPipelinesIcon,
   ModelTraining as ModelsIcon,
   Assessment as EvaluationIcon,
+  RocketLaunch as DeploymentsIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -69,6 +70,7 @@ const ICONS = {
   classroom: ClassroomIcon,
   models: ModelsIcon,
   evaluation: EvaluationIcon,
+  deployments: DeploymentsIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };

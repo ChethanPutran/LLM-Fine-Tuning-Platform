@@ -40,6 +40,7 @@ export const SECTIONS = [
       { id: 'models', label: 'Models', icon: 'models', path: '/models' },
       { id: 'evaluation', label: 'Evaluation', icon: 'evaluation', path: '/evaluation' },
       { id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' },
+      { id: 'deployments', label: 'Deployments', icon: 'deployments', path: '/deployments' },
     ],
   },
   {
