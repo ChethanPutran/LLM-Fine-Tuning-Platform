@@ -20,9 +20,11 @@ from pydantic import BaseModel, Field
 from backend.core.pipeline_engine.stage_catalog import stage_catalog
 
 MODALITY_LABELS: dict[str, str] = {
+    "image": "Vision",
+    "tabular": "Tabular",
     "text": "Text",
-    "image": "Images",
-    "tabular": "Tables",
+    "audio": "Audio",
+    "time_series": "Time series",
 }
 
 
@@ -30,6 +32,8 @@ class TemplateStepDef(BaseModel):
     key: str = Field(description="Step id within the template")
     stage: str = Field(description="Stage id from GET /pipelines/stages")
     config: dict[str, Any] = Field(default_factory=dict, description="Starting settings; the catalog fills the rest")
+    label: str | None = Field(default=None, description="What the step does in this template; default the stage name")
+    kind: str | None = Field(default=None, description="Short role shown next to the step (train, eval, deploy, ...)")
 
 
 class TemplateInputDef(BaseModel):
@@ -47,81 +51,44 @@ class TemplateDef(BaseModel):
     steps: list[TemplateStepDef]
     inputs: list[TemplateInputDef] = Field(default_factory=list)
     disabled_reason: str | None = None
+    summary: str = Field(default="", description="One line for the gallery card; default the description")
+    chips: list[str] = Field(default_factory=list, description="Short words on the card header, in pipeline order")
+    source: str | None = Field(default=None, description="The data the pipeline starts from, shown before the steps")
+    provide: str | None = Field(default=None, description="What the user gives, in a sentence")
+    estimate: str | None = Field(default=None, description="Rough time and memory of a run")
 
 
 TEMPLATES: list[TemplateDef] = [
     TemplateDef(
-        id="language_model_from_scratch",
-        name="Language model from scratch",
-        description="Collect text on a topic, clean it, train a tokenizer and a small GPT, then evaluate it.",
-        modality="text",
-        tags=["gpt", "tokenizer", "scratch"],
-        steps=[
-            TemplateStepDef(key="collect", stage="data_collection"),
-            TemplateStepDef(key="clean", stage="preprocessing"),
-            TemplateStepDef(key="tokenizer", stage="tokenization"),
-            TemplateStepDef(key="train", stage="training", config={"model_type": "gpt", "init": "scratch"}),
-            TemplateStepDef(key="evaluate", stage="evaluation"),
-        ],
-        inputs=[TemplateInputDef(step="collect", field="topic", help="The subject to collect documents about.")],
-    ),
-    TemplateDef(
-        id="fine_tune_and_serve",
-        name="Fine-tune and serve a pretrained model",
+        id="image_classifier",
+        name="Image classifier",
+        summary="Fine-tune ResNet or ViT on labelled images.",
         description=(
-            "Fine-tune a pretrained GPT-2 on collected text, evaluate it, quantize it to int8 and serve it "
-            "on this machine."
+            "Fine-tune a pretrained CNN on a folder of labelled images, evaluate it on a held-out split and package "
+            "it as a model server."
         ),
-        modality="text",
-        tags=["gpt", "pretrained", "quantization", "deployment"],
+        modality="image",
+        tags=["model studio", "classification", "images"],
+        chips=["Images", "Graph", "Fine-tune", "Serve"],
+        source="Image folder",
         steps=[
-            TemplateStepDef(key="collect", stage="data_collection"),
-            TemplateStepDef(key="clean", stage="preprocessing"),
+            TemplateStepDef(key="graph", stage="model_graph", label="ResNet-18 graph", kind="model"),
             TemplateStepDef(
                 key="train",
                 stage="training",
-                config={"model_type": "gpt", "init": "pretrained", "model_name": "distilgpt2"},
+                config={"model_type": "graph", "graph_task": "classification"},
+                label="Fine-tune",
+                kind="train",
             ),
-            TemplateStepDef(key="evaluate", stage="evaluation"),
-            TemplateStepDef(key="quantize", stage="optimization", config={"optimization_type": "quantization"}),
-            TemplateStepDef(key="serve", stage="deployment", config={"deployment_target": "local"}),
-        ],
-        inputs=[TemplateInputDef(step="collect", field="topic", help="The subject to collect documents about.")],
-    ),
-    TemplateDef(
-        id="tabular_classifier",
-        name="Tabular classifier",
-        description=(
-            "Train a Model Studio graph on an uploaded CSV or Parquet table, evaluate it and predict a "
-            "whole dataset in batch."
-        ),
-        modality="tabular",
-        tags=["model studio", "classification", "batch"],
-        steps=[
-            TemplateStepDef(key="graph", stage="model_graph"),
-            TemplateStepDef(key="train", stage="training", config={"model_type": "graph", "graph_task": "auto"}),
-            TemplateStepDef(key="evaluate", stage="evaluation"),
-            TemplateStepDef(key="predict", stage="batch_inference"),
-        ],
-        inputs=[
-            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
-            TemplateInputDef(
-                step="train", field="dataset_path", help="An uploaded table (Datasets); the last column is the target."
-            ),
-        ],
-    ),
-    TemplateDef(
-        id="image_classifier",
-        name="Image classifier",
-        description="Train a Model Studio graph on an uploaded image folder (one sub-folder per class) and evaluate it.",
-        modality="image",
-        tags=["model studio", "classification", "images"],
-        steps=[
-            TemplateStepDef(key="graph", stage="model_graph"),
+            TemplateStepDef(key="evaluate", stage="evaluation", label="Evaluate on test split", kind="eval"),
             TemplateStepDef(
-                key="train", stage="training", config={"model_type": "graph", "graph_task": "classification"}
+                key="quantize",
+                stage="optimization",
+                config={"optimization_type": "quantization"},
+                label="Int8 quantize",
+                kind="optimize",
             ),
-            TemplateStepDef(key="evaluate", stage="evaluation"),
+            TemplateStepDef(key="serve", stage="deployment", label="Docker model server", kind="deploy"),
         ],
         inputs=[
             TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
@@ -129,6 +96,184 @@ TEMPLATES: list[TemplateDef] = [
                 step="train", field="dataset_path", help="An uploaded image folder with one sub-folder per class."
             ),
         ],
+        provide="A folder with one subfolder per class, or a CSV of paths and labels.",
+        estimate="About 25 min on one GPU for 10,000 images · 2.1 GB memory",
+    ),
+    TemplateDef(
+        id="tabular_classifier",
+        name="Tabular model",
+        summary="Classify or regress rows of a CSV with an MLP.",
+        description=(
+            "Train a Model Studio graph on an uploaded CSV or Parquet table, evaluate it and predict a "
+            "whole dataset in batch."
+        ),
+        modality="tabular",
+        tags=["model studio", "classification", "batch"],
+        chips=["CSV", "Encode", "Train", "Eval"],
+        source="CSV or Parquet table",
+        steps=[
+            TemplateStepDef(key="graph", stage="model_graph", label="MLP graph", kind="model"),
+            TemplateStepDef(
+                key="train",
+                stage="training",
+                config={"model_type": "graph", "graph_task": "auto"},
+                label="Train",
+                kind="train",
+            ),
+            TemplateStepDef(key="evaluate", stage="evaluation", label="Evaluate on test split", kind="eval"),
+            TemplateStepDef(key="predict", stage="batch_inference", label="Batch predictions", kind="predict"),
+        ],
+        inputs=[
+            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
+            TemplateInputDef(
+                step="train", field="dataset_path", help="An uploaded table (Datasets); the last column is the target."
+            ),
+        ],
+        provide="A table with one row per example; the last column is the target.",
+        estimate="About 2 min on the CPU for 10,000 rows",
+    ),
+    TemplateDef(
+        id="fine_tune_and_serve",
+        name="Text model fine-tune",
+        summary="Fine-tune DistilGPT-2 and serve it.",
+        description=(
+            "Fine-tune a pretrained GPT-2 on collected text, evaluate it, quantize it to int8 and serve it "
+            "on this machine."
+        ),
+        modality="text",
+        tags=["gpt", "pretrained", "quantization", "deployment"],
+        chips=["Text", "Fine-tune", "Int8", "Serve"],
+        steps=[
+            TemplateStepDef(key="collect", stage="data_collection", label="Collect text", kind="data"),
+            TemplateStepDef(key="clean", stage="preprocessing", label="Clean", kind="prep"),
+            TemplateStepDef(
+                key="train",
+                stage="training",
+                config={"model_type": "gpt", "init": "pretrained", "model_name": "distilgpt2"},
+                label="DistilGPT-2 fine-tune",
+                kind="train",
+            ),
+            TemplateStepDef(key="evaluate", stage="evaluation", label="Evaluate", kind="eval"),
+            TemplateStepDef(
+                key="quantize",
+                stage="optimization",
+                config={"optimization_type": "quantization"},
+                label="Int8 quantize",
+                kind="optimize",
+            ),
+            TemplateStepDef(
+                key="serve",
+                stage="deployment",
+                config={"deployment_target": "local"},
+                label="Docker model server",
+                kind="deploy",
+            ),
+        ],
+        inputs=[TemplateInputDef(step="collect", field="topic", help="The subject to collect documents about.")],
+        provide="A topic to collect documents about.",
+        estimate="About 20 min on one GPU",
+    ),
+    TemplateDef(
+        id="language_model_from_scratch",
+        name="Language model",
+        summary="Scrape, clean, train a tokenizer and a model from scratch.",
+        description=(
+            "Collect text on a topic, clean it, train a tokenizer and a small GPT, evaluate it and quantize it to int8."
+        ),
+        modality="text",
+        tags=["gpt", "tokenizer", "scratch", "quantization"],
+        chips=["Scrape", "Tokenizer", "Train", "Int8"],
+        steps=[
+            TemplateStepDef(key="collect", stage="data_collection", label="Collect text", kind="data"),
+            TemplateStepDef(key="clean", stage="preprocessing", label="Clean", kind="prep"),
+            TemplateStepDef(key="tokenizer", stage="tokenization", label="Train a tokenizer", kind="tokenize"),
+            TemplateStepDef(
+                key="train",
+                stage="training",
+                config={"model_type": "gpt", "init": "scratch"},
+                label="Small GPT from scratch",
+                kind="train",
+            ),
+            TemplateStepDef(key="evaluate", stage="evaluation", label="Evaluate", kind="eval"),
+            TemplateStepDef(
+                key="quantize",
+                stage="optimization",
+                config={"optimization_type": "quantization"},
+                label="Int8 quantize",
+                kind="optimize",
+            ),
+        ],
+        inputs=[TemplateInputDef(step="collect", field="topic", help="The subject to collect documents about.")],
+        provide="A topic to collect documents about.",
+        estimate="About 12 min on one GPU for 1 MB of text",
+    ),
+    TemplateDef(
+        id="time_series_forecaster",
+        name="Time-series forecaster",
+        summary="Windowed sequences into an LSTM or 1-D CNN.",
+        description="Cut a series into windows and train an LSTM or 1-D CNN to forecast the next values.",
+        modality="time_series",
+        chips=["Series", "Window", "Train", "Eval"],
+        steps=[
+            TemplateStepDef(key="graph", stage="model_graph", label="LSTM graph", kind="model"),
+            TemplateStepDef(key="train", stage="training", config={"model_type": "graph"}, kind="train"),
+        ],
+        inputs=[
+            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
+            TemplateInputDef(step="train", field="dataset_path", help="An uploaded table with a time column."),
+        ],
+        disabled_reason="Coming soon",
+    ),
+    TemplateDef(
+        id="anomaly_detector",
+        name="Anomaly detector",
+        summary="Autoencoder trained on normal data; flags outliers.",
+        description="Train an autoencoder on normal rows and flag rows it reconstructs badly.",
+        modality="tabular",
+        chips=["CSV", "Scale", "AE", "Threshold"],
+        steps=[
+            TemplateStepDef(key="graph", stage="model_graph", label="Autoencoder graph", kind="model"),
+            TemplateStepDef(key="train", stage="training", config={"model_type": "graph"}, kind="train"),
+        ],
+        inputs=[
+            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
+            TemplateInputDef(step="train", field="dataset_path", help="An uploaded table of normal rows."),
+        ],
+        disabled_reason="Coming soon",
+    ),
+    TemplateDef(
+        id="object_detection",
+        name="Object detection",
+        summary="Boxes and labels with a detection head.",
+        description="Train a detector that draws boxes and labels on images.",
+        modality="image",
+        chips=["Images", "Boxes", "Train"],
+        steps=[
+            TemplateStepDef(key="graph", stage="model_graph", label="Detection graph", kind="model"),
+            TemplateStepDef(key="train", stage="training", config={"model_type": "graph"}, kind="train"),
+        ],
+        inputs=[
+            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
+            TemplateInputDef(step="train", field="dataset_path", help="Images with box annotations."),
+        ],
+        disabled_reason="Coming soon",
+    ),
+    TemplateDef(
+        id="keyword_spotting",
+        name="Keyword spotting",
+        summary="Short audio clips into a small CNN.",
+        description="Turn short audio clips into mel spectrograms and train a small CNN to spot keywords.",
+        modality="audio",
+        chips=["Audio", "Mel", "Train"],
+        steps=[
+            TemplateStepDef(key="graph", stage="model_graph", label="Small CNN graph", kind="model"),
+            TemplateStepDef(key="train", stage="training", config={"model_type": "graph"}, kind="train"),
+        ],
+        inputs=[
+            TemplateInputDef(step="graph", field="model_graph", help="A graph saved in Model Studio."),
+            TemplateInputDef(step="train", field="dataset_path", help="A folder of clips, one sub-folder per keyword."),
+        ],
+        disabled_reason="Coming soon",
     ),
 ]
 
@@ -142,6 +287,8 @@ class TemplateStep(BaseModel):
     name: str = Field(description="Stage name, as the catalog gives it")
     color: str | None = None
     config: dict[str, Any] = Field(default_factory=dict, description="Settings the template sets")
+    label: str = Field(description="What the step does in this template")
+    kind: str | None = Field(None, description="Short role of the step (train, eval, deploy, ...)")
 
 
 class TemplateInput(BaseModel):
@@ -163,6 +310,11 @@ class PipelineTemplate(BaseModel):
     inputs: list[TemplateInput]
     disabled: bool = False
     disabled_reason: str | None = None
+    summary: str = Field(description="One line for the gallery card")
+    chips: list[str] = Field(description="Short words for the card header")
+    source: str | None = Field(default=None, description="The data the pipeline starts from, shown before the steps")
+    provide: str | None = Field(default=None, description="What the user gives, in a sentence")
+    estimate: str | None = Field(default=None, description="Rough time and memory of a run")
 
 
 class Modality(BaseModel):
@@ -262,6 +414,8 @@ def _describe(template: TemplateDef, catalog: dict[str, dict[str, Any]]) -> Pipe
                 name=catalog[s.stage]["name"],
                 color=catalog[s.stage].get("color"),
                 config=s.config,
+                label=s.label or catalog[s.stage]["name"],
+                kind=s.kind,
             )
             for s in template.steps
         ],
@@ -277,6 +431,11 @@ def _describe(template: TemplateDef, catalog: dict[str, dict[str, Any]]) -> Pipe
         ],
         disabled=template.disabled_reason is not None,
         disabled_reason=template.disabled_reason,
+        summary=template.summary or template.description,
+        chips=template.chips,
+        source=template.source,
+        provide=template.provide,
+        estimate=template.estimate,
     )
 
 

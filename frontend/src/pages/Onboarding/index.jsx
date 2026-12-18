@@ -1,33 +1,46 @@
 // First-run page (redesign screen "Onboarding"): what hardware was found, the getting-started checklist and sample
 // projects that come with data and a ready pipeline. Checklist and samples come from the API.
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
+import { Alert, Box, Button, LinearProgress, Typography, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, StatusDot, ToolbarActions } from '../../components/ui';
+import { Panel, PreviewBadge } from '../../components/ui';
+import PageHeading from '../../components/ui/PageHeading';
 import MediaCard from '../../components/ui/MediaCard.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { openProject } from '../../services/project.js';
 import { pagePath } from '../../navigation/objectRoutes';
 import { errorText, runAction } from '../../utils/plannedAction';
-import { getChecklist, getSystemMetrics, instantiateSample, listSamples } from './api';
+import { getChecklist, instantiateSample, listSamples } from './api';
 
 // Sample card tints per modality key (presentation only).
 const TINTS = { vision: '#5E9BF0', tabular: '#6FBF8E', text: '#B08AD9', audio: '#F0A85E', time_series: '#7FB7C9' };
 
-const gpuText = (gpu) => {
-  if (!gpu) return null;
-  if (!gpu.count) return 'No GPU found: training runs on the CPU';
-  const d = gpu.devices?.[0];
-  const mem = d?.memory_total_gb ? ` ${Math.round(d.memory_total_gb)} GB` : '';
-  return `${gpu.count} GPU${gpu.count > 1 ? 's' : ''} found${d?.name ? `: ${d.name}${mem}` : ''}`;
-};
+const CARD = { headerSx: { pt: '14px', pb: '10px', '& .MuiTypography-root': { lineHeight: 'normal' } }, bodySx: { pb: '14px', display: 'flex', flexDirection: 'column', gap: '10px' } };
+
+// The "New here?" picture: data → run → model (presentation only).
+function TourPicture() {
+  const { palette } = useTheme();
+  const accent = palette.primary.main;
+  const paper = palette.background.paper;
+  return (
+    <Box sx={{ height: 120, borderRadius: '8px', bgcolor: 'background.tint', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <svg width="200" height="90" viewBox="0 0 200 90" aria-hidden="true">
+        <rect x="8" y="30" width="44" height="30" rx="6" fill={paper} stroke={accent} />
+        <rect x="78" y="30" width="44" height="30" rx="6" fill={paper} stroke={accent} />
+        <rect x="148" y="30" width="44" height="30" rx="6" fill={paper} stroke={palette.success.main} />
+        <path d="M52 45h26M122 45h26" stroke={accent} strokeWidth="2" />
+        <circle cx="100" cy="45" r="9" fill={accent} />
+        <path d="M97 40l7 5-7 5z" fill={paper} />
+      </svg>
+    </Box>
+  );
+}
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const [checklist, setChecklist] = useState(null);
   const [samples, setSamples] = useState(null);
-  const [gpu, setGpu] = useState(null);
   const [flags, setFlags] = useState({});
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -38,7 +51,6 @@ export default function Onboarding() {
       .catch((e) => !cancelled && setNotice({ severity: 'error', text: errorText(e) }));
     listSamples().then((s) => { if (!cancelled) { setSamples(Array.isArray(s) ? s : []); setFlags((f) => ({ ...f, samples: isPreview(s) })); } })
       .catch((e) => { if (!cancelled) { setSamples([]); setNotice({ severity: 'error', text: errorText(e) }); } });
-    getSystemMetrics().then((m) => { if (!cancelled) setGpu(m?.gpu || null); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -50,48 +62,57 @@ export default function Onboarding() {
     else setNotice(outcome);
   };
 
-  const hardware = gpuText(gpu);
   const progress = checklist?.total ? (100 * checklist.done) / checklist.total : 0;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 980, px: { md: 3 }, py: { md: 1.5 } }}>
-      <ToolbarActions><PreviewBadge show={Object.values(flags).some(Boolean)} /></ToolbarActions>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        <Typography sx={{ fontSize: 30, fontWeight: 700 }}>Welcome to Modelwright</Typography>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '26px', maxWidth: 1044, pl: { md: '36px' }, pr: { md: '28px' }, pt: { md: '19px' }, pb: { md: '18px' } }}>
+      <PageHeading title=" "><PreviewBadge show={Object.values(flags).some(Boolean)} /></PageHeading>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'primary.main', letterSpacing: '0.04em', lineHeight: 'normal' }}>MODELWRIGHT</Typography>
+        <Typography sx={{ fontSize: 30, fontWeight: 700, lineHeight: 'normal' }}>Welcome to Modelwright</Typography>
         <Typography color="text.secondary" sx={{ fontSize: 14, maxWidth: 620, lineHeight: 1.5 }}>
-          Build, train and deploy models for images, tables, text and more. These steps get you from data to a working model.
+          Build, train and deploy models for images, tables, text and more. Three steps get you from data to a working model.
         </Typography>
-        {hardware && <StatusDot status={gpu?.count ? 'healthy' : 'pending'} label={hardware} sx={{ color: 'text.secondary', pt: 0.5 }} />}
       </Box>
 
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
-      <Panel title="Get started" actions={checklist && <Typography variant="caption">{checklist.done} of {checklist.total} done</Typography>}>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.25fr) minmax(0, 1fr)' } }}>
+      <Panel title="Get started" actions={checklist && <Typography variant="caption" sx={{ lineHeight: 'normal' }}>{`${checklist.done} of ${checklist.total} done`}</Typography>} {...CARD}>
         {!checklist ? <LinearProgress /> : (
           <>
-            <LinearProgress variant="determinate" value={Math.max(progress, 2)} sx={{ height: 6, borderRadius: 3, mb: 0.5 }} aria-label="Checklist progress" />
+            <LinearProgress variant="determinate" value={Math.max(progress, 4)} aria-label="Checklist progress"
+              sx={{ height: 6, borderRadius: 3, bgcolor: 'gridline', '& .MuiLinearProgress-bar': { borderRadius: 3 } }} />
             {checklist.steps.map((s, i) => {
               const target = pagePath(s.target);
               const first = checklist.steps.findIndex((x) => !x.done) === i;
               return (
-                <Box key={s.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
-                  <StepNumber n={s.number} state={s.done ? 'done' : first ? 'current' : 'todo'} size={26} />
-                  <Box sx={{ flexGrow: 1 }}>
-                    <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{s.title}</Typography>
-                    <Typography variant="caption">{s.description}</Typography>
+                <Box key={s.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, borderTop: 1, borderColor: 'gridline' }}>
+                  <StepNumber n={s.number} state={s.done ? 'done' : first ? 'next' : 'idle'} size={28} />
+                  <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+                    <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{s.title}</Typography>
+                    <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>{s.description}</Typography>
                   </Box>
-                  <Button variant={first ? 'contained' : 'outlined'} disabled={!target} onClick={() => navigate(target)}>{s.cta_label}</Button>
+                  <Button variant={first ? 'contained' : 'outlined'} disabled={!target} onClick={() => navigate(target)} sx={first ? { px: '14px' } : undefined}>{s.cta_label}</Button>
                 </Box>
               );
             })}
           </>
         )}
       </Panel>
+      <Panel title="New here?" {...CARD} sx={{ background: (t) => `linear-gradient(160deg, ${t.palette.home.heroTint}, ${t.palette.background.paper})` }}>
+        <TourPicture />
+        <Typography sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.45 }}>See how data, models and runs fit together, in two minutes.</Typography>
+        {checklist?.tour_url && (
+          <Button variant="outlined" href={checklist.tour_url} target="_blank" rel="noopener" sx={{ alignSelf: 'flex-start' }}>Take the 2-minute tour</Button>
+        )}
+      </Panel>
+      </Box>
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.25 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Try a sample project</Typography>
-          <Typography variant="caption">Comes with data and a ready pipeline. Nothing to set up.</Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>Try a sample project</Typography>
+          <Typography variant="caption" sx={{ lineHeight: 'normal' }}>Comes with data and a ready pipeline. Nothing to set up.</Typography>
         </Box>
         {!samples && <LinearProgress />}
         <Box sx={{ display: 'grid', gap: 1.75, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' } }}>

@@ -1,49 +1,133 @@
 // Projects are workspaces (ISS-0057): runs, datasets, models, graphs and artifacts stay inside the one that made them.
-// The projects home starts a project from a template and lists the existing ones; a browser that has not opened a
-// project yet starts here.
+// The projects home (redesign screen "Main") starts a project from a template and lists the existing ones with their
+// last run, run and artifact counts and last change; a browser that has not opened a project yet starts here.
 import { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, ButtonBase, Chip, CircularProgress, IconButton, Table, TableBody, TableCell, TableHead,
-  TableRow, Tooltip, Typography,
-} from '@mui/material';
-import {
-  AccountTree as CanvasIcon, Add as AddIcon, AutoAwesome as ModelIcon, DeleteOutline as DeleteIcon, Edit as EditIcon,
-  ImageOutlined as ImageIcon, Notes as TextIcon, TableChartOutlined as TableIcon,
-} from '@mui/icons-material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Alert, Box, ButtonBase, CircularProgress, IconButton, InputBase, Tooltip, Typography } from '@mui/material';
+import { DeleteOutline as DeleteIcon, Edit as EditIcon } from '@mui/icons-material';
 import { apiService } from '../../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject } from '../../services/project.js';
 import ProjectDialog from '../../components/ProjectDialog.jsx';
-import { Panel, ToolbarActions } from '../../components/ui';
+import { DesignIcon, SegmentedControl, ToolbarActions } from '../../components/ui';
+import PageHeading from '../../components/ui/PageHeading';
+import { formatModified } from '../../utils/format';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
 
 const errorText = (err) => err?.detail || err?.message || String(err);
-// Pictures for the icon keys the backend's templates name (GET /projects/templates).
-const TEMPLATE_ICONS = { canvas: CanvasIcon, image: ImageIcon, table: TableIcon, text: TextIcon };
+// Picture and colour for the icon keys the backend's templates name (GET /projects/templates; presentation only).
+const TEMPLATE_ICONS = {
+  canvas: ['plusSquare', 'primary.main'],
+  image: ['imageFrame', 'home.iconPurple'],
+  table: ['tableGrid', 'home.iconOrange'],
+  text: ['textLines', 'switchOn'],
+};
+const COLUMNS = '2.2fr 1.4fr 1fr 1fr 1fr';
+const RUN_LOOK = {
+  running: ['Running', 'info.main'], pending: ['Queued', 'text.secondary'], paused: ['Paused', 'text.secondary'],
+  completed: ['Completed', 'success.main'], failed: ['Failed', 'error.main'], cancelled: ['Stopped', 'text.secondary'],
+};
 
-const TemplateCard = ({ template, onClick }) => {
-  const Icon = TEMPLATE_ICONS[template.icon] || CanvasIcon;
+const TemplateCard = ({ template, first, onClick }) => {
+  const [icon, color] = TEMPLATE_ICONS[template.icon] || TEMPLATE_ICONS.canvas;
   return (
     <ButtonBase
+      component="div"
       onClick={onClick}
       aria-label={`New project: ${template.label}`}
       sx={{
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 0.75, p: 2,
-        borderRadius: '10px', border: 1, borderColor: 'divider', bgcolor: 'background.paper',
-        '&:hover': { borderColor: 'primary.main' },
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'left',
+        gap: '10px', p: '16px', borderRadius: '10px', border: 1, borderColor: 'divider',
+        bgcolor: first ? 'background.listPane' : 'background.paper', '&:hover': { borderColor: 'primary.main' },
       }}
     >
-      <Icon color="primary" />
-      <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{template.label}</Typography>
-      <Typography variant="body2" color="text.secondary">{template.description}</Typography>
+      <DesignIcon name={icon} size={22} color={color} sx={{ strokeLinecap: 'butt', strokeLinejoin: 'miter' }} />
+      <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{template.label}</Typography>
+      <Typography sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.4 }}>{template.description}</Typography>
     </ButtonBase>
   );
 };
+
+// "● Running · Fine-tune 64%", "● Failed · Train", "● Completed"; '—' before the first run.
+function lastRunText(run) {
+  if (!run) return ['—', 'text.secondary'];
+  const [label, color] = RUN_LOOK[run.status] || [run.status, 'text.secondary'];
+  const step = run.status === 'failed' ? run.failed_step : run.current_step;
+  const pct = run.status === 'running' && typeof run.progress === 'number' ? ` ${Math.round(run.progress * 100)}%` : '';
+  return [`● ${label}${step ? ` · ${step}${pct}` : ''}`, color];
+}
+
+function ProjectActions({ project, onEdit, onDelete }) {
+  if (project.role !== 'admin' || project.id === DEFAULT_PROJECT) return null;
+  return (
+    <Box className="row-actions" onClick={(e) => e.stopPropagation()}
+      sx={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'none', gap: 0.5, bgcolor: 'background.paper', borderRadius: '6px' }}>
+      <Tooltip title="Edit">
+        <IconButton size="small" aria-label={`Edit ${project.name}`} onClick={() => onEdit(project)}><EditIcon fontSize="small" /></IconButton>
+      </Tooltip>
+      <Tooltip title="Delete (only when empty)">
+        <IconButton size="small" aria-label={`Delete ${project.name}`} onClick={() => onDelete(project)}><DeleteIcon fontSize="small" /></IconButton>
+      </Tooltip>
+    </Box>
+  );
+}
+
+function ProjectRow({ project, current, last, onEdit, onDelete }) {
+  const isDefault = project.id === DEFAULT_PROJECT || project.is_default;
+  const stats = project.stats;
+  const [runText, runColor] = lastRunText(stats?.last_run);
+  const faint = current ? 'inherit' : 'text.secondary';
+  return (
+    <ButtonBase
+      component="div"
+      onClick={() => openProject(project.id)}
+      aria-label={`Open ${project.name}`}
+      aria-current={current ? 'true' : undefined}
+      sx={{
+        position: 'relative', display: 'grid', gridTemplateColumns: COLUMNS, alignItems: 'center', justifyContent: 'stretch',
+        textAlign: 'left', p: '10px 16px', fontSize: 13, lineHeight: 'normal',
+        bgcolor: current ? 'primary.main' : 'transparent', color: current ? 'primary.contrastText' : 'text.primary',
+        borderBottom: current || last ? 0 : 1, borderColor: 'gridline',
+        '&:hover .row-actions': { display: 'flex' },
+      }}
+    >
+      <Box component="span" sx={{ fontWeight: current ? 600 : 500, color: isDefault && !current ? 'text.secondary' : 'inherit', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {isDefault ? `${project.name} (shared)` : project.name}
+      </Box>
+      <Box component="span" sx={{ color: current ? 'inherit' : isDefault ? 'text.secondary' : runColor }}>{runText}</Box>
+      <span>{stats ? stats.runs : '—'}</span>
+      <span>{stats ? stats.artifacts : '—'}</span>
+      <Box component="span" sx={{ color: faint }}>{formatModified(stats?.modified_at || project.created_at)}</Box>
+      <ProjectActions project={project} onEdit={onEdit} onDelete={onDelete} />
+    </ButtonBase>
+  );
+}
+
+function ProjectTile({ project, current }) {
+  const [runText, runColor] = lastRunText(project.stats?.last_run);
+  return (
+    <ButtonBase
+      component="div"
+      onClick={() => openProject(project.id)}
+      aria-label={`Open ${project.name}`}
+      sx={{
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '6px', p: '14px 16px', borderRadius: '10px',
+        border: current ? 2 : 1, borderColor: current ? 'primary.main' : 'divider', textAlign: 'left', lineHeight: 'normal',
+      }}
+    >
+      <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>{project.name}</Typography>
+      <Typography sx={{ fontSize: 12, color: runColor, lineHeight: 'normal' }}>{runText}</Typography>
+      <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>
+        {project.stats ? `${project.stats.runs} runs · ${project.stats.artifacts} artifacts · ` : ''}{formatModified(project.stats?.modified_at || project.created_at)}
+      </Typography>
+    </ButtonBase>
+  );
+}
 
 export default function Projects() {
   const [projects, setProjects] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [error, setError] = useState(null);
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState('list');
   // { project } to edit, { template } (or {}) to create; ?new=1 (the onboarding checklist) opens the create sheet.
   const [dialog, setDialog] = useState(() => (new URLSearchParams(window.location.search).get('new') ? {} : null));
   const current = isProjectChosen() ? getProjectId() : null;
@@ -53,8 +137,8 @@ export default function Projects() {
 
   useEffect(() => {
     let cancelled = false;
-    apiService.listProjects()
-      .then((list) => { if (!cancelled) { setProjects(list); setError(null); } })
+    apiService.listProjects({ include: 'stats' })
+      .then((list) => { if (!cancelled) { setProjects(Array.isArray(list) ? list : []); setError(null); } })
       .catch((err) => { if (!cancelled) { setError(errorText(err)); setProjects([]); } });
     return () => { cancelled = true; };
   }, [version]);
@@ -85,92 +169,77 @@ export default function Projects() {
     openProject(saved.id, template?.path);
   };
 
-  const ordered = (projects || []).slice().sort((a, b) => {
-    if (a.id === DEFAULT_PROJECT) return 1; // the shared default last: new work goes into named projects
-    if (b.id === DEFAULT_PROJECT) return -1;
-    return String(b.created_at || '').localeCompare(String(a.created_at || ''));
-  });
+  const q = query.trim().toLowerCase();
+  const ordered = (projects || [])
+    .filter((p) => !q || [p.name, p.description].some((s) => String(s || '').toLowerCase().includes(q)))
+    .slice()
+    .sort((a, b) => {
+      if (a.id === DEFAULT_PROJECT) return 1; // the shared default last: new work goes into named projects
+      if (b.id === DEFAULT_PROJECT) return -1;
+      const at = a.stats?.modified_at || a.created_at || '';
+      const bt = b.stats?.modified_at || b.created_at || '';
+      return String(bt).localeCompare(String(at));
+    });
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, maxWidth: 1200 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '36px', maxWidth: 1121, pl: { md: '45px' }, pr: { md: '36px' }, pt: { md: '31px' } }}>
+      <PageHeading title="Projects" />
       <ToolbarActions>
-        {current && <Button variant="outlined" startIcon={<ModelIcon />} component={RouterLink} to="/new">New model</Button>}
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog({})}>New project</Button>
+        <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: '6px', height: 28, px: '10px', bgcolor: 'background.note', borderRadius: '7px', width: 240, boxSizing: 'border-box', fontSize: 13, color: 'text.secondary' }}>
+          <DesignIcon name="search" size={13} strokeWidth={2} sx={{ strokeLinecap: 'butt', strokeLinejoin: 'miter' }} />
+          <InputBase value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" inputProps={{ 'aria-label': 'Search projects' }}
+            sx={{ flexGrow: 1, fontSize: 13, '& input': { p: 0, height: 'auto', lineHeight: 'normal' }, '& input::placeholder': { color: 'text.secondary', opacity: 1 } }} />
+        </Box>
       </ToolbarActions>
 
-      <Box>
-        <Typography sx={{ fontSize: 22, fontWeight: 700 }}>Start a project</Typography>
-        <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5, maxWidth: 760 }}>
-          Build, train, evaluate and deploy a model for images, tables or text. A project keeps its own pipelines,
-          runs, datasets, models and artifacts.
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', letterSpacing: '0.02em', lineHeight: 'normal' }}>Modelwright</Typography>
+        <Typography component="h1" sx={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 'normal' }}>Start a project</Typography>
+        <Typography sx={{ fontSize: 14, color: 'text.secondary', maxWidth: 620, lineHeight: 1.5 }}>
+          Build, train, evaluate and deploy any kind of model: images, tables, time series or text. A project keeps its
+          own pipelines, runs, datasets, models and artifacts, like a separate chat.
         </Typography>
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' } }}>
-        {templates.map((t) => (
-          <TemplateCard key={t.id} template={t} onClick={() => setDialog({ template: t })} />
+      <Box sx={{ display: 'grid', gap: '12px', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}>
+        {templates.filter((t) => t.home !== false).map((t, i) => (
+          <TemplateCard key={t.id} template={t} first={i === 0} onClick={() => setDialog({ template: t })} />
         ))}
       </Box>
 
-      {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-
-      <Panel title="Recent" bodySx={{ px: 0, pb: 0.5 }}>
-        {projects === null ? <Box sx={{ p: 2 }}><CircularProgress size={20} /></Box> : (
-          <Table size="small" aria-label="Projects">
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Your role</TableCell>
-                <TableCell>Created</TableCell>
-                <TableCell align="right" />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {ordered.map((p) => {
-                const isCurrent = p.id === current;
-                const isDefault = p.id === DEFAULT_PROJECT;
-                return (
-                  <TableRow key={p.id} hover onClick={() => openProject(p.id)} sx={{ cursor: 'pointer' }}
-                            aria-label={`Open ${p.name}`}>
-                    <TableCell sx={{ maxWidth: 420 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="body2" fontWeight={600} noWrap>{isDefault ? 'Default' : p.name}</Typography>
-                        {isCurrent && <Chip size="small" color="primary" label="Open" />}
-                      </Box>
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">
-                        {p.description || (isDefault ? 'Shared project; work from before projects existed is here.' : 'No description')}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{p.role}</TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}
-                    </TableCell>
-                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                      {p.role === 'admin' && !isDefault && (
-                        <>
-                          <Tooltip title="Edit">
-                            <IconButton size="small" aria-label={`Edit ${p.name}`} onClick={() => setDialog({ project: p })}><EditIcon fontSize="small" /></IconButton>
-                          </Tooltip>
-                          <Tooltip title="Delete (only when empty)">
-                            <IconButton size="small" aria-label={`Delete ${p.name}`} onClick={() => remove(p)}><DeleteIcon fontSize="small" /></IconButton>
-                          </Tooltip>
-                        </>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+      <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '12px', pb: '10px' }}>
+          <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, lineHeight: 'normal' }}>Recent</Typography>
+          <Box sx={{ flexGrow: 1 }} />
+          <SegmentedControl variant="pill" ariaLabel="View" value={view} onChange={setView}
+            options={[{ id: 'list', label: 'List' }, { id: 'grid', label: 'Grid' }]}
+            sx={{ gap: 0, '& > .MuiToggleButton-root': { px: '12px', fontWeight: '400 !important', color: 'text.primary' } }} />
+        </Box>
+        {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 1 }}>{error}</Alert>}
+        {projects === null ? <CircularProgress size={20} /> : view === 'grid' ? (
+          <Box sx={{ display: 'grid', gap: '12px', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' } }}>
+            {ordered.map((p) => <ProjectTile key={p.id} project={p} current={p.id === current} />)}
+          </Box>
+        ) : (
+          <Box role="table" aria-label="Projects" sx={{ border: 1, borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}>
+            <Box role="row" sx={{ display: 'grid', gridTemplateColumns: COLUMNS, p: '8px 16px', fontSize: 11, fontWeight: 600, lineHeight: 'normal', color: 'text.secondary', bgcolor: 'background.subtle', borderBottom: 1, borderColor: 'divider' }}>
+              <span>Name</span><span>Last run</span><span>Runs</span><span>Artifacts</span><span>Modified</span>
+            </Box>
+            {ordered.map((p, i) => (
+              <ProjectRow key={p.id} project={p} current={p.id === current} last={i === ordered.length - 1}
+                onEdit={(project) => setDialog({ project })} onDelete={remove} />
+            ))}
+            {ordered.length === 0 && !error && (
+              <Typography color="text.secondary" sx={{ fontSize: 13, p: '10px 16px' }}>{q ? 'No project matches.' : 'No projects yet. Start one above.'}</Typography>
+            )}
+          </Box>
         )}
-        {projects?.length === 0 && !error && (
-          <Typography color="text.secondary" variant="body2" sx={{ px: 2, pb: 1.5 }}>No projects yet. Start one above.</Typography>
-        )}
-      </Panel>
+      </Box>
 
       {dialog && (
         <ProjectDialog
           open
+          variant="sheet"
           project={dialog.project || null}
           initialTemplateId={dialog.template?.id || null}
           onClose={() => setDialog(null)}

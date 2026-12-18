@@ -93,3 +93,15 @@ test('formatSentDay counts whole days', () => {
   assert.equal(formatSentDay(new Date('2026-12-18T09:00:00').toISOString(), now), 'today');
   assert.equal(formatSentDay(new Date('2026-12-16T09:00:00').toISOString(), now), '2 days ago');
 });
+
+test('formatSpan and formatFeedTime read like the designs', async () => {
+  const { formatSpan, formatFeedTime } = await import('../src/utils/format.js');
+  assert.equal(formatSpan(180), '3 m');
+  assert.equal(formatSpan(4320), '1 h 12 m');
+  assert.equal(formatSpan(3720), '1 h 02 m');
+  assert.equal(formatSpan(null), '—');
+  const now = new Date(2026, 11, 18, 12, 0).getTime();
+  assert.equal(formatFeedTime(new Date(2026, 11, 18, 10, 0).toISOString(), now), '2 h ago');
+  assert.equal(formatFeedTime(new Date(2026, 11, 17, 10, 0).toISOString(), now), 'Yesterday');
+  assert.equal(formatFeedTime(new Date(2026, 11, 14, 10, 0).toISOString(), now), 'Mon');
+});

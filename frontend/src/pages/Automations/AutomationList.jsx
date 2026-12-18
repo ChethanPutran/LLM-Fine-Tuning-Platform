@@ -1,49 +1,69 @@
-// The automations of the project as a source list: an enable switch, the name and the backend's status line.
-import { Box, Button, ButtonBase, Switch, Typography } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
-import { Panel, StatusDot } from '../../components/ui';
+// The automations of the project in the list pane: an enable switch, the name and the backend's status line.
+import { Box, Button, ButtonBase, Typography } from '@mui/material';
+import ListPane from '../../components/ui/ListPane';
 
-// AutomationSummary.status as a run status for the dot's tone (presentation only).
-const STATUS_TONE = { ok: 'completed', failed: 'failed', fired: 'paused', paused: 'pending', never_run: 'pending' };
+// AutomationSummary.status → mark and colour of its status line (presentation only).
+const STATUS_LOOK = {
+  ok: ['✓', 'success.main'],
+  failed: ['✕', 'error.main'],
+  fired: ['▲', 'warning.main'],
+  paused: ['–', 'text.secondary'],
+  never_run: ['·', 'text.secondary'],
+};
+
+// The design's small switch: a 28 × 16 track with a 12 px knob.
+function Toggle({ on, label, onChange }) {
+  return (
+    <ButtonBase
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={(e) => { e.stopPropagation(); onChange(!on); }}
+      sx={{
+        width: 28, height: 16, flex: '0 0 28px', borderRadius: '8px', mt: '2px', position: 'relative',
+        bgcolor: on ? 'switchOn' : 'control',
+      }}
+    >
+      <Box component="span" sx={{ position: 'absolute', left: on ? 14 : 2, top: 2, width: 12, height: 12, borderRadius: '50%', bgcolor: 'common.white' }} />
+    </ButtonBase>
+  );
+}
 
 export default function AutomationList({ automations, selectedId, onSelect, onToggle, onNew }) {
   return (
-    <Panel
+    <ListPane
       title="Automations"
-      actions={<Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onNew}>New</Button>}
-      bodySx={{ px: 1, pb: 1 }}
+      width={290}
+      actions={<Button variant="outlined" onClick={onNew} sx={{ minHeight: 24, height: 24, fontSize: 12, px: 1.5 }}>+ New</Button>}
     >
-      {automations.length === 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ px: 1, py: 1 }}>No automations yet.</Typography>
-      )}
-      {automations.map((a) => {
-        const selected = a.id === selectedId;
-        return (
-          <ButtonBase
-            key={a.id}
-            component="div"
-            onClick={() => onSelect(a.id)}
-            aria-current={selected ? 'true' : undefined}
-            sx={{
-              width: '100%', display: 'flex', alignItems: 'flex-start', gap: 1, p: 1, mb: 0.5, borderRadius: '8px',
-              textAlign: 'left', bgcolor: selected ? 'action.selected' : 'transparent', '&:hover': { bgcolor: 'action.hover' },
-            }}
-          >
-            <Switch
-              size="small"
-              checked={a.enabled}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => onToggle(a, e.target.checked)}
-              slotProps={{ input: { 'aria-label': `${a.enabled ? 'Pause' : 'Enable'} ${a.name}` } }}
-              sx={{ mt: -0.5, ml: -0.75 }}
-            />
-            <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35 }}>{a.name}</Typography>
-              <StatusDot size="small" status={STATUS_TONE[a.status] || a.status} label={a.status_text} sx={{ color: 'text.secondary', whiteSpace: 'normal' }} />
-            </Box>
-          </ButtonBase>
-        );
-      })}
-    </Panel>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        {automations.length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ px: 1, py: 1 }}>No automations yet.</Typography>
+        )}
+        {automations.map((a) => {
+          const selected = a.id === selectedId;
+          const [mark, color] = STATUS_LOOK[a.status] || STATUS_LOOK.never_run;
+          return (
+            <ButtonBase
+              key={a.id}
+              component="div"
+              onClick={() => onSelect(a.id)}
+              aria-current={selected ? 'true' : undefined}
+              sx={{
+                width: '100%', display: 'flex', justifyContent: 'flex-start', alignItems: 'flex-start', gap: '10px', p: '9px 10px', borderRadius: '8px',
+                textAlign: 'left', bgcolor: selected ? 'primary.main' : 'transparent', color: selected ? 'primary.contrastText' : 'text.primary',
+                '&:hover': { bgcolor: selected ? 'primary.main' : 'action.hover' },
+              }}
+            >
+              <Toggle on={a.enabled} label={`${a.enabled ? 'Pause' : 'Enable'} ${a.name}`} onChange={(v) => onToggle(a, v)} />
+              <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px', fontSize: 12 }}>
+                <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, color: 'inherit' }}>{a.name}</Typography>
+                <Typography sx={{ fontSize: 12, lineHeight: 'normal', color: selected ? 'inherit' : color }}>{`${mark} ${a.status_text}`}</Typography>
+              </Box>
+            </ButtonBase>
+          );
+        })}
+      </Box>
+    </ListPane>
   );
 }

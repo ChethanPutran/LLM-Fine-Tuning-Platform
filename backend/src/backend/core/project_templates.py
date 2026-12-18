@@ -6,7 +6,7 @@ creates nothing else. The UI renders this list as it comes.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -20,39 +20,73 @@ class ProjectTemplate(BaseModel):
     id: str
     label: str
     description: str
+    subtitle: str = Field(..., description="Short line for the New Project sheet's tiles")
     icon: str = Field(..., description="Icon key the UI maps to a picture: canvas, image, table or text")
     path: str = Field(..., description="App page the new project opens on")
     prefill: BuilderPrefill | None = None
+    home: bool = Field(
+        default=True, description="Shown as a start card on the projects home (else only in the New Project sheet)"
+    )
+    kind: Literal["start", "copy"] = Field(default="start", description="copy: start from another project's pipelines")
+    disabled: bool = Field(default=False, description="Listed but not available yet")
+    disabled_reason: str | None = Field(default=None, description="Why it is not available, when disabled")
 
 
 PROJECT_TEMPLATES: list[ProjectTemplate] = [
     ProjectTemplate(
         id="empty",
         label="Empty canvas",
-        description="Add stages to the pipeline canvas and wire them yourself.",
+        description="Drag stages in and wire them yourself.",
+        subtitle="Wire stages yourself",
         icon="canvas",
         path="/dashboard?tab=builder",
     ),
     ProjectTemplate(
         id="image",
         label="Image classifier",
-        description="Upload an image folder (one sub-folder per class), then train a Model Studio graph on it.",
+        description="Image folder → graph from Model Studio → evaluate → deploy.",
+        subtitle="Images → graph → deploy",
         icon="image",
         path="/datasets",
     ),
     ProjectTemplate(
         id="tabular",
         label="Tabular model",
-        description="Upload a CSV or Parquet table, train a classifier or regressor, then run batch predictions.",
+        description="CSV or Parquet → classifier or regressor → batch predictions.",
+        subtitle="Table → predictions",
         icon="table",
         path="/datasets",
     ),
     ProjectTemplate(
+        id="time_series",
+        label="Time series",
+        description="Forecast a signal from a table of timestamped values.",
+        subtitle="Forecast a signal",
+        icon="table",
+        path="/datasets",
+        home=False,
+        disabled=True,
+        disabled_reason="Coming soon: there is no forecasting pipeline yet",
+    ),
+    ProjectTemplate(
         id="language",
         label="Language model",
-        description="Collect and preprocess text, train a tokenizer and a small model, or fine-tune one with LoRA.",
+        description="Train a tokenizer and a small model, or fine-tune one with LoRA.",
+        subtitle="Train or fine-tune",
         icon="text",
         path="/dashboard?tab=builder",
         prefill=BuilderPrefill(stage="data_collection"),
+    ),
+    ProjectTemplate(
+        id="copy",
+        label="Copy a project",
+        description="Start from another project's pipelines, without its data.",
+        subtitle="Pipelines, not data",
+        icon="canvas",
+        path="/dashboard?tab=builder",
+        home=False,
+        kind="copy",
+        disabled=True,
+        disabled_reason="Coming soon: projects cannot be copied yet",
     ),
 ]

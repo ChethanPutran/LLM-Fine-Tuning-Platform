@@ -1,7 +1,7 @@
 // New model wizard (redesign screen "TaskWizard"): modality → task → dataset → a ranked starting architecture →
 // head and size, then the graph opens in Model Studio. Modalities, tasks, datasets and templates come from the API.
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, Divider, LinearProgress, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, LinearProgress, Stack, TextField, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import ChoiceCard from '../../components/ui/ChoiceCard.jsx';
@@ -13,11 +13,21 @@ import * as api from './api';
 
 const STEPS = ['Modality', 'Task', 'Data', 'Start from', 'Head and size'];
 
-const estimateText = (s) => {
+// Footer estimate: "11.2 M params · ~1.4 GB" and the batch size it assumes.
+const estimateParts = (s) => {
   if (!s || typeof s.parameters !== 'number') return null;
   const memory = s.training_bytes_estimate ?? s.training_bytes;
-  return [`${formatCount(s.parameters)} params`, memory ? `~${formatBytes(memory)}` : null].filter(Boolean).join(' · ')
-    + (s.batch_example ? ` at batch ${s.batch_example}` : '');
+  return {
+    main: [`${formatCount(s.parameters)} params`, memory ? `~${formatBytes(memory)}` : null].filter(Boolean).join(' · '),
+    batch: s.batch_example,
+  };
+};
+
+// A template's size note: "11.2 M · 1.4 GB"; '—' when the template has no size (a blank graph).
+const noteText = (t) => {
+  if (typeof t?.parameters !== 'number') return '—';
+  const memory = t.training_bytes_estimate ?? t.training_bytes;
+  return [formatCount(t.parameters), memory ? formatBytes(memory) : null].filter(Boolean).join(' · ');
 };
 
 const schemaText = (details) => (Array.isArray(details?.schema)
@@ -115,36 +125,50 @@ export default function TaskWizard() {
   };
 
   const chosen = [
-    modality && { k: '1 · Modality', v: modality.label },
-    task && { k: '2 · Task', v: task.label },
+    modality && { k: '1 · Modality', v: modality.label, d: modality.item_label },
+    task && { k: '2 · Task', v: task.label, d: details?.classes?.length ? `${details.classes.length} classes` : null },
     dataset && step > 2 && { k: '3 · Data', v: dataset.name, d: schemaText(details) || dataset.kind_label },
     template && step > 3 && { k: '4 · Start from', v: template.name },
   ].filter(Boolean);
 
-  const estimate = estimateText(instance?.summary) || estimateText(template);
+  const estimate = estimateParts(instance?.summary) || estimateParts(template);
+  const ranked = [choice.modality, choice.taskId].filter(Boolean).join(' · ')
+    + (dataset?.files != null && modality?.item_label ? ` · ${dataset.files.toLocaleString()} ${modality.item_label}` : '');
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', pt: 2 }}>
+    <Box>
       <ToolbarActions><PreviewBadge show={Object.values(flags).some(Boolean)} /></ToolbarActions>
-      <Paper variant="outlined" role="dialog" aria-label="New model wizard" sx={{ width: 760, maxWidth: '100%', borderRadius: '14px', overflow: 'hidden', boxShadow: 6 }}>
-        <Box sx={{ px: 2.75, pt: 2, pb: 1.5, borderBottom: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 700 }}>New model</Typography>
+      <Dialog
+        open
+        onClose={() => navigate(-1)}
+        maxWidth={false}
+        sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
+        slotProps={{
+          backdrop: { sx: { bgcolor: 'home.scrim' } },
+          paper: {
+            'aria-label': 'New model wizard',
+            sx: { m: 0, mt: '70px', width: 722, maxWidth: '92%', borderRadius: '14px', border: 1, borderColor: 'line.frame', boxShadow: '0 30px 80px rgba(0,0,0,0.30)', overflow: 'hidden', lineHeight: 'normal' },
+          },
+        }}
+      >
+        <Box sx={{ p: '16px 22px 12px', borderBottom: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 'normal' }}>New model</Typography>
           <Stepper steps={STEPS} active={step} />
         </Box>
         {!tasks && <LinearProgress />}
-        <Box sx={{ display: 'flex', minHeight: 300 }}>
-          <Box sx={{ flex: '0 0 190px', bgcolor: 'action.hover', borderRight: 1, borderColor: 'divider', p: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-            <Typography variant="overline" color="text.secondary">Chosen so far</Typography>
-            {chosen.length === 0 && <Typography variant="caption">Nothing yet.</Typography>}
+        <Box sx={{ display: 'flex' }}>
+          <Box sx={{ flex: '0 0 190px', boxSizing: 'content-box', bgcolor: 'background.inspector', borderRight: 1, borderColor: 'divider', p: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px', fontSize: 12 }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', lineHeight: 'normal' }}>Chosen so far</Typography>
+            {chosen.length === 0 && <Typography variant="caption" sx={{ lineHeight: 'normal' }}>Nothing yet.</Typography>}
             {chosen.map((c) => (
-              <Box key={c.k}>
-                <Typography variant="caption" component="div">{c.k}</Typography>
-                <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{c.v}</Typography>
-                {c.d && <Typography variant="caption" component="div">{c.d}</Typography>}
+              <Box key={c.k} sx={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                <Typography variant="caption" component="div" sx={{ lineHeight: 'normal' }}>{c.k}</Typography>
+                <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal' }}>{c.v}</Typography>
+                {c.d && <Typography variant="caption" component="div" sx={{ lineHeight: 'normal' }}>{c.d}</Typography>}
               </Box>
             ))}
           </Box>
-          <Stack spacing={1} sx={{ flexGrow: 1, p: 2, minWidth: 0 }} role="radiogroup" aria-label={STEPS[step]}>
+          <Stack spacing={1} sx={{ flexGrow: 1, p: '14px 18px', minWidth: 0 }} role="radiogroup" aria-label={STEPS[step]}>
             {notice && <Alert severity={notice === PLANNED_ACTION_TEXT ? 'info' : 'error'} onClose={() => setNotice(null)}>{notice}</Alert>}
             {step === 0 && (tasks || []).map((m) => (
               <ChoiceCard key={m.modality} title={m.label} description={m.tasks.map((t) => t.label).join(' · ')}
@@ -165,16 +189,14 @@ export default function TaskWizard() {
             ))}
             {step === 3 && (
               <>
-                <Box>
-                  <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Start from</Typography>
-                  <Typography variant="caption">
-                    {[modality?.label, task?.label, dataset?.name].filter(Boolean).join(' · ')}
-                  </Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }}>Start from</Typography>
+                  <Typography variant="caption" sx={{ lineHeight: 'normal' }}>{`Ranked for ${ranked}`}</Typography>
                 </Box>
                 {!templates && <LinearProgress />}
                 {(templates || []).map((t, i) => (
                   <ChoiceCard key={t.id} title={t.name} tag={t.rank_label} tagColor={i === 0 ? 'success' : 'default'}
-                              description={t.description || t.task} note={estimateText(t)}
+                              description={t.description || t.task} note={noteText(t)}
                               selected={choice.templateId === t.id} onSelect={() => setChoice({ ...choice, templateId: t.id })} />
                 ))}
               </>
@@ -193,12 +215,11 @@ export default function TaskWizard() {
             )}
           </Stack>
         </Box>
-        <Divider />
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2.25, py: 1.5, bgcolor: 'action.hover' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '12px 18px', borderTop: 1, borderColor: 'divider', bgcolor: 'background.inspector' }}>
           {estimate && (
-            <Typography sx={{ fontSize: 12 }}>
-              <Box component="span" sx={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', bgcolor: 'primary.main', mr: 0.75 }} />
-              Estimate: <b>{estimate}</b>
+            <Typography sx={{ fontSize: 12, lineHeight: 'normal' }}>
+              <Box component="span" sx={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', bgcolor: 'primary.main', mr: '5px', verticalAlign: '1px' }} />
+              {'Estimate: '}<b>{estimate.main}</b>{estimate.batch ? ` at batch ${estimate.batch}` : ''}
             </Typography>
           )}
           <Box sx={{ flexGrow: 1 }} />
@@ -206,7 +227,7 @@ export default function TaskWizard() {
           <Button variant="outlined" onClick={() => { setNotice(null); setStep(step - 1); }} disabled={step === 0 || busy}>Back</Button>
           <Button variant="contained" onClick={next} disabled={!canContinue || busy}>{step === 4 ? 'Open in Model Studio' : 'Continue'}</Button>
         </Box>
-      </Paper>
+      </Dialog>
     </Box>
   );
 }

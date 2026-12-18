@@ -2,15 +2,9 @@
 // which tint; the label always carries the meaning, never the colour alone.
 import { Box } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
+import { PILL_TINTS as LIGHT } from './pillTints';
 
-// The design's tints in light mode; dark mode derives them from the palette.
-const LIGHT = {
-  info: ['#EEF5FF', '#0058B8'],
-  success: ['#E6F4EA', '#1E7B34'],
-  warning: ['#FFF3E0', '#9A4A00'],
-  error: ['#FDECEC', '#C41E1E'],
-  neutral: ['#F2F2F4', '#636366'],
-};
+// The design's tints in light mode (pillTints); dark mode derives them from the palette.
 
 // `shape="tag"`: the designs' square-ish semibold action chip (audit log), with its own light tints.
 const TAG_LIGHT = {

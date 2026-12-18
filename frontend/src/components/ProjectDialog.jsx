@@ -14,7 +14,8 @@ import FormRow from './ui/FormRow.jsx';
 
 const errorText = (err) => err?.detail || err?.message || String(err);
 
-function StartTile({ template, selected, onSelect }) {
+function StartTile({ template, selected, onSelect, sheet }) {
+  // sheet: the New Project design's tile (control-grey border, a pale-blue selected fill, normal line height).
   const tile = (
     <ButtonBase
       role="radio"
@@ -22,14 +23,20 @@ function StartTile({ template, selected, onSelect }) {
       disabled={template.disabled}
       onClick={onSelect}
       sx={{
-        width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5,
-        textAlign: 'left', p: 1.25, borderRadius: '8px', border: selected ? 2 : 1,
-        borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'action.selected' : 'background.paper',
+        width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
+        justifyContent: 'flex-start', gap: sheet ? '4px' : 0.5,
+        textAlign: 'left', p: sheet ? '10px' : 1.25, borderRadius: '8px', border: selected ? 2 : 1,
+        borderColor: selected ? 'primary.main' : sheet ? 'line.control' : 'divider',
+        bgcolor: selected ? (sheet ? 'home.selectedTint' : 'action.selected') : 'background.paper',
         opacity: template.disabled ? 0.55 : 1,
       }}
     >
-      <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{template.label}</Typography>
-      <Typography variant="caption" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+      <Typography sx={{ fontSize: 12, fontWeight: 600, ...(sheet && { lineHeight: 'normal' }) }}>{template.label}</Typography>
+      <Typography variant="caption" sx={{
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        ...(sheet && { lineHeight: 'normal', color: selected ? 'home.textStrong' : 'text.secondary' }),
+      }}
+      >
         {template.subtitle || template.description}
       </Typography>
     </ButtonBase>
@@ -43,8 +50,20 @@ function StartTile({ template, selected, onSelect }) {
  * `project` given: edit it. Otherwise create one, starting from `initialTemplateId` when given.
  * `onDone(project, template)` gets the saved project and, on create, the chosen starting point.
  * Mount it only while open (or give it a `key`), so the fields start from `project` each time.
+ * `variant="sheet"` draws it as the New Project design's sheet: hung from the top of the window, no dimmed backdrop,
+ * 28 px fields with a focus ring and a native checkbox.
  */
-export default function ProjectDialog({ open, project = null, initialTemplateId = null, onClose, onDone }) {
+const SHEET_FIELD = {
+  '& .MuiOutlinedInput-root': {
+    fontSize: 13, borderRadius: '6px', lineHeight: 'normal',
+    '& fieldset': { borderColor: 'line.frame' },
+    '&.Mui-focused': { boxShadow: '0 0 0 3px rgba(0,122,255,0.35)' },
+    '&.Mui-focused fieldset': { borderColor: 'line.frame', borderWidth: 1 },
+  },
+};
+
+export default function ProjectDialog({ open, project = null, initialTemplateId = null, onClose, onDone, variant = 'dialog' }) {
+  const sheet = variant === 'sheet';
   const creating = !project;
   const [name, setName] = useState(project?.name || '');
   const [description, setDescription] = useState(project?.description || '');
@@ -107,13 +126,31 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={busy ? undefined : onClose}
+      fullWidth={!sheet}
+      maxWidth={sheet ? false : 'sm'}
+      slotProps={sheet ? {
+        backdrop: { invisible: true },
+        paper: {
+          sx: {
+            m: 0, position: 'absolute', top: 52, width: 678, maxWidth: 'calc(100vw - 32px)', borderRadius: '0 0 12px 12px',
+            border: 1, borderTop: 0, borderColor: 'line.control', boxShadow: '0 18px 40px rgba(0,0,0,0.2)',
+          },
+        },
+      } : undefined}
+      sx={sheet ? { '& .MuiDialog-container': { alignItems: 'flex-start' } } : undefined}
+    >
       <form onSubmit={save}>
-        <DialogContent sx={{ px: 3.5, pt: 3, display: 'flex', flexDirection: 'column', gap: 2.25 }}>
-          <Box>
-            <Typography component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{creating ? 'New Project' : 'Edit project'}</Typography>
+        <DialogContent sx={sheet
+          ? { p: '24px 28px 18px', display: 'flex', flexDirection: 'column', gap: '18px', lineHeight: 'normal' }
+          : { px: 3.5, pt: 3, display: 'flex', flexDirection: 'column', gap: 2.25 }}
+        >
+          <Box sx={sheet ? { display: 'flex', flexDirection: 'column', gap: '4px' } : undefined}>
+            <Typography component="h2" sx={{ fontSize: 17, fontWeight: 700, ...(sheet && { lineHeight: 'normal' }) }}>{creating ? 'New Project' : 'Edit project'}</Typography>
             {creating && (
-              <Typography color="text.secondary" sx={{ fontSize: 13, mt: 0.5 }}>
+              <Typography color="text.secondary" sx={sheet ? { fontSize: 13, lineHeight: 1.45 } : { fontSize: 13, mt: 0.5 }}>
                 Everything you build, run and produce in a project stays in it.
               </Typography>
             )}
@@ -122,18 +159,21 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
           <Box sx={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '12px 14px', alignItems: 'center' }}>
             <FormRow label="Name:" htmlFor="np-name">
               <TextField id="np-name" autoFocus required fullWidth size="small" value={name}
-                         onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
+                         onChange={(e) => setName(e.target.value)}
+                         slotProps={{ htmlInput: { maxLength: 255, ...(sheet && { style: { height: 30, padding: '0 9px', boxSizing: 'border-box' } }) } }}
+                         sx={sheet ? SHEET_FIELD : undefined} />
             </FormRow>
             <FormRow label="Description:" htmlFor="np-desc" top>
               <TextField id="np-desc" fullWidth size="small" multiline minRows={3} value={description}
                          placeholder="What this project is for (optional)"
-                         onChange={(e) => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
+                         onChange={(e) => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }}
+                         sx={sheet ? { ...SHEET_FIELD, '& .MuiOutlinedInput-root': { ...SHEET_FIELD['& .MuiOutlinedInput-root'], p: '7px 9px' }, '& textarea': { lineHeight: 'normal' } } : undefined} />
             </FormRow>
             {creating && (
               <FormRow label="Start from:" top>
                 <Box role="radiogroup" aria-label="Start from" sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
                   {templates.map((t) => (
-                    <StartTile key={t.id} template={t} selected={t.id === templateId} onSelect={() => setTemplateId(t.id)} />
+                    <StartTile key={t.id} template={t} sheet={sheet} selected={t.id === templateId} onSelect={() => setTemplateId(t.id)} />
                   ))}
                 </Box>
                 {copying && (
@@ -145,12 +185,20 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
               </FormRow>
             )}
             {creating && (
-              <FormRow label="Members:" top>
+              <FormRow label="Members:" top={!sheet}>
                 <Stack spacing={1}>
-                  <FormControlLabel
-                    control={<Checkbox size="small" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)} />}
-                    label={<Typography sx={{ fontSize: 13 }}>Only me for now (add people later in Access)</Typography>}
-                  />
+                  {sheet ? (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 13 }}>
+                      <Box component="input" id="np-private" type="checkbox" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)}
+                        sx={{ m: '3px 3px 3px 4px', accentColor: (t) => t.palette.primary.main }} />
+                      <label htmlFor="np-private">Only me for now (add people later in Access)</label>
+                    </Box>
+                  ) : (
+                    <FormControlLabel
+                      control={<Checkbox size="small" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)} />}
+                      label={<Typography sx={{ fontSize: 13 }}>Only me for now (add people later in Access)</Typography>}
+                    />
+                  )}
                   {!onlyMe && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                       <Autocomplete
@@ -172,9 +220,9 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
             )}
           </Box>
         </DialogContent>
-        <DialogActions sx={{ px: 3.5, pb: 2.5 }}>
-          <Button variant="outlined" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || !name.trim() || (copying && !copyFrom)}>
+        <DialogActions sx={sheet ? { p: '6px 28px 24px', gap: '10px', '& > :not(style) ~ :not(style)': { ml: 0 } } : { px: 3.5, pb: 2.5 }}>
+          <Button variant="outlined" onClick={onClose} disabled={busy} sx={sheet ? { px: '16px', borderColor: 'line.frame' } : undefined}>Cancel</Button>
+          <Button type="submit" variant="contained" disabled={busy || !name.trim() || (copying && !copyFrom) || Boolean(template?.disabled)} sx={sheet ? { px: '16px' } : undefined}>
             {creating ? 'Create Project' : 'Save'}
           </Button>
         </DialogActions>

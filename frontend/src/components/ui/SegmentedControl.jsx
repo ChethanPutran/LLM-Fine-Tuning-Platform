@@ -30,7 +30,7 @@ export default function SegmentedControl({ options, value, onChange, ariaLabel, 
       sx={{ ...base, ...sx }}
     >
       {options.map((o) => (
-        <ToggleButton key={String(o.id)} value={o.id} disabled={o.disabled}>{o.label}</ToggleButton>
+        <ToggleButton key={String(o.id)} value={o.id} disabled={o.disabled} sx={variant === 'pill' ? { textTransform: 'none' } : undefined}>{o.label}</ToggleButton>
       ))}
     </ToggleButtonGroup>
   );

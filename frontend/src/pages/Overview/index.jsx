@@ -1,98 +1,186 @@
-// Project overview: the project's figures, recent runs and the next things to do (redesign screen 12).
-import { Alert, Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+// Project overview (d21 "Overview"): the project's figures, the headline metric by run, the production model, recent
+// runs and the activity feed. Data from GET /projects/{id}, /projects/{id}/overview and /activity.
+import { useCallback, useState } from 'react';
 import {
-  AccountTree as CanvasIcon, AutoAwesome as WizardIcon, CloudUpload as UploadIcon, Hub as StudioIcon,
-} from '@mui/icons-material';
-import { Link as RouterLink } from 'react-router-dom';
-import { Panel, StatTile, StatusDot, ToolbarActions } from '../../components/ui';
-import { useStatistics } from '../../hooks/useStatistics';
-import { usePipelineRuns } from '../../hooks/usePipelineRuns';
-import { formatTime, runProgress } from '../../utils/format';
+  Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+} from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { DesignIcon, Panel, PreviewBadge, StatTile, StatusDot } from '../../components/ui';
+import PageHeading from '../../components/ui/PageHeading';
+import SegmentedControl from '../../components/ui/SegmentedControl';
+import InitialsAvatar from '../../components/ui/InitialsAvatar';
+import { useApiData } from '../../hooks/useApiData';
+import { isPreview } from '../../services/contractPreview';
+import { getProjectId } from '../../services/project';
+import { formatBytes, formatFeedTime, formatSpan } from '../../utils/format';
+import { formatMetric } from '../../utils/metricFormat';
+import { getOverview, getProject, listActivity } from './api';
+import RunMetricChart from './RunMetricChart';
+import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 
-const RECENT = 8;
+const VIEWS = [{ id: 'overview', label: 'Overview' }, { id: 'activity', label: 'Activity' }, { id: 'notes', label: 'Notes' }];
+const CARD = { headerSx: { pt: '14px', pb: '10px' }, bodySx: { pb: '14px' } };
+const linkSx = { fontSize: 12, color: 'primary.dark', textDecoration: 'none' };
+const dayMonth = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const CardLink = ({ to, children }) => <Link component={RouterLink} to={to} sx={linkSx}>{children}</Link>;
+
+function ProductionModel({ card }) {
+  const mv = card.model_version;
+  const dep = card.deployment;
+  const rows = [
+    ...card.metrics.map((m) => [m.label, formatMetric(m.value)]),
+    dep && ['Deployed', <StatusDot key="d" tone={dep.health === 'healthy' ? 'success' : 'warning'}
+      label={`${dep.health[0].toUpperCase()}${dep.health.slice(1)}, ${plural(dep.replicas, 'replica')}`}
+      sx={{ fontWeight: 400, gap: '5px', verticalAlign: 'top', lineHeight: 'normal' }} />],
+    dep?.requests_24h != null && ['Requests, 24 h', dep.requests_24h.toLocaleString()],
+  ].filter(Boolean);
+  return (
+    <>
+      <Box sx={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+        <Box sx={{ width: 44, height: 44, borderRadius: '10px', bgcolor: 'background.tint', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'primary.main' }}>
+          <DesignIcon name="models" size={22} />
+        </Box>
+        <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{`${mv.name} v${mv.version}`}</Typography>
+          <Typography variant="caption">{[mv.description, mv.size_bytes != null && `${(mv.size_bytes / 2 ** 20).toFixed(1)} MB`].filter(Boolean).join(' · ')}</Typography>
+        </Box>
+      </Box>
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', fontSize: 12, lineHeight: 'normal' }}>
+        {rows.map(([label, value]) => [
+          <Typography key={`${label}-l`} variant="caption">{label}</Typography>,
+          <Box key={`${label}-v`} component="span">{value}</Box>,
+        ])}
+      </Box>
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Button variant="outlined" component={RouterLink} to="/evaluation" disabled={!card.evaluation_report_uri}>Evaluation report</Button>
+        <Button variant="outlined" component={RouterLink} to={dep ? `/deployments/${dep.deployment_id}/monitoring` : '/deployments'}>Monitoring</Button>
+      </Box>
+    </>
+  );
+}
+
+function ActivityFeed({ items }) {
+  if (!items.length) return <Typography variant="body2" color="text.secondary">Nothing has happened in this project yet.</Typography>;
+  return items.map((e) => (
+    <Box key={e.id} className="feed" sx={{ display: 'flex', gap: '10px', fontSize: 12, lineHeight: 1.4 }}>
+      <InitialsAvatar name={e.actor?.name || 'System'} id={e.actor?.user_id} initials={e.actor?.initials} size={24} muted={!e.actor} />
+      <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+        <span>{e.text}</span>
+        <Typography variant="caption" sx={{ lineHeight: 1.4 }}>{formatFeedTime(e.created_at)}</Typography>
+      </Box>
+    </Box>
+  ));
+}
+
+function RecentRuns({ runs, metricLabel }) {
+  return (
+    <Table size="small" aria-label="Recent runs" sx={COMPACT_TABLE_SX}>
+      <TableHead>
+        <TableRow>
+          <TableCell>Run</TableCell>
+          <TableCell>Pipeline</TableCell>
+          <TableCell>Status</TableCell>
+          <TableCell align="right">{metricLabel || 'Metric'}</TableCell>
+          <TableCell align="right">Duration</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {runs.map((r) => (
+          <TableRow key={r.execution_id}>
+            <TableCell><CardLink to="/dashboard?tab=runs">{`#${r.run_number}`}</CardLink></TableCell>
+            <TableCell>{r.pipeline_name}</TableCell>
+            <TableCell><StatusDot status={r.status} sx={{ fontWeight: 400, gap: '5px', lineHeight: 'normal', verticalAlign: 'top' }} /></TableCell>
+            <TableCell align="right">{r.metric_value == null ? '—' : formatMetric(r.metric_value)}</TableCell>
+            <TableCell align="right">{formatSpan(r.duration_seconds)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
 
 export default function Overview() {
-  const { statistics } = useStatistics();
-  const { runs, liveCount, error } = usePipelineRuns();
-  const finished = runs.filter((r) => r.status === 'completed').length;
-  const failed = runs.filter((r) => r.status === 'failed').length;
+  const navigate = useNavigate();
+  const [view, setView] = useState('overview');
+  const projectId = getProjectId();
+  const projectLoader = useCallback(() => getProject(projectId), [projectId]);
+  const overviewLoader = useCallback(() => getOverview(projectId), [projectId]);
+  const project = useApiData(projectLoader);
+  const overview = useApiData(overviewLoader);
+  const activity = useApiData(listActivity);
+  const p = project.data;
+  const o = overview.data;
+  const feed = activity.data?.items || [];
+  const preview = isPreview(p) || isPreview(o) || isPreview(activity.data);
+
+  const subtitle = p ? [p.description, `created ${dayMonth(p.created_at)}`, plural(p.member_count, 'member')].filter(Boolean).join(' · ') : '';
+  const best = o?.best_metric;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1280 }}>
-      <ToolbarActions>
-        <Button variant="contained" component={RouterLink} to="/dashboard?tab=builder">Open Pipeline Canvas</Button>
-      </ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, '& .MuiTypography-root': { lineHeight: 'normal' }, '& .MuiButton-root': { height: 28 }, '& .feed .MuiTypography-root': { lineHeight: 1.4 } }}>
+      <PageHeading title={p?.name || 'Overview'} subtitle={subtitle}>
+        <PreviewBadge show={preview} />
+        <SegmentedControl variant="pill" ariaLabel="View" options={VIEWS} value={view} onChange={setView} />
+        <Button variant="outlined" onClick={() => navigate('/access')}>Share…</Button>
+        <Button variant="contained" component={RouterLink} to="/dashboard?tab=builder" sx={{ px: '14px' }}>Run Pipeline</Button>
+      </PageHeading>
+      {(overview.error || project.error) && <Alert severity="error">{overview.error || project.error}</Alert>}
 
-      {!error && runs.length === 0 && (
-        <Alert severity="info" action={<Button size="small" component={RouterLink} to="/welcome">Get started</Button>}>
-          This project is empty. The welcome page walks you through the first steps and offers sample projects.
-        </Alert>
+      {view === 'activity' && <Panel title="Activity" {...CARD} bodySx={{ ...CARD.bodySx, display: 'flex', flexDirection: 'column', gap: '10px' }}><ActivityFeed items={feed} /></Panel>}
+      {view === 'notes' && (
+        <Panel title="Notes" {...CARD}>
+          <Typography variant="body2" color={p?.notes ? 'text.primary' : 'text.secondary'} sx={{ whiteSpace: 'pre-wrap' }}>
+            {p?.notes || 'No notes for this project yet.'}
+          </Typography>
+        </Panel>
       )}
 
-      <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}>
-        <StatTile label="Pipeline runs" value={runs.length} hint={`${finished} completed · ${failed} failed`} />
-        <StatTile label="Running now" value={liveCount} hint={liveCount ? 'see Runs for progress' : 'nothing running'} />
-        <StatTile label="Jobs" value={statistics.totalJobs} hint={`${statistics.completedJobs} completed`} />
-        <StatTile label="Jobs failed" value={statistics.failedJobs} hint={`${statistics.runningJobs} running`} />
-      </Box>
-
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 1fr)' } }}>
-        <Panel
-          title="Recent runs"
-          actions={<Button size="small" component={RouterLink} to="/dashboard?tab=runs">All runs</Button>}
-          bodySx={{ px: 0, pb: 0.5 }}
-        >
-          {error && <Typography sx={{ px: 2, pb: 1 }} color="error.main" variant="body2">{error}</Typography>}
-          {!error && runs.length === 0 ? (
-            <Typography sx={{ px: 2, pb: 1.5 }} color="text.secondary" variant="body2">
-              No runs yet. Build a pipeline on the canvas and run it.
-            </Typography>
-          ) : (
-            <Table size="small" aria-label="Recent runs">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Pipeline</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Steps</TableCell>
-                  <TableCell>Started</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {runs.slice(0, RECENT).map((r) => {
-                  const { done, total } = runProgress(r);
-                  return (
-                    <TableRow key={r.execution_id} hover>
-                      <TableCell sx={{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {r.pipeline_name || 'Pipeline'}
-                      </TableCell>
-                      <TableCell><StatusDot status={r.status} /></TableCell>
-                      <TableCell align="right">{done} / {total}</TableCell>
-                      <TableCell>{formatTime(r.started_at)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </Panel>
-
-        <Panel title="Next steps">
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <Button variant="outlined" startIcon={<UploadIcon />} component={RouterLink} to="/datasets" sx={{ justifyContent: 'flex-start' }}>
-              Add a dataset
-            </Button>
-            <Button variant="outlined" startIcon={<CanvasIcon />} component={RouterLink} to="/dashboard?tab=builder" sx={{ justifyContent: 'flex-start' }}>
-              Build a pipeline
-            </Button>
-            <Button variant="outlined" startIcon={<StudioIcon />} component={RouterLink} to="/studio/models" sx={{ justifyContent: 'flex-start' }}>
-              Design a model
-            </Button>
-            <Button variant="outlined" startIcon={<WizardIcon />} component={RouterLink} to="/new" sx={{ justifyContent: 'flex-start' }}>
-              New model wizard
-            </Button>
+      {view === 'overview' && o && (
+        <>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px', '& > *': { flex: '1 1 140px' } }}>
+            <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="Runs" value={o.runs.total}
+              hint={`${o.runs.completed} completed · ${o.runs.running} running · ${o.runs.failed} failed`} />
+            {best && (
+              <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label={best.label} value={formatMetric(best.value)}
+                hint={[`run #${best.run_number}`, best.delta != null && `+${formatMetric(best.delta)} on run #${best.delta_vs_run_number}`].filter(Boolean).join(' · ')} />
+            )}
+            {o.models && (
+              <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="Models registered" value={o.models.registered}
+                hint={`${o.models.in_production} in production`} />
+            )}
+            <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="GPU hours, this month" value={`${o.gpu_hours_month} h`}
+              hint={o.gpu_hours_budget != null ? `of ${o.gpu_hours_budget} h budget` : 'no budget set'} />
+            <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="Storage" value={formatBytes(o.storage_bytes)}
+              hint={plural(o.artifact_count, 'artifact')} />
           </Box>
-        </Panel>
-      </Box>
+
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: '14px' }}>
+            <Panel title={`${o.metric_label || 'Headline metric'} by run`}
+              actions={<CardLink to="/compare">Compare runs</CardLink>} {...CARD} bodySx={{ pb: '16px' }}>
+              <RunMetricChart points={o.metric_series} bestRun={best?.run_number} label={o.metric_label} />
+            </Panel>
+            <Panel title="Production model" actions={<CardLink to="/models">Registry</CardLink>} {...CARD}
+              bodySx={{ ...CARD.bodySx, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {o.production_model
+                ? <ProductionModel card={o.production_model} />
+                : <Typography variant="body2" color="text.secondary">No model in production yet.</Typography>}
+            </Panel>
+          </Box>
+
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: '14px' }}>
+            <Panel title="Recent runs" actions={<CardLink to="/dashboard?tab=runs">All runs</CardLink>} {...CARD} bodySx={{ pb: '6px' }}>
+              {o.recent_runs.length
+                ? <RecentRuns runs={o.recent_runs} metricLabel={o.metric_short_label} />
+                : <Typography variant="body2" color="text.secondary">No runs yet. Build a pipeline on the canvas and run it.</Typography>}
+            </Panel>
+            <Panel title="Activity" {...CARD} bodySx={{ ...CARD.bodySx, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <ActivityFeed items={feed} />
+            </Panel>
+          </Box>
+        </>
+      )}
     </Box>
   );
 }

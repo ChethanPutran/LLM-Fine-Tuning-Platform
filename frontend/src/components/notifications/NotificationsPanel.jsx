@@ -1,11 +1,10 @@
 // The notifications popover: All / Mentions / Alerts filters with unread counts, today's and earlier notifications,
 // mark one read by opening it, mark all as read.
 import { useEffect, useState } from 'react';
-import { Box, Button, Divider, LinearProgress, Link, Typography } from '@mui/material';
+import { Box, Divider, IconButton, LinearProgress, Link, Tooltip, Typography } from '@mui/material';
+import DesignIcon from '../ui/DesignIcon.jsx';
 import { useNavigate } from 'react-router-dom';
-import PreviewBadge from '../ui/PreviewBadge.jsx';
 import SegmentedControl from '../ui/SegmentedControl.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { objectPath } from '../../navigation/objectRoutes';
 import { errorText, runAction } from '../../utils/plannedAction';
 import { listNotifications, markAllRead, markRead } from './api';
@@ -16,14 +15,14 @@ const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateStrin
 export default function NotificationsPanel({ counts, onClose, onChanged }) {
   const navigate = useNavigate();
   const [filter, setFilter] = useState('all');
-  const [page, setPage] = useState({ items: [], next: null, loading: true, preview: false, error: null });
+  const [page, setPage] = useState({ items: [], next: null, loading: true, error: null });
   const [notice, setNotice] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     listNotifications(filter)
-      .then((p) => { if (!cancelled) setPage({ items: p?.items || [], next: p?.next_cursor || null, loading: false, preview: isPreview(p), error: null }); })
-      .catch((e) => { if (!cancelled) setPage({ items: [], next: null, loading: false, preview: false, error: errorText(e) }); });
+      .then((p) => { if (!cancelled) setPage({ items: p?.items || [], next: p?.next_cursor || null, loading: false, error: null }); })
+      .catch((e) => { if (!cancelled) setPage({ items: [], next: null, loading: false, error: errorText(e) }); });
     return () => { cancelled = true; };
   }, [filter]);
 
@@ -61,11 +60,18 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
     <Box role="dialog" aria-label="Notifications" sx={{ width: 380, maxWidth: '100vw' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, pt: 1.5, pb: 1.25 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 600, flexGrow: 1 }}>Notifications</Typography>
-        <PreviewBadge show={page.preview} />
-        <Link component="button" underline="hover" sx={{ fontSize: 12 }} onClick={readAll}>Mark all as read</Link>
+        <Link component="button" underline="none" sx={{ fontSize: 12, color: 'primary.dark' }} onClick={readAll}>Mark all as read</Link>
+        <Tooltip title="Notification settings">
+          <IconButton size="small" aria-label="Notification settings" sx={{ width: 24, height: 24, color: 'text.secondary' }}
+            onClick={() => { onClose(); navigate('/settings'); }}>
+            <DesignIcon name="gear" size={15} />
+          </IconButton>
+        </Tooltip>
       </Box>
       <Box sx={{ px: 1.75, pb: 1.25 }}>
         <SegmentedControl
+          variant="pill"
+          sx={{ display: 'flex' }}
           ariaLabel="Filter"
           value={filter}
           onChange={setFilter}
@@ -82,11 +88,10 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
       {!page.loading && !page.error && page.items.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ px: 1.75, pb: 2 }}>Nothing new.</Typography>
       )}
-      <Box sx={{ maxHeight: 460, overflowY: 'auto' }}>
+      <Box sx={{ maxHeight: 'min(560px, calc(100vh - 200px))', overflowY: 'auto' }}>
         {groups.map((g) => (
           <Box key={g.label}>
-            <Divider />
-            <Typography variant="overline" component="div" color="text.secondary" sx={{ px: 1.75, pt: 1, pb: 0.5 }}>{g.label}</Typography>
+            <Typography variant="overline" component="div" color="text.secondary" sx={{ px: 1.75, pt: 1, pb: 0.5, lineHeight: 'normal', borderTop: 1, borderColor: 'gridline' }}>{g.label}</Typography>
             {g.items.map((n) => <NotificationItem key={n.id} item={n} onOpen={open} />)}
           </Box>
         ))}
@@ -94,8 +99,8 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
       {page.next && (
         <>
           <Divider />
-          <Box sx={{ textAlign: 'center', py: 0.75, bgcolor: 'action.hover' }}>
-            <Button size="small" onClick={more}>Show more</Button>
+          <Box sx={{ textAlign: 'center', py: '9px', bgcolor: 'background.listPane' }}>
+            <Link component="button" underline="none" sx={{ fontSize: 12, color: 'primary.dark', verticalAlign: 'top' }} onClick={more}>Show all notifications</Link>
           </Box>
         </>
       )}
