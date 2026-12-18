@@ -20,20 +20,22 @@ def load_trained_tokenizer(tokenizer_path: str) -> tuple[Any, str]:
     """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/lm/tokenizer.py``) and its model type.
 
     Only a local folder under the readable roots is accepted (ISS-0027): never a Hub name, which would download."""
-    from pathlib import Path
+    import os
 
     from transformers import PreTrainedTokenizerFast
 
-    from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+    from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
 
-    try:
-        check_input_path(tokenizer_path, "tokenizer_path")
-    except ArtifactResolutionError as exc:
-        raise ValueError(str(exc)) from exc
-    folder = Path(tokenizer_path)
-    if not (folder / "tokenizer.json").is_file():
+    # Always confined to the readable roots, whatever INPUT_PATH_CHECK says: this route reads files a request names.
+    folder = os.path.realpath(os.path.expanduser(tokenizer_path))
+    roots = [str(root) for root in allowed_input_roots()]
+    if not any(folder == root or folder.startswith(root.rstrip(os.sep) + os.sep) for root in roots):
+        raise ValueError(
+            f"'tokenizer_path' points to {tokenizer_path}, outside the folders steps may read ({', '.join(roots)})"
+        )
+    if not os.path.isfile(os.path.join(folder, "tokenizer.json")):
         raise ValueError(f"{tokenizer_path} is not a trained tokenizer folder (no tokenizer.json)")
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(str(folder), local_files_only=True)
+    tokenizer = PreTrainedTokenizerFast.from_pretrained(folder, local_files_only=True)
     model_type = type(tokenizer.backend_tokenizer.model).__name__.lower()
     return tokenizer, {"unigram": "sentencepiece"}.get(model_type, model_type)
 
