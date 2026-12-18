@@ -1,132 +1,111 @@
-// Canvas nodes for Model Studio: a library component, a graph input and a graph output (d10 §5).
+// Canvas nodes for Model Studio: a library component, a graph input and a graph output (d10 §5), and the edge that
+// carries a tensor-shape label. Sizes and colours follow the Studio design (210 x 38 px nodes, 2 px grey edges).
 import { memo } from 'react';
-import { Handle, Position } from '@xyflow/react';
-import { Box, Chip, Tooltip, Typography } from '@mui/material';
+import { BaseEdge, EdgeLabelRenderer, Handle, Position, getSmoothStepPath, getStraightPath } from '@xyflow/react';
+import { Box, Chip, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import { MONO_STACK } from '../../../components/Theme';
 
-const severityColor = { error: '#dc2626', warning: '#d97706' };
+const SEVERITY = { error: 'error.main', warning: 'graph.customBar' };
+const BADGE = { error: { bg: 'error.main', t: '!' }, warning: { bg: 'warning.main', t: '▲' } };
+
+/** The round problem badge on a node's top-right corner (Validation design). */
+const Badge = ({ severity }) =>
+  BADGE[severity] ? (
+    <Box
+      component="span"
+      sx={{
+        position: 'absolute', top: -10, right: -10, minWidth: 20, height: 20, px: '5px', boxSizing: 'border-box', borderRadius: '10px',
+        bgcolor: BADGE[severity].bg, color: 'common.white', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center',
+        justifyContent: 'center', border: 2, borderColor: 'background.paper',
+      }}
+    >
+      {BADGE[severity].t}
+    </Box>
+  ) : null;
+export const NODE_WIDTH = 210;
+export const NODE_HEIGHT = 38;
 
 const formatValue = (value) => {
-  if (Array.isArray(value)) return `(${value.join(', ')})`;
+  if (Array.isArray(value)) return value.join('×');
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   return String(value);
 };
 
+/** "32 · 3 · stride 2": the node's headline parameters; short names (p, stride, dim) keep their name. */
+const paramSummary = (names, params) =>
+  names
+    .filter((k) => params?.[k] !== undefined)
+    .map((k) => (k.length <= 6 ? `${k} ${formatValue(params[k])}` : formatValue(params[k])))
+    .join(' · ');
+
+// The first port sits in the middle, so a chain of nodes is a straight line; further ports go to the right.
 const handleStyle = (index, count) => ({
-  left: `${((index + 1) / (count + 1)) * 100}%`,
-  width: 10,
-  height: 10,
-  background: '#475569',
+  left: index === 0 ? '50%' : `${50 + (40 * index) / Math.max(count - 1, 1)}%`,
+  width: 8,
+  height: 8,
+  minWidth: 0,
+  minHeight: 0,
+  border: 0,
 });
 
-const PortLabels = ({ ports, top }) =>
-  ports.length > 1 ? (
-    <Box sx={{ display: 'flex', justifyContent: 'space-around', px: 1, [top ? 'mb' : 'mt']: 0.25 }}>
-      {ports.map((p) => (
-        <Typography key={p.name} variant="caption" sx={{ fontSize: 10, color: 'text.secondary' }}>
-          {p.name}
-        </Typography>
-      ))}
-    </Box>
-  ) : null;
+const nodeBox = (selected, severity, io) => ({
+  width: NODE_WIDTH,
+  height: NODE_HEIGHT,
+  boxSizing: 'border-box',
+  bgcolor: io ? 'graph.ioNode' : 'background.paper',
+  border: selected || severity ? 2 : 1,
+  borderColor: severity ? SEVERITY[severity] : selected ? 'primary.main' : 'graph.control',
+  borderRadius: '8px',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 1,
+  px: selected || severity ? '9px' : '10px',
+  fontSize: 12,
+  whiteSpace: 'nowrap',
+  position: 'relative',
+  boxShadow: selected ? '0 0 0 4px rgba(0,122,255,0.18)' : '0 1px 2px rgba(0,0,0,0.06)',
+  '& .react-flow__handle': { bgcolor: 'graph.edge', opacity: 0 },
+  '&:hover .react-flow__handle, & .react-flow__handle.connectingto, & .react-flow__handle.connectingfrom': { opacity: 1 },
+});
 
 export const ComponentNode = memo(({ data, selected }) => {
-  const { node, manifest, info, severity } = data;
-  const color = manifest?.ui?.color || '#64748b';
+  const { node, manifest, severity } = data;
   const inputs = manifest?.inputs || [];
   const outputs = manifest?.outputs || [];
-  const inline = (manifest?.ui?.inline_params || []).filter((k) => node.params?.[k] !== undefined);
-  const outShapes = info?.outputs || {};
-  const border = severity ? severityColor[severity] : selected ? '#2563eb' : 'divider';
+  const inline = manifest?.subgraph ? Object.keys(node.params || {}) : manifest?.ui?.inline_params || [];
+  const detail = paramSummary(inline, node.params);
+  const bold = Boolean(manifest?.subgraph);
 
   return (
-    <Box
-      sx={{
-        minWidth: 180,
-        bgcolor: 'background.paper',
-        border: 2,
-        borderColor: border,
-        borderRadius: 1.5,
-        boxShadow: selected ? 4 : 1,
-        overflow: 'hidden',
-      }}
-    >
+    <Box title={node.id} sx={nodeBox(selected, severity, false)}>
       {inputs.map((p, i) => (
-        <Handle
-          key={p.name}
-          id={p.name}
-          type="target"
-          position={Position.Top}
-          style={handleStyle(i, inputs.length)}
-        />
+        <Handle key={p.name} id={p.name} type="target" position={Position.Top} style={handleStyle(i, inputs.length)} />
       ))}
-      <PortLabels ports={inputs} top />
-      <Box sx={{ display: 'flex' }}>
-        <Box sx={{ width: 6, bgcolor: color, flexShrink: 0 }} />
-        <Box sx={{ px: 1.25, py: 0.75, flex: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, justifyContent: 'space-between' }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-              {manifest?.label || node.op}
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>
-              {node.id}
-            </Typography>
-          </Box>
-          {inline.length > 0 && (
-            <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>
-              {inline.map((k) => `${k}=${formatValue(node.params[k])}`).join(' · ')}
-            </Typography>
-          )}
-          {info?.params ? (
-            <Typography variant="caption" sx={{ display: 'block', color: 'text.disabled', fontSize: 10 }}>
-              {info.params.toLocaleString()} params
-            </Typography>
-          ) : null}
-        </Box>
-      </Box>
-      <PortLabels ports={outputs} />
+      <Box component={bold ? 'b' : 'span'}>{manifest?.label || node.op}</Box>
+      {detail && <Box component="span" sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{detail}</Box>}
+      <Badge severity={severity} />
       {outputs.map((p, i) => (
-        <Tooltip key={p.name} title={outShapes[p.name] ? `${p.name}: ${outShapes[p.name].label}` : p.name}>
-          <Handle
-            id={p.name}
-            type="source"
-            position={Position.Bottom}
-            style={handleStyle(i, outputs.length)}
-          />
-        </Tooltip>
+        <Handle key={p.name} id={p.name} type="source" position={Position.Bottom} style={handleStyle(i, outputs.length)} />
       ))}
     </Box>
   );
 });
 ComponentNode.displayName = 'ComponentNode';
 
-const IOBox = ({ label, sublabel, selected, severity, children }) => (
-  <Box
-    sx={{
-      px: 1.5,
-      py: 0.75,
-      minWidth: 140,
-      borderRadius: 5,
-      border: 2,
-      borderColor: severity ? severityColor[severity] : selected ? '#2563eb' : '#94a3b8',
-      bgcolor: 'background.paper',
-      textAlign: 'center',
-    }}
-  >
+const IOBox = ({ name, kind, selected, severity, children }) => (
+  <Box sx={nodeBox(selected, severity, true)}>
     {children}
-    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-      {label}
-    </Typography>
-    {sublabel && (
-      <Chip size="small" label={sublabel} sx={{ height: 18, fontSize: 10, fontFamily: 'monospace' }} />
-    )}
+    <Badge severity={severity} />
+    <b>{name}</b>
+    <Box component="span" sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis' }}>{kind}</Box>
   </Box>
 );
 
 export const GraphInputNode = memo(({ data, selected }) => {
-  const { port, described, severity } = data;
-  const declared = port.type ? `${port.type.dtype} [${(port.type.shape || []).join(', ')}]` : 'type?';
+  const { port, severity } = data;
   return (
-    <IOBox label={`input · ${port.name}`} sublabel={described?.label || declared} selected={selected} severity={severity}>
+    <IOBox name={port.name} kind="input" selected={selected} severity={severity}>
       <Handle id={port.name} type="source" position={Position.Bottom} style={handleStyle(0, 1)} />
     </IOBox>
   );
@@ -134,14 +113,68 @@ export const GraphInputNode = memo(({ data, selected }) => {
 GraphInputNode.displayName = 'GraphInputNode';
 
 export const GraphOutputNode = memo(({ data, selected }) => {
-  const { port, described, severity } = data;
+  const { port, severity, role } = data;
   return (
-    <IOBox label={`output · ${port.name}`} sublabel={described?.label} selected={selected} severity={severity}>
+    <IOBox name={port.name} kind={role ? `output → ${role}` : 'output'} selected={selected} severity={severity}>
       <Handle id={port.name} type="target" position={Position.Top} style={handleStyle(0, 1)} />
     </IOBox>
   );
 });
 GraphOutputNode.displayName = 'GraphOutputNode';
+
+/** An edge with its tensor shape written beside the line (straight when the ends line up, else a rounded step). */
+export const ShapeEdge = memo(({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, style, markerEnd, selected, data }) => {
+  const theme = useTheme();
+  const skip = Boolean(data?.skip);
+  const error = Boolean(data?.error);
+  const straight = Math.abs(sourceX - targetX) < 2;
+  // A skip connection between nodes in one column is drawn as a bracket along their right edges (Studio design).
+  const bracket = skip && Math.abs(sourceX - targetX) < NODE_WIDTH / 2;
+  let path;
+  let midX;
+  let midY;
+  if (bracket) {
+    const x = sourceX + NODE_WIDTH / 2;
+    const y1 = sourceY - NODE_HEIGHT + 11;
+    const y2 = targetY + 9;
+    path = `M${x} ${y1} H${x + 11} V${y2} H${x}`;
+    midX = x + 20;
+    midY = (y1 + y2) / 2;
+  } else {
+    [path, midX, midY] = straight
+      ? getStraightPath({ sourceX, sourceY, targetX, targetY })
+      : getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8 });
+  }
+  return (
+    <>
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{
+          stroke: error ? theme.palette.error.main : selected ? theme.palette.primary.main : skip ? theme.palette.graph.skip : theme.palette.graph.edge,
+          strokeWidth: 2,
+          strokeDasharray: error ? '5 4' : undefined,
+          ...style,
+        }} />
+      {label && (
+        <EdgeLabelRenderer>
+          <Box
+            component="span"
+            className="nodrag nopan"
+            sx={{
+              position: 'absolute', pointerEvents: 'none', fontFamily: skip ? undefined : MONO_STACK, fontSize: 10, whiteSpace: 'nowrap',
+              color: error ? 'common.white' : skip ? 'secondary.main' : 'text.secondary',
+              ...(error ? { bgcolor: 'error.main', px: '4px', borderRadius: '3px', fontWeight: 600 } : {}),
+              transform: bracket
+                ? `translate(${midX}px, ${midY - 8}px)`
+                : `translate(${sourceX + 10}px, ${sourceY + 3}px)`,
+            }}
+          >
+            {label}
+          </Box>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+});
+ShapeEdge.displayName = 'ShapeEdge';
 
 /** A subgraph instance shown open on the parent canvas: its inner nodes are read-only children of this frame. */
 export const SubgraphFrameNode = memo(({ data, selected, width, height }) => {
@@ -149,7 +182,7 @@ export const SubgraphFrameNode = memo(({ data, selected, width, height }) => {
   const inputs = manifest?.inputs || [];
   const outputs = manifest?.outputs || [];
   const color = manifest?.ui?.color || '#0f766e';
-  const border = severity ? severityColor[severity] : selected ? '#2563eb' : color;
+  const border = severity ? SEVERITY[severity] : selected ? 'primary.main' : color;
   return (
     <Box
       sx={{

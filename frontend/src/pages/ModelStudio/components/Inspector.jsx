@@ -4,13 +4,12 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
+  Checkbox,
   Divider,
-  FormControlLabel,
   IconButton,
+  InputBase,
   Link,
   MenuItem,
-  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -19,12 +18,6 @@ import {
   Add,
   AutoFixHigh,
   DeleteOutline,
-  Functions,
-  OpenInNew,
-  Edit as EditIcon,
-  UnfoldLess,
-  UnfoldMore,
-  Visibility,
 } from '@mui/icons-material';
 import {
   DEFINITION_PARAM_TYPES,
@@ -34,7 +27,8 @@ import {
   definitionRole,
   editingName,
 } from '../mgirOps.js';
-import { formatBytes } from '../../../utils/format';
+import { formatBytes, formatCount } from '../../../utils/format';
+import { MONO_STACK } from '../../../components/Theme';
 
 /** Text input that keeps its own draft and commits on blur or Enter. Re-keyed when the stored value changes. */
 const DraftField = ({ value, onCommit, error, helperText, ...props }) => {
@@ -100,196 +94,183 @@ const inferredValue = (inferFrom, node, report) => {
   return typeof value === 'number' ? value : undefined;
 };
 
-const ParamField = ({ name, prop, required, node, report, problems, onChange }) => {
+// The Studio design's inspector: a two-column grid of labels and 24 px fields, then cards for shapes and cost.
+const PANEL = { p: '14px 16px', display: 'flex', flexDirection: 'column', gap: '14px', fontSize: 12 };
+const FIELD = {
+  height: 24, px: '6px', border: 1, borderColor: 'graph.field', borderRadius: '5px', fontSize: 12, bgcolor: 'background.paper',
+  '&.Mui-error': { borderColor: 'error.main' }, '& input': { p: 0 },
+};
+const SECTION = { gridColumn: '1 / -1', fontSize: 11, fontWeight: 600, color: 'text.secondary' };
+const CARD = { p: '10px', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' };
+const MONO = { fontFamily: MONO_STACK, fontSize: 11, whiteSpace: 'pre' };
+const LINK = { fontSize: 11, p: 0, minHeight: 0, minWidth: 0 };
+
+/** "in_channels" → "In channels" */
+const humanize = (name) => {
+  const t = name.replace(/_/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+/** A 24 px text field with its own draft, committed on blur or Enter. Re-keyed when the stored value changes. */
+const CompactField = ({ value, onCommit, error, sx, ...props }) => {
+  const [draft, setDraft] = useState(value ?? '');
+  return (
+    <InputBase
+      value={draft}
+      error={Boolean(error)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => String(draft) !== String(value ?? '') && onCommit(draft)}
+      onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+      sx={{ ...FIELD, ...sx }}
+      {...props}
+    />
+  );
+};
+
+const ParamField = ({ name, prop, node, report, problems, onChange }) => {
   const kind = prop['x-kind'];
   const value = node.params?.[name];
   const isExpression = typeof value === 'string' && value.startsWith('=');
   const shown = value === undefined ? prop.default : value;
   const problem = problems.find((d) => d.param === name);
-  const label = `${name}${required ? ' *' : ''}`;
   const auto = inferredValue(prop['x-infer-from'], node, report);
-
+  const id = `param-${node.id}-${name}`;
+  let control;
   if (kind === 'bool' && !isExpression) {
-    return (
-      <Tooltip title={prop.description || ''} placement="left">
-        <FormControlLabel
-          control={<Switch size="small" checked={Boolean(shown)} onChange={(e) => onChange(name, e.target.checked)} />}
-          label={<Typography variant="body2">{name}</Typography>}
-        />
-      </Tooltip>
+    control = (
+      <Checkbox id={id} size="small" checked={Boolean(shown)} onChange={(e) => onChange(name, e.target.checked)} sx={{ p: 0, justifySelf: 'start' }} />
     );
-  }
-  if (kind === 'enum' && !isExpression) {
-    return (
-      <TextField
-        select
-        size="small"
-        fullWidth
-        label={label}
+  } else if (kind === 'enum' && !isExpression) {
+    control = (
+      <Box
+        component="select"
+        id={id}
         value={shown ?? ''}
-        helperText={problem?.message || prop.description}
-        error={Boolean(problem)}
         onChange={(e) => onChange(name, e.target.value)}
+        sx={{ height: 24, border: 1, borderColor: 'graph.field', borderRadius: '5px', font: 'inherit', fontSize: 12, bgcolor: 'background.paper', color: 'text.primary' }}
       >
-        {(prop.enum || []).map((option) => (
-          <MenuItem key={option} value={option}>
-            {option}
-          </MenuItem>
-        ))}
-      </TextField>
+        {(prop.enum || []).map((option) => <option key={option} value={option}>{option}</option>)}
+      </Box>
+    );
+  } else {
+    control = (
+      <CompactField
+        key={`${node.id}.${name}.${JSON.stringify(value)}`}
+        id={id}
+        value={toText(shown)}
+        error={problem?.message}
+        title={problem?.message || `${prop.description || name}. Type =expression to compute it from block parameters.`}
+        onCommit={(text) => onChange(name, parseValue(kind, text))}
+        sx={{ fontFamily: isExpression ? MONO_STACK : undefined }}
+        endAdornment={auto !== undefined && auto !== value ? (
+          <Tooltip title={`Use ${auto} from the incoming shape`}>
+            <IconButton size="small" onClick={() => onChange(name, auto)} sx={{ p: 0 }} aria-label={`Use ${auto}`}>
+              <AutoFixHigh sx={{ fontSize: 14 }} />
+            </IconButton>
+          </Tooltip>
+        ) : null}
+      />
     );
   }
   return (
-    <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'flex-start' }}>
-      <DraftField
-        key={`${node.id}.${name}.${JSON.stringify(value)}`}
-        label={label}
-        value={toText(shown)}
-        placeholder={isExpression ? '=expression' : undefined}
-        error={problem?.message}
-        helperText={prop.description}
-        onCommit={(text) => onChange(name, parseValue(kind, text))}
-        slotProps={{ input: { sx: { fontFamily: isExpression ? 'monospace' : undefined } } }}
-      />
-      {auto !== undefined && auto !== value && (
-        <Tooltip title={`Use ${auto} from the incoming shape`}>
-          <IconButton size="small" onClick={() => onChange(name, auto)} sx={{ mt: 0.5 }}>
-            <AutoFixHigh fontSize="small" />
-          </IconButton>
-        </Tooltip>
-      )}
-      <Tooltip title={isExpression ? 'Use a literal value' : 'Use an expression (=...)'}>
-        <IconButton
-          size="small"
-          color={isExpression ? 'primary' : 'default'}
-          sx={{ mt: 0.5 }}
-          onClick={() => onChange(name, isExpression ? prop.default : `=${toText(shown)}`)}
-        >
-          <Functions fontSize="small" />
-        </IconButton>
-      </Tooltip>
-    </Box>
+    <>
+      <Box component="label" htmlFor={id} title={prop.description || ''} sx={{ lineHeight: 1.35 }}>{humanize(name)}</Box>
+      {control}
+      {problem && <Typography sx={{ gridColumn: '1 / -1', fontSize: 11, color: 'error.main', mt: '-4px' }}>{problem.message}</Typography>}
+    </>
   );
 };
 
+/** "[B, 256, 14, 14]" from a validator type. */
+const shapeOf = (t) => (t?.shape ? `[${t.shape.join(', ')}]` : t?.label || '');
+
 const ShapeList = ({ outputs }) =>
   Object.entries(outputs || {}).map(([port, t]) => (
-    <Box key={port} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 0.5 }}>
-      <Typography variant="caption" sx={{ minWidth: 40 }}>
-        {port}
-      </Typography>
-      <Chip size="small" label={`${t.dtype} ${t.label}`} sx={{ fontFamily: 'monospace' }} />
-      <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>
-        [{t.shape.join(', ')}]
-      </Typography>
-    </Box>
+    <Box key={port} component="span" sx={MONO}>{port} {t.dtype} {shapeOf(t)}</Box>
   ));
 
-const NodeInspector = ({
-  node,
-  manifest,
-  report,
-  problems,
-  taken,
-  onParam,
-  onRename,
-  onDelete,
-  onOpen,
-  onExpand,
-  peeking,
-  onPeek,
-}) => {
+const countInstances = (pkg, op) =>
+  Object.values(pkg?.definitions || {}).reduce((n, def) => n + def.nodes.filter((x) => x.op === op).length, 0);
+
+const DTYPE_BYTES = { float64: 8, int64: 8, float32: 4, int32: 4, float16: 2, bfloat16: 2, int8: 1, uint8: 1, bool: 1 };
+
+const NodeInspector = ({ pkg, node, manifest, report, problems, taken, onParam, onRename, onDelete, onOpen, onExpand, peeking, onPeek }) => {
   const schema = manifest?.params_schema || { properties: {}, required: [] };
   const order = schema['x-order'] || Object.keys(schema.properties || {});
   const info = report?.nodes?.[node.id];
   const nodeProblems = problems.filter((d) => !d.param);
+  const inputs = (report?.edges || []).filter((e) => e.dst.startsWith(`${node.id}:`));
+  const outputs = Object.entries(info?.outputs || {});
+  const total = report?.summary?.parameters;
+  const activation = outputs.reduce((sum, [, t]) => sum + (t.example || []).reduce((a, b) => a * b, 1) * (DTYPE_BYTES[t.dtype] || 4), 0);
+  const lines = [
+    ...inputs.map((e) => `in  ${inputs.length > 1 ? `${e.dst.split(':')[1]} ` : ''}${shapeOf(e.type)}`),
+    ...outputs.map(([port, t]) => `out ${outputs.length > 1 ? `${port} ` : ''}${shapeOf(t)}`),
+  ];
   return (
-    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-            {manifest?.label || node.op}
-          </Typography>
-          <Tooltip title="Delete node (Del)">
-            <IconButton size="small" onClick={onDelete}>
-              <DeleteOutline fontSize="small" />
-            </IconButton>
-          </Tooltip>
+    <Box sx={PANEL}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{manifest?.label || node.op}</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', minWidth: 0 }}>
+          {manifest?.subgraph ? (
+            <span>Reusable block · {countInstances(pkg, node.op)} instances</span>
+          ) : (
+            <CompactField
+              key={`id.${node.id}`}
+              value={node.id}
+              title="Node id: the Python attribute name. Click to rename."
+              inputProps={{ 'aria-label': 'Node id' }}
+              onCommit={(text) => {
+                const name = text.trim();
+                if (IDENTIFIER.test(name) && !taken.has(name)) onRename(name);
+              }}
+              sx={{ height: 'auto', border: 0, px: 0, bgcolor: 'transparent', color: 'text.secondary', width: '100%' }}
+            />
+          )}
         </Box>
-        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-          {manifest?.summary || `Unknown component ${node.op}`}
-        </Typography>
-        {manifest?.docs_url && (
-          <Link href={manifest.docs_url} target="_blank" rel="noreferrer" variant="caption">
-            PyTorch docs <OpenInNew sx={{ fontSize: 12, verticalAlign: 'middle' }} />
-          </Link>
+      </Box>
+      {nodeProblems.map((d, i) => (
+        <Typography key={i} sx={{ fontSize: 12, color: d.severity === 'warning' ? 'warning.main' : 'error.main' }}>{d.message}</Typography>
+      ))}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 187px', gap: '8px 10px', alignItems: 'center' }}>
+        <Box component="span" sx={SECTION}>Parameters</Box>
+        {order.length === 0 && <Box component="span" sx={{ gridColumn: '1 / -1', color: 'text.secondary' }}>No parameters.</Box>}
+        {order.map((name) => (
+          <ParamField key={name} name={name} prop={schema.properties[name]} node={node} report={report} problems={problems} onChange={onParam} />
+        ))}
+      </Box>
+      {info && lines.length > 0 && (
+        <Box sx={CARD}>
+          <Box component="span" sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>Shapes</Box>
+          <Box component="span" sx={MONO}>{lines.join('\n')}</Box>
+        </Box>
+      )}
+      {info && (
+        <Box sx={CARD}>
+          <Box component="span" sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>Cost</Box>
+          <span>{formatCount(info.params ?? 0)} parameters{total ? ` (${Math.round(((info.params ?? 0) / total) * 100)}%)` : ''}</span>
+          {activation > 0 && (
+            <span>Activations {formatBytes(activation)}{report?.summary?.batch_example ? ` at batch ${report.summary.batch_example}` : ''}</span>
+          )}
+        </Box>
+      )}
+      {manifest?.subgraph && <Button variant="outlined" onClick={onOpen} sx={{ fontSize: 12, minHeight: 28 }}>Open block</Button>}
+      <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mt: '-6px' }}>
+        {manifest?.subgraph && (
+          <Tooltip title="Show the block's nodes here, read-only, without changing the graph">
+            <Button size="small" variant="text" onClick={onPeek} sx={LINK}>{peeking ? 'Collapse' : 'Show inside'}</Button>
+          </Tooltip>
         )}
         {manifest?.subgraph && (
-          <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
-            <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={onOpen}>
-              Edit {node.op}
-            </Button>
-            <Tooltip title="Show the subgraph's nodes here, read-only, without changing the graph">
-              <Button size="small" startIcon={peeking ? <UnfoldLess /> : <Visibility />} onClick={onPeek}>
-                {peeking ? 'Collapse' : 'Show inside'}
-              </Button>
-            </Tooltip>
-            <Tooltip title="Replace this instance with a copy of the subgraph's nodes (changes the graph; undo with Ctrl+Z)">
-              <Button size="small" startIcon={<UnfoldMore />} onClick={onExpand}>
-                Inline
-              </Button>
-            </Tooltip>
-          </Box>
+          <Tooltip title="Replace this instance with a copy of the block's nodes (undo with Ctrl+Z)">
+            <Button size="small" variant="text" onClick={onExpand} sx={LINK}>Inline</Button>
+          </Tooltip>
         )}
+        {manifest?.docs_url && <Link href={manifest.docs_url} target="_blank" rel="noreferrer" sx={{ fontSize: 11 }}>PyTorch docs</Link>}
+        <Tooltip title="Delete node (Del)">
+          <Button size="small" variant="text" color="error" onClick={onDelete} sx={LINK}>Delete</Button>
+        </Tooltip>
       </Box>
-      <DraftField
-        key={`id.${node.id}`}
-        label="Node id (Python attribute name)"
-        value={node.id}
-        onCommit={(text) => {
-          const name = text.trim();
-          if (IDENTIFIER.test(name) && !taken.has(name)) onRename(name);
-        }}
-        helperText="Lower case letters, digits and _; unique in the graph"
-      />
-      {nodeProblems.map((d, i) => (
-        <Alert key={i} severity={d.severity === 'warning' ? 'warning' : 'error'} sx={{ py: 0 }}>
-          {d.message}
-        </Alert>
-      ))}
-      <Divider textAlign="left">
-        <Typography variant="caption">Parameters</Typography>
-      </Divider>
-      {order.length === 0 && (
-        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          No parameters.
-        </Typography>
-      )}
-      {order.map((name) => (
-        <ParamField
-          key={name}
-          name={name}
-          prop={schema.properties[name]}
-          required={(schema.required || []).includes(name)}
-          node={node}
-          report={report}
-          problems={problems}
-          onChange={onParam}
-        />
-      ))}
-      {info && (
-        <>
-          <Divider textAlign="left">
-            <Typography variant="caption">Outputs</Typography>
-          </Divider>
-          <ShapeList outputs={info.outputs} />
-          {info.params != null && (
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              {info.params.toLocaleString()} parameters
-            </Typography>
-          )}
-        </>
-      )}
     </Box>
   );
 };
@@ -301,7 +282,7 @@ const InputInspector = ({ port, dtypes, symbols, report, onRename, onType, onSym
   const shape = port.type?.shape || [];
   const problems = (report?.diagnostics || []).filter((d) => d.port === port.name && !d.node);
   return (
-    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <Box sx={PANEL}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
           Graph input
@@ -376,7 +357,7 @@ const InputInspector = ({ port, dtypes, symbols, report, onRename, onType, onSym
 };
 
 const OutputInspector = ({ port, report, onRename, onDelete, taken }) => (
-  <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+  <Box sx={PANEL}>
     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
       <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
         Graph output
@@ -404,10 +385,42 @@ const OutputInspector = ({ port, report, onRename, onDelete, taken }) => (
   </Box>
 );
 
-const GraphSummary = ({ pkg, report, onRename }) => {
+const TARGET_FIELDS = ['backend', 'device', 'precision'];
+
+// Run target for validation passes P4/P5: one select per GraphTarget field, options and defaults from its JSON Schema.
+const TargetFields = ({ schema, target, onTarget, info }) => {
+  const props = schema?.properties || {};
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 187px', gap: '8px 10px', alignItems: 'center' }}>
+      <Box component="span" sx={SECTION}>Run target</Box>
+      {TARGET_FIELDS.filter((f) => props[f]?.enum).map((f) => (
+        <Box key={f} sx={{ display: 'contents' }}>
+          <Box component="label" htmlFor={`target-${f}`} title={props[f].description || ''}>{props[f].title || f}</Box>
+          <Box
+            component="select"
+            id={`target-${f}`}
+            value={target[f] ?? props[f].default}
+            onChange={(e) => onTarget({ ...target, [f]: e.target.value })}
+            sx={{ height: 24, border: 1, borderColor: 'graph.field', borderRadius: '5px', font: 'inherit', fontSize: 12, bgcolor: 'background.paper', color: 'text.primary' }}
+          >
+            {props[f].enum.map((v) => <option key={v} value={v}>{v}</option>)}
+          </Box>
+        </Box>
+      ))}
+      {info && (
+        <Box component="span" sx={{ gridColumn: '1 / -1', fontSize: 11, color: 'text.secondary' }}>
+          {info.resolved_device.toUpperCase()}, {formatBytes(info.device_memory_bytes)}
+          {info.training_bytes_estimate != null ? `; training needs about ${formatBytes(info.training_bytes_estimate)}` : ''}
+        </Box>
+      )}
+    </Box>
+  );
+};
+
+const GraphSummary = ({ pkg, report, onRename, targetSchema, target, onTarget }) => {
   const s = report?.summary;
   return (
-    <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <Box sx={PANEL}>
       <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
         Model
       </Typography>
@@ -443,6 +456,7 @@ const GraphSummary = ({ pkg, report, onRename }) => {
       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         Select a node to edit it. Connect ports by dragging from a bottom handle to a top handle.
       </Typography>
+      {targetSchema && <TargetFields schema={targetSchema} target={target} onTarget={onTarget} info={report?.target} />}
     </Box>
   );
 };
@@ -555,7 +569,7 @@ const DefinitionParams = ({ name, definition, onChange }) => {
 };
 
 const DefinitionSummary = ({ name, definition, onParams }) => (
-  <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+  <Box sx={PANEL}>
     <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
       Subgraph {name}
     </Typography>
@@ -568,7 +582,7 @@ const DefinitionSummary = ({ name, definition, onParams }) => (
   </Box>
 );
 
-const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, handlers, openInstances }) => {
+const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, handlers, openInstances, targetSchema, target, onTarget }) => {
   const taken = new Set([
     ...definition.nodes.map((n) => n.id),
     ...definition.inputs.map((p) => p.name),
@@ -597,7 +611,9 @@ const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, 
         />
       );
     }
-    return <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} />;
+    return (
+      <GraphSummary pkg={pkg} report={report} onRename={handlers.renameModel} targetSchema={targetSchema} target={target} onTarget={onTarget} />
+    );
   }
 
   if (selection.startsWith(`${GRAPH_IN}:`)) {
@@ -638,6 +654,7 @@ const Inspector = ({ pkg, definition, selection, multiple = 0, catalog, report, 
   return (
     <NodeInspector
       key={node.id}
+      pkg={pkg}
       node={node}
       manifest={catalog.byId[node.op]}
       report={report}

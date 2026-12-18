@@ -1,102 +1,76 @@
-// Validation (d21 "Validation"): the problems of the edited definition grouped by severity, with the reason, one-click
-// fixes, "Fix All Safe" and "Show node". Data: the report of POST /model-studio/validate the studio already holds.
-import { Alert, Box, Button, Chip, CircularProgress, Link, Typography } from '@mui/material';
-import { ErrorOutline, InfoOutlined, WarningAmber } from '@mui/icons-material';
-import ViewFrame from '../../../../components/ui/ViewFrame';
-import { plural } from './viewUtils.js';
+// Validation (d21 "Validation"): the Problems tab of the studio's right panel. Problems of the edited definition
+// grouped by severity, each with its reason, one-click fixes and "Show node". Data: the report of
+// POST /model-studio/validate the studio already holds.
+import { Box, Button, CircularProgress, Link, Typography } from '@mui/material';
 
 const GROUPS = [
-  { severity: 'error', label: 'Errors', icon: ErrorOutline, color: 'error.main' },
-  { severity: 'warning', label: 'Warnings', icon: WarningAmber, color: 'warning.main' },
-  { severity: 'info', label: 'Info', icon: InfoOutlined, color: 'info.main' },
+  { severity: 'error', label: 'Errors', title: 'Error', mark: '✕', color: 'error.main' },
+  { severity: 'warning', label: 'Warnings', title: 'Warning', mark: '▲', color: 'warning.main' },
+  { severity: 'info', label: 'Info', title: 'Info', mark: 'i', color: 'info.main' },
 ];
+const LAB = { fontSize: 11, color: 'text.secondary' };
+const FIX = { height: 24, minHeight: 24, fontSize: 12, fontWeight: 400, px: '9px', py: 0, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block' };
 
 function Problem({ d, group, nodeLabel, onFix, onSelect }) {
-  const Icon = group.icon;
   return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: '8px', p: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'background.paper' }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-        <Icon sx={{ fontSize: 14, color: group.color }} />
-        <Typography sx={{ fontSize: 11, fontWeight: 600, color: group.color, textTransform: 'capitalize' }}>{d.severity}</Typography>
-        {d.node && <Typography variant="caption" color="text.secondary">· {nodeLabel(d.node)}</Typography>}
-        <Box sx={{ flex: 1 }} />
-        <Chip size="small" label={d.code} sx={{ height: 18, fontSize: 10, fontFamily: 'monospace' }} />
+    <Box
+      sx={{
+        display: 'flex', flexDirection: 'column', gap: '6px', p: '10px 11px', border: 1, borderColor: 'divider',
+        borderLeft: 3, borderLeftColor: group.color, borderRadius: '8px', bgcolor: 'background.paper', fontSize: 12, lineHeight: 1.42,
+      }}
+    >
+      <Box sx={{ display: 'flex', gap: '6px', alignItems: 'baseline' }}>
+        <Box component="span" sx={{ fontWeight: 700, color: group.color }}>{group.mark} {group.title}</Box>
+        {d.node && <Box component="span" sx={LAB}>· {nodeLabel(d.node)}</Box>}
       </Box>
-      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{d.message}</Typography>
-      {d.detail && <Typography variant="body2" color="text.secondary">{d.detail}</Typography>}
-      {(d.expected || d.actual) && (
-        <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
-          {d.actual && <>got {d.actual}</>}{d.actual && d.expected ? ' · ' : ''}{d.expected && <>expects {d.expected}</>}
-        </Typography>
-      )}
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 0.25 }}>
+      <Box component="span" sx={{ fontWeight: 600 }} title={d.code}>{d.message}</Box>
+      {d.detail && <Box component="span" sx={{ color: 'text.secondary' }}>{d.detail}</Box>}
+      <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
         {(d.fixes || []).map((fix, j) => (
-          <Button key={j} size="small" variant={j === 0 ? 'contained' : 'outlined'} onClick={() => onFix(fix.op)} sx={{ textTransform: 'none', py: 0 }}>
+          <Button key={j} variant="outlined" onClick={() => onFix(fix.op)} sx={{ ...FIX, color: j === 0 ? 'primary.dark' : 'text.primary' }}>
             {fix.label}
           </Button>
         ))}
         {d.node && (
-          <Link component="button" variant="caption" onClick={() => onSelect(d.node)}>Show node</Link>
+          <Link component="button" underline="none" onClick={() => onSelect(d.node)} sx={{ fontSize: 11, alignSelf: 'center', color: 'primary.dark' }}>Show node</Link>
         )}
       </Box>
     </Box>
   );
 }
 
-export default function ValidationPanel({ onClose, report, validating, definition, catalog, onSelect, onFix }) {
+export default function ValidationPanel({ report, definition, catalog, onSelect, onFix }) {
   const diagnostics = report?.diagnostics || [];
-  const errors = report?.counts?.errors ?? diagnostics.filter((d) => d.severity === 'error').length;
-  const safeFixes = diagnostics.map((d) => (d.fixes || []).find((f) => f.safe)).filter(Boolean);
   const nodeLabel = (id) => {
     const n = definition?.nodes?.find((x) => x.id === id);
-    const label = n && catalog?.byId?.[n.op]?.label;
-    return label ? `${label} (${id})` : id;
+    return (n && catalog?.byId?.[n.op]?.label) || id;
   };
-  const subtitle = validating ? 'checking…' : report?.valid ? 'No errors: ready to train' : `${plural(errors, 'error')} block training`;
 
   return (
-    <ViewFrame
-      panel
-      onClose={onClose}
-      title={`Problems ${diagnostics.length}`}
-      subtitle={subtitle}
-      actions={
-        <Button
-          size="small"
-          variant="outlined"
-          disabled={!safeFixes.length}
-          title={safeFixes.length ? 'Apply every fix marked safe' : 'No fix is marked safe'}
-          onClick={() => safeFixes.forEach((f) => onFix(f.op))}
-        >
-          Fix All Safe
-        </Button>
-      }
-    >
-      <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {!report && (
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><CircularProgress size={16} /><Typography variant="body2">Validating…</Typography></Box>
-        )}
-        {report && diagnostics.length === 0 && <Alert severity="success">No problems. Every edge has a checked shape.</Alert>}
-        {GROUPS.map((g) => {
-          const items = diagnostics.filter((d) => (d.severity || 'info') === g.severity);
-          if (!items.length) return null;
-          return (
-            <Box key={g.severity} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-              <Typography sx={{ fontSize: 11, fontWeight: 600, color: g.color, textTransform: 'uppercase', letterSpacing: 0.4, mt: 0.5 }}>
-                {g.label} ({items.length})
-              </Typography>
-              {items.map((d, i) => (
-                <Problem key={`${d.code}-${i}`} d={d} group={g} nodeLabel={nodeLabel} onFix={onFix} onSelect={onSelect} />
-              ))}
+    <Box sx={{ p: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {!report && (
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', fontSize: 12 }}><CircularProgress size={14} />Checking…</Box>
+      )}
+      {report && diagnostics.length === 0 && <Typography sx={{ fontSize: 12 }}>No problems. Every edge has a checked shape.</Typography>}
+      {GROUPS.map((g) => {
+        const items = diagnostics.filter((d) => (d.severity || 'info') === g.severity);
+        if (!items.length) return null;
+        return (
+          <Box key={g.severity} sx={{ display: 'contents' }}>
+            <Box sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', p: '6px 2px 0', display: 'flex', gap: '6px' }}>
+              <Box component="span" sx={{ color: g.color }}>{g.mark}</Box>{g.label} ({items.length})
             </Box>
-          );
-        })}
-        {report && (
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-            Checked as you edit: structure, parameters, shapes, dtypes, device support and memory.
-          </Typography>
-        )}
-      </Box>
-    </ViewFrame>
+            {items.map((d, i) => (
+              <Problem key={`${d.code}-${i}`} d={d} group={g} nodeLabel={nodeLabel} onFix={onFix} onSelect={onSelect} />
+            ))}
+          </Box>
+        );
+      })}
+      {report && (
+        <Box component="span" sx={{ ...LAB, p: '4px 2px', lineHeight: 1.45 }}>
+          Checked as you edit: structure, parameters, shapes, dtypes, device support and memory.
+        </Box>
+      )}
+    </Box>
   );
 }
