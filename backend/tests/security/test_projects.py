@@ -9,11 +9,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from backend.api import websocket as ws_routes
+from backend.api.project_scope import job_in_project
 from backend.api.routes import auth as auth_routes
 from backend.api.routes import datasets as dataset_routes
+from backend.api.routes import general as general_routes
 from backend.api.routes import model_studio as studio_routes
 from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import projects as project_routes
@@ -45,8 +48,20 @@ class FakeOrchestrator:
     ) -> list[dict[str, Any]]:
         return [{"execution_id": k, "project_id": v} for k, v in self.runs.items() if v == project_id]
 
+    jobs = {"00000000-0000-0000-0000-0000000000c1": "default", "00000000-0000-0000-0000-0000000000c2": "p_other"}
+    outputs: dict[str, str] = {}  # run output path -> project
+
     async def get_execution_metrics(self, execution_id: Any, node_id: str | None = None) -> dict[str, Any]:
         return {}
+
+    def job_project(self, job_id: Any) -> str | None:
+        return self.jobs.get(str(job_id))
+
+    def message_project(self, data: dict[str, Any]) -> str | None:
+        return self.runs.get(str(data.get("execution_id")))
+
+    async def path_projects(self, path: str) -> set[str]:
+        return {p for out, p in self.outputs.items() if path == out or path.startswith(out + "/")}
 
 
 class FakeController:
@@ -54,7 +69,12 @@ class FakeController:
 
 
 def _app() -> FastAPI:
-    app = FastAPI()
+    app = FastAPI(dependencies=[Depends(job_in_project)])
+
+    @app.get("/api/v1/training/jobs/{job_id}")
+    async def training_job(job_id: str) -> dict[str, str]:
+        return {"job_id": job_id}
+
     app.add_middleware(auth.TokenAuthMiddleware, prefix="/api/v1")
     for router in (
         auth_routes.router,
@@ -64,6 +84,8 @@ def _app() -> FastAPI:
         pipeline_routes.router,
     ):
         app.include_router(router, prefix="/api/v1")
+    app.include_router(ws_routes.router)
+    app.include_router(general_routes.router, prefix="/api/v1")
     app.dependency_overrides[pipeline_routes.get_pipeline_controller] = FakeController
     return app
 
@@ -197,3 +219,83 @@ def test_the_run_store_keeps_each_runs_project(tmp_path: Path) -> None:
         await store.close()
 
     asyncio.run(scenario())
+
+
+def test_jobs_websockets_and_paths_stay_in_their_project(admin_token: str, tmp_path: Path) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    with TestClient(_app()) as client:
+        admin = _h(admin_token)
+        _, dana = _user_token(client, admin, "dana", "developer")
+        pid = client.post("/api/v1/projects", json={"name": "P"}, headers=_h(dana)).json()["id"]
+        default_job, other_job = FakeOrchestrator.jobs
+        assert client.get(f"/api/v1/training/jobs/{default_job}", headers=admin).status_code == 200
+        assert client.get(f"/api/v1/training/jobs/{other_job}", headers=admin).status_code == 404
+
+        # WebSockets: authenticated, in a project the caller belongs to, and only following that project's runs.
+        protocols = [auth.WS_SUBPROTOCOL, dana]
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/api/v1/ws/c1") as socket:
+                socket.receive_text()
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/ws/client/c1?project=p_000000000000", subprotocols=protocols) as socket:
+                socket.receive_text()
+        in_default, in_other = FakeOrchestrator.runs
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(f"/ws/executions/{in_other}", subprotocols=protocols) as socket:
+                socket.receive_text()
+        with client.websocket_connect(f"/ws/executions/{in_default}", subprotocols=protocols) as socket:
+            assert '"connected"' in socket.receive_text()
+        with client.websocket_connect(f"/api/v1/ws/c2?project={pid}", subprotocols=protocols) as socket:
+            socket.send_text(f"subscribe-execution:{in_default}")
+            assert "not found" in socket.receive_text()
+
+        # Paths: another project's uploaded dataset or run output cannot be a stage input.
+        files = {"file": ("rows.csv", io.BytesIO(b"a,b\n1,2\n"), "text/csv")}
+        dataset = client.post("/api/v1/datasets/upload", files=files, headers=_h(dana, pid)).json()
+        FakeOrchestrator.outputs = {str(tmp_path / "models" / "run-b"): "p_other"}
+
+        def run(path: str, project: str | None = None) -> Any:
+            nodes = [{"id": "e", "type": "evaluation", "config": {"model_path": path}}]
+            body = {"config": {"pipeline_json": {"nodes": nodes}}}
+            return client.post("/api/v1/pipelines/execute", json=body, headers=_h(admin_token, project))
+
+        crossing = run(dataset["path"])
+        assert crossing.status_code == 400 and "another project" in crossing.text
+        crossing = run(str(tmp_path / "models" / "run-b" / "model.safetensors"))
+        assert crossing.status_code == 400 and "another project's run" in crossing.text
+
+
+def test_projects_can_be_renamed_and_deleted_when_empty(admin_token: str) -> None:
+    with TestClient(_app()) as client:
+        _, dana = _user_token(client, _h(admin_token), "dana", "developer")
+        pid = client.post("/api/v1/projects", json={"name": "Old"}, headers=_h(dana)).json()["id"]
+        renamed = client.patch(f"/api/v1/projects/{pid}", json={"name": "New"}, headers=_h(dana)).json()
+        assert renamed["name"] == "New"
+        assert client.patch("/api/v1/projects/default", json={"name": "X"}, headers=_h(admin_token)).status_code == 400
+        made = client.post("/api/v1/model-graphs", json={"package": GRAPH}, headers=_h(dana, pid)).json()
+        busy = client.delete(f"/api/v1/projects/{pid}", headers=_h(dana))
+        assert busy.status_code == 409 and "model graphs" in busy.text
+        client.delete(f"/api/v1/model-graphs/{made['id']}", headers=_h(dana, pid))
+        assert client.delete(f"/api/v1/projects/{pid}", headers=_h(dana)).status_code == 204
+        assert [p["id"] for p in client.get("/api/v1/projects", headers=_h(dana)).json()] == ["default"]
+
+
+def test_job_lists_follow_the_request_project() -> None:
+    from types import SimpleNamespace
+
+    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.projects import request_project
+
+    orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
+    orchestrator._jobs = {
+        i: SimpleNamespace(created_at=i, metadata={"project_id": p} if p else {}, job_type=None, status=None)
+        for i, p in enumerate([None, "p_x", "default"])
+    }
+    assert orchestrator.list_jobs(limit=10)["total"] == 3
+    token = request_project.set("p_x")
+    try:
+        assert orchestrator.list_jobs(limit=10)["total"] == 1
+    finally:
+        request_project.reset(token)
+    assert orchestrator.list_jobs(limit=10, project_id="default")["total"] == 2

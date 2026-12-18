@@ -317,6 +317,18 @@ class RunStore:
                 for art, step, run in (await session.execute(query)).all()
             ]
 
+    async def path_projects(self, path: str) -> set[str]:
+        """Projects of the runs whose recorded outputs contain ``path`` (the output itself or a folder above it)."""
+        candidates = [path, *(str(p) for p in Path(path).parents)]
+        query = (
+            select(PipelineRun.project_id)
+            .join(RunArtifact, RunArtifact.execution_id == PipelineRun.execution_id)
+            .where(RunArtifact.uri.in_(candidates))
+            .distinct()
+        )
+        async with self._session() as session:
+            return {str(p) for p in (await session.execute(query)).scalars()}
+
     async def list(
         self, limit: int = 20, exclude: set[str] | None = None, project_id: str | None = None
     ) -> list[dict[str, Any]]:

@@ -8,6 +8,7 @@ from typing import Any, Dict, Literal, Optional
 from uuid import UUID
 
 
+from backend.core.auth import require_websocket_token
 from backend.core.config import settings
 from backend.dependencies.controller import get_general_controller
 from backend.controllers.general_controller import GeneralController
@@ -20,7 +21,8 @@ from backend.api.websocket import manager
 
 
 # WebSocket endpoint for real-time updates
-@router.websocket("/ws/{client_id}")
+# Authenticated like the /ws router (ISS-0046): the HTTP middleware does not see WebSockets.
+@router.websocket("/ws/{client_id}", dependencies=[Depends(require_websocket_token)])
 async def websocket_endpoint(websocket: WebSocket, client_id: str,
                              controller: GeneralController = Depends(get_general_controller)):
     """
@@ -36,17 +38,17 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str,
             # Process message based on type
             if data.startswith("subscribe:"):
                 job_id = data.split(":")[1]
-                await manager.subscribe_to_job(websocket, job_id)
+                subscribed = await manager.subscribe_to_job(websocket, job_id)
                 await manager.send_personal_message(
-                    f"Subscribed to job {job_id}", 
+                    f"Subscribed to job {job_id}" if subscribed else f"Job {job_id} not found",
                     websocket
                 )
             
             elif data.startswith("subscribe-execution:"):
                 execution_id = data.split(":")[1]
-                await manager.subscribe_to_execution(websocket, execution_id)
+                subscribed = await manager.subscribe_to_execution(websocket, execution_id)
                 await manager.send_personal_message(
-                    f"Subscribed to execution {execution_id}", 
+                    f"Subscribed to execution {execution_id}" if subscribed else f"Execution {execution_id} not found",
                     websocket
                 )
             

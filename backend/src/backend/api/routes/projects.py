@@ -24,6 +24,11 @@ class CreateProjectRequest(BaseModel):
     description: str | None = Field(None, max_length=2000)
 
 
+class UpdateProjectRequest(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = Field(None, max_length=2000)
+
+
 class MemberRequest(BaseModel):
     role: Role
 
@@ -56,6 +61,44 @@ async def create_project(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     logger.info("Project %s (%s) created by %s", project["id"], project["name"], principal.subject)
     return {**project, "role": "admin"}
+
+
+@router.patch("/{project_id}")
+async def update_project(
+    project_id: str, body: UpdateProjectRequest, principal: Principal = Depends(auth.current_principal)
+) -> dict[str, Any]:
+    """Rename a project or change its description (project admins)."""
+    await _require_project_role(principal, project_id, "admin")
+    try:
+        return await get_identity_store().update_project(project_id, body.name, body.description)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_project(project_id: str, principal: Principal = Depends(auth.current_principal)) -> None:
+    """Delete an empty project (project admins). Runs, graphs and datasets must be deleted first: nothing is lost."""
+    from backend.api.routes.datasets import get_dataset_controller
+    from backend.api.routes.model_studio import get_model_studio_controller
+    from backend.dependencies.controller import get_orchestrator
+
+    await _require_project_role(principal, project_id, "admin")
+    left = {
+        "runs": len(await get_orchestrator().list_executions_with_history(limit=1, project_id=project_id)),
+        "model graphs": len(await get_model_studio_controller().list_graphs(project_id)),
+        "datasets": len(await get_dataset_controller().list(project_id)),
+    }
+    remaining = [kind for kind, count in left.items() if count]
+    if remaining:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"The project still has {', '.join(remaining)}; delete them first",
+        )
+    try:
+        await get_identity_store().delete_project(project_id)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    logger.info("Project %s deleted by %s", project_id, principal.subject)
 
 
 @router.get("/{project_id}/members")

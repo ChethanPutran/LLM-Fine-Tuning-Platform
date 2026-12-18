@@ -8,8 +8,11 @@ from typing import Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
 from uuid import UUID
 import logging
+from pathlib import Path
 
 from backend.core.auth import current_principal, current_project, require
+from backend.core.datasets.store import DatasetError
+from backend.core.projects import project_of
 from backend.dependencies.controller import get_pipeline_controller
 from backend.controllers.pipeline_controller import PipelineController
 from backend.api.models import (ExecutePipelineRequest, CreatePipelineJobRequest, LogsResponse, RequestBase, TemplateListResponse, ValidationResponse)
@@ -61,6 +64,39 @@ async def _require_graphs_in_project(pipeline_json: dict[str, Any] | None, http_
             raise HTTPException(status_code=400, detail=f"Model graph '{graph_id}' is not in this project")
 
 
+def _literal_paths(pipeline_json: dict[str, Any] | None) -> list[str]:
+    """Stage inputs given as paths (``*_path`` settings that are not ``@stage:`` references)."""
+    paths = []
+    for node in (pipeline_json or {}).get("nodes") or []:
+        config = node.get("config") if isinstance(node, dict) else None
+        for key, value in (config or {}).items() if isinstance(config, dict) else ():
+            if key.endswith("_path") and isinstance(value, str) and value.strip() and not value.startswith("@stage:"):
+                paths.append(value.strip())
+    return paths
+
+
+async def _require_paths_in_project(pipeline_json: dict[str, Any] | None, http_request: HttpRequest) -> None:
+    """Inputs given as paths may not read another project's uploaded dataset or run outputs (ISS-0046)."""
+    from backend.api.routes.datasets import get_dataset_controller
+    from backend.dependencies.controller import get_orchestrator
+
+    project_id = current_project(http_request)
+    uploads = get_dataset_controller().store.root.resolve()
+    for raw in _literal_paths(pipeline_json):
+        path = Path(raw).expanduser().resolve()
+        if path.is_relative_to(uploads) and path != uploads:
+            dataset_id = path.relative_to(uploads).parts[0]
+            try:
+                owner = project_of(get_dataset_controller().store.get(dataset_id))
+            except DatasetError:
+                owner = project_id  # not a stored dataset: the path check of the step decides
+            if owner != project_id:
+                raise HTTPException(status_code=400, detail=f"{raw} belongs to a dataset of another project")
+        owners = await get_orchestrator().path_projects(str(path))
+        if owners and project_id not in owners:
+            raise HTTPException(status_code=400, detail=f"{raw} is an output of another project's run")
+
+
 @router.post("/execute", response_model=ExecutionStatusResponse)
 async def execute_pipeline(
     request: ExecutePipelineRequest,
@@ -74,6 +110,7 @@ async def execute_pipeline(
     """
     _require_deploy_role_for_deployments(request.config.pipeline_json, http_request)
     await _require_graphs_in_project(request.config.pipeline_json, http_request)
+    await _require_paths_in_project(request.config.pipeline_json, http_request)
     try:
         result = await controller.execute_pipeline(
             user_id=request.user_id,

@@ -1,6 +1,6 @@
 # app/main.py
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
@@ -20,6 +20,7 @@ from backend.api.routes import model_studio as model_studio_routes
 from backend.api.routes import datasets as datasets_routes
 from backend.api.routes import auth as auth_routes
 from backend.api.routes import projects as projects_routes
+from backend.api.project_scope import job_in_project
 from backend.core import auth
 from backend.core.auth import TokenAuthMiddleware
 from backend.core.identity import reset_identity_store
@@ -85,6 +86,8 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs" if settings.DEBUG else None,
     redoc_url="/redoc" if settings.DEBUG else None,
+    # Routes naming a job answer only for the request's project (ISS-0046).
+    dependencies=[Depends(job_in_project)],
 )
 
 # API tokens (ISS-0001). Added before CORS so CORS wraps it and a 401 still carries the CORS headers.

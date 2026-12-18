@@ -266,7 +266,18 @@ function Projects({ roles, canCreate, onError }) {
       )}
       {members && (
         <>
-          <Typography variant="subtitle1" gutterBottom>Members of {currentName}</Typography>
+          <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
+            <Typography variant="subtitle1" sx={{ flex: 1 }}>Members of {currentName}</Typography>
+            <Button size="small" color="error"
+              onClick={act(async () => {
+                if (!window.confirm(`Delete the project ${currentName}? It must be empty.`)) return;
+                await apiService.deleteProject(current);
+                setProjectId(DEFAULT_PROJECT);
+                window.location.reload();
+              })}>
+              Delete project
+            </Button>
+          </Stack>
           <Table size="small">
             <TableBody>
               {members.map((m) => (
