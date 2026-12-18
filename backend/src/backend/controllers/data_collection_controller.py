@@ -1,30 +1,31 @@
-# app/controllers/data_collection_controller.py
+"""Data collection jobs: request → job → orchestrator."""
 
-from typing import Dict, Any, Optional, List
 import logging
+from typing import Any
 
-
-from backend.common.job_models import JobFactory, DataCollectionConfig
+from backend.common.enums import NodeType
+from backend.common.job_models import JobFactory
+from backend.config.config_provider import DataCollectionConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.models import NodeType
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 
 
 class DataCollectionController(BaseController):
     """Controller for data collection operations"""
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
 
     async def add_job(
         self,
         *,
         config: DataCollectionConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Start a new data collection job
         
@@ -44,7 +45,7 @@ class DataCollectionController(BaseController):
             # Create data collection job
             job = JobFactory.create_data_collection_job(data_collection_config=config,**kwargs)
             metadata = JobFactory.create_job_metadata(
-                name=f"Data Collection", 
+                name="Data Collection", 
                 node_type=NodeType.DATA_INGESTION,
                 job=job,
                 description=f"Collecting data from {config.source} on topic {config.topic}",

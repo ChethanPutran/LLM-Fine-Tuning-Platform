@@ -1,13 +1,14 @@
-# app/controllers/preprocessing_controller.py
+"""Preprocessing jobs: request → job → orchestrator."""
 
-from typing import Dict, Any, Optional, List
-import os
 import logging
+import os
+from typing import Any
 
-from backend.common.job_models import PreprocessingConfig, JobFactory
+from backend.common.enums import NodeType
+from backend.common.job_models import JobFactory
+from backend.config.config_provider import PreprocessingConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.models import NodeType
-from backend.common.job_models import PreprocessingConfig
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.utils.artifact_refs import is_artifact_ref
 
 logger = logging.getLogger(__name__)
@@ -16,18 +17,18 @@ logger = logging.getLogger(__name__)
 class PreprocessingController(BaseController):
     """Controller for preprocessing operations"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
     
     async def add_job(
         self,
         *,
         config: PreprocessingConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Start a preprocessing job
         

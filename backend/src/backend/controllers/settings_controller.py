@@ -1,17 +1,15 @@
-# app/controllers/settings_controller.py
+"""Application settings: load, update, back up and restore, plus system and resource info."""
 
-from typing import Dict, Any, Optional, List
-from uuid import UUID, uuid4
-import logging
 import json
+import logging
 import os
 import re
-import shutil
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import UTC, datetime
+from typing import Any, cast
 
-from backend.core.config import settings
 from backend.api.websocket import manager
+from backend.core.config import settings
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -42,23 +40,23 @@ def storage_locations() -> dict[str, str]:
 class SettingsController:
     """Controller for application settings management"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         self.orchestrator = orchestrator
         self.settings_file = settings.USER_CONFIG_PATH / "settings.json"
         self.backup_dir = settings.BACKUP_DIR
         self._ensure_directories()
         self._load_settings()
 
-    def _ensure_directories(self):
+    def _ensure_directories(self) -> None:
         """Ensure required directories exist"""
         self.settings_file.parent.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
-    def _load_settings(self):
+    def _load_settings(self) -> None:
         """Load settings from file"""
         try:
             if self.settings_file.exists():
-                with open(self.settings_file, 'r') as f:
+                with open(self.settings_file) as f:
                     self.settings = json.load(f)
                 for key in LEGACY_STORAGE_KEYS:  # saved by older versions; they decide nothing (ISS-0012)
                     (self.settings.get("storage") or {}).pop(key, None)
@@ -71,7 +69,7 @@ class SettingsController:
             self.settings = self._get_default_settings()
             raise e
 
-    def _save_settings(self):
+    def _save_settings(self) -> None:
         """Save settings to file"""
         try:
             with open(self.settings_file, 'w') as f:
@@ -81,16 +79,16 @@ class SettingsController:
             logger.error(f"Failed to save settings: {e}")
             raise
 
-    def _get_default_settings(self) -> Dict[str, Any]:
+    def _get_default_settings(self) -> dict[str, Any]:
         """Get default settings configuration"""
         with open(settings.DEFAULT_SETTINGS_FILE_PATH) as f:
-            return json.load(f)
+            return cast(dict[str, Any], json.load(f))
 
-    async def get_settings(self) -> Dict[str, Any]:
+    async def get_settings(self) -> dict[str, Any]:
         """All settings, plus the storage locations in use (read-only: they come from backend/.env, ISS-0012)."""
         return {**self.settings, STORAGE_LOCATIONS_KEY: storage_locations()}
 
-    async def update_settings(self, updates: Dict[str, Any]) -> Dict[str, Any]:
+    async def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
         """Update settings"""
         try:
             # Deep merge updates. Storage locations are read-only here; legacy path keys decide nothing (ISS-0012).
@@ -103,7 +101,7 @@ class SettingsController:
             # Notify about settings change
             await manager.broadcast_to_all_clients({
                 "type": "settings_updated",
-                "data": {"timestamp": datetime.now(timezone.utc).isoformat()}
+                "data": {"timestamp": datetime.now(UTC).isoformat()}
             })
             
             logger.info("Settings updated successfully")
@@ -112,7 +110,7 @@ class SettingsController:
             logger.error(f"Failed to update settings: {e}")
             raise
 
-    def _deep_update(self, base: Dict, updates: Dict):
+    def _deep_update(self, base: dict[str, Any], updates: dict[str, Any]) -> None:
         """Deep update dictionary"""
         for key, value in updates.items():
             if key in base and isinstance(base[key], dict) and isinstance(value, dict):
@@ -120,7 +118,7 @@ class SettingsController:
             else:
                 base[key] = value
 
-    async def reset_settings(self) -> Dict[str, Any]:
+    async def reset_settings(self) -> dict[str, Any]:
         """Reset settings to defaults"""
         try:
             self.settings = self._get_default_settings()
@@ -132,12 +130,12 @@ class SettingsController:
             logger.error(f"Failed to reset settings: {e}")
             raise
 
-    async def export_settings(self) -> Dict[str, Any]:
+    async def export_settings(self) -> dict[str, Any]:
         """Export settings as JSON"""
         try:
             export_data = {
                 "settings": self.settings,
-                "exported_at": datetime.now(timezone.utc).isoformat(),
+                "exported_at": datetime.now(UTC).isoformat(),
                 "version": "1.0"
             }
             return export_data
@@ -145,7 +143,7 @@ class SettingsController:
             logger.error(f"Failed to export settings: {e}")
             raise
 
-    async def import_settings(self, import_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def import_settings(self, import_data: dict[str, Any]) -> dict[str, Any]:
         """Import settings from JSON"""
         try:
             if "settings" in import_data:
@@ -161,15 +159,15 @@ class SettingsController:
             logger.error(f"Failed to import settings: {e}")
             raise
 
-    async def create_backup(self) -> Dict[str, Any]:
+    async def create_backup(self) -> dict[str, Any]:
         """Create a backup of current settings"""
         try:
-            backup_id = f"backup_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+            backup_id = f"backup_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}"
             backup_file = self.backup_dir / f"{backup_id}.json"
             
             backup_data = {
                 "backup_id": backup_id,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
                 "settings": self.settings,
                 "version": "1.0"
             }
@@ -186,7 +184,7 @@ class SettingsController:
             logger.error(f"Failed to create backup: {e}")
             raise
 
-    async def _clean_old_backups(self):
+    async def _clean_old_backups(self) -> None:
         """Clean old backups"""
         try:
             backups = sorted(self.backup_dir.glob("backup_*.json"))
@@ -199,13 +197,13 @@ class SettingsController:
         except Exception as e:
             logger.error(f"Failed to clean old backups: {e}")
 
-    async def list_backups(self) -> Dict[str, Any]:
+    async def list_backups(self) -> dict[str, Any]:
         """List all available backups"""
         try:
             backups = []
             for backup_file in sorted(self.backup_dir.glob("backup_*.json"), reverse=True):
                 try:
-                    with open(backup_file, 'r') as f:
+                    with open(backup_file) as f:
                         data = json.load(f)
                         backups.append({
                             "backup_id": data.get("backup_id", backup_file.stem),
@@ -222,7 +220,7 @@ class SettingsController:
             logger.error(f"Failed to list backups: {e}")
             raise
 
-    async def restore_backup(self, backup_id: str) -> Dict[str, Any]:
+    async def restore_backup(self, backup_id: str) -> dict[str, Any]:
         """Restore settings from backup"""
         try:
             backup_file = self.backup_dir / f"{backup_id}.json"
@@ -233,7 +231,7 @@ class SettingsController:
                 if not backup_file.exists():
                     raise ValueError(f"Backup {backup_id} not found")
             
-            with open(backup_file, 'r') as f:
+            with open(backup_file) as f:
                 backup_data = json.load(f)
             
             if "settings" in backup_data:
@@ -249,7 +247,7 @@ class SettingsController:
             logger.error(f"Failed to restore backup: {e}")
             raise
 
-    async def delete_backup(self, backup_id: str) -> Dict[str, Any]:
+    async def delete_backup(self, backup_id: str) -> dict[str, Any]:
         """Delete a backup"""
         try:
             backup_file = self.backup_dir / f"{backup_id}.json"
@@ -267,7 +265,7 @@ class SettingsController:
             logger.error(f"Failed to delete backup: {e}")
             raise
 
-    async def get_environment_variables(self) -> Dict[str, Any]:
+    async def get_environment_variables(self) -> dict[str, Any]:
         """Get environment variables (masked)"""
         try:
             # Get relevant environment variables
@@ -288,10 +286,11 @@ class SettingsController:
             logger.error(f"Failed to get environment variables: {e}")
             raise
 
-    async def get_system_info(self) -> Dict[str, Any]:
+    async def get_system_info(self) -> dict[str, Any]:
         """Get system information"""
-        import psutil
         import platform
+
+        import psutil
         
         try:
             system_info = {
@@ -323,13 +322,13 @@ class SettingsController:
     def _get_uptime(self) -> float:
         """Get system uptime"""
         try:
-            with open('/proc/uptime', 'r') as f:
+            with open('/proc/uptime') as f:
                 uptime_seconds = float(f.readline().split()[0])
                 return uptime_seconds
-        except:
+        except (OSError, ValueError, IndexError):
             return 0
 
-    async def get_resource_usage(self) -> Dict[str, Any]:
+    async def get_resource_usage(self) -> dict[str, Any]:
         """Get current resource usage"""
         import psutil
         

@@ -1,17 +1,17 @@
-# app/controllers/pipeline_controller.py
+"""Pipelines: validate, execute, inspect and instantiate templates through the orchestrator."""
 
-from typing import Dict, Any, Optional, List
-from uuid import UUID, uuid4
 import logging
-from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
 
-from backend.common.job_models import PipelineJob, JobStatus, JobFactory, JobPriority
+from backend.common.enums import JobPriority, NodeType
+from backend.common.job_models import BaseJob, JobFactory
 from backend.controllers.base_controller import BaseController
 from backend.core.pipeline_engine.builder import PipelineBuilder
 from backend.core.pipeline_engine.config import PipelineConfig
-from backend.core.pipeline_engine.models import NodeType, Pipeline
+from backend.core.pipeline_engine.models import Pipeline
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.projects import DEFAULT_PROJECT
-from backend.api.websocket import manager
 
 logger = logging.getLogger(__name__)
 
@@ -19,18 +19,18 @@ logger = logging.getLogger(__name__)
 class PipelineController(BaseController):
     """Controller for pipeline operations"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
     
     async def add_job(
         self,
         *,
         config: PipelineConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Create a pipeline execution job
         
@@ -47,10 +47,10 @@ class PipelineController(BaseController):
             # Create pipeline job using factory
             job = JobFactory.create_pipeline_job(pipeline_config=config, **kwargs)
             metadata = JobFactory.create_job_metadata(
-                name=f"Pipeline execution",
+                name="Pipeline execution",
                 node_type=NodeType.PIPELINE_EXE,
                 job=job,
-                description=f"Executing pipeline...",
+                description="Executing pipeline...",
                 config=config.dict(),
                 tags=tags or []
             )
@@ -62,7 +62,7 @@ class PipelineController(BaseController):
             logger.error(f"Failed to create pipeline job: {e}")
             raise
 
-    async def validate_pipeline(self, pipeline_json: Dict[str, Any]) -> Dict[str, Any]:
+    async def validate_pipeline(self, pipeline_json: dict[str, Any]) -> dict[str, Any]:
         """
         Validate a pipeline definition without executing it
         
@@ -89,11 +89,11 @@ class PipelineController(BaseController):
 
     async def execute_pipeline_definition(
         self,
-        pipeline_json: Dict[str, Any],
-        user_id: Optional[str],
+        pipeline_json: dict[str, Any],
+        user_id: str | None,
         priority: JobPriority,
         project_id: str = DEFAULT_PROJECT,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Execute a pipeline definition supplied by the API client."""
         if not pipeline_json:
             return await self.execute_pipeline(user_id=user_id or "system", priority=priority)
@@ -113,7 +113,7 @@ class PipelineController(BaseController):
             "generated_code_path": result.get("generated_code_path"),
         }
 
-    def _pipeline_from_definition(self, pipeline_json: Dict[str, Any]) -> Pipeline:
+    def _pipeline_from_definition(self, pipeline_json: dict[str, Any]) -> Pipeline:
         return Pipeline.from_dict({
             "name": pipeline_json.get("name", "Ad hoc Pipeline"),
             "description": pipeline_json.get("description", "Pipeline submitted from the UI"),
@@ -147,7 +147,7 @@ class PipelineController(BaseController):
             "model_graph": NodeType.MODEL_GRAPH.value,
         }.get(stage_type, stage_type)
 
-    def _job_from_node(self, node: Dict[str, Any]):
+    def _job_from_node(self, node: dict[str, Any]) -> BaseJob | None:
         job_id = node.get("job_id") or node.get("jobId")
         if not job_id:
             return None
@@ -159,9 +159,9 @@ class PipelineController(BaseController):
     async def get_execution_logs(
         self,
         execution_id: UUID,
-        node_id: Optional[str] = None,
+        node_id: str | None = None,
         tail: int = 100
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get logs for an execution
         
@@ -190,7 +190,7 @@ class PipelineController(BaseController):
             logger.error(f"Failed to get execution logs: {e}")
             return {"error": str(e)}
     
-    async def get_pipeline_templates(self) -> Dict[str, Any]:
+    async def get_pipeline_templates(self) -> dict[str, Any]:
         """
         Get available pipeline templates
         
@@ -239,8 +239,8 @@ class PipelineController(BaseController):
     async def instantiate_template(
         self,
         template_name: str,
-        config: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """
         Instantiate a pipeline template
         
@@ -287,7 +287,7 @@ class PipelineController(BaseController):
             logger.error(f"Failed to instantiate template: {e}")
             raise
 
-    def _apply_template_config(self, builder, config: Dict[str, Any]):
+    def _apply_template_config(self, builder: PipelineBuilder, config: dict[str, Any]) -> PipelineBuilder:
         """Apply configuration overrides to template builder"""
         # This is a placeholder - implement based on your builder's configuration methods
         # You might want to add methods to your builder to allow configuration

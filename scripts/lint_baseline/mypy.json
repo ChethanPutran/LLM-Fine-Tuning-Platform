@@ -3,70 +3,41 @@
   "arg-type": 6
  },
  "backend/src/backend/api/routes/general.py": {
-  "no-untyped-call": 2,
+  "no-untyped-call": 1,
   "no-untyped-def": 15
  },
  "backend/src/backend/api/websocket.py": {
   "arg-type": 1
  },
- "backend/src/backend/common/job_models.py": {
-  "no-untyped-def": 9
- },
- "backend/src/backend/controllers/base_controller.py": {
-  "attr-defined": 2,
-  "no-untyped-def": 5
- },
  "backend/src/backend/controllers/data_collection_controller.py": {
   "assignment": 1,
-  "attr-defined": 2,
-  "no-untyped-def": 2,
   "override": 1
  },
  "backend/src/backend/controllers/deployment_controller.py": {
-  "attr-defined": 2,
-  "no-untyped-def": 2,
   "override": 1
  },
  "backend/src/backend/controllers/evaluation_controller.py": {
-  "no-untyped-def": 1,
   "override": 1
  },
  "backend/src/backend/controllers/general_controller.py": {
-  "no-untyped-call": 2,
-  "no-untyped-def": 7
+  "no-untyped-call": 2
  },
  "backend/src/backend/controllers/optimization_controller.py": {
   "assignment": 1,
-  "attr-defined": 2,
-  "no-untyped-def": 2,
   "override": 1
  },
  "backend/src/backend/controllers/pipeline_controller.py": {
-  "attr-defined": 3,
-  "no-untyped-def": 5,
   "override": 1
  },
  "backend/src/backend/controllers/preprocessing_controller.py": {
-  "attr-defined": 3,
-  "no-untyped-def": 2,
   "override": 1
- },
- "backend/src/backend/controllers/settings_controller.py": {
-  "no-any-return": 1,
-  "no-untyped-call": 8,
-  "no-untyped-def": 6,
-  "type-arg": 1
  },
  "backend/src/backend/controllers/tokenization_controller.py": {
   "arg-type": 2,
-  "attr-defined": 2,
-  "no-untyped-def": 2,
   "override": 1
  },
  "backend/src/backend/controllers/training_controller.py": {
   "assignment": 2,
-  "attr-defined": 5,
-  "no-untyped-def": 3,
   "override": 1
  },
  "backend/src/backend/core/data_collection/book_scraper.py": {
@@ -158,9 +129,6 @@
  },
  "backend/src/backend/core/training/config.py": {
   "type-arg": 1
- },
- "backend/src/backend/dependencies/controller.py": {
-  "no-untyped-call": 9
  },
  "backend/src/backend/main.py": {
   "no-untyped-def": 9

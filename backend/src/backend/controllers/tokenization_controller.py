@@ -1,32 +1,37 @@
-# app/controllers/tokenization_controller.py
+"""Tokenization jobs, plus direct encode/decode with a stored tokenizer."""
 
-from typing import Dict, Any, Optional, List
 import logging
+from typing import Any
 
+from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
+from backend.config.config_provider import TokenizationConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.models import NodeType
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.tokenization.tokenizer_factory import TokenizerFactory
-from backend.common.job_models import TokenizationConfig
 
 logger = logging.getLogger(__name__)
+
+# How much of the input/output the encode and decode responses echo back.
+_TEXT_PREVIEW_CHARS = 100
+_TOKEN_PREVIEW_COUNT = 50
 
 
 class TokenizationController(BaseController):
     """Controller for tokenization operations"""
 
-    def __init__(self, orchestrator):
+    def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
     
     async def add_job(
         self,
         *,
         config: TokenizationConfig,
-        user_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        user_id: str | None = None,
+        tags: list[str] | None = None,
         auto_execute: bool = True,
-        **kwargs
-    ) -> Dict[str, Any]:
+        **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Train a tokenizer
         
@@ -68,8 +73,8 @@ class TokenizationController(BaseController):
         self,
         tokenizer_path: str,
         text: str,
-        max_length: Optional[int] = None
-    ) -> Dict[str, Any]:
+        max_length: int | None = None
+    ) -> dict[str, Any]:
         """
         Encode text using a trained tokenizer
         
@@ -95,18 +100,18 @@ class TokenizationController(BaseController):
             return {
                 "tokens": tokens,
                 "num_tokens": len(tokens),
-                "text": text[:100] + "..." if len(text) > 100 else text,
+                "text": text[:_TEXT_PREVIEW_CHARS] + "..." if len(text) > _TEXT_PREVIEW_CHARS else text,
                 "tokenizer_type": tokenizer_type
             }
         except Exception as e:
             logger.error(f"Encoding failed: {e}")
-            raise ValueError(f"Failed to encode text: {e}")
+            raise ValueError(f"Failed to encode text: {e}") from e
     
     async def decode_tokens(
         self,
         tokenizer_path: str,
-        token_ids: List[int]
-    ) -> Dict[str, Any]:
+        token_ids: list[int]
+    ) -> dict[str, Any]:
         """
         Decode token IDs to text
         
@@ -130,13 +135,13 @@ class TokenizationController(BaseController):
             
             return {
                 "text": text,
-                "token_ids": token_ids[:50] if len(token_ids) > 50 else token_ids,
+                "token_ids": token_ids[:_TOKEN_PREVIEW_COUNT] if len(token_ids) > _TOKEN_PREVIEW_COUNT else token_ids,
                 "num_tokens": len(token_ids),
                 "tokenizer_type": tokenizer_type
             }
         except Exception as e:
             logger.error(f"Decoding failed: {e}")
-            raise ValueError(f"Failed to decode tokens: {e}")
+            raise ValueError(f"Failed to decode tokens: {e}") from e
     
     def _detect_tokenizer_type(self, path: str) -> str:
         """Detect tokenizer type from path or files"""
