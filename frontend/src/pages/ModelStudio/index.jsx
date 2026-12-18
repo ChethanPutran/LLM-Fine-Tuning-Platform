@@ -51,6 +51,7 @@ import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
 import BottomPanel from './components/BottomPanel.jsx';
 import GraphDialog from './components/GraphDialog.jsx';
+import StudioViews from './components/StudioViews.jsx';
 import { ComponentNode, GraphInputNode, GraphOutputNode, SubgraphFrameNode } from './components/StudioNodes.jsx';
 import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
 import {
@@ -743,6 +744,17 @@ function Studio() {
     <Chip size="small" color="error" label={`${report?.counts?.errors ?? '?'} error(s)`} onClick={() => setTab('problems')} />
   );
 
+  const focusNode = (id) => {
+    setSelection(id);
+    const n = nodes.find((x) => x.id === id);
+    if (n) flow.setCenter(n.position.x + 90, n.position.y + 30, { zoom: 1, duration: 300 });
+  };
+  const onFix = (op) => commit((p) => applyFix(p, op, studioCatalog));
+  const viewCtx = {
+    pkg, graphId: doc.graphId, catalog: studioCatalog, report, validating, definition, defName, selection,
+    onSelect: focusNode, onFix, onLoad: loadPackage, onExport: exportProject, onReplace: (next) => commit(() => next), onOpenDefinition: showDefinition,
+  };
+
   return (
     <Box sx={{ height: 'calc(100vh - 112px)', display: 'flex', flexDirection: 'column', gap: 1, minHeight: 480 }}>
       <ToolbarActions>
@@ -797,6 +809,7 @@ function Studio() {
           </Typography>
         )}
         <Box sx={{ flex: 1 }} />
+        <StudioViews ctx={viewCtx} />
         <TextField
           select
           size="small"
@@ -941,12 +954,8 @@ function Studio() {
                 running: dryRunState.running,
                 run: runDryRun,
               }}
-              onSelect={(id) => {
-                setSelection(id);
-                const n = nodes.find((x) => x.id === id);
-                if (n) flow.setCenter(n.position.x + 90, n.position.y + 30, { zoom: 1, duration: 300 });
-              }}
-              onFix={(op) => commit((p) => applyFix(p, op, studioCatalog))}
+              onSelect={focusNode}
+              onFix={onFix}
             />
           </Paper>
         </Box>
