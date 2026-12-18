@@ -3,7 +3,7 @@
 import { Alert, Box, Button, LinearProgress, Link, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { alpha } from '@mui/material/styles';
-import { Panel, PreviewBadge, StatTile, StatusDot, cardTableSx, cardHeadSx } from '../../components/ui';
+import { Panel, PreviewBadge, StatTile, StatusDot, cardTableSx, cardHeadSx, designTileSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import PageHeading from '../../components/ui/PageHeading';
 import XYChart from '../../components/ui/XYChart';
@@ -91,12 +91,12 @@ export default function SweepDetail({ sweepId }) {
       <ActionNotice notice={action.notice} onClose={action.clear} />
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-        <StatTile dense sx={{ flex: '1 1 140px' }} label={`Best ${objective.label}`} value={s.best ? objectiveText(s.best.value) : '—'} hint={s.best ? `trial ${s.best.trial_number}` : 'no finished trial yet'} />
-        <StatTile dense sx={{ flex: '1 1 140px' }} label="Best config"
+        <StatTile sx={designTileSx} label={`Best ${objective.label}`} value={s.best ? objectiveText(s.best.value) : '—'} hint={s.best ? `trial ${s.best.trial_number}` : 'no finished trial yet'} />
+        <StatTile sx={designTileSx} label="Best config"
                   value={<Box component="span" sx={{ display: 'block', fontSize: 14, fontWeight: 600, py: '3px' }}>{s.best ? paramSummary(s.best.params, space) : '—'}</Box>}
                   hint={s.best ? `found after ${s.best.trial_number} trials` : undefined} />
-        <StatTile dense sx={{ flex: '1 1 140px' }} label="Stopped early" value={s.trials_pruned} hint={s.pruner.kind === 'median' ? `median pruning at epoch ${s.pruner.warmup_epochs}` : 'no pruning'} />
-        <StatTile dense sx={{ flex: '1 1 140px' }} label="Compute used" value={`${s.compute_hours} h`} hint={etaText(s.eta_seconds)} />
+        <StatTile sx={designTileSx} label="Stopped early" value={s.trials_pruned} hint={s.pruner.kind === 'median' ? `median pruning at epoch ${s.pruner.warmup_epochs}` : 'no pruning'} />
+        <StatTile sx={designTileSx} label="Compute used" value={`${s.compute_hours} h`} hint={etaText(s.eta_seconds)} />
       </Box>
 
       <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>

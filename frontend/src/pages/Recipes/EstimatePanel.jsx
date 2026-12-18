@@ -21,7 +21,7 @@ export default function EstimatePanel({ estimate, loading, error, onApply }) {
   const e = estimate;
   const share = e?.device_memory_gb ? Math.min(1, e.peak_memory_gb / e.device_memory_gb) : 0;
   return (
-    <InspectorPane width={280} bodySx={{ lineHeight: 'normal' }} title="Estimate" actions={e && <Box component="span" sx={lab}>{BASIS[e.basis]}</Box>}>
+    <InspectorPane width={280} bodySx={{ lineHeight: 'normal' }} title="Estimate" actions={e && <Box component="span" sx={{ ...lab, lineHeight: 'normal' }}>{BASIS[e.basis]}</Box>}>
       {loading && <LinearProgress sx={{ height: 2, mb: 1 }} />}
       {error && <Alert severity="warning">{error}</Alert>}
       {e && (

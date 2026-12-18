@@ -32,7 +32,7 @@ export default function SidePanel({ task, item, onExport, onSave, onDisagreement
       bodySx={{ lineHeight: 'normal' }}
       width={280}
       title={item ? stem(item.file_name) : '—'}
-      actions={item && <Box component="span" sx={lab}>{`${item.position.toLocaleString()} of ${item.total.toLocaleString()}`}</Box>}
+      actions={item && <Box component="span" sx={{ ...lab, lineHeight: 'normal' }}>{`${item.position.toLocaleString()} of ${item.total.toLocaleString()}`}</Box>}
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: 12 }}>
         {s && (
