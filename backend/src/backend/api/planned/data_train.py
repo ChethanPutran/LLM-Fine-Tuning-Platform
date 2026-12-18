@@ -1839,33 +1839,41 @@ class RunDetailStartedBy(Contract):
 
 class RunRecord(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
-        "execution_id": "9a5e...",
+        "execution_id": "9a5e…",
         "run_number": 11,
         "inputs": [
             {
                 "kind": "model_graph",
                 "label": "retina-resnet18 rev 7",
                 "ref": "mg_retina_resnet18@7",
-                "sha256": "9f2c41e8a7d0...",
+                "sha256": "9f2c41e8a7d0…",
             },
-            {"kind": "recipe", "label": "resnet18-finetune", "ref": "rc_resnet18_ft@9", "sha256": "41ab07c3e9f2..."},
-            {"kind": "dataset", "label": "fundus-2025-clean@v3", "ref": "ds_8f21@v3", "sha256": "c07e5a12b4d9..."},
+            {"kind": "recipe", "label": "resnet18-finetune", "ref": "rc_resnet18_ft@9", "sha256": "41ab07c3e9f2…"},
+            {"kind": "dataset", "label": "fundus-2025-clean@v3", "ref": "ds_8f21@v3", "sha256": "c07e5a12b4d9…"},
             {
                 "kind": "container_image",
                 "label": "modelwright/trainer",
-                "ref": "modelwright/trainer@sha256:7d1e0b9fa3c2...",
-                "sha256": "7d1e0b9fa3c2...",
+                "ref": "modelwright/trainer@sha256:7d1e0b9fa3c2…",
+                "sha256": "7d1e0b9fa3c2…",
             },
-            {"kind": "package_lock", "label": "uv.lock", "ref": "uv.lock", "sha256": "e5a90c2d7718..."},
+            {"kind": "package_lock", "label": "uv.lock", "ref": "uv.lock", "sha256": "e5a90c2d7718…"},
             {"kind": "code_commit", "label": "ddc8339 · main", "ref": "ddc8339", "sha256": None},
         ],
-        "seeds": {"global": 42, "data_loader": 42, "cuda": 42},
+        "seeds": [
+            {"name": "global", "label": "global", "value": "42"},
+            {"name": "data_loader", "label": "data loader", "value": "42"},
+            {"name": "cuda", "label": "CUDA", "value": "42"},
+        ],
         "deterministic": False,
         "cudnn_benchmark": True,
         "hardware": "1× NVIDIA RTX 4090 24 GB · CUDA 12.4 · driver 550.54",
-        "software": {"python": "3.12.7", "torch": "2.5.1", "torchvision": "0.20.1"},
+        "software": [
+            {"name": "python", "label": "Python", "value": "3.12.7"},
+            {"name": "torch", "label": "torch", "value": "2.5.1"},
+            {"name": "torchvision", "label": "torchvision", "value": "0.20.1"},
+        ],
         "started_by": {"user_id": "u_chethan", "name": "Chethan"},
-        "started_at": "2026-12-14T10:02:00Z",
+        "started_at": "2026-12-14T04:32:00Z",
         "checks": [
             {
                 "id": "inputs_pinned",
@@ -1874,22 +1882,29 @@ class RunRecord(Contract):
                 "status": "good",
             },
             {
+                "id": "artifacts_stored",
+                "title": "Artifacts still stored",
+                "detail": "dataset v3 and raw upload set present",
+                "status": "good",
+            },
+            {
                 "id": "deterministic",
                 "title": "Deterministic mode was off",
                 "detail": "a re-run may differ slightly",
                 "status": "warning",
             },
+            ReproducibilityCheck.EXAMPLE,
         ],
-        "reruns": [{"execution_id": "c41b...", "run_number": 14, "started_at": "2026-12-16T09:00:00Z"}],
+        "reruns": [{"execution_id": "c41b…", "run_number": 14, "started_at": "2026-12-16T09:00:00Z"}],
     }
     execution_id: str
     run_number: int
     inputs: list[RunRecordInputsItem]
-    seeds: dict[str, int] = Field(description="global, data_loader, cuda")
+    seeds: list[RunRecordValue] = Field(description="global, data_loader, cuda, in display order")
     deterministic: bool
     cudnn_benchmark: bool
     hardware: str
-    software: dict[str, str] = Field(description="python, torch, torchvision, cuda, driver")
+    software: list[RunRecordValue] = Field(description="python, torch, torchvision, cuda, driver, in display order")
     started_by: RunRecordStartedBy | None = Field(None)
     started_at: datetime
     checks: list[ReproducibilityCheck]
@@ -1907,6 +1922,14 @@ class RunRecordRerunsItem(Contract):
     execution_id: str
     run_number: int
     started_at: datetime
+
+
+class RunRecordValue(Contract):
+    """A named value of a run record (a seed, a package version), in the order the record lists them."""
+
+    name: str = Field(description="e.g. 'data_loader'")
+    label: str = Field(description="display name, e.g. 'data loader'")
+    value: str
 
 
 class RunRecordStartedBy(Contract):
