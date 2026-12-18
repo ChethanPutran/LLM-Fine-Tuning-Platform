@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class EvaluationController(BaseController):
     """Model evaluation jobs (perplexity, token accuracy, sample generations)."""
+    JOB_TYPE = "evaluation"
 
     async def add_job(
         self,

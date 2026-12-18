@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class TrainingController(BaseController):
     """Controller for training and fine-tuning operations"""
+    JOB_TYPE = "training"
 
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)

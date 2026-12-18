@@ -2,7 +2,7 @@
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from backend.common.enums import JobPriority
@@ -14,6 +14,9 @@ logger = logging.getLogger(__name__)
 
 class BaseController(ABC):
     """Base controller with common functionality"""
+
+    # The job type this controller's /jobs and /statistics routes cover; None = every type.
+    JOB_TYPE: ClassVar[str | None] = None
     
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         self.orchestrator = orchestrator
@@ -267,49 +270,29 @@ class BaseController(ABC):
         limit: int = 50,
         offset: int = 0,
         user_id: str | None = None,
-        **kwargs: Any
+        job_type: str | None = None,
+        **kwargs: Any,
     ) -> dict[str, Any]:
-        """
-        List data collection jobs with filters
-        
-        Args:
-            status: Filter by status
-            limit: Maximum number of jobs to return
-            offset: Number of jobs to skip
-            source: Filter by data source
-            topic: Filter by topic
-            user_id: Filter by user ID
-        
-        Returns:
-            Dictionary with total count and list of jobs
-        """
-        # Get all jobs from orchestrator
-        orchestrator_jobs = self.orchestrator.list_jobs(
-            job_type="data_collection",
+        """This stage's jobs (``JOB_TYPE``, or ``job_type`` when given; all jobs when both are None), newest first.
+
+        ``total`` counts every matching job, not just this page (ISS-0053)."""
+        listing = self.orchestrator.list_jobs(
+            job_type=job_type or self.JOB_TYPE,
             status=status,
             user_id=user_id,
             limit=limit,
-            offset=offset
+            offset=offset,
         )
-    
-        jobs_list:list[BaseJob] = orchestrator_jobs.get("jobs", [])
-        
-        # Sort by creation time (newest first)
-        jobs_list.sort(key=lambda x: x.created_at, reverse=True)
-        
-        
-        total = len(jobs_list)
-        paginated_jobs = jobs_list[offset:offset + limit]
-        
+        jobs_list: list[BaseJob] = listing.get("jobs", [])
         return {
-            "total": total,
+            "total": listing.get("total", len(jobs_list)),
             "limit": limit,
             "offset": offset,
-            "jobs": [job.model_dump() for job in paginated_jobs],
+            "jobs": [job.model_dump() for job in jobs_list],
             "status": "success",
             "message": "Jobs retrieved successfully",
             "error": None,
-            "tags": []
+            "tags": [],
         }
     
     async def get_statistics(self, user_id: str | None = None) -> dict[str, Any]:
@@ -323,7 +306,7 @@ class BaseController(ABC):
             Statistics dictionary
         """
         orchestrator_jobs = await self.orchestrator.get_statistics(
-            job_type="data_collection",
+            job_type=self.JOB_TYPE,
             user_id=user_id
         )
         return orchestrator_jobs

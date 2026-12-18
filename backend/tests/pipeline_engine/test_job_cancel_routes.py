@@ -80,3 +80,27 @@ async def test_statistics_count_running_jobs(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(orchestrator, "_calculate_average_duration", no_duration)
     stats = await orchestrator.get_statistics()
     assert stats["total_jobs"] == 2 and stats["in_progress_jobs"] == 1
+
+
+@pytest.mark.asyncio
+async def test_each_stage_lists_its_own_jobs_with_the_real_total() -> None:
+    """ISS-0053: every stage's /jobs listed data collection jobs, paginated twice, and reported the page size as total."""
+    from backend.common.job_models import DataCollectionJob, TokenizationJob, TrainingJob
+    from backend.controllers.data_collection_controller import DataCollectionController
+    from backend.controllers.pipeline_controller import PipelineController
+    from backend.controllers.tokenization_controller import TokenizationController
+    from backend.controllers.training_controller import TrainingController
+    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+
+    orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
+    jobs = [TokenizationJob() for _ in range(5)] + [DataCollectionJob(), TrainingJob()]
+    orchestrator._jobs = {job.job_id: job for job in jobs}
+
+    page = await TokenizationController(orchestrator).list_jobs(limit=2, offset=2)
+    assert page["total"] == 5 and len(page["jobs"]) == 2
+    assert {j["job_type"].value for j in page["jobs"]} == {"tokenization"}
+    collection = await DataCollectionController(orchestrator).list_jobs()
+    assert [j["job_type"].value for j in collection["jobs"]] == ["data_collection"]
+    finetuning = await TrainingController(orchestrator).list_jobs(job_type="finetuning")
+    assert finetuning["total"] == 0  # the fine-tuning route asks for its own type
+    assert (await PipelineController(orchestrator).list_jobs(limit=100))["total"] == 7

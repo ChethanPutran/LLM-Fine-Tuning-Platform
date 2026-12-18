@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class ModelGraphController(BaseController):
     """A saved Model Studio graph pinned at one revision."""
+    JOB_TYPE = "model_graph"
 
     async def add_job(
         self,
