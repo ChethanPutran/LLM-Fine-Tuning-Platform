@@ -16,6 +16,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   TrendingUp as StatsIcon,
+  Inventory2 as ArtifactsIcon,
 } from '@mui/icons-material';
 
 import { ExecutionMonitor } from './components/ExecutionMonitor';
@@ -29,6 +30,7 @@ import { HistoryTab } from './components/HistoryTab';
 import { ActiveJobsTab } from './components/ActiveJobsTab';
 import { ExecutionLogsTab } from './components/ExecutionLogsTab';
 import { PipelineRunsTab } from './components/PipelineRunsTab';
+import { ArtifactsTab } from './components/ArtifactsTab';
 import { NODE_TO_STAGE } from '../../constants/nodeTypes';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { SavePipelineDialog } from './components/SavePipelineDialog';
@@ -53,6 +55,7 @@ const TABS = [
   { label: 'History', icon: <HistoryIcon /> },
   { label: 'Active Jobs', icon: <WorkIcon /> },
   { label: 'Execution Logs', icon: <AssessmentIcon /> },
+  { label: 'Artifacts', icon: <ArtifactsIcon /> },
 ];
 
 const isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
@@ -428,6 +431,12 @@ const Dashboard = () => {
       <TabPanel value={currentTab} index={4}>
         <SectionBoundary name="Execution logs">
           <ExecutionLogsTab executionId={execution.executionId} />
+        </SectionBoundary>
+      </TabPanel>
+
+      <TabPanel value={currentTab} index={5}>
+        <SectionBoundary name="Artifacts">
+          <ArtifactsTab />
         </SectionBoundary>
       </TabPanel>
 

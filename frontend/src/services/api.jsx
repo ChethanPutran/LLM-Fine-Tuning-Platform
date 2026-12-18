@@ -661,6 +661,20 @@ class APIService {
     return this.request(`/pipelines/executions/${executionId}/status`);
   }
 
+  // Outputs of the current project's runs (datasets, tokenizers, models, reports, endpoints), newest first.
+  listArtifacts(limit = 500) {
+    return this.request('/pipelines/artifacts', { params: { limit } });
+  }
+
+  getArtifactDetails(uri) {
+    return this.request('/pipelines/artifacts/details', { params: { uri } });
+  }
+
+  // The file itself, or a folder as a zip.
+  downloadArtifact(uri) {
+    return this.request('/pipelines/artifacts/download', { params: { uri }, responseType: 'blob' });
+  }
+
   // What an artifact was made from and what was made from it (direction: both | up | down).
   getLineage(uri, direction = 'both') {
     const query = new URLSearchParams({ uri, direction });

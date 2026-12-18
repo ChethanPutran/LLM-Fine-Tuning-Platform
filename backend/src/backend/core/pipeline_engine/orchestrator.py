@@ -1120,6 +1120,14 @@ class PipelineOrchestrator:
             await self._persist_run(execution_id, force=True)
         return await self.run_store.lineage(uri, project_id, direction, depth)
 
+    async def artifact_uri(self, uri: str, project_id: str | None = None) -> str | None:
+        """The stored URI of an output a run of ``project_id`` recorded (``None`` if there is none)."""
+        if self.run_store is None:
+            return None
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.artifact_uri(uri, project_id)
+
     async def path_projects(self, path: str) -> set[str]:
         """Projects whose runs produced ``path`` or a folder above it (ISS-0046)."""
         if self.run_store is None:
