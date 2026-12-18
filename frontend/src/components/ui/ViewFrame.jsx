@@ -1,8 +1,9 @@
 // The frame of a sub-screen opened from a page: a large dialog (or a side panel next to the canvas) with a 52 px toolbar
 // holding the title, the actions and the preview badge (contract example data, d21). `screen` instead fills the page
-// like a screen of its own: the title goes in the window toolbar (with `beside` next to it) and a Close button ends
-// the actions.
-import { Box, Button, Dialog, Drawer, IconButton, Tooltip, Typography } from '@mui/material';
+// like a screen of its own: the title goes in the window toolbar (with `beside` next to it), as the designs draw it with
+// no Close button; Escape calls `onClose` (pages also put the screen in the URL, so Back leaves it).
+import { useEffect } from 'react';
+import { Box, Dialog, Drawer, IconButton, Tooltip, Typography } from '@mui/material';
 import PageHeading from './PageHeading';
 import { Close } from '@mui/icons-material';
 import PreviewBadge from './PreviewBadge';
@@ -37,13 +38,20 @@ function Header({ title, subtitle, actions, preview, onClose }) {
 export default function ViewFrame({
   open = true, onClose, title, subtitle, actions, preview, panel = false, width = 380, screen = false, beside = null, children,
 }) {
+  useEffect(() => {
+    if (!screen || !onClose) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.MuiDialog-root, .MuiPopover-root')) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen, onClose]);
   if (screen) {
     return (
       <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', bgcolor: 'background.paper', position: 'relative', minHeight: 480 }}>
         <PageHeading title={title} subtitle={subtitle} beside={beside}>
           {preview !== undefined && <PreviewBadge show={Boolean(preview)} />}
           {actions}
-          {onClose && <Button variant="outlined" onClick={onClose} sx={{ order: 10 }}>Close</Button>}
         </PageHeading>
         {children}
       </Box>

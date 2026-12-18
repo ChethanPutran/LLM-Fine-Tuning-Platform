@@ -2,7 +2,7 @@
 // fix problems in one click, read the generated PyTorch and confirm it with a dry-run.
 // The MGIR document is the source of truth; React Flow is a controlled view of it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Alert, Box, Button, CircularProgress, Divider, Menu, MenuItem, Snackbar, Tooltip, Typography } from '@mui/material';
@@ -133,7 +133,10 @@ function Studio() {
   // Graph | Split | Code (the code view next to or instead of the canvas); the right panel's tab; a full-window view.
   const [mode, setMode] = useState('graph');
   const [panel, setPanel] = useState('inspector');
-  const [fullView, setFullView] = useState(null);
+  // A full-window view is part of the URL (?view=diff), so the browser's Back button returns to the canvas.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const fullView = searchParams.get('view');
+  const setFullView = (key) => setSearchParams(key ? { view: key } : {});
   const FullView = VIEWS.find((v) => v.key === fullView)?.View;
   const [menu, setMenu] = useState(null);
   const [revisions, setRevisions] = useState(null);

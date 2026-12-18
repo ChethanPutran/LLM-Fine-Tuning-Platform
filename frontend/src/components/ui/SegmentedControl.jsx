@@ -12,7 +12,10 @@ const PILL = {
   },
 };
 
-const TRACK = { ...PILL, '& .MuiToggleButton-root': { ...PILL['& .MuiToggleButton-root'], lineHeight: 1.5 } };
+const TRACK = {
+  ...PILL, flexShrink: 0,
+  '& .MuiToggleButton-root': { ...PILL['& .MuiToggleButton-root'], whiteSpace: 'nowrap', lineHeight: 1.5 },
+};
 
 export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default' }) {
   const base = { pill: PILL, track: TRACK }[variant]

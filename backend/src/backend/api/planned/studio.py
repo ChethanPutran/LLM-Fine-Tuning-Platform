@@ -472,8 +472,10 @@ class DiffNode(Contract):
     uid: str
     id: str
     label: str
+    detail: str | None = Field(None, description="NEW, one-line summary under the label, e.g. 'heads 12 · RMSNorm'")
     definition: str
     status: Literal["added", "removed", "changed", "unchanged"]
+    position: list[float] | None = Field(None, description="NEW, [x, y] of the node in the Merged view")
 
 
 class DiffSize(Contract):
@@ -603,19 +605,57 @@ class GraphDiff(Contract):
             "author": {"id": "u_chethan", "name": "Chethan"},
         },
         "nodes": [
-            {"uid": "rope", "id": "rope", "label": "Rotary embeddings", "definition": "Model", "status": "added"}
+            {
+                "uid": uid,
+                "id": uid,
+                "label": label,
+                "detail": detail,
+                "definition": "Model",
+                "status": status,
+                "position": [x, y],
+            }
+            for uid, label, detail, status, x, y in [
+                ("in", "Image input", "uint8 [B,3,224,224]", "unchanged", 20, 50),
+                ("patch", "Patch embed", "conv 16×16 → 768", "unchanged", 200, 50),
+                ("rope", "Rotary embeddings", "dim 64 · base 10000", "added", 380, 50),
+                ("block", "Encoder × 12", "heads 12 · RMSNorm", "changed", 560, 50),
+                ("pool", "CLS pool", "token 0", "unchanged", 740, 50),
+                ("drop", "Dropout", "p 0.1", "added", 920, 50),
+                ("mean", "Mean pool", "over tokens", "removed", 740, 200),
+                ("head", "Classifier head", "768 → 5", "changed", 920, 200),
+                ("loss", "Cross-entropy", "label smoothing 0.1", "unchanged", 560, 200),
+            ]
         ],
-        "edges": [{"src": "patch:out", "dst": "rope:x", "status": "added"}],
+        "edges": [
+            {"src": "in:out", "dst": "patch:x", "status": "unchanged"},
+            {"src": "patch:out", "dst": "rope:x", "status": "added"},
+            {"src": "rope:out", "dst": "block:x", "status": "added"},
+            {"src": "block:out", "dst": "pool:x", "status": "unchanged"},
+            {"src": "pool:out", "dst": "drop:x", "status": "added"},
+            {"src": "drop:out", "dst": "head:x", "status": "added"},
+            {"src": "block:out", "dst": "mean:x", "status": "removed"},
+            {"src": "mean:out", "dst": "head:x", "status": "removed"},
+            {"src": "head:out", "dst": "loss:logits", "status": "unchanged"},
+        ],
         "changes": [
             {
-                "kind": "changed",
-                "node_uid": "block",
-                "node_id": "block",
-                "label": "Encoder × 12",
-                "setting": "num_heads",
-                "before": "8",
-                "after": "12",
+                "kind": kind,
+                "node_uid": uid,
+                "node_id": uid,
+                "label": label,
+                "setting": setting,
+                "before": before,
+                "after": after,
             }
+            for kind, uid, label, setting, before, after in [
+                ("added", "rope", "Rotary embeddings", None, None, "dim 64, base 10000"),
+                ("added", "drop", "Dropout", None, None, "p 0.1 before head"),
+                ("removed", "mean", "Mean pool", None, "mean over tokens", "— (CLS pool used)"),
+                ("changed", "block", "Encoder × 12", "heads", "8", "12"),
+                ("changed", "block", "Encoder × 12", "norm", "LayerNorm", "RMSNorm"),
+                ("changed", "block", "Encoder × 12", "position", "learned absolute", "rotary"),
+                ("changed", "head", "Classifier head", "input", "Mean pool", "Dropout"),
+            ]
         ],
         "counts": {"added": 2, "removed": 1, "changed": 2, "unchanged": 4},
         "size": {
@@ -666,7 +706,7 @@ class GraphRun(Contract):
         "started_at": "2026-12-14T17:00:00Z",
         "dataset": "var/data/fundus-2025-clean",
         "recipe_hash": "sha256:3e9b...",
-        "metrics": {"accuracy": 0.912},
+        "metrics": {"val_acc": 0.912},
     }
     execution_id: str
     name: str = Field(description="run display name, e.g. 'Run #11'")
@@ -1093,6 +1133,17 @@ planned(
     summary="Pipeline runs that trained a revision of this graph, with headline metrics",
     response=list[GraphRun],
     query={"revision": "str | None - one revision hash; all when omitted"},
+    example=[
+        {
+            **GraphRun.EXAMPLE,
+            "execution_id": "2b7c1e90-4d3f-4a8e-b6c2-9f0e1d2a3b4c",
+            "name": "Run #9",
+            "revision": "sha256:0be2...",
+            "started_at": "2026-12-09T12:00:00Z",
+            "metrics": {"val_acc": 0.890},
+        },
+        GraphRun.EXAMPLE,
+    ],
 )
 planned(
     router,
