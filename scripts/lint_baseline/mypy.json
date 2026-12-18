@@ -187,38 +187,6 @@
   "assignment": 1,
   "no-untyped-def": 1
  },
- "backend/src/backend/core/lm/corpus.py": {
-  "arg-type": 1,
-  "assignment": 1,
-  "no-any-return": 2
- },
- "backend/src/backend/core/lm/evaluate.py": {
-  "no-untyped-def": 1
- },
- "backend/src/backend/core/lm/optimize.py": {
-  "misc": 1,
-  "no-untyped-call": 2,
-  "no-untyped-def": 1
- },
- "backend/src/backend/core/lm/preprocess.py": {
-  "type-arg": 2,
-  "union-attr": 3,
-  "var-annotated": 2
- },
- "backend/src/backend/core/lm/serving.py": {
-  "no-any-return": 1
- },
- "backend/src/backend/core/lm/tokenizer.py": {
-  "no-untyped-call": 1,
-  "operator": 1
- },
- "backend/src/backend/core/lm/trainer.py": {
-  "assignment": 2,
-  "no-untyped-call": 1,
-  "no-untyped-def": 8,
-  "operator": 3,
-  "union-attr": 2
- },
  "backend/src/backend/core/logging_config.py": {
   "no-untyped-def": 1
  },

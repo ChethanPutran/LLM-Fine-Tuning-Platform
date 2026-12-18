@@ -7,15 +7,20 @@ import math
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .corpus import load_texts, resolve_split
 from .trainer import generate_samples
 
+if TYPE_CHECKING:
+    from transformers import PreTrainedModel, PreTrainedTokenizerBase
+
 logger = logging.getLogger(__name__)
 
+IGNORE_INDEX = -100  # label of positions the loss skips (padding, unmasked tokens)
 
-def load_model_any(model_path: str):
+
+def load_model_any(model_path: str) -> tuple[PreTrainedModel, PreTrainedTokenizerBase, dict[str, Any]]:
     """Load a model saved by training/fine-tuning (save_pretrained) or by optimization."""
     import json
 
@@ -84,7 +89,7 @@ def evaluate_language_model(
     if not texts:
         raise ValueError(f"No evaluation text in {dataset_path}")
     report(20, f"Evaluating on {len(texts)} texts ({split or 'all data'})")
-    ds, n_tokens = _tokenized_dataset(texts, tok, max_length, "masked" if masked else "causal")
+    ds, _ = _tokenized_dataset(texts, tok, max_length, "masked" if masked else "causal")
     collator = DataCollatorForLanguageModeling(tok, mlm=masked, mlm_probability=0.15)
     torch.manual_seed(0)
 
@@ -100,7 +105,7 @@ def evaluate_language_model(
             logits = out.logits
             if not masked:  # shift for next-token prediction
                 logits, labels = logits[:, :-1], labels[:, 1:]
-            mask = labels != -100
+            mask = labels != IGNORE_INDEX
             n = int(mask.sum())
             total_loss += float(out.loss) * n
             total_tokens += n

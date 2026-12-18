@@ -18,19 +18,29 @@ pipeline handler) can report live metrics and honour user controls.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .corpus import load_texts, resolve_split
+
+if TYPE_CHECKING:
+    import torch.nn as nn
+    from datasets import Dataset
+    from peft import PeftModel
+    from transformers import PretrainedConfig, PreTrainedModel, PreTrainedTokenizerBase
+
+logger = logging.getLogger(__name__)
 
 CAUSAL_TYPES = {"gpt", "gpt2", "causal", "llama", "opt", "generation", "clm"}
 MASKED_TYPES = {"bert", "roberta", "distilbert", "masked", "mlm", "encoder"}
 DEFAULT_CAUSAL_MODEL = "distilgpt2"
 DEFAULT_MASKED_MODEL = "distilbert-base-uncased"
+MIN_TEXTS_FOR_VALIDATION_SPLIT = 5  # fewer training texts than this: no validation split is carved out
 
 
 class TrainingStopped(Exception):
@@ -96,15 +106,17 @@ def objective_for(model_type: str | None, task_type: str | None = None) -> str:
     return "causal"
 
 
-def _lora_targets(model) -> list[str]:
+def _lora_targets(model: nn.Module) -> list[str]:
     """Attention/MLP projection names present in this model (works for GPT-2, LLaMA, BERT...)."""
     import torch.nn as nn
 
+    linear_types: tuple[type[nn.Module], ...]
     try:
         from transformers.pytorch_utils import Conv1D
 
         linear_types = (nn.Linear, Conv1D)
-    except Exception:
+    except ImportError:
+        logger.debug("transformers has no Conv1D; LoRA targets only nn.Linear layers")
         linear_types = (nn.Linear,)
     preferred = ["c_attn", "q_proj", "k_proj", "v_proj", "o_proj", "query", "key", "value", "q_lin", "v_lin"]
     names = {n.split(".")[-1] for n, m in model.named_modules() if isinstance(m, linear_types)}
@@ -115,13 +127,13 @@ def _lora_targets(model) -> list[str]:
     return sorted(n for n in names if n not in {"lm_head", "classifier", "cls", "pooler"})[:8]
 
 
-def _param_count(model) -> dict[str, int]:
+def _param_count(model: nn.Module) -> dict[str, int]:
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     return {"total": total, "trainable": trainable}
 
 
-def _load_tokenizer(params: LMTrainingParams):
+def _load_tokenizer(params: LMTrainingParams) -> tuple[PreTrainedTokenizerBase, str]:
     from transformers import AutoTokenizer
 
     source = (
@@ -137,13 +149,14 @@ def _load_tokenizer(params: LMTrainingParams):
     return tok, source
 
 
-def _build_model(params: LMTrainingParams, tok):
+def _build_model(params: LMTrainingParams, tok: PreTrainedTokenizerBase) -> tuple[PreTrainedModel, str]:
     import torch
     from transformers import AutoModelForCausalLM, AutoModelForMaskedLM, BertConfig, GPT2Config
 
     auto = AutoModelForMaskedLM if params.objective == "masked" else AutoModelForCausalLM
     if params.init == "scratch":
         vocab = len(tok)
+        cfg: PretrainedConfig
         if params.objective == "masked":
             cfg = BertConfig(
                 vocab_size=vocab,
@@ -166,18 +179,21 @@ def _build_model(params: LMTrainingParams, tok):
                 pad_token_id=tok.pad_token_id,
             )
         torch.manual_seed(params.seed)
-        return auto.from_config(cfg), "scratch"
+        from_config: Callable[..., PreTrainedModel] = auto.from_config  # untyped in transformers
+        return from_config(cfg), "scratch"
     source = params.model_name or (DEFAULT_MASKED_MODEL if params.objective == "masked" else DEFAULT_CAUSAL_MODEL)
     try:
         model = auto.from_pretrained(source)
     except (OSError, ValueError) as exc:
         raise ValueError(f"Could not load model {source!r} for {params.objective} LM: {exc}") from exc
-    if len(tok) > model.get_input_embeddings().num_embeddings:
+    if len(tok) > cast(int, model.get_input_embeddings().num_embeddings):
         model.resize_token_embeddings(len(tok))
     return model, source
 
 
-def _tokenized_dataset(texts: list[str], tok, max_length: int, objective: str):
+def _tokenized_dataset(
+    texts: list[str], tok: PreTrainedTokenizerBase, max_length: int, objective: str
+) -> tuple[Dataset, int]:
     """Concatenate texts and cut into fixed blocks (standard LM packing)."""
     from datasets import Dataset
 
@@ -195,15 +211,20 @@ def _tokenized_dataset(texts: list[str], tok, max_length: int, objective: str):
     return Dataset.from_dict({"input_ids": blocks, "attention_mask": [[1] * block for _ in blocks]}), len(ids)
 
 
-def generate_samples(model, tok, prompts: list[str], max_new_tokens: int = 40) -> list[dict[str, str]]:
+def generate_samples(
+    model: PreTrainedModel, tok: PreTrainedTokenizerBase, prompts: list[str], max_new_tokens: int = 40
+) -> list[dict[str, str]]:
     import torch
 
-    out = []
-    model.eval()
+    out: list[dict[str, str]] = []
+    set_eval: Callable[[], object] = model.eval  # untyped in transformers
+    set_eval()
+    # generate comes from GenerationMixin, which PreTrainedModel does not declare
+    generate = cast(Callable[..., torch.Tensor], model.generate)
     for prompt in prompts[:3]:
         enc = tok(prompt, return_tensors="pt").to(model.device)
         with torch.no_grad():
-            gen = model.generate(
+            gen = generate(
                 **enc,
                 max_new_tokens=max_new_tokens,
                 do_sample=True,
@@ -213,7 +234,7 @@ def generate_samples(model, tok, prompts: list[str], max_new_tokens: int = 40) -
                 no_repeat_ngram_size=3,
                 pad_token_id=tok.pad_token_id,
             )
-        out.append({"prompt": prompt, "output": tok.decode(gen[0], skip_special_tokens=True)})
+        out.append({"prompt": prompt, "output": cast(str, tok.decode(gen[0], skip_special_tokens=True))})
     return out
 
 
@@ -265,12 +286,13 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         val_texts = load_texts(params.dataset_path, split="validation", field=params.text_field, min_chars=20)
     if not train_texts:
         raise ValueError(f"No training text in {params.dataset_path}")
-    if not val_texts and params.validation_split > 0 and len(train_texts) >= 5:
+    if not val_texts and params.validation_split > 0 and len(train_texts) >= MIN_TEXTS_FOR_VALIDATION_SPLIT:
         n_val = max(1, int(len(train_texts) * params.validation_split))
         val_texts, train_texts = train_texts[:n_val], train_texts[n_val:]
 
     run_hooks.report(5, "Loading tokenizer and model", {})
     tok, tok_source = _load_tokenizer(params)
+    model: nn.Module
     model, model_source = _build_model(params, tok)
 
     lora_info = None
@@ -414,12 +436,14 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         metrics["eval_perplexity"] = round(math.exp(min(20, ev["eval_loss"])), 2)
 
     run_hooks.report(95, "Saving model", {})
-    model = trainer.model
     if lora_info is not None:
+        peft_model = cast("PeftModel", trainer.model)
         adapter_dir = out_dir / "lora_adapter"
-        model.save_pretrained(str(adapter_dir))
-        model = model.merge_and_unload()
+        peft_model.save_pretrained(str(adapter_dir))
+        model = cast("PreTrainedModel", peft_model.merge_and_unload())
         lora_info["adapter_path"] = str(adapter_dir)
+    else:
+        model = cast("PreTrainedModel", trainer.model)
     model.save_pretrained(str(out_dir), safe_serialization=True)
     tok.save_pretrained(str(out_dir))
 
@@ -428,7 +452,8 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         prompts = params.sample_prompts or [" ".join(train_texts[0].split()[:6])]
         try:
             samples = generate_samples(model, tok, prompts)
-        except Exception as exc:  # generation is a nice-to-have
+        except (RuntimeError, ValueError, TypeError, IndexError) as exc:  # generation is a nice-to-have
+            logger.warning("Sample generation failed: %s", exc)
             samples = [{"prompt": prompts[0], "output": f"(generation failed: {exc})"}]
 
     summary = {

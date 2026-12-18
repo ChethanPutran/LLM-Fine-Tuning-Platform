@@ -49,6 +49,9 @@ also more most other some any each many much one two over very about after befor
 
 
 MAX_HELD_OUT = 0.9  # validation_split + test_split must stay below this
+SHORT_LINE_CHARS = 25  # "advanced" cleaning drops lines shorter than this without end punctuation
+MIN_ASCII_LETTER_RATIO = 0.8  # share of ASCII letters for a text to count as English
+MIN_KEYWORD_CHARS = 3  # keywords must be longer than this
 
 @dataclass
 class PreprocessOptions:
@@ -97,7 +100,7 @@ def clean_text(text: str, opts: PreprocessOptions) -> str:
     if opts.remove_urls:
         text = URL_RE.sub("", text)
         text = EMAIL_RE.sub("", text)
-    lines = []
+    lines: list[str] = []
     for line in text.splitlines():
         line = re.sub(r"[ \t]+", " ", line).strip()
         if not line:
@@ -105,7 +108,7 @@ def clean_text(text: str, opts: PreprocessOptions) -> str:
                 lines.append("")
             continue
         if opts.clean_method == "advanced":
-            if BOILERPLATE_LINE_RE.match(line) or (len(line) < 25 and not line.endswith((".", "!", "?", ":"))):
+            if BOILERPLATE_LINE_RE.match(line) or (len(line) < SHORT_LINE_CHARS and not line.endswith((".", "!", "?", ":"))):
                 continue
         lines.append(line)
     text = "\n".join(lines).strip()
@@ -124,7 +127,7 @@ def looks_like_language(text: str, language: str) -> bool:
     if not letters:
         return False
     ascii_ratio = sum(c.isascii() for c in letters) / len(letters)
-    return ascii_ratio > 0.8
+    return ascii_ratio > MIN_ASCII_LETTER_RATIO
 
 
 def _shingles(text: str, n: int = 5) -> set[int]:
@@ -134,20 +137,20 @@ def _shingles(text: str, n: int = 5) -> set[int]:
     return {hash(" ".join(words[i : i + n])) for i in range(len(words) - n + 1)}
 
 
-def _minhash(shingles: set[int], seeds: list[int]) -> tuple:
+def _minhash(shingles: set[int], seeds: list[int]) -> tuple[int, ...]:
     return tuple(min((s ^ seed) & 0xFFFFFFFF for s in shingles) for seed in seeds)
 
 
 class NearDuplicateFilter:
     """MinHash + LSH banding; candidates are confirmed with exact Jaccard."""
 
-    def __init__(self, threshold: float, num_perm: int = 64, bands: int = 16):
+    def __init__(self, threshold: float, num_perm: int = 64, bands: int = 16) -> None:
         self.threshold = threshold
         rng = random.Random(1234)
         self.seeds = [rng.getrandbits(32) for _ in range(num_perm)]
         self.bands = bands
         self.rows = num_perm // bands
-        self.buckets: dict[tuple, list[int]] = {}
+        self.buckets: dict[tuple[int, tuple[int, ...]], list[int]] = {}
         self.kept: list[set[int]] = []
 
     def is_duplicate(self, text: str) -> bool:
@@ -168,7 +171,7 @@ class NearDuplicateFilter:
 
 
 def keywords(text: str, k: int = 8) -> list[str]:
-    counts = Counter(w.lower() for w in WORD_RE.findall(text) if len(w) > 3 and w.lower() not in STOPWORDS)
+    counts = Counter(w.lower() for w in WORD_RE.findall(text) if len(w) > MIN_KEYWORD_CHARS and w.lower() not in STOPWORDS)
     return [w for w, _ in counts.most_common(k)]
 
 
@@ -187,7 +190,7 @@ def chunk_words(text: str, size: int, overlap: int) -> list[str]:
     step = max(1, size - max(0, min(overlap, size - 1)))
     # positions of real words in `tokens`
     word_pos = [i for i, t in enumerate(tokens) if t != "\n\n"]
-    chunks = []
+    chunks: list[str] = []
     for start in range(0, n_words, step):
         end = min(n_words, start + size)
         piece = tokens[word_pos[start] : word_pos[end - 1] + 1]
@@ -238,7 +241,8 @@ def preprocess(
         if near is not None and near.is_duplicate(text):
             stats.near_duplicates += 1
             continue
-        meta = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+        metadata = record.get("metadata")
+        meta: dict[str, Any] = metadata if isinstance(metadata, dict) else {}
         doc = {
             "id": str(record.get("id") or digest[:16]),
             "title": meta.get("title") or record.get("title"),

@@ -36,7 +36,7 @@ def train_tokenizer(
     report = report or (lambda p, m: None)
     kind = ALIASES.get(tokenizer_type.lower(), tokenizer_type.lower())
     if kind not in SUPPORTED:
-        raise ValueError(f"Unknown tokenizer type {tokenizer_type!r}; use one of {SUPPORTED + ('sentencepiece',)}")
+        raise ValueError(f"Unknown tokenizer type {tokenizer_type!r}; use one of {(*SUPPORTED, 'sentencepiece')}")
 
     report(5, f"Reading corpus {dataset_path}")
     texts = load_texts(dataset_path, split="train", field=text_field)
@@ -100,7 +100,8 @@ def train_tokenizer(
         )
 
     report(80, "Saving tokenizer")
-    fast = PreTrainedTokenizerFast(tokenizer_object=tok, **tokens)
+    make_fast: Callable[..., PreTrainedTokenizerFast] = PreTrainedTokenizerFast  # untyped in transformers
+    fast = make_fast(tokenizer_object=tok, **tokens)
     output_dir.mkdir(parents=True, exist_ok=True)
     fast.save_pretrained(str(output_dir))
 
@@ -108,7 +109,7 @@ def train_tokenizer(
     n_tokens = sum(len(fast(t, add_special_tokens=False)["input_ids"]) for t in sample)
     n_chars = sum(len(t) for t in sample)
     example = texts[0][:200]
-    stats = {
+    stats: dict[str, Any] = {
         "tokenizer_type": kind,
         "requested_vocab_size": vocab_size,
         "vocab_size": fast.vocab_size + len(fast.get_added_vocab()),

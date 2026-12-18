@@ -461,36 +461,6 @@
   "UP035": 2,
   "UP045": 2
  },
- "backend/src/backend/core/lm/evaluate.py": {
-  "ANN201": 1,
-  "PLR2004": 1,
-  "RUF059": 1
- },
- "backend/src/backend/core/lm/optimize.py": {
-  "ANN001": 2,
-  "BLE001": 2,
-  "S110": 1
- },
- "backend/src/backend/core/lm/preprocess.py": {
-  "ANN204": 1,
-  "PLR2004": 3
- },
- "backend/src/backend/core/lm/serving.py": {
-  "B904": 1,
-  "B905": 1,
-  "BLE001": 4,
-  "PLR2004": 2,
-  "S110": 4
- },
- "backend/src/backend/core/lm/tokenizer.py": {
-  "RUF005": 1
- },
- "backend/src/backend/core/lm/trainer.py": {
-  "ANN001": 6,
-  "ANN202": 3,
-  "BLE001": 2,
-  "PLR2004": 1
- },
  "backend/src/backend/core/logging_config.py": {
   "ANN201": 1,
   "D100": 1,

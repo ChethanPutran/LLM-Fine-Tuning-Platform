@@ -15,19 +15,25 @@ later deployments only copy the model.
 
 from __future__ import annotations
 
+import http.client
 import json
+import logging
 import shutil
 import socket
 import time
 import urllib.request
 from collections.abc import Callable
+from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from backend.core.model_studio import graph_runtime
 
+logger = logging.getLogger(__name__)
+
 LABEL = "llm-platform.deployment"
 CONTAINER_PORT = 8000
+BUILD_LOG_INTERVAL_SECONDS = 5  # report a build log line at least this often
 
 SERVER_PY = r"""
 import json, os, time
@@ -296,11 +302,11 @@ def _free_port(preferred: int | None = None, host: str = "127.0.0.1") -> int:
             try:
                 s.bind((host, preferred))
                 return preferred
-            except OSError:
-                raise DeploymentError(f"Port {preferred} is already in use")
+            except OSError as exc:
+                raise DeploymentError(f"Port {preferred} is already in use") from exc
     with socket.socket() as s:
         s.bind((host, 0))
-        return s.getsockname()[1]
+        return cast(int, s.getsockname()[1])
 
 
 def _versions() -> dict[str, str]:
@@ -376,7 +382,7 @@ def build_image(
         line = (chunk.get("stream") or chunk.get("status") or "").rstrip()
         if line:
             log_tail.append(line + "\n")
-            if line.startswith("Step") or time.time() - last > 5:
+            if line.startswith("Step") or time.time() - last > BUILD_LOG_INTERVAL_SECONDS:
                 last = time.time()
                 report(None, f"build: {line[:160]}")
     image = client.images.get(tag)
@@ -399,6 +405,8 @@ def deploy_model(
 ) -> dict[str, Any]:
     """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
     with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token."""
+    import docker.errors
+
     report = report or (lambda p, m: None)
     client = _client()
     short = deployment_id.replace("-", "")[:12]
@@ -414,8 +422,8 @@ def deploy_model(
         name = f"llm-model-{short}-{i}"
         try:
             client.containers.get(name).remove(force=True)
-        except Exception:
-            pass
+        except docker.errors.DockerException as exc:  # usually NotFound: no old container to replace
+            logger.debug("No old container %s to remove: %s", name, exc)
         report(60 + 10 * i / max(1, replicas), f"Starting container {name} on port {port}")
         c = client.containers.run(
             tag,
@@ -441,10 +449,10 @@ def deploy_model(
         for ep in list(pending):
             try:
                 with urllib.request.urlopen(ep + "/health", timeout=3) as r:
-                    if r.status == 200:
+                    if r.status == HTTPStatus.OK:
                         pending.discard(ep)
-            except Exception:
-                pass
+            except (OSError, http.client.HTTPException) as exc:  # not up yet; URLError is an OSError
+                logger.debug("Health check of %s failed: %s", ep, exc)
         for c in containers:
             c.reload()
             if c.status in ("exited", "dead", "restarting") or c.attrs.get("RestartCount", 0) > 0:
@@ -459,8 +467,8 @@ def deploy_model(
         request = urllib.request.Request(endpoints[0] + "/info", headers={"X-API-Key": api_key} if api_key else {})
         with urllib.request.urlopen(request, timeout=10) as r:
             info = json.loads(r.read())
-    except Exception:
-        pass
+    except (OSError, http.client.HTTPException, ValueError) as exc:  # ValueError: invalid JSON
+        logger.warning("Could not read model info from %s: %s", endpoints[0], exc)
     return {
         "endpoint": endpoints[0],
         "endpoints": endpoints,
@@ -468,7 +476,7 @@ def deploy_model(
         "image": tag,
         "image_id": image.id,
         "image_size_mb": round(image.attrs.get("Size", 0) / 1e6, 1),
-        "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports)],
+        "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports, strict=True)],
         "model_info": info,
         "routes": ", ".join(f"POST {e}" for e in info.get("endpoints") or []),
         "usage": usage(endpoints[0], model_path, with_key=bool(api_key)),
@@ -518,6 +526,8 @@ def list_deployments() -> list[dict[str, Any]]:
 
 
 def undeploy(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
+    import docker.errors
+
     client = _client()
     removed = []
     for c in client.containers.list(all=True, filters={"label": f"{LABEL}={deployment_id}"}):
@@ -527,6 +537,6 @@ def undeploy(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
         short = deployment_id.replace("-", "")[:12]
         try:
             client.images.remove(f"llm-platform/model-{short}:latest", force=True)
-        except Exception:
-            pass
+        except docker.errors.DockerException as exc:  # best effort: the image may be gone or still in use
+            logger.warning("Could not remove the image of deployment %s: %s", deployment_id, exc)
     return {"deployment_id": deployment_id, "removed_containers": removed}
