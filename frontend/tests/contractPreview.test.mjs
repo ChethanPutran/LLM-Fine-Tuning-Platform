@@ -10,6 +10,9 @@ const SPEC = {
     '/api/v1/sweeps/{sweep_id}': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Sweep' } } } } } } },
     '/api/v1/sweeps/catalog': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Catalog' } } } } } } },
     '/api/v1/models': { get: { responses: { 200: { content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Sweep' } }, example: [{ name: 'a' }, { name: 'b' }] } } } } } },
+    '/api/v1/datasets/{dataset_id}/statistics': { get: { 'x-examples-param': 'dataset_id', responses: { 200: { content: { 'application/json': {
+      example: { rows: 10 }, examples: { ds_8f21: { summary: 'dataset_id = ds_8f21', value: { rows: 4206 } } },
+    } } } } } },
     '/api/v1/audit/events': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Page_Event_' } } } } } } },
   },
   components: {
@@ -58,4 +61,11 @@ test("a route's whole-response example wins over one built from the models", asy
   const list = await contractExample(client, 'get', '/models');
   assert.deepEqual(list, [{ name: 'a' }, { name: 'b' }]);
   assert.ok(isPreview(list));
+});
+
+test('an example keyed by the path parameter answers that resource; other values get the default', async () => {
+  const keyed = await contractExample(client, 'get', '/datasets/ds_8f21/statistics');
+  assert.deepEqual(keyed, { rows: 4206 });
+  assert.ok(isPreview(keyed));
+  assert.deepEqual(await contractExample(client, 'get', '/datasets/ds_other/statistics'), { rows: 10 });
 });
