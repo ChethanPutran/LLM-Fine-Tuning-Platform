@@ -54,7 +54,7 @@ export default function LineChart({ series, yMax = 100, unit = '%', ariaLabel, t
         {grid.map((g) => (
           <g key={g}>
             <line x1={LEFT} y1={y(g)} x2={RIGHT} y2={y(g)} stroke={theme.palette.divider} strokeDasharray="2 3" />
-            <text x={LEFT - 6} y={y(g) + 3} textAnchor="end" fontSize="10" fill={muted}>{`${g}${unit}`}</text>
+            <text x={LEFT - 6} y={y(g) + 3} textAnchor="end" fontSize="7.5" fill={muted}>{`${g}${unit}`}</text>
           </g>
         ))}
         {series.map((s, i) => (
@@ -70,7 +70,7 @@ export default function LineChart({ series, yMax = 100, unit = '%', ariaLabel, t
           </polyline>
         ))}
         {xTicks.map((t, i) => (
-          <text key={t} x={x(t)} y={H - 8} textAnchor={i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'} fontSize="10" fill={muted}>
+          <text key={t} x={x(t)} y={H - 8} textAnchor={i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'} fontSize="7.5" fill={muted}>
             {timeLabel(t, span)}
           </text>
         ))}
