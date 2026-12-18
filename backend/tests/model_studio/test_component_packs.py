@@ -61,6 +61,18 @@ CASES = [
         [],
     ),
     (
+        "pack.vision.PatchEmbedding@1",
+        {"in_channels": 3, "embed_dim": 12, "patch_size": 4},
+        {"x": ("float32", ["B", 3, 16, 12])},
+        [3, 12, 12],
+    ),
+    (
+        "pack.vision.ClassTokenPosition@1",
+        {"dim": 8, "tokens": 7},
+        {"x": ("float32", ["B", 6, 8])},
+        [3, 7, 8],
+    ),
+    (
         "pack.metric.MeanAbsoluteError@1",
         {},
         {"pred": ("float32", ["B", 2]), "target": ("float32", ["B", 2])},
@@ -116,10 +128,12 @@ def test_shape_errors_name_the_port() -> None:
     assert any(d["code"] == "E-SHAPE-002" and d["node"] == "layer" for d in diagnostics), diagnostics
     bad_target = _package("pack.metric.Accuracy@1", {}, {"pred": ("float32", ["B", 4]), "target": ("float32", ["B"])})
     assert any(d["code"] == "E-DTYPE-001" for d in report(analyze(bad_target))["diagnostics"])
+    bad_tokens = _package("pack.vision.ClassTokenPosition@1", {"dim": 8, "tokens": 6}, {"x": ("float32", ["B", 6, 8])})
+    assert any(d["code"] == "E-SHAPE-002" for d in report(analyze(bad_tokens))["diagnostics"])
 
 
 def test_pack_categories_are_served_with_the_catalog() -> None:
     served = catalog()
     ids = {c["id"] for c in served["categories"]}
-    assert {"ssm", "generative", "graph", "metric"} <= ids
+    assert {"ssm", "generative", "graph", "metric", "vision"} <= ids
     assert all(c.category in ids for c in COMPONENTS.values())

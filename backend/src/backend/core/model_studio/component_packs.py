@@ -1,4 +1,5 @@
-"""Component packs beyond torch.nn (d09 §9): state-space, diffusion, VAE, graph neural network layers and metrics.
+"""Component packs beyond torch.nn (d09 §9): state-space, diffusion, VAE, graph neural network,
+vision transformer layers and metrics.
 
 These layers have no single ``torch.nn`` class, so each pack component lowers to a small helper module whose source is
 in ``HELPERS``. Code generation copies the helpers a graph uses into the generated file, which stays self-contained
@@ -19,6 +20,7 @@ from backend.core.model_studio.components import (
     Param,
     Params,
     PortSpec,
+    conv_out,
     expect_dim,
     expect_floating,
     expect_rank,
@@ -82,6 +84,26 @@ HELPERS: dict[str, str] = {
         a = adj.to(x.dtype) + torch.eye(adj.shape[-1], device=adj.device, dtype=x.dtype)
         scale = a.sum(-1).clamp(min=1e-6).pow(-0.5)
         return (scale.unsqueeze(-1) * a * scale.unsqueeze(-2)) @ self.linear(x)''',
+    "MgirPatchEmbedding": '''class MgirPatchEmbedding(nn.Module):
+    """Vision transformer patch embedding: non-overlapping p x p patches of [B, C, H, W] projected to [B, N, D]."""
+
+    def __init__(self, in_channels: int, embed_dim: int, patch_size: int) -> None:
+        super().__init__()
+        self.proj = nn.Conv2d(in_channels, embed_dim, kernel_size=patch_size, stride=patch_size)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.proj(x).flatten(2).transpose(1, 2)''',
+    "MgirClassTokenPosition": '''class MgirClassTokenPosition(nn.Module):
+    """Prepends a learned class (CLS) token to [B, N, D] and adds learned position embeddings: [B, N + 1, D]."""
+
+    def __init__(self, dim: int, tokens: int) -> None:
+        super().__init__()
+        self.cls = nn.Parameter(torch.zeros(1, 1, dim))
+        self.positions = nn.Parameter(torch.randn(1, tokens, dim) * 0.02)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = torch.cat([self.cls.expand(x.shape[0], -1, -1), x], dim=1)
+        return x + self.positions''',
 }
 
 
@@ -154,6 +176,32 @@ def _graph_conv(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
     return {"out": x.with_shape([*x.shape[:-1], sp.Integer(p["out_features"])])}
 
 
+def _patch_embedding(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
+    x = i["x"]
+    expect_rank(x, (4,), "x", "[B, C, H, W]")
+    expect_floating(x, "x", "Patch embedding")
+    expect_dim(env, x, 1, p["in_channels"], "in_channels", "x", "Patch embedding")
+    size = p["patch_size"]
+    rows, cols = (conv_out(x.shape[a], size, size, 0, 1) for a in (2, 3))
+    return {"out": x.with_shape([x.shape[0], rows * cols, sp.Integer(p["embed_dim"])])}
+
+
+def _class_token_position(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
+    x = i["x"]
+    expect_rank(x, (3,), "x", "[B, N, D]")
+    expect_floating(x, "x", "Class token and positions")
+    expect_dim(env, x, -1, p["dim"], "dim", "x", "Class token and positions")
+    tokens = x.shape[1] + 1
+    if env.equal(tokens, sp.Integer(p["tokens"]), "class token positions") is False:
+        raise ShapeError(
+            "E-SHAPE-002",
+            f"tokens must be N + 1 = {tokens} for input {fmt_shape(x)} (the class token plus each patch); "
+            f"got {p['tokens']}",
+            port="x",
+        )
+    return {"out": x.with_shape([x.shape[0], tokens, x.shape[2]])}
+
+
 def _accuracy(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
     pred, target = i["pred"], i["target"]
     expect_rank(pred, (2,), "pred", "[N, classes]")
@@ -184,6 +232,7 @@ PACK_CATEGORIES = [
     {"id": "generative", "label": "Generative (diffusion, VAE)"},
     {"id": "graph", "label": "Graph neural networks"},
     {"id": "metric", "label": "Metrics (objective outputs)"},
+    {"id": "vision", "label": "Vision transformer"},
 ]
 
 
@@ -307,6 +356,53 @@ def pack_components() -> list[Component]:
             rule=_mae,
             call=lambda p, ins, ref: f"({ins['pred']} - {ins['target']}).abs().mean()",
             color="#475569",
+        ),
+        Component(
+            id="pack.vision.PatchEmbedding",
+            version=1,
+            category="vision",
+            label="Patch embedding",
+            summary="Cuts [B, C, H, W] into non-overlapping p x p patches and projects each to D: [B, N, D]",
+            inputs=[PortSpec("x", rank="[B, C, H, W]")],
+            outputs=["out"],
+            params=[
+                Param("in_channels", "int", minimum=1, description="Image channels C", infer_from="x:1", suggested=3),
+                Param("embed_dim", "int", minimum=1, description="Embedding width D", suggested=768),
+                Param("patch_size", "int", default=16, minimum=1, description="Patch side p in pixels"),
+            ],
+            rule=_patch_embedding,
+            count=lambda p: p["in_channels"] * p["patch_size"] ** 2 * p["embed_dim"] + p["embed_dim"],
+            member=lambda p: f"MgirPatchEmbedding({p['in_channels']}, {p['embed_dim']}, {p['patch_size']})",
+            call=_call("x"),
+            helpers=("MgirPatchEmbedding",),
+            color="#007AFF",
+            inline=["patch_size", "embed_dim"],
+        ),
+        Component(
+            id="pack.vision.ClassTokenPosition",
+            version=1,
+            category="vision",
+            label="Class token and positions",
+            summary="Prepends a learned CLS token to [B, N, D] and adds learned position embeddings: [B, N + 1, D]",
+            inputs=[PortSpec("x", rank="[B, N, D]")],
+            outputs=["out"],
+            params=[
+                Param("dim", "int", minimum=1, description="Token width D", infer_from="x:-1", suggested=768),
+                Param(
+                    "tokens",
+                    "int",
+                    minimum=2,
+                    description="Positions N + 1 (the CLS token plus each patch)",
+                    suggested=197,
+                ),
+            ],
+            rule=_class_token_position,
+            count=lambda p: p["dim"] + p["tokens"] * p["dim"],
+            member=lambda p: f"MgirClassTokenPosition({p['dim']}, {p['tokens']})",
+            call=_call("x"),
+            helpers=("MgirClassTokenPosition",),
+            color="#007AFF",
+            inline=["tokens"],
         ),
     ]
 

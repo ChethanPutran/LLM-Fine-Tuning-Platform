@@ -721,6 +721,77 @@ class GraphComment(Contract):
     replies: list[GraphCommentReply]
 
 
+class LiveCursor(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"x": 640, "y": 150}
+    x: float = Field(description="canvas x of the pointer in the edited definition's layout coordinates")
+    y: float = Field(description="canvas y of the pointer")
+
+
+class LiveParticipant(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "user": _ASHA,
+        "you": False,
+        "node_uid": "block_e410",
+        "editing": True,
+        "cursor": LiveCursor.EXAMPLE,
+    }
+    user: GraphParticipant
+    you: bool = Field(description="this connection's own entry (no cursor or tag is drawn for it)")
+    node_uid: str | None = Field(None, description="uid of the node the person has selected, if any")
+    editing: bool = Field(False, description="the person is changing a setting of that node right now")
+    cursor: LiveCursor | None = Field(None, description="last pointer position on the canvas; null when off the canvas")
+
+
+class LiveChange(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "author": _ASHA,
+        "node_uid": "block_e410",
+        "node_label": "Encoder block",
+        "setting": "heads",
+        "before": "8",
+        "after": "12",
+        "at": "2026-12-18T05:22:00Z",
+    }
+    author: GraphParticipant
+    node_uid: str
+    node_label: str = Field(description="node label at the time of the change")
+    setting: str | None = Field(None, description="param name; null for an added, removed or rewired node")
+    before: str | None = Field(None, description="display text")
+    after: str | None = Field(None, description="display text")
+    at: datetime
+
+
+class LiveRoom(Contract):
+    """The live editing room's state: the snapshot the socket sends first, then keeps current with presence and
+    change events. The studio draws the avatars, the "Live · N editing" status, co-editors' cursors and node tags, and
+    a toast for the latest change by someone else."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "graph_id": "mg_2c44c63c91e7",
+        "revision_number": 42,
+        "synced": True,
+        "validated_by_server": True,
+        "participants": [
+            {"user": _CHETHAN, "you": True, "node_uid": None, "editing": False, "cursor": None},
+            LiveParticipant.EXAMPLE,
+            {
+                "user": _RAVI,
+                "you": False,
+                "node_uid": "head_7c2e",
+                "editing": False,
+                "cursor": {"x": 790, "y": 300},
+            },
+        ],
+        "recent_changes": [LiveChange.EXAMPLE],
+    }
+    graph_id: str
+    revision_number: int = Field(description="revision the room's working copy is based on")
+    synced: bool = Field(description="every local change has been accepted by the server")
+    validated_by_server: bool = Field(description="the working copy was validated by the server after the last change")
+    participants: list[LiveParticipant] = Field(description="everyone in the room, this connection included")
+    recent_changes: list[LiveChange] = Field(description="the latest changes by others, newest first")
+
+
 class GraphCommentList(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "threads": [
@@ -1286,8 +1357,12 @@ planned(
     "GET",
     "/model-graphs/{graph_id}/live",
     screen="CoEditing",
-    summary="WebSocket: live editing room (ops, presence, server validation, conflicts, saves)",
-    status_code=101,
+    summary=(
+        "WebSocket: live editing room (ops, presence, server validation, conflicts, saves); its first message, and "
+        "a plain GET, is the room snapshot"
+    ),
+    response=LiveRoom,
+    example=LiveRoom.EXAMPLE,
 )
 planned(
     router,

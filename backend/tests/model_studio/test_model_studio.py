@@ -83,6 +83,18 @@ def test_generated_code_is_deterministic_and_runs_on_cpu() -> None:
     assert out.shape == (2, 10)
 
 
+def test_display_labels_leave_the_content_hash_and_code_unchanged() -> None:
+    package = _template("small_resnet_cnn")
+    labelled = copy.deepcopy(package)
+    _model(labelled)["inputs"][0]["label"] = "Image input"
+    node = _model(labelled)["nodes"][0]
+    node["label"], node["note"] = "Stem", "32 · 3×3"
+    plain, shown = ModelPackage.model_validate(package), ModelPackage.model_validate(labelled)
+    assert shown.definitions["Model"].nodes[0].label == "Stem"
+    assert content_hash(shown) == content_hash(plain)
+    assert generate(analyze(shown))["files"] == generate(analyze(plain))["files"]
+
+
 def test_multi_output_lstm_unpacks_used_ports() -> None:
     package = _template("lstm_sequence_classifier")
     source = generate(analyze(ModelPackage.model_validate(package)))["files"]["model.py"]

@@ -72,6 +72,8 @@ class PortDecl(BaseModel):
     name: Identifier
     type: TensorTypeSpec | None = None
     doc: str = ""
+    label: str = Field(default="", max_length=60, description="Display name on the canvas, e.g. 'Image input'")
+    note: str = Field(default="", max_length=80, description="Short caption on the canvas in place of the type")
 
 
 class Node(BaseModel):
@@ -83,6 +85,10 @@ class Node(BaseModel):
     params: dict[str, ParamValue] = Field(default_factory=dict)
     enabled_if: str | None = None
     shares: str | None = None
+    label: str = Field(default="", max_length=60, description="Display name on the canvas, e.g. 'Classifier head'")
+    note: str = Field(
+        default="", max_length=80, description="Short caption shown in place of the parameter summary, e.g. 'CLS → 5'"
+    )
 
 
 class Edge(BaseModel):
@@ -135,11 +141,14 @@ class ModelPackage(BaseModel):
 
 
 def content_hash(package: ModelPackage) -> str:
-    """sha256 of the canonical semantic content (layout, docs and the id excluded), per d09 §5.1."""
+    """sha256 of the canonical semantic content (layout, docs, display labels and the id excluded), per d09 §5.1."""
     data = package.model_dump(mode="json")
     for key in ("layout", "id"):
         data.pop(key, None)
     for definition in data.get("definitions", {}).values():
         definition.pop("doc", None)
+        for item in [*definition.get("inputs", []), *definition.get("outputs", []), *definition.get("nodes", [])]:
+            item.pop("label", None)
+            item.pop("note", None)
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
