@@ -1,4 +1,4 @@
-# Design documents: Universal Visual ML Development Platform
+# Design documents: Modelwright (Universal Visual ML Development Platform)
 
 This folder holds the analysis and design for evolving this repository, today an LLM pipeline platform, into the platform described in [00-spec.md](00-spec.md).
 

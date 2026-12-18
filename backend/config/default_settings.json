@@ -1,6 +1,6 @@
 {
   "general": {
-    "app_name": "ML Pipeline Platform",
+    "app_name": "Modelwright",
     "version": "1.0.0",
     "debug_mode": "False",
     "log_level": "INFO",

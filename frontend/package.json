@@ -1,7 +1,7 @@
 {
   "name": "llm-finetuning-platform-frontend",
   "version": "1.0.0",
-  "description": "Frontend for LLM Fine-tuning Platform",
+  "description": "Frontend for Modelwright",
   "private": true,
   "type": "module",
   "scripts": {

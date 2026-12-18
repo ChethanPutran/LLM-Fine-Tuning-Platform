@@ -1,6 +1,6 @@
 export const DEFAULT_SETTINGS = {
   general: {
-    appName: 'LLM Fine-tuning Platform',
+    appName: 'Modelwright',
     appVersion: '1.0.0',
     environment: 'development',
     debugMode: true,

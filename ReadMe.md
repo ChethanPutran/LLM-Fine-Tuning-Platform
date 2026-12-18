@@ -1,7 +1,7 @@
-# LLM Fine-Tuning Platform
+# Modelwright
 
-A full-stack, web-based platform for building, executing, and monitoring end-to-end
-LLM fine-tuning pipelines. Define a pipeline as a visual DAG of stages — from data
+Modelwright (formerly the LLM Fine-Tuning Platform) is a full-stack, web-based platform for building,
+executing, and monitoring end-to-end model pipelines, from language models to image and tabular models. Define a pipeline as a visual DAG of stages — from data
 collection through preprocessing, tokenization, training, fine-tuning, optimization,
 and deployment — and run it with live progress over WebSockets.
 

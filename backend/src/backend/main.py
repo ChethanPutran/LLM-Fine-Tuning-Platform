@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
     Lifespan context manager for startup and shutdown events
     """
     # Startup
-    logger.info("Starting LLM Fine-tuning Platform...")
+    logger.info("Starting Modelwright...")
     logger.info(f"Environment: {settings.ENVIRONMENT}")
     logger.info(f"API Version: v1")
     auth.check_configuration()
@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
     yield
     
     # Shutdown
-    logger.info("Shutting down LLM Fine-tuning Platform...")
+    logger.info("Shutting down Modelwright...")
     
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):

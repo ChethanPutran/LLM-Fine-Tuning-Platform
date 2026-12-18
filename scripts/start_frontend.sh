@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Frontend Startup Script
-echo "Starting LLM Fine-tuning Platform Frontend..."
+echo "Starting Modelwright frontend..."
 
 # Navigate to frontend directory
 cd frontend || {

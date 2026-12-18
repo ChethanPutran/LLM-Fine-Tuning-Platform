@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Application
     # ---------------------------------------------------------
 
-    APP_NAME: str = "LLM Fine-tuning Platform"
+    APP_NAME: str = "Modelwright"
     ENVIRONMENT: Environment = Environment.DEVELOPMENT
     DEBUG: bool = True
     SECRET_KEY: str = "your-secret-key-here-change-this-in-production"
