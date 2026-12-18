@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import Request as HttpRequest
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
@@ -27,9 +27,11 @@ from backend.api.models import (
     TemplateListResponse,
     ValidationResponse,
 )
+from backend.api.run_logs import LogEntryPage, LogSearchResult, StepLogSummary
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
+from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
 from backend.core.projects import project_of
 from backend.dependencies.controller import get_pipeline_controller
 
@@ -324,6 +326,88 @@ async def get_execution_logs(
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return LogsResponse(**result)
+
+
+def _log_store(controller: PipelineController) -> RunStore:
+    store = controller.orchestrator.run_store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Run history is not available (the run store did not start)")
+    return store
+
+
+def _levels(levels: str | None) -> list[str] | None:
+    """'warning,error' -> ['warning', 'error']; unknown names are a 422."""
+    if not levels:
+        return None
+    chosen = [part.strip().lower() for part in levels.split(",") if part.strip()]
+    unknown = sorted(set(chosen) - set(LOG_LEVELS))
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Unknown log level(s): {', '.join(unknown)}")
+    return chosen
+
+
+@router.get("/executions/{execution_id}/log-entries", response_model=LogEntryPage)
+async def get_log_entries(
+    execution_id: UUID,
+    node_id: str | None = Query(None, description="Only this step"),
+    levels: str | None = Query(None, description="Comma list of debug, info, warning, error; default all"),
+    around: int | None = Query(None, description="Centre the page on this line (jump to a search match)"),
+    limit: int = Query(200, ge=1, le=2000),
+    cursor: str | None = Query(None, description="next_cursor or prev_cursor of a previous page"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> LogEntryPage:
+    """Structured log lines of a run, oldest first, filtered by step and level and paged by line number."""
+    after = before = None
+    if cursor:
+        if cursor[:1] not in ("a", "b") or not cursor[1:].isdigit():
+            raise HTTPException(status_code=422, detail="Invalid cursor")
+        after, before = (int(cursor[1:]), None) if cursor[0] == "a" else (None, int(cursor[1:]))
+    page = await _log_store(controller).log_entries(
+        str(execution_id), node_id, _levels(levels), after=after, before=before, around=around, limit=limit
+    )
+    items = page["items"]
+    return LogEntryPage(
+        items=items,
+        total=page["total"],
+        next_cursor=f"a{items[-1]['line']}" if items and page["has_more_after"] else None,
+        prev_cursor=f"b{items[0]['line']}" if items and page["has_more_before"] else None,
+    )
+
+
+@router.get("/executions/{execution_id}/log-search", response_model=LogSearchResult)
+async def search_logs(
+    execution_id: UUID,
+    q: str = Query(..., min_length=2, max_length=200, description="Text to find (case-insensitive)"),
+    node_id: str | None = Query(None),
+    levels: str | None = Query(None),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> LogSearchResult:
+    """Line numbers whose message contains ``q``, for '3 of 12' match navigation (at most 1000)."""
+    lines, truncated = await _log_store(controller).log_search(str(execution_id), q, node_id, _levels(levels))
+    return LogSearchResult(q=q, lines=lines, truncated=truncated)
+
+
+@router.get("/executions/{execution_id}/log-summary", response_model=list[StepLogSummary])
+async def get_log_summary(
+    execution_id: UUID, controller: PipelineController = Depends(get_pipeline_controller)
+) -> list[StepLogSummary]:
+    """Per step: line, warning and error counts (step badges and the footer of the Logs screen)."""
+    return [StepLogSummary(**row) for row in await _log_store(controller).log_summary(str(execution_id))]
+
+
+@router.get("/executions/{execution_id}/logs/download")
+async def download_logs(
+    execution_id: UUID,
+    node_id: str | None = Query(None, description="Only this step"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> PlainTextResponse:
+    """The run's log as a text file, one ``<time> - [level] [node] message`` line each."""
+    lines = await _log_store(controller).logs(str(execution_id), node_id)
+    name = f"run-{str(execution_id)[:8]}" + (f"-{node_id}" if node_id else "") + ".log"
+    safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
+    return PlainTextResponse(
+        "\n".join(lines) + ("\n" if lines else ""), headers={"Content-Disposition": f'attachment; filename="{safe}"'}
+    )
 
 
 @router.get("/executions/{execution_id}/metrics")
