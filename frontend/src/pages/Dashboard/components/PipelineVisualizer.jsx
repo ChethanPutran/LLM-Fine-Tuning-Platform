@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -6,11 +6,9 @@ import ReactFlow, {
   useEdgesState,
   MarkerType,
   addEdge,
-  MiniMap,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { Paper, Box, Typography, IconButton, Tooltip } from '@mui/material';
-import { ZoomIn, ZoomOut, FitScreen } from '@mui/icons-material';
+import { Box, Typography } from '@mui/material';
 
 import {getPipelineEdges, getStageLevels} from '../../../utils/pipelineEdges';
 
@@ -63,7 +61,6 @@ const PipelineVisualizer = ({
 }) => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const reactFlowWrapper = useRef(null);
 
   /* ---- Derived edges from artifact refs ---- */
   const derivedEdges = useMemo(
@@ -145,24 +142,18 @@ const PipelineVisualizer = ({
     [onNodeClick]
   );
 
-  const fitView = useCallback(() => reactFlowWrapper.current?.fitView(), []);
-  const zoomIn = useCallback(() => reactFlowWrapper.current?.zoomIn(), []);
-  const zoomOut = useCallback(() => reactFlowWrapper.current?.zoomOut(), []);
-
   /* ---- Empty state ---- */
   if (!pipelineNodes || pipelineNodes.length === 0) {
     return (
-      <Paper
-        elevation={0}
+      <Box
         sx={{
           width: '100%',
-          height: '400px',
-          borderRadius: 3,
-          border: '1px solid #e2e8f0',
+          height: 400,
+          borderRadius: 2,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          bgcolor: '#f8fafc',
+          bgcolor: 'background.default',
         }}
       >
         <Box textAlign="center">
@@ -173,52 +164,23 @@ const PipelineVisualizer = ({
             Add stages from the left panel to build your pipeline
           </Typography>
         </Box>
-      </Paper>
+      </Box>
     );
   }
 
   return (
-    <Paper
-      elevation={0}
+    <Box
       sx={{
-        width: '100%',
-        height: '450px',
-        borderRadius: 3,
-        border: '1px solid #e2e8f0',
-        overflow: 'hidden',
-        position: 'relative',
-        bgcolor: '#f8fafc',
+        width: '100%', height: 450, borderRadius: 2, overflow: 'hidden', bgcolor: 'background.default',
+        // React Flow's controls follow the theme (light and dark).
+        '& .react-flow__controls-button': {
+          bgcolor: 'background.paper', color: 'text.primary', borderColor: 'divider', fill: 'currentColor',
+        },
+        '& .react-flow__controls-button:hover': { bgcolor: 'action.hover' },
+        '& .react-flow__attribution': { bgcolor: 'transparent' },
       }}
     >
-      <Box
-        sx={{
-          position: 'absolute',
-          top: 10,
-          right: 10,
-          zIndex: 10,
-          display: 'flex',
-          gap: 1,
-        }}
-      >
-        <Tooltip title="Zoom In">
-          <IconButton size="small" onClick={zoomIn} sx={{ bgcolor: 'white', boxShadow: 1 }}>
-            <ZoomIn />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Zoom Out">
-          <IconButton size="small" onClick={zoomOut} sx={{ bgcolor: 'white', boxShadow: 1 }}>
-            <ZoomOut />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Fit View">
-          <IconButton size="small" onClick={fitView} sx={{ bgcolor: 'white', boxShadow: 1 }}>
-            <FitScreen />
-          </IconButton>
-        </Tooltip>
-      </Box>
-
       <ReactFlow
-        ref={reactFlowWrapper}
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
@@ -234,12 +196,8 @@ const PipelineVisualizer = ({
       >
         <Background variant="dots" gap={20} size={1} />
         <Controls showInteractive={false} />
-        <MiniMap
-          nodeColor={(node) => node.style?.background || '#1976d2'}
-          maskColor="rgba(0,0,0,0.1)"
-        />
       </ReactFlow>
-    </Paper>
+    </Box>
   );
 };
 

@@ -1,11 +1,11 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { peekBuilderPrefill, clearBuilderPrefill } from '../../../utils/builderPrefill';
 import {
-  Card, CardContent, Typography, FormControl, InputLabel,
-  Select, MenuItem, Box, Button, Tooltip, Chip,
+  Box, Button, List, ListItemButton, ListItemText, Tooltip,
 } from '@mui/material';
-import { Add as AddIcon, Lock as LockIcon } from '@mui/icons-material';
+import { Add as AddIcon, ArrowBack as BackIcon, Lock as LockIcon } from '@mui/icons-material';
 import StageConfig from './StageConfig';
+import { Panel } from '../../../components/ui';
 import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
 import { JOB_CREATORS } from '../../../utils/jobCreators';
 import {
@@ -102,6 +102,12 @@ export const StageBuilderPanel = ({
   }, [prefill]);
   const [validationErrors, setValidationErrors] = useState({});
   const [loading, setLoading] = useState(false);
+
+  const selectType = (type) => {
+    setSelectedType(type);
+    setCurrentConfig({});
+    setValidationErrors({});
+  };
 
   const { canAdd, describeMissing } = usePipelineDependencies(pipeline);
 
@@ -211,89 +217,43 @@ export const StageBuilderPanel = ({
   ]);
 
   return (
-    <Card sx={{ mb: 3 }}>
-      <CardContent>
-        <Typography variant="h6" gutterBottom>
-          Add New Stage
-        </Typography>
-
-        <FormControl fullWidth sx={{ mb: 3 }}>
-          <InputLabel>Select Stage Type</InputLabel>
-          <Select
-            value={selectedType}
-            label="Select Stage Type"
-            onChange={(e) => {
-              setSelectedType(e.target.value);
-              setCurrentConfig({});
-              setValidationErrors({});
-            }}
-            renderValue={(value) => {
-              const def = STAGE_DEFINITIONS.find((s) => s.id === value);
-              if (!def) return '';
-              return (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Box
-                    sx={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: '50%',
-                      bgcolor: def.color,
-                    }}
-                  />
-                  {def.name}
-                </Box>
-              );
-            }}
-          >
+    <Panel
+      title={stageDef ? stageDef.name : 'Add stage'}
+      actions={stageDef && (
+        <Button size="small" startIcon={<BackIcon />} onClick={() => selectType('')}>
+          Stages
+        </Button>
+      )}
+    >
+        {!stageDef && (
+          <List dense disablePadding>
             {STAGE_DEFINITIONS.map((s) => {
               const { ok, missing } = canAdd(s.id);
-              const item = (
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1,
-                    width: '100%',
-                    opacity: ok ? 1 : 0.5,
-                  }}
+              const row = (
+                <ListItemButton
+                  key={s.id}
+                  disabled={!ok || isRunning}
+                  onClick={() => selectType(s.id)}
+                  sx={{ borderRadius: 1.5, gap: 1.25, py: 0.75 }}
                 >
-                  <Box
-                    sx={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: '50%',
-                      bgcolor: s.color,
-                    }}
+                  <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: s.color, flexShrink: 0 }} />
+                  <ListItemText
+                    primary={s.name}
+                    secondary={ok ? null : `Needs ${describeMissing(missing)}`}
+                    primaryTypographyProps={{ variant: 'body2', fontWeight: 500 }}
+                    secondaryTypographyProps={{ variant: 'caption' }}
                   />
-                  <Box sx={{ flex: 1 }}>{s.name}</Box>
-                  {!ok && (
-                    <>
-                      <LockIcon fontSize="small" color="disabled" />
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={`needs ${describeMissing(missing)}`}
-                        sx={{ fontSize: 10 }}
-                      />
-                    </>
-                  )}
-                </Box>
+                  {!ok && <LockIcon fontSize="small" color="disabled" />}
+                </ListItemButton>
               );
-
-              return (
-                <MenuItem key={s.id} value={s.id} disabled={!ok}>
-                  {ok ? (
-                    item
-                  ) : (
-                    <Tooltip title={`Add ${describeMissing(missing)} first`}>
-                      <span style={{ width: '100%' }}>{item}</span>
-                    </Tooltip>
-                  )}
-                </MenuItem>
+              return ok ? row : (
+                <Tooltip key={s.id} title={`Add ${describeMissing(missing)} first`} placement="right">
+                  <span>{row}</span>
+                </Tooltip>
               );
             })}
-          </Select>
-        </FormControl>
+          </List>
+        )}
 
         {stageDef && (
           <Box>
@@ -316,7 +276,6 @@ export const StageBuilderPanel = ({
             </Button>
           </Box>
         )}
-      </CardContent>
-    </Card>
+    </Panel>
   );
 };
