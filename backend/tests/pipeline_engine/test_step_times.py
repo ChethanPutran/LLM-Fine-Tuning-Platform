@@ -20,8 +20,9 @@ def _summary(node: PipelineNode) -> dict:
 def test_step_view_has_start_and_end_times() -> None:
     start = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
     end = datetime(2026, 12, 18, 10, 5, tzinfo=UTC)
-    node = PipelineNode(name="Train", type=NodeType.MODEL_TRAINING, status=NodeStatus.COMPLETED,
-                        start_time=start, end_time=end)
+    node = PipelineNode(
+        name="Train", type=NodeType.MODEL_TRAINING, status=NodeStatus.COMPLETED, start_time=start, end_time=end
+    )
     view = _summary(node)
     assert view["started_at"] == start.isoformat()
     assert view["ended_at"] == end.isoformat()
