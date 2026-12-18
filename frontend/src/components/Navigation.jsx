@@ -25,6 +25,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
+import { isProjectChosen } from '../services/project.js';
 
 const drawerWidth = 240;
 
@@ -52,7 +53,8 @@ const Navigation = ({ children }) => {
 
   // Page title for the AppBar — falls back to the app name for unknown routes.
   const activeItem = menuItems.find((item) => isActive(item.path));
-  const pageTitle = activeItem?.text || 'LLM Fine-tuning Platform';
+  // Until a project is opened every route shows the projects page.
+  const pageTitle = !isProjectChosen() || isActive('/projects') ? 'Projects' : activeItem?.text || 'LLM Fine-tuning Platform';
 
   const drawerContent = (
     <div>
@@ -62,10 +64,9 @@ const Navigation = ({ children }) => {
         </Typography>
       </Toolbar>
       <Divider />
-      <ProjectSwitcher />
       <List>
         {menuItems.map((item) => {
-          const active = isActive(item.path);
+          const active = isProjectChosen() && isActive(item.path);
           return (
             <ListItemButton
               key={item.text}
@@ -91,6 +92,8 @@ const Navigation = ({ children }) => {
           );
         })}
       </List>
+      <Divider />
+      <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
     </div>
   );
 

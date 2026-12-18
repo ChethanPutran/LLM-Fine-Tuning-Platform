@@ -937,6 +937,9 @@ class APIService {
   createProject(body) {
     return this.request('/projects', { method: 'POST', data: body });
   }
+  updateProject(projectId, body) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}`, { method: 'PATCH', data: body });
+  }
   deleteProject(projectId) {
     return this.request(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
   }

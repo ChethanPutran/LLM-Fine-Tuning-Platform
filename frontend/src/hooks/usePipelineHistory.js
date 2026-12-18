@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react';
+import { projectStorageKey } from '../services/project.js';
 
-const STORAGE_KEY = 'pipelineHistory';
+// Saved pipelines belong to the current project.
+const STORAGE_KEY = projectStorageKey('pipelineHistory');
 
 export const usePipelineHistory = () => {
   const [pipelineHistory, setPipelineHistory] = useState(() => {
