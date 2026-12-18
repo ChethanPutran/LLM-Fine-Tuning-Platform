@@ -1,6 +1,9 @@
+"""Dataset loading configuration."""
+
+from typing import Any
 
 from pydantic import BaseModel, Field
-from typing import Dict, Any
+
 
 class DatasetConfig(BaseModel):
     """Dataset configuration model"""
@@ -10,4 +13,4 @@ class DatasetConfig(BaseModel):
     batch_size: int = Field(default=16, ge=1, le=128, description="Batch size for training/evaluation")
     shuffle: bool = Field(default=True, description="Whether to shuffle the dataset")
     num_workers: int = Field(default=4, ge=0, le=16, description="Number of worker threads for data loading")
-    additional_params: Dict[str, Any] = Field(default_factory=dict, description="Additional parameters for dataset loading")
+    additional_params: dict[str, Any] = Field(default_factory=dict, description="Additional parameters for dataset loading")

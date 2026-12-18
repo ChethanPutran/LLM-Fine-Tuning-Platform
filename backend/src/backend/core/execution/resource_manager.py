@@ -1,10 +1,14 @@
+"""Tracks CPU, memory and GPU capacity and the share of it allocated to running jobs."""
+
+import asyncio
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Self
+
 import psutil
 
 from backend.core.execution.gpus import gpu_devices
-from typing import Dict, List, Optional, Tuple
-from dataclasses import dataclass
-from enum import Enum
-import asyncio
+
 
 class ResourceType(Enum):
     CPU = "cpu"
@@ -17,7 +21,7 @@ class Resource:
     total: float
     available: float
     allocated: float = 0.0
-    metadata: Optional[Dict] = None
+    metadata: dict[str, Any] | None = None
 
 class ResourceManager:
     """
@@ -26,19 +30,19 @@ class ResourceManager:
     """
     _instance = None
     
-    def __new__(cls):
+    def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialize()
         return cls._instance
     
-    def _initialize(self):
-        self._resources: Dict[ResourceType, Resource] = {}
-        self._allocations: Dict[str, Dict] = {}  # job_id -> allocated resources
+    def _initialize(self) -> None:
+        self._resources: dict[ResourceType, Resource] = {}
+        self._allocations: dict[str, dict[str, float]] = {}  # job_id -> allocated resources
         self._lock = asyncio.Lock()
         self._refresh_resources()
     
-    def _refresh_resources(self):
+    def _refresh_resources(self) -> None:
         """Refresh available resources"""
         # CPU and Memory
         cpu_count = psutil.cpu_count() or 0
@@ -69,7 +73,7 @@ class ResourceManager:
                 metadata={"gpu_details": [gpu.to_dict() for gpu in gpus]},
             )
     
-    async def allocate_resources(self, job_id: str, requirements: Dict[str, float]) -> bool:
+    async def allocate_resources(self, job_id: str, requirements: dict[str, float]) -> bool:
         """
         Allocate resources for a job
         Returns True if allocation successful
@@ -113,7 +117,7 @@ class ResourceManager:
             
             del self._allocations[job_id]
     
-    async def get_available_resources(self) -> Dict[str, float]:
+    async def get_available_resources(self) -> dict[str, float]:
         """Get currently available resources"""
         async with self._lock:
             self._refresh_resources()
@@ -122,7 +126,7 @@ class ResourceManager:
                 for resource_type, resource in self._resources.items()
             }
     
-    async def get_resource_utilization(self) -> Dict[str, Dict[str, float]]:
+    async def get_resource_utilization(self) -> dict[str, dict[str, float]]:
         """Get detailed resource utilization"""
         async with self._lock:
             return {
@@ -135,7 +139,7 @@ class ResourceManager:
                 for resource_type, resource in self._resources.items()
             }
     
-    async def health_check(self) -> Dict[str, str]:
+    async def health_check(self) -> dict[str, str]:
         """Perform health check on resources"""
         async with self._lock:
             health_status = {}
@@ -146,7 +150,7 @@ class ResourceManager:
                     health_status[resource_type.value] = "Healthy"
             return health_status
     
-    async def can_schedule(self, requirements: Dict[str, float]) -> bool:
+    async def can_schedule(self, requirements: dict[str, float]) -> bool:
         """Check if resources are available for a job"""
         async with self._lock:
             self._refresh_resources()

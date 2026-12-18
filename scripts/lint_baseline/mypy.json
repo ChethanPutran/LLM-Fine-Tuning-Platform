@@ -32,7 +32,7 @@
   "override": 1
  },
  "backend/src/backend/controllers/general_controller.py": {
-  "no-untyped-call": 3,
+  "no-untyped-call": 2,
   "no-untyped-def": 7
  },
  "backend/src/backend/controllers/optimization_controller.py": {
@@ -72,75 +72,35 @@
  "backend/src/backend/core/data_collection/book_scraper.py": {
   "arg-type": 1,
   "override": 2,
-  "return-value": 1,
   "type-var": 1
  },
- "backend/src/backend/core/data_collection/config.py": {
-  "no-untyped-def": 1
- },
  "backend/src/backend/core/data_collection/progress.py": {
-  "misc": 1,
-  "type-arg": 1
+  "misc": 1
  },
  "backend/src/backend/core/data_collection/scraper_factory.py": {
   "abstract": 1,
-  "arg-type": 1,
-  "no-untyped-def": 2
+  "arg-type": 1
  },
  "backend/src/backend/core/data_collection/sources.py": {
-  "assignment": 1,
-  "no-untyped-call": 1,
-  "no-untyped-def": 9,
-  "type-arg": 1,
-  "type-var": 1,
-  "union-attr": 3
+  "union-attr": 2
  },
  "backend/src/backend/core/data_collection/web_scraper.py": {
   "arg-type": 3,
-  "assignment": 1,
   "no-untyped-call": 1,
-  "no-untyped-def": 11,
+  "no-untyped-def": 2,
   "operator": 2,
   "return-value": 2,
-  "type-arg": 2,
   "union-attr": 12,
-  "unused-coroutine": 1,
-  "unused-ignore": 1
- },
- "backend/src/backend/core/datasets/base.py": {
-  "no-untyped-def": 3,
-  "type-arg": 1
+  "unused-coroutine": 1
  },
  "backend/src/backend/core/datasets/main.py": {
   "abstract": 4,
   "call-arg": 1,
-  "name-defined": 8,
-  "no-untyped-call": 5,
-  "no-untyped-def": 5
+  "name-defined": 8
  },
  "backend/src/backend/core/execution/async_executor.py": {
-  "attr-defined": 6,
-  "call-arg": 8,
-  "no-untyped-call": 2,
-  "no-untyped-def": 4,
-  "type-arg": 1
- },
- "backend/src/backend/core/execution/job_queue.py": {
-  "attr-defined": 1,
-  "no-untyped-call": 1,
-  "no-untyped-def": 2,
-  "var-annotated": 1
- },
- "backend/src/backend/core/execution/resource_manager.py": {
-  "no-untyped-call": 5,
-  "no-untyped-def": 3,
-  "type-arg": 2
- },
- "backend/src/backend/core/execution/worker.py": {
-  "attr-defined": 1,
-  "no-untyped-call": 3,
-  "no-untyped-def": 7,
-  "type-arg": 4
+  "attr-defined": 3,
+  "call-arg": 8
  },
  "backend/src/backend/core/finetuning/config.py": {
   "assignment": 1,
@@ -152,9 +112,6 @@
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/pipeline_engine/orchestrator.py": {
-  "no-untyped-call": 3
- },
  "backend/src/backend/core/pipeline_engine/retry_handler.py": {
   "return": 1
  },
@@ -164,25 +121,14 @@
  "backend/src/backend/core/pipeline_engine/stage_catalog.py": {
   "call-arg": 1
  },
- "backend/src/backend/core/shared_memory_orchestration/coordinator.py": {
-  "type-arg": 1
- },
  "backend/src/backend/core/shared_memory_orchestration/pipeline_bridge.py": {
   "arg-type": 1,
   "assignment": 1,
   "attr-defined": 1,
-  "no-untyped-call": 1,
-  "no-untyped-def": 2,
-  "type-arg": 1,
   "union-attr": 2
  },
  "backend/src/backend/core/shared_memory_orchestration/shared_memory.py": {
-  "misc": 3,
-  "no-any-return": 1
- },
- "backend/src/backend/core/shared_memory_orchestration/worker.py": {
-  "no-untyped-def": 1,
-  "type-arg": 3
+  "misc": 3
  },
  "backend/src/backend/core/tasks/tasks.py": {
   "no-untyped-def": 5

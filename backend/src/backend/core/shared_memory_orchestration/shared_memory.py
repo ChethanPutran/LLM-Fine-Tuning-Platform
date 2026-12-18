@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Any, cast
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -12,6 +13,9 @@ from redis.exceptions import ResponseError
 from backend.core.config import settings
 
 from .models import OrchestrationEvent, OrchestrationTask, SharedMemoryRecord, TaskState, WorkerHeartbeat
+
+# XAUTOCLAIM replies [next_start_id, messages, ...]; the messages are the second item.
+_XAUTOCLAIM_MIN_PARTS = 2
 
 
 class SharedMemoryStore:
@@ -25,7 +29,7 @@ class SharedMemoryStore:
     shared_memory_prefix = "shared-memory:namespace:"
     consumer_group = "shared-memory-workers"
 
-    def __init__(self, redis_url: Optional[str] = None):
+    def __init__(self, redis_url: str | None = None) -> None:
         self.redis_url = redis_url or settings.REDIS_URL
         self.redis = Redis.from_url(self.redis_url, decode_responses=True)
         self._connected = False
@@ -52,7 +56,7 @@ class SharedMemoryStore:
     async def store_task(self, task: OrchestrationTask) -> None:
         await self.redis.set(self._task_key(task.task_id), task.model_dump_json())
 
-    async def load_task(self, task_id: UUID) -> Optional[OrchestrationTask]:
+    async def load_task(self, task_id: UUID) -> OrchestrationTask | None:
         payload = await self.redis.get(self._task_key(task_id))
         if not payload:
             return None
@@ -75,14 +79,14 @@ class SharedMemoryStore:
                 data={"task_id": str(task.task_id), "priority": task.priority.value, "message_id": message_id},
             )
         )
-        return message_id
+        return cast(str, message_id)
 
     async def read_tasks(
         self,
         consumer_name: str,
         count: int = 1,
         block_ms: int = 1000,
-    ) -> List[Tuple[str, Dict[str, str]]]:
+    ) -> list[tuple[str, dict[str, str]]]:
         entries = await self.redis.xreadgroup(
             groupname=self.consumer_group,
             consumername=consumer_name,
@@ -97,7 +101,7 @@ class SharedMemoryStore:
         consumer_name: str,
         min_idle_ms: int,
         count: int = 10,
-    ) -> List[Tuple[str, Dict[str, str]]]:
+    ) -> list[tuple[str, dict[str, str]]]:
         response = await self.redis.xautoclaim(
             name=self.task_stream_name,
             groupname=self.consumer_group,
@@ -108,7 +112,7 @@ class SharedMemoryStore:
         )
 
         # redis-py returns [next_start_id, messages, deleted_ids] (a list).
-        if isinstance(response, (list, tuple)) and len(response) >= 2:
+        if isinstance(response, (list, tuple)) and len(response) >= _XAUTOCLAIM_MIN_PARTS:
             messages = response[1]
             return self._normalize_stream_entries([(self.task_stream_name, messages)])
         return []
@@ -130,7 +134,7 @@ class SharedMemoryStore:
     async def schedule_retry(self, task: OrchestrationTask) -> None:
         task.schedule_retry()
         await self.update_task(task)
-        due_at = datetime.now(timezone.utc).timestamp() + task.retry_delay_seconds
+        due_at = datetime.now(UTC).timestamp() + task.retry_delay_seconds
         await self.redis.zadd(self.delayed_queue_name, {str(task.task_id): due_at})
         await self.record_event(
             OrchestrationEvent(
@@ -140,10 +144,10 @@ class SharedMemoryStore:
             )
         )
 
-    async def release_due_retries(self, limit: int = 100) -> List[OrchestrationTask]:
-        now_ts = datetime.now(timezone.utc).timestamp()
+    async def release_due_retries(self, limit: int = 100) -> list[OrchestrationTask]:
+        now_ts = datetime.now(UTC).timestamp()
         task_ids = await self.redis.zrangebyscore(self.delayed_queue_name, min="-inf", max=now_ts, start=0, num=limit)
-        released: List[OrchestrationTask] = []
+        released: list[OrchestrationTask] = []
         for task_id in task_ids:
             removed = await self.redis.zrem(self.delayed_queue_name, task_id)
             if not removed:
@@ -153,7 +157,7 @@ class SharedMemoryStore:
                 continue
             task.state = TaskState.QUEUED
             task.assigned_worker = None
-            task.updated_at = datetime.now(timezone.utc)
+            task.updated_at = datetime.now(UTC)
             await self.store_task(task)
             await self.redis.xadd(
                 self.task_stream_name,
@@ -167,7 +171,7 @@ class SharedMemoryStore:
         namespace: str,
         key: str,
         value: Any,
-        ttl_seconds: Optional[int] = None,
+        ttl_seconds: int | None = None,
     ) -> None:
         record = SharedMemoryRecord(namespace=namespace, key=key, value=value, ttl_seconds=ttl_seconds)
         redis_key = self._shared_key(namespace, key)
@@ -177,7 +181,7 @@ class SharedMemoryStore:
         else:
             await self.redis.set(redis_key, payload)
 
-    async def get_shared_value(self, namespace: str, key: str) -> Optional[Any]:
+    async def get_shared_value(self, namespace: str, key: str) -> Any | None:
         payload = await self.redis.get(self._shared_key(namespace, key))
         if not payload:
             return None
@@ -187,7 +191,7 @@ class SharedMemoryStore:
     async def delete_shared_value(self, namespace: str, key: str) -> None:
         await self.redis.delete(self._shared_key(namespace, key))
 
-    async def list_shared_keys(self, namespace: str) -> List[str]:
+    async def list_shared_keys(self, namespace: str) -> list[str]:
         pattern = f"{self.shared_memory_prefix}{namespace}:*"
         keys = await self.redis.keys(pattern)
         return [key.split(":", 3)[-1] for key in keys]
@@ -197,22 +201,22 @@ class SharedMemoryStore:
         await self.redis.setex(redis_key, heartbeat.capacity * 10, heartbeat.model_dump_json())
         await self.redis.hset("shared-memory:worker-heartbeats", heartbeat.worker_id, heartbeat.model_dump_json())
 
-    async def list_worker_heartbeats(self) -> List[WorkerHeartbeat]:
+    async def list_worker_heartbeats(self) -> list[WorkerHeartbeat]:
         values = await self.redis.hvals("shared-memory:worker-heartbeats")
         return [WorkerHeartbeat.model_validate_json(value) for value in values]
 
-    async def list_tasks(self) -> List[OrchestrationTask]:
-        tasks: List[OrchestrationTask] = []
+    async def list_tasks(self) -> list[OrchestrationTask]:
+        tasks: list[OrchestrationTask] = []
         async for key in self.redis.scan_iter(match=f"{self.task_record_prefix}*"):
             payload = await self.redis.get(key)
             if payload:
                 tasks.append(OrchestrationTask.model_validate_json(payload))
         return tasks
 
-    async def stale_worker_ids(self, heartbeat_timeout_seconds: int) -> List[str]:
+    async def stale_worker_ids(self, heartbeat_timeout_seconds: int) -> list[str]:
         heartbeats = await self.list_worker_heartbeats()
-        cutoff = datetime.now(timezone.utc).timestamp() - heartbeat_timeout_seconds
-        stale_workers: List[str] = []
+        cutoff = datetime.now(UTC).timestamp() - heartbeat_timeout_seconds
+        stale_workers: list[str] = []
         for heartbeat in heartbeats:
             if heartbeat.last_seen.timestamp() < cutoff:
                 stale_workers.append(heartbeat.worker_id)
@@ -224,8 +228,8 @@ class SharedMemoryStore:
     def _shared_key(self, namespace: str, key: str) -> str:
         return f"{self.shared_memory_prefix}{namespace}:{key}"
 
-    def _normalize_stream_entries(self, entries: Iterable[Any]) -> List[Tuple[str, Dict[str, str]]]:
-        normalized: List[Tuple[str, Dict[str, str]]] = []
+    def _normalize_stream_entries(self, entries: Iterable[Any]) -> list[tuple[str, dict[str, str]]]:
+        normalized: list[tuple[str, dict[str, str]]] = []
         for _, stream_entries in entries:
             for message_id, payload in stream_entries:
                 # XAUTOCLAIM returns None payloads for deleted entries.

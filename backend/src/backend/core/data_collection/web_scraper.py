@@ -1,24 +1,31 @@
-import aiohttp
-from bs4 import BeautifulSoup
-from typing import List, Dict, Any, Optional
+"""Legacy web scraper: search engines and APIs for seed URLs, then page fetches in worker processes."""
+
+import asyncio
 import hashlib
 from concurrent.futures import ProcessPoolExecutor
-from pydantic import BaseModel, Field
-from urllib.parse import urljoin, urlparse, quote
-import asyncio
-from datetime import datetime, timedelta
-import random
-from .base import BaseCrawler, Document, BaseScraper
+from datetime import datetime
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import quote, urlparse
+
+import aiohttp
+from bs4 import BeautifulSoup
+
+from .base import BaseScraper, Document
+
+# validate(): a page needs at least this many characters of content.
+MIN_CONTENT_CHARS = 100
+
 
 class RateLimiter:
     """Simple rate limiter to avoid being blocked"""
     
-    def __init__(self, requests_per_second: float = 5):
+    def __init__(self, requests_per_second: float = 5) -> None:
         self.requests_per_second = requests_per_second
-        self.last_request_time = None
+        self.last_request_time: datetime | None = None
         self.min_interval = 1.0 / requests_per_second
     
-    async def wait_if_needed(self):
+    async def wait_if_needed(self) -> None:
         """Wait if needed to respect rate limit"""
         if self.last_request_time:
             elapsed = (datetime.now() - self.last_request_time).total_seconds()
@@ -32,7 +39,7 @@ class RateLimiter:
 class WebScraper(BaseScraper):
     """Web scraper implementation"""
     
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]) -> None:
         super().__init__(config)
         self.user_agent = config.get('user_agent', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36')
         self.timeout = config.get('timeout', 10)
@@ -92,12 +99,12 @@ class WebScraper(BaseScraper):
        
 
     @staticmethod
-    def run_worker_sync(urls: List[str], topic: str, config_args: Dict):
+    def run_worker_sync(urls: list[str], topic: str, config_args: dict[str, Any]) -> list[Document]:
         """The entry point for the new process"""
         return asyncio.run(WebScraper.scrape_urls(urls, topic, config_args))
 
     @staticmethod
-    async def scrape_urls(urls: List[str], topic: str, config_args: Dict) -> List[Document]:
+    async def scrape_urls(urls: list[str], topic: str, config_args: dict[str, Any]) -> list[Document]:
         """The async loop inside the child process"""
         documents = []
         # Extract config passed from main process
@@ -108,7 +115,7 @@ class WebScraper(BaseScraper):
             for url in urls:
                 try:
                     # Pass the required headers/timeout to the static scrape_url
-                    doc = await WebScraper.scrape_url(session, url, topic, timeout, headers)  # type: ignore
+                    doc = await WebScraper.scrape_url(session, url, topic, timeout, headers)
                     print(f"Scraped {url} - Content length: {len(doc.content) if doc else 'N/A'}")
                     if doc and await WebScraper.validate(doc):
                         print(f"Validated document from {url} - Length: {len(doc.content)}")
@@ -119,9 +126,15 @@ class WebScraper(BaseScraper):
         return documents
 
     @staticmethod
-    async def scrape_url(session, url, topic, timeout, headers) -> Document | None:
+    async def scrape_url(
+        session: aiohttp.ClientSession,
+        url: str,
+        topic: str,
+        timeout: aiohttp.ClientTimeout,
+        headers: dict[str, str] | None,
+    ) -> Document | None:
         async with session.get(url, timeout=timeout, headers=headers) as response:
-            if response.status != 200:
+            if response.status != HTTPStatus.OK:
                 return None
                 
             html = await response.text()
@@ -156,14 +169,14 @@ class WebScraper(BaseScraper):
     async def validate(document: Document) -> bool:
         """Validate document quality"""
         # Check minimum content length
-        if len(document.content) < 100:
+        if len(document.content) < MIN_CONTENT_CHARS:
             print(f"Document from {document.metadata['url']} rejected for low content length")
             return False
         
             
         return True
       
-    async def _get_search_urls(self, topic: str,*args) -> List[str]:
+    async def _get_search_urls(self, topic: str, *args: Any) -> list[str]:
         """Get URLs from multiple search engines"""
         urls = []
 
@@ -198,7 +211,7 @@ class WebScraper(BaseScraper):
         
         return urls[:self.config.get('max_search_results', 50)]
     
-    async def _search_google(self, topic: str) -> List[str]:
+    async def _search_google(self, topic: str) -> list[str]:
         """Search using Google Custom Search API or web scraping"""
         urls = []
         
@@ -212,7 +225,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_google_api(self, topic: str, limit: int = 10) -> List[str]:
+    async def _search_google_api(self, topic: str, limit: int = 10) -> list[str]:
         """Use Google Custom Search JSON API"""
         try:
             api_key = self.api_keys['google_api_key']
@@ -222,7 +235,7 @@ class WebScraper(BaseScraper):
             
             async with aiohttp.ClientSession() as session:
                 async with session.get(url, timeout=self.timeout) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         data = await response.json()
                         urls = [item['link'] for item in data.get('items', [])]
                         return urls
@@ -231,7 +244,7 @@ class WebScraper(BaseScraper):
         
         return []
     
-    async def _search_google_scrape(self, topic: str) -> List[str]:
+    async def _search_google_scrape(self, topic: str) -> list[str]:
         """Scrape Google search results (may be blocked)"""
         urls = []
       
@@ -241,7 +254,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(search_url, headers=self.headers, timeout=self.timeout) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         html = await response.text()
                         soup = BeautifulSoup(html, 'html.parser')
                         
@@ -257,7 +270,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_bing(self, topic: str) -> List[str]:
+    async def _search_bing(self, topic: str) -> list[str]:
         """Search using Bing"""
         urls = []
         headers = {'User-Agent': self.user_agent}
@@ -267,7 +280,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(search_url, headers=headers, timeout=self.timeout) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         html = await response.text()
                         soup = BeautifulSoup(html, 'html.parser')
                         
@@ -287,7 +300,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_duckduckgo(self, topic: str) -> List[str]:
+    async def _search_duckduckgo(self, topic: str) -> list[str]:
         """Search using DuckDuckGo (privacy-focused)"""
         urls = []
         headers = {'User-Agent': self.user_agent}
@@ -297,7 +310,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(search_url, headers=headers, timeout=self.timeout) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         html = await response.text()
                         soup = BeautifulSoup(html, 'html.parser')
                         
@@ -313,7 +326,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_wikipedia(self, topic: str, *args, **kwargs) -> List[str]:
+    async def _search_wikipedia(self, topic: str, *args: Any, **kwargs: Any) -> list[str]:
         """Search Wikipedia articles"""
         print(f"Searching Wikipedia for topic: {topic}")
         urls = []
@@ -329,7 +342,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(base_url, params=params, timeout=self.timeout, headers=self.headers) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         data = await response.json()
                         for result in data.get('query', {}).get('search', []):
                             title = result['title'].replace(' ', '_')
@@ -340,7 +353,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_academic(self, topic: str, *args, **kwargs) -> List[str]:
+    async def _search_academic(self, topic: str, *args: Any, **kwargs: Any) -> list[str]:
         """Search academic sources (ArXiv, PubMed, etc.)"""
         urls = []
         
@@ -354,7 +367,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_arxiv(self, topic: str, *args, **kwargs) -> List[str]:
+    async def _search_arxiv(self, topic: str, *args: Any, **kwargs: Any) -> list[str]:
         """Search ArXiv for academic papers"""
         urls = []
         base_url = "http://export.arxiv.org/api/query"
@@ -367,7 +380,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(base_url, params=params, timeout=self.timeout, headers=self.headers) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         text = await response.text()
                         soup = BeautifulSoup(text, 'xml')
                         for entry in soup.find_all('entry'):
@@ -379,7 +392,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_pubmed(self, topic: str, *args, **kwargs) -> List[str]:
+    async def _search_pubmed(self, topic: str, *args: Any, **kwargs: Any) -> list[str]:
         """Search PubMed for medical/scientific papers"""
         urls = []
         base_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
@@ -393,7 +406,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(base_url, params=params, timeout=self.timeout, headers=self.headers) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         data = await response.json()
                         ids = data.get('esearchresult', {}).get('idlist', [])
                         for pmid in ids:
@@ -404,7 +417,7 @@ class WebScraper(BaseScraper):
         
         return urls
     
-    async def _search_multiple_engines(self, topic: str, *args, **kwargs) -> List[str]:
+    async def _search_multiple_engines(self, topic: str, *args: Any, **kwargs: Any) -> list[str]:
         """Search multiple engines in parallel for comprehensive results"""
         engines = [
             self._search_google,
@@ -426,7 +439,7 @@ class WebScraper(BaseScraper):
         urls = list(dict.fromkeys(urls))
         return urls
     
-    async def _get_fallback_urls(self, topic: str) -> List[str]:
+    async def _get_fallback_urls(self, topic: str) -> list[str]:
         """Get fallback URLs when search engines fail"""
         fallback_urls = [
             f"https://en.wikipedia.org/wiki/{topic.replace(' ', '_')}",
@@ -436,7 +449,7 @@ class WebScraper(BaseScraper):
         ]
         return fallback_urls
     
-    async def _filter_urls(self, urls: List[str], topic: str) -> List[str]:
+    async def _filter_urls(self, urls: list[str], topic: str) -> list[str]:
         """Filter and validate URLs"""
         filtered_urls = []
         
@@ -477,7 +490,7 @@ class WebScraper(BaseScraper):
         
         return filtered_urls
     
-    async def _get_related_searches(self, topic: str) -> List[str]:
+    async def _get_related_searches(self, topic: str) -> list[str]:
         """Get related search terms for broader coverage"""
         related_terms = [topic]
         
@@ -487,7 +500,7 @@ class WebScraper(BaseScraper):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(wiki_url, timeout=self.timeout) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         data = await response.json()
                         if len(data) > 1:
                             related_terms.extend(data[1][1:5])  # Get related search suggestions
@@ -511,7 +524,7 @@ def main():
     print("Starting parallel scrape...")
     res = asyncio.run(scraper.scrape("Artificial Intelligence", num_workers=2))
     
-    print(f"\n--- Results ---")
+    print("\n--- Results ---")
     for d in res[:3]:
         print(f"Source: {d.metadata['url']} | Length: {len(d.content)}")
 

@@ -28,8 +28,9 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from urllib import robotparser
 from urllib.parse import quote, urljoin, urlparse
 
@@ -45,6 +46,15 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "LLMFineTuningPlatform-DataCollector/1.0 (dataset research; contact: site owner)"
 BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+# Topic words this short (or shorter) are ignored as keywords.
+_MAX_IGNORED_WORD_LEN = 2
+# extract_main_text: a text block shorter than this is navigation noise; a page whose kept blocks add up to less
+# than MIN_MAIN_TEXT_CHARS falls back to all of its text.
+_MIN_BLOCK_CHARS = 30
+_MIN_MAIN_TEXT_CHARS = 300
+# Open Library: a work whose description is shorter than this is rejected.
+_MIN_DESCRIPTION_CHARS = 150
 
 EXCLUDED_DOMAINS = (
     "facebook.com",
@@ -128,7 +138,7 @@ class ScraperStopped(BaseException):
 
 
 class HttpError(RuntimeError):
-    def __init__(self, url: str, status: int):
+    def __init__(self, url: str, status: int) -> None:
         super().__init__(f"HTTP {status} for {url}")
         self.status = status
 
@@ -201,7 +211,7 @@ class PoliteHttpClient:
         retries: int = 2,
         gate: Callable[[], Awaitable[None]] | None = None,
         allow_private: bool | None = None,
-    ):
+    ) -> None:
         # `gate` runs before every request: it waits while the scraper is
         # paused and raises ScraperStopped once it is stopped.
         self._gate = gate
@@ -235,7 +245,7 @@ class PoliteHttpClient:
         )
         return self
 
-    async def __aexit__(self, *exc) -> None:
+    async def __aexit__(self, *exc: object) -> None:
         if self._session is not None:
             await self._session.close()
 
@@ -258,7 +268,7 @@ class PoliteHttpClient:
         async with self._semaphore:
             await self._wait_for_slot()
             async with self._session.get(url, timeout=aiohttp.ClientTimeout(total=timeout, sock_read=60)) as resp:
-                if resp.status != 200:
+                if resp.status != HTTPStatus.OK:
                     raise HttpError(url, resp.status)
                 total = resp.content_length
                 done = 0
@@ -299,7 +309,7 @@ class PoliteHttpClient:
                             last_exc = HttpError(url, resp.status)
                             await asyncio.sleep(min(delay, 30))
                             continue
-                        if resp.status != 200:
+                        if resp.status != HTTPStatus.OK:
                             raise HttpError(url, resp.status)
                         if as_json:
                             return await resp.json(content_type=None), str(resp.url)
@@ -328,7 +338,7 @@ class PoliteHttpClient:
 class CollectionContext:
     """State shared by all scrapers of one job: limits, dedup, documents."""
 
-    def __init__(self, topic: str, limit: int, tracker: CollectionTracker, settings: dict[str, Any]):
+    def __init__(self, topic: str, limit: int, tracker: CollectionTracker, settings: dict[str, Any]) -> None:
         self.topic = topic
         self.limit = limit
         self.tracker = tracker
@@ -386,7 +396,7 @@ class SourceScraper(ABC):
     kind: str = ""
     min_chars: int = 300
 
-    def __init__(self, ctx: CollectionContext, quota: int):
+    def __init__(self, ctx: CollectionContext, quota: int) -> None:
         self.ctx = ctx
         self.quota = quota
         self.collected = 0
@@ -491,7 +501,7 @@ class SourceScraper(ABC):
             source=self.id,
             timestamp=datetime.now(UTC),
         )
-        accepted, reason = await self.ctx.accept(doc)
+        accepted, _reason = await self.ctx.accept(doc)
         if not accepted:
             await self.report(inc_rejected=1)
             return False
@@ -551,11 +561,11 @@ class SourceScraper(ABC):
         `max_concurrency` items are in flight and a scraper whose share is
         full waits for spare quota instead of over-fetching.
         """
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue[Any] = asyncio.Queue()
         for item in items:
             queue.put_nowait(item)
 
-        async def run_worker():
+        async def run_worker() -> None:
             while not queue.empty():
                 if not await self.has_capacity():
                     return
@@ -608,7 +618,7 @@ class WikipediaScraper(SourceScraper):
         titles = [hit["title"] for hit in data.get("query", {}).get("search", [])]
         await self.report(f"Found {len(titles)} matching articles", found=len(titles), state=FETCHING)
 
-        async def fetch(title: str):
+        async def fetch(title: str) -> None:
             url = f"https://en.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
             await self.report(activity=f"Reading article: {title}", current_url=url)
             page, _ = await self.http.request(
@@ -639,7 +649,7 @@ class ArxivScraper(SourceScraper):
     id, name, kind = "arxiv", "arXiv", "academic"
     min_chars = 200
     API = "https://export.arxiv.org/api/query"
-    NS = {"a": "http://www.w3.org/2005/Atom"}
+    NS: ClassVar[dict[str, str]] = {"a": "http://www.w3.org/2005/Atom"}
 
     async def collect(self) -> None:
         import xml.etree.ElementTree as ET
@@ -657,7 +667,7 @@ class ArxivScraper(SourceScraper):
         entries = ET.fromstring(text).findall("a:entry", self.NS)
         await self.report(f"Found {len(entries)} papers", found=len(entries), state=FETCHING)
 
-        def field(entry, name: str) -> str:
+        def field(entry: ET.Element, name: str) -> str:
             node = entry.find(f"a:{name}", self.NS)
             return " ".join((node.text or "").split()) if node is not None else ""
 
@@ -693,7 +703,7 @@ def topic_stems(topic: str) -> list[str]:
     """
     stems = []
     for word in re.findall(r"[a-z0-9]+", topic.lower()):
-        if len(word) <= 2:
+        if len(word) <= _MAX_IGNORED_WORD_LEN:
             continue
         for suffix, repl in (("ies", "y"), ("oes", "o"), ("es", ""), ("s", "")):
             if len(word) > 4 and word.endswith(suffix) and not word.endswith("ss"):
@@ -722,8 +732,8 @@ def extract_main_text(html: str) -> tuple[str, str, BeautifulSoup]:
     blocks = [
         el.get_text(" ", strip=True) for el in root.find_all(["p", "li", "h1", "h2", "h3", "h4", "blockquote", "pre"])
     ]
-    text = "\n".join(b for b in blocks if len(b) > 30)
-    if len(text) < 300:
+    text = "\n".join(b for b in blocks if len(b) > _MIN_BLOCK_CHARS)
+    if len(text) < _MIN_MAIN_TEXT_CHARS:
         text = root.get_text("\n", strip=True)
     return text, title, soup
 
@@ -734,7 +744,7 @@ class WebScraper(SourceScraper):
     id, name, kind = "web", "Web crawler", "web"
     min_chars = 800
 
-    def __init__(self, ctx: CollectionContext, quota: int):
+    def __init__(self, ctx: CollectionContext, quota: int) -> None:
         super().__init__(ctx, quota)
         self.max_depth = int(ctx.settings.get("max_depth", 1))
         self._robots: dict[str, robotparser.RobotFileParser | None] = {}
@@ -752,8 +762,8 @@ class WebScraper(SourceScraper):
                 self._robots[base] = parser
             except Exception:
                 self._robots[base] = None  # no readable robots.txt: allowed
-        parser = self._robots[base]
-        return parser is None or parser.can_fetch(USER_AGENT, url)
+        robots = self._robots[base]
+        return robots is None or robots.can_fetch(USER_AGENT, url)
 
     async def _search(self) -> list[str]:
         """
@@ -810,7 +820,7 @@ class WebScraper(SourceScraper):
         host = urlparse(page_url).netloc
         found: list[str] = []
         for a in soup.find_all("a", href=True):
-            url = urljoin(page_url, a["href"]).split("#")[0]
+            url = urljoin(page_url, str(a["href"])).split("#")[0]
             if urlparse(url).netloc != host or not _allowed_url(url) or url in self._visited:
                 continue
             label = (a.get_text(" ", strip=True) + " " + url).lower()
@@ -830,7 +840,7 @@ class WebScraper(SourceScraper):
                 await self.report(f"Crawling {len(frontier)} linked pages (depth {depth})", inc_found=len(frontier))
             next_frontier: list[str] = []
 
-            async def fetch(url: str, depth=depth, next_frontier=next_frontier):
+            async def fetch(url: str, depth: int = depth, next_frontier: list[str] = next_frontier) -> None:
                 if url in self._visited:
                     return
                 self._visited.add(url)
@@ -914,7 +924,7 @@ class GutenbergScraper(SourceScraper):
         cache = Path(settings.DATA_STORAGE_PATH) / "cache" / "pg_catalog.csv"
         if not cache.exists() or time.time() - cache.stat().st_mtime > self.CATALOG_MAX_AGE:
 
-            async def progress(done: int, total: int | None):
+            async def progress(done: int, total: int | None) -> None:
                 size = f" of {total / 1e6:.1f} MB" if total else ""
                 await self.report(activity=f"Downloading Gutenberg catalog: {done / 1e6:.1f} MB{size}")
 
@@ -930,7 +940,7 @@ class GutenbergScraper(SourceScraper):
 
     @staticmethod
     def _scan_catalog(path: Path, topic: str) -> list[dict[str, Any]]:
-        keywords = [w for w in re.findall(r"[a-z0-9]+", topic.lower()) if len(w) > 2]
+        keywords = [w for w in re.findall(r"[a-z0-9]+", topic.lower()) if len(w) > _MAX_IGNORED_WORD_LEN]
         results = []
         with path.open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
@@ -954,7 +964,7 @@ class GutenbergScraper(SourceScraper):
             books = await self._search_catalog()
         await self.report(f"Found {len(books)} books", found=len(books), state=FETCHING)
 
-        async def fetch(book: dict[str, Any]):
+        async def fetch(book: dict[str, Any]) -> None:
             await self.report(activity=f"Downloading book: {book['title'][:80]}")
             text = None
             for url in _gutenberg_mirror_urls(book["id"]):
@@ -963,7 +973,7 @@ class GutenbergScraper(SourceScraper):
                     text, _ = await self.http.request(url, timeout=120)
                     break
                 except HttpError as exc:
-                    if exc.status != 404:
+                    if exc.status != HTTPStatus.NOT_FOUND:
                         raise
             await self.report(inc_attempted=1)
             if text is None:
@@ -1006,7 +1016,7 @@ class OpenLibraryScraper(SourceScraper):
         works = data.get("docs", [])
         await self.report(f"Found {len(works)} books", found=len(works), state=FETCHING)
 
-        async def fetch(work: dict[str, Any]):
+        async def fetch(work: dict[str, Any]) -> None:
             title = work.get("title", "")
             url = f"https://openlibrary.org{work['key']}"
             await self.report(activity=f"Reading book record: {title[:80]}", current_url=url)
@@ -1018,7 +1028,7 @@ class OpenLibraryScraper(SourceScraper):
             authors = work.get("author_name", [])
             subjects = (details.get("subjects") or work.get("subject") or [])[:15]
             content = f"Title: {title}\nAuthors: {', '.join(authors)}\nSubjects: {', '.join(subjects)}\n\n{description}"
-            if len(description) < 150:
+            if len(description) < _MIN_DESCRIPTION_CHARS:
                 await self.report(inc_rejected=1)
                 return
             await self.add_document(

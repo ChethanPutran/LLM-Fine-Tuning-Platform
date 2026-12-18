@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from .models import OrchestrationEvent, OrchestrationTask, TaskState, WorkerHeartbeat
@@ -19,15 +19,15 @@ class DistributedOrchestrationCoordinator:
 
     def __init__(
         self,
-        store: Optional[SharedMemoryStore] = None,
+        store: SharedMemoryStore | None = None,
         heartbeat_timeout_seconds: int = 30,
         retry_scan_interval_seconds: int = 5,
-    ):
+    ) -> None:
         self.store = store or SharedMemoryStore()
         self.heartbeat_timeout_seconds = heartbeat_timeout_seconds
         self.retry_scan_interval_seconds = retry_scan_interval_seconds
         self._running = False
-        self._monitor_task: Optional[asyncio.Task] = None
+        self._monitor_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         await self.store.ping()
@@ -59,41 +59,41 @@ class DistributedOrchestrationCoordinator:
         namespace: str,
         key: str,
         value: Any,
-        ttl_seconds: Optional[int] = None,
+        ttl_seconds: int | None = None,
     ) -> None:
         await self.store.set_shared_value(namespace, key, value, ttl_seconds=ttl_seconds)
 
-    async def get_shared_memory(self, namespace: str, key: str) -> Optional[Any]:
+    async def get_shared_memory(self, namespace: str, key: str) -> Any | None:
         return await self.store.get_shared_value(namespace, key)
 
-    async def snapshot(self) -> Dict[str, Any]:
+    async def snapshot(self) -> dict[str, Any]:
         tasks = await self.store.list_tasks()
         workers = await self.store.list_worker_heartbeats()
         stale_workers = await self.store.stale_worker_ids(self.heartbeat_timeout_seconds)
-        state_counts: Dict[str, int] = {}
+        state_counts: dict[str, int] = {}
         for task in tasks:
             state_counts[task.state.value] = state_counts.get(task.state.value, 0) + 1
 
         return {
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": datetime.now(UTC).isoformat(),
             "task_counts": state_counts,
             "task_total": len(tasks),
             "worker_total": len(workers),
             "stale_workers": stale_workers,
         }
 
-    async def list_tasks(self) -> List[OrchestrationTask]:
+    async def list_tasks(self) -> list[OrchestrationTask]:
         return await self.store.list_tasks()
 
-    async def get_task(self, task_id: UUID) -> Optional[OrchestrationTask]:
+    async def get_task(self, task_id: UUID) -> OrchestrationTask | None:
         return await self.store.load_task(task_id)
 
-    async def cancel_task(self, task_id: UUID) -> Optional[OrchestrationTask]:
+    async def cancel_task(self, task_id: UUID) -> OrchestrationTask | None:
         task = await self.store.load_task(task_id)
         if not task:
             return None
         task.state = TaskState.CANCELLED
-        task.completed_at = datetime.now(timezone.utc)
+        task.completed_at = datetime.now(UTC)
         await self.store.update_task(task)
         await self.store.record_event(
             OrchestrationEvent(event_type="task_cancelled", task_id=task.task_id, data={"task_id": str(task.task_id)})

@@ -25,7 +25,7 @@ import asyncio
 import inspect
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -166,7 +166,7 @@ class SharedMemoryNodeDispatcher:
         lease_seconds: int | None = None,
         run_coordinator: bool = True,
         forward_progress: bool = True,
-    ):
+    ) -> None:
         self.redis_url = redis_url or settings.REDIS_URL
         self.poll_interval_seconds = poll_interval_seconds
         configured_timeout = settings.SHARED_MEMORY_NODE_TIMEOUT_SECONDS
@@ -177,7 +177,7 @@ class SharedMemoryNodeDispatcher:
 
         self.store: SharedMemoryStore | None = None
         self.coordinator: DistributedOrchestrationCoordinator | None = None
-        self._progress_task: asyncio.Task | None = None
+        self._progress_task: asyncio.Task[None] | None = None
         self._jobs: dict[str, Any] = {}  # job id -> the API's job, while its node runs remotely
 
     async def start(self) -> None:
@@ -342,7 +342,7 @@ class RedisProgressPublisher:
     works from any thread or event loop.
     """
 
-    def __init__(self, redis_url: str | None = None):
+    def __init__(self, redis_url: str | None = None) -> None:
         from redis import Redis
 
         self.redis = Redis.from_url(redis_url or settings.REDIS_URL, decode_responses=True)
@@ -382,11 +382,11 @@ def _run_handler_in_own_loop(execute: Callable[[Any], Any], job: Any) -> Any:
     return output
 
 
-async def _await(awaitable):
+async def _await(awaitable: Awaitable[Any]) -> Any:
     return await awaitable
 
 
-def make_node_task_handler(handlers: dict[str, Any]):
+def make_node_task_handler(handlers: dict[str, Any]) -> Callable[[OrchestrationTask], Awaitable[dict[str, Any]]]:
     """Worker task handler that runs a pipeline node with its stage handler."""
 
     async def run_node(task: OrchestrationTask) -> dict[str, Any]:

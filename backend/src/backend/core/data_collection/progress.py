@@ -100,7 +100,7 @@ class CollectionTracker:
         on_snapshot: SnapshotCallback | None = None,
         min_interval_seconds: float = 0.5,
         max_events: int = 50,
-    ):
+    ) -> None:
         self.topic = topic
         self.limit = limit
         self.on_snapshot = on_snapshot
@@ -113,7 +113,7 @@ class CollectionTracker:
         self._start_monotonic = time.monotonic()
         self._last_emit = 0.0
         self._dirty = False
-        self._pending_flush: asyncio.Task | None = None
+        self._pending_flush: asyncio.Task[None] | None = None
         self.control: str | None = None  # "paused" / "stopped" for the whole step
 
     # ------------------------------------------------------------------

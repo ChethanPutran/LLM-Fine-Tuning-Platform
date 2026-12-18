@@ -1,15 +1,17 @@
-from typing import Dict, Any
+"""Factory that maps a scraper type name to its scraper class."""
 
-from pydantic import BaseModel, ConfigDict
-from .config import BaseConfig
-from .base import BaseCrawler,BaseScraper
-from .web_scraper import WebScraper
+from typing import ClassVar
+
+from .base import BaseScraper
 from .book_scraper import BookScraper
+from .config import BaseConfig
+from .web_scraper import WebScraper
+
 
 class ScraperFactory:
     """Factory pattern for creating scrapers"""
     
-    _scrapers = {
+    _scrapers: ClassVar = {
         'web': WebScraper,
         'book': BookScraper,
         'upload': BaseScraper  # Placeholder for file upload scraper
@@ -24,6 +26,6 @@ class ScraperFactory:
         return scraper_class(config)
     
     @classmethod
-    def register_scraper(cls, name: str, scraper_class):
+    def register_scraper(cls, name: str, scraper_class: type[BaseScraper]) -> None:
         """Register new scraper type"""
         cls._scrapers[name] = scraper_class

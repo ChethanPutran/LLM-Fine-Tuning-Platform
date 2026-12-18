@@ -1,13 +1,16 @@
+"""Execution worker: takes jobs off the queue, reserves resources and runs the registered handler."""
+
 import asyncio
 import logging
-from typing import Dict, Any, Optional, Callable, TYPE_CHECKING
-from uuid import UUID
-from datetime import datetime, timezone
 import traceback
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
+from ...common.enums import JobStatus
+from ...common.job_models import BaseJob
 from .job_queue import JobQueue
 from .resource_manager import ResourceManager
-from ...common.job_models import BaseJob, JobStatus
 
 if TYPE_CHECKING:
     from ..pipeline_engine.executor import PipelineExecutor
@@ -19,28 +22,28 @@ class Worker:
     Worker that processes jobs from the queue
     Implements Command pattern for job execution
     """
-    def __init__(self, worker_id: str, executor: 'PipelineExecutor', job_queue: JobQueue, resource_manager: ResourceManager):
+    def __init__(self, worker_id: str, executor: 'PipelineExecutor', job_queue: JobQueue, resource_manager: ResourceManager) -> None:
         self.worker_id = worker_id
         self.executor = executor
         self.job_queue = job_queue
         self.resource_manager = resource_manager
         self._running = False
-        self._current_job: Optional[BaseJob] = None
-        self._current_job_future: Optional[asyncio.Future] = None
-        self._task: Optional[asyncio.Task] = None
-        self._handlers: Dict[str, Callable] = {}
+        self._current_job: BaseJob | None = None
+        self._current_job_future: asyncio.Future[bool] | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._handlers: dict[str, Callable[..., Any]] = {}
         self._metrics = {
             "jobs_processed": 0,
             "jobs_failed": 0,
             "total_processing_time": 0.0
         }
     
-    def register_handler(self, job_type: str, handler: Callable):
+    def register_handler(self, job_type: str, handler: Callable[..., Any]) -> None:
         """Register handler for specific job type"""
         self._handlers[job_type] = handler
         logger.debug(f"Registered handler for job type: {job_type}")
     
-    async def start(self):
+    async def start(self) -> None:
         """Start the worker"""
         if self._running:
             logger.warning(f"Worker {self.worker_id} already running")
@@ -50,7 +53,7 @@ class Worker:
         self._task = asyncio.create_task(self._work_loop())
         logger.info(f"Worker {self.worker_id} started")
     
-    async def stop(self, graceful: bool = True):
+    async def stop(self, graceful: bool = True) -> None:
         """
         Stop the worker
         
@@ -64,7 +67,7 @@ class Worker:
             if self._current_job_future:
                 try:
                     await asyncio.wait_for(self._current_job_future, timeout=30)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     logger.warning(f"Job {self._current_job.job_id} did not complete in time")
                     await self._cancel_current_job()
         elif self._current_job:
@@ -79,7 +82,7 @@ class Worker:
         
         logger.info(f"Worker {self.worker_id} stopped")
     
-    async def _work_loop(self):
+    async def _work_loop(self) -> None:
         """Main worker loop"""
         while self._running:
             try:
@@ -120,14 +123,14 @@ class Worker:
                 
                 # Execute job
                 try:
-                    start_time = datetime.now(timezone.utc)
+                    start_time = datetime.now(UTC)
                     await self._execute_job(job)
                     self._metrics["jobs_processed"] += 1
-                    self._metrics["total_processing_time"] += (datetime.now(timezone.utc) - start_time).total_seconds()
+                    self._metrics["total_processing_time"] += (datetime.now(UTC) - start_time).total_seconds()
                     
                     # Update job status
                     job.status = JobStatus.COMPLETED
-                    job.completed_at = datetime.now(timezone.utc)
+                    job.completed_at = datetime.now(UTC)
                     await self.job_queue.update_job_status(job.job_id, JobStatus.COMPLETED)
                     
                     self._current_job_future.set_result(True)
@@ -158,9 +161,9 @@ class Worker:
                 logger.error(f"Worker error: {e}\n{traceback.format_exc()}")
                 await asyncio.sleep(1)
     
-    async def _execute_job(self, job: BaseJob):
+    async def _execute_job(self, job: BaseJob) -> Any:
         """Execute a job with timeout and progress tracking"""
-        job.started_at = datetime.now(timezone.utc)
+        job.started_at = datetime.now(UTC)
         
         # Find handler for job type
         handler = self._handlers.get(job.job_type.value)
@@ -190,11 +193,11 @@ class Worker:
             
             return result
             
-        except asyncio.TimeoutError:
+        except TimeoutError as error:
             logger.error(f"Job {job.job_id} timed out after {timeout} seconds")
-            raise TimeoutError(f"Job execution timed out after {timeout}s")
+            raise TimeoutError(f"Job execution timed out after {timeout}s") from error
     
-    async def _handle_job_failure(self, job: BaseJob, error: Exception):
+    async def _handle_job_failure(self, job: BaseJob, error: Exception) -> None:
         """Handle job failure with retry logic"""
         # Get retry configuration from job metadata
         max_retries = job.metadata.get("max_retries", 3)
@@ -234,20 +237,20 @@ class Worker:
         else:
             job.status = JobStatus.FAILED
             job.error = str(error)
-            job.completed_at = datetime.now(timezone.utc)
+            job.completed_at = datetime.now(UTC)
             logger.error(f"Job {job.job_id} failed permanently after {max_retries} attempts: {error}")
             
             # Log traceback for debugging
             logger.debug(f"Job {job.job_id} failure traceback:\n{traceback.format_exc()}")
     
-    async def _cancel_current_job(self):
+    async def _cancel_current_job(self) -> None:
         """Cancel currently running job"""
         if self._current_job:
             logger.info(f"Cancelling job {self._current_job.job_id}")
             
             # Update job status
             self._current_job.status = JobStatus.CANCELLED
-            self._current_job.completed_at = datetime.now(timezone.utc)
+            self._current_job.completed_at = datetime.now(UTC)
             await self.job_queue.update_job_status(self._current_job.job_id, JobStatus.CANCELLED)
             
             # Emit cancellation event
@@ -262,7 +265,7 @@ class Worker:
                 }
             )
     
-    def get_metrics(self) -> Dict[str, Any]:
+    def get_metrics(self) -> dict[str, Any]:
         """Get worker metrics"""
         return {
             "worker_id": self.worker_id,
