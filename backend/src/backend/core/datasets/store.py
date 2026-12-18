@@ -46,12 +46,35 @@ def safe_filename(name: str) -> str:
     return base[:120]
 
 
-KIND_LABELS = {"table": "Table", "text": "Text", "image_folder": "Image folder", "folder": "Folder", "file": "File"}
+KIND_LABELS = {
+    "table": "Table",
+    "time_series": "Time series",
+    "text": "Text",
+    "image_folder": "Image folder",
+    "folder": "Folder",
+    "file": "File",
+}
+# The kind in a word, for lists that put it beside the version ("Images · v3").
+KIND_SHORT_LABELS = {**KIND_LABELS, "image_folder": "Images"}
+# A CSV whose first column has one of these names is a time series (sensor readings, metrics over time).
+TIME_COLUMNS = {"timestamp", "time", "datetime", "ts", "date"}
+
+
+def _first_column(path: Path) -> str:
+    """The first header name of a CSV file, lower-cased ('' when unreadable)."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            header = f.readline()
+    except OSError:
+        return ""
+    return header.split(",", 1)[0].strip().strip('"').lower()
 
 
 def _kind(path: Path) -> str:
     if path.is_file():
         suffix = path.suffix.lower()
+        if suffix == ".csv" and _first_column(path) in TIME_COLUMNS:
+            return "time_series"
         return "table" if suffix in TABLE_SUFFIXES else "text" if suffix in TEXT_SUFFIXES else "file"
     subdirs = [d for d in path.iterdir() if d.is_dir()]
     if subdirs and all(any(f.suffix.lower() in IMAGE_SUFFIXES for f in d.rglob("*")) for d in subdirs):
@@ -198,6 +221,12 @@ class DatasetStore:
             meta["project_id"] = project_of(meta)
             if project_id is None or meta["project_id"] == project_id:
                 out.append(meta)
+        # Uploading a file with a name the project already has makes the next version of that dataset.
+        count: dict[tuple[str, str], int] = {}
+        for meta in sorted(out, key=lambda m: m.get("created_at", 0)):
+            key = (meta["project_id"], str(meta.get("name", "")))
+            count[key] = count.get(key, 0) + 1
+            meta["version"] = f"v{count[key]}"
         return sorted(out, key=lambda m: m.get("created_at", 0), reverse=True)
 
     def delete(self, dataset_id: str) -> None:

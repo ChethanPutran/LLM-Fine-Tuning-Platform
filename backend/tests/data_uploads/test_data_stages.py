@@ -61,6 +61,26 @@ def test_zip_of_an_image_folder_is_unpacked(client: TestClient) -> None:
     assert not (Path(meta["path"]).parent / "pets.zip").exists()
 
 
+def test_list_gives_versions_titles_and_short_kinds(client: TestClient) -> None:
+    """Re-uploading a file name makes the next version; a CSV led by a time column is a time series."""
+
+    def up(name: str, data: bytes) -> None:
+        assert client.post("/api/v1/datasets/upload", files={"file": (name, data)}).status_code == 201
+
+    up("patient-metadata.csv", b"id,age\n1,52\n")
+    up("iop-sensor.csv", b"timestamp,iop\n2026-12-01T10:00:00,17\n")
+    up("patient-metadata.csv", b"id,age\n1,52\n2,61\n")
+    up("fundus.zip", _zip({"fundus/Mild/1.png": b"x"}))
+    rows = client.get("/api/v1/datasets").json()
+    assert [(r["title"], r["kind_short_label"], r["version"]) for r in rows] == [
+        ("fundus", "Images", "v1"),
+        ("patient-metadata", "Table", "v2"),
+        ("iop-sensor", "Time series", "v1"),
+        ("patient-metadata", "Table", "v1"),
+    ]
+    assert rows[2]["kind"] == "time_series" and rows[0]["kind_label"] == "Image folder"
+
+
 def test_dataset_details_list_files_and_preview_text(client: TestClient) -> None:
     table = client.post("/api/v1/datasets/upload", files={"file": ("rows.csv", b"a,b\n1,2\n3,4\n", "text/csv")}).json()
     details = client.get(f"/api/v1/datasets/{table['id']}/details").json()

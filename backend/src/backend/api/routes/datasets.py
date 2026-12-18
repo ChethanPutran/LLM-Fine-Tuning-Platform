@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.controllers.dataset_controller import DatasetController
 from backend.core.auth import current_project
-from backend.core.datasets.store import KIND_LABELS, DatasetError, DatasetTooLargeError
+from backend.core.datasets.store import KIND_LABELS, KIND_SHORT_LABELS, DatasetError, DatasetTooLargeError
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 _controller: DatasetController | None = None
@@ -26,8 +26,13 @@ class Dataset(BaseModel):
     id: str
     name: str = Field(..., description="Uploaded file name")
     path: str = Field(..., description="Server path to give a pipeline stage as its input")
-    kind: Literal["table", "text", "image_folder", "folder", "file"]
+    kind: Literal["table", "time_series", "text", "image_folder", "folder", "file"]
     kind_label: str = Field("", description="Display name of kind (filled in from kind)")
+    kind_short_label: str = Field("", description="The kind in a word, for lists ('Images'; filled in from kind)")
+    title: str = Field("", description="The name without its file extension, for lists (filled in from name)")
+    version: str | None = Field(
+        None, description="'v3': uploads of the same file name in a project are versions of one dataset, oldest v1"
+    )
     size_bytes: int
     files: int
     created_at: float
@@ -36,6 +41,8 @@ class Dataset(BaseModel):
     @model_validator(mode="after")
     def _fill_kind_label(self) -> Dataset:
         self.kind_label = KIND_LABELS[self.kind]
+        self.kind_short_label = KIND_SHORT_LABELS[self.kind]
+        self.title = self.name.rsplit(".", 1)[0] if "." in self.name.strip(".") else self.name
         return self
 
 
