@@ -30,6 +30,7 @@ GRAPH_OUT = "$out"
 SUBGRAPH_CATEGORY = "subgraph"  # category of the component made for a node that instantiates a definition
 MAX_SUBGRAPH_DEPTH = 8
 _DEF_PARAM_KINDS = {"int": "int", "float": "float", "bool": "bool"}
+_PAIR = 2  # "needs both a and b"
 
 
 @dataclass
@@ -42,6 +43,12 @@ class Diagnostic:
     param: str | None = None
     edge: int | None = None
     fixes: list[dict[str, Any]] = field(default_factory=list)
+    # For the problems list: a headline without the node prefix, why it is a problem, and for a shape mismatch the
+    # input shape the node got and the one it needs (drawn on the edge).
+    title: str | None = None
+    detail: str | None = None
+    actual: str | None = None
+    expected: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {k: v for k, v in self.__dict__.items() if v is not None and v != []}
@@ -236,11 +243,15 @@ def _check_structure(a: Analysis, definition: Definition) -> None:
         connected = a.inputs_of.get(node_id, {})
         for port in comp.inputs:
             if port.name not in connected:
+                names = [p.name for p in comp.inputs]
+                needs = names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"
                 a.add(
                     "E-STRUCT-004",
                     f"Input '{port.name}' of {node_id} ({comp.label}) is not connected",
                     node=node_id,
                     port=port.name,
+                    title=f"Missing input on {comp.label} port {port.name}",
+                    detail=f"{comp.label} needs {'both ' if len(names) == _PAIR else ''}{needs}.",
                 )
     for name in output_names - set(a.output_sources):
         a.add("E-STRUCT-003", f"Graph output '{name}' is not connected to anything", port=name)
@@ -287,9 +298,41 @@ def _dead_nodes(a: Analysis, definition: Definition) -> None:
             continue
         reaches_output.add(n)
         frontier.extend(src.node for src in a.inputs_of.get(n, {}).values())
-    for node in definition.nodes:
-        if node.id in a.components and node.id not in reaches_output:
+    dead = [n for n in definition.nodes if n.id in a.components and n.id not in reaches_output]
+    # One dead end whose output feeds nothing: a missing input of a contributing node is offered to it, and the nodes
+    # that only lead to it are not warned about separately (connecting it fixes both).
+    dangling = [n for n in dead if not any((n.id, out) in a.used_outputs for out in a.components[n.id].outputs)]
+    offered: set[str] = set()
+    if len(dangling) == 1:
+        end = dangling[0]
+        name = _display_name(end)
+        for d in a.diagnostics:
+            if d.code == "E-STRUCT-004" and d.node in reaches_output and d.port:
+                d.detail = f"{d.detail or ''} The {name} output is not connected to anything.".strip()
+                op = {"type": "connect", "src": f"{end.id}:{a.components[end.id].outputs[0]}", "dst": f"{d.node}:{d.port}"}
+                d.fixes.append({"label": f"Connect {name} output", "op": op})
+                offered = _ancestors(a, end.id)
+    for node in dead:
+        if node.id not in offered:
             a.add("W-STRUCT-101", f"{node.id} does not contribute to any graph output", node=node.id)
+
+
+def _ancestors(a: Analysis, node_id: str) -> set[str]:
+    """The node and every node upstream of it in the edited definition."""
+    seen: set[str] = set()
+    frontier = [node_id]
+    while frontier:
+        n = frontier.pop()
+        if n in seen or n == GRAPH_IN:
+            continue
+        seen.add(n)
+        frontier.extend(src.node for src in a.inputs_of.get(n, {}).values())
+    return seen
+
+
+def _display_name(node: Node) -> str:
+    """The node's display label, else its id."""
+    return node.label or node.id
 
 
 def _subgraph_component(a: Analysis, node: Node) -> Component | None:
@@ -427,7 +470,23 @@ def _infer(a: Analysis, definition: Definition, input_types: dict[str, TensorTyp
                 outputs = comp.rule(a.env, params, inputs)
             except ShapeError as exc:
                 fixes = [dict(f.to_dict(), op={**f.op, "node": node.id}) for f in exc.fixes]
-                a.add(exc.code, f"{node.id} ({comp.label}): {exc.message}", node=node.id, port=exc.port, fixes=fixes)
+                src = sources.get(exc.port) if exc.port else None
+                detail = None
+                upstream_node = next((n for n in a.order if src is not None and n.id == src.node), None)
+                if upstream_node is not None and exc.actual:
+                    upstream = _display_name(upstream_node)
+                    detail = f"{upstream} outputs {exc.actual}, so this layer cannot accept it."
+                a.add(
+                    exc.code,
+                    f"{node.id} ({comp.label}): {exc.message}",
+                    node=node.id,
+                    port=exc.port,
+                    fixes=fixes,
+                    title=exc.title,
+                    detail=detail,
+                    actual=exc.actual,
+                    expected=exc.expected,
+                )
                 continue
             for out_port, t in outputs.items():
                 a.types[(node.id, out_port)] = t

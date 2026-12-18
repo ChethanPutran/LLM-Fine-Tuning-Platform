@@ -203,6 +203,7 @@ export const setSymbolExample = (pkg, name, example) => {
 /** Apply a validator fix (`fixes[].op`, d09 §11.3). Returns the package unchanged for unknown ops. */
 export const applyFix = (pkg, op, catalog) => {
   if (op.type === 'set_param') return setParam(pkg, op.node, op.param, op.value);
+  if (op.type === 'connect') return connect(pkg, op.src, op.dst);
   if (op.type === 'set_input_dtype') {
     const def = editingDefinition(pkg);
     const source = def.edges.find((e) => e.dst === `${op.node}:x`);

@@ -32,12 +32,26 @@ class Fix:
 class ShapeError(Exception):
     """A shape or dtype rule failed. ``code`` follows the d09 §11.2 catalogue."""
 
-    def __init__(self, code: str, message: str, fixes: list[Fix] | None = None, port: str | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        fixes: list[Fix] | None = None,
+        port: str | None = None,
+        *,
+        title: str | None = None,
+        actual: str | None = None,
+        expected: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.fixes = fixes or []
         self.port = port
+        # Optional, for the problems list: a headline without the node prefix, and the input shape it got and needed.
+        self.title = title
+        self.actual = actual
+        self.expected = expected
 
 
 @dataclass(frozen=True)

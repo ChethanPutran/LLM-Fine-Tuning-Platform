@@ -254,7 +254,7 @@ def expect_dim(env: ShapeEnv, t: TensorType, axis: int, value: int, param: str, 
         actual = env.concrete(dim)
         fixes: list[Fix] = []
         if actual is not None:
-            fixes.append(Fix(f"Set {param} = {actual}", {"type": "set_param", "param": param, "value": actual}))
+            fixes.append(Fix(f"Set {param} to {actual}", {"type": "set_param", "param": param, "value": actual}))
             if axis == -1:
                 fixes.append(
                     Fix(
@@ -267,12 +267,16 @@ def expect_dim(env: ShapeEnv, t: TensorType, axis: int, value: int, param: str, 
                         },
                     )
                 )
+        expected = t.with_shape([sp.Integer(value) if i == axis % t.rank else d for i, d in enumerate(t.shape)])
         raise ShapeError(
             "E-SHAPE-002",
             f"{label} expects {param} = {value} but input {port} has {_dim_text(env, dim)} at dim {axis} "
             f"(input shape {fmt_shape(t)})",
             fixes=fixes,
             port=port,
+            title=f"{label} {param} {value} does not match its input {_dim_text(env, dim)}",
+            actual=fmt_shape(t).replace(", ", ","),
+            expected=fmt_shape(expected).replace(", ", ","),
         )
 
 
