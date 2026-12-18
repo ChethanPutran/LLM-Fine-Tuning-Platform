@@ -20,6 +20,14 @@ const Datasets = lazy(() => import('./pages/Datasets'));
 const Access = lazy(() => import('./pages/Access'));
 const Projects = lazy(() => import('./pages/Projects'));
 const Overview = lazy(() => import('./pages/Overview'));
+const Compute = lazy(() => import('./pages/Compute'));
+const Team = lazy(() => import('./pages/Team'));
+const Secrets = lazy(() => import('./pages/Secrets'));
+const Plugins = lazy(() => import('./pages/Plugins'));
+const AuditLog = lazy(() => import('./pages/AuditLog'));
+const ApiSdk = lazy(() => import('./pages/ApiSdk'));
+const Bundles = lazy(() => import('./pages/Bundles'));
+const Classroom = lazy(() => import('./pages/Classroom'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -78,6 +86,14 @@ function App() {
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
+                <Route path="/compute" element={<Compute />} />
+                <Route path="/team" element={<Team />} />
+                <Route path="/secrets" element={<Secrets />} />
+                <Route path="/plugins" element={<Plugins />} />
+                <Route path="/audit" element={<AuditLog />} />
+                <Route path="/sdk" element={<ApiSdk />} />
+                <Route path="/bundles" element={<Bundles />} />
+                <Route path="/classroom" element={<Classroom />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}

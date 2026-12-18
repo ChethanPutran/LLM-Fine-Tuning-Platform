@@ -7,7 +7,7 @@ const { DASHBOARD_TABS, SECTIONS, activeItemId, itemHref, pageTitle, tabFromSear
 );
 
 test('sections follow the redesign order and every item has a unique id', () => {
-  assert.deepEqual(SECTIONS.map((s) => s.label), ['', 'Data', 'Build', 'Train', 'Ship']);
+  assert.deepEqual(SECTIONS.map((s) => s.label), ['', 'Data', 'Build', 'Train', 'Ship', 'Admin']);
   assert.equal(SECTIONS[0].items[0].path, '/overview');
   const ids = SECTIONS.flatMap((s) => s.items.map((i) => i.id));
   assert.equal(new Set(ids).size, ids.length);
@@ -31,6 +31,7 @@ test('the active row comes from the path, the tab in the URL, or the stored tab'
   assert.equal(activeItemId('/dashboard', '?tab=artifacts'), 'artifacts');
   assert.equal(activeItemId('/dashboard', '', 2), 'history');
   assert.equal(activeItemId('/settings', ''), 'settings');
+  assert.equal(activeItemId('/compute', ''), 'compute');
   assert.equal(activeItemId('/unknown', ''), null);
 });
 

@@ -1,5 +1,5 @@
 // src/components/Navigation.jsx
-// The app shell, macOS style: a source-list sidebar (project button, Data / Build / Train / Ship sections, Access and
+// The app shell, macOS style: a source-list sidebar (project button, Data / Build / Train / Ship / Admin sections, Access and
 // Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
 import React, { useState } from 'react';
 import {
@@ -19,6 +19,14 @@ import {
   Work as JobsIcon,
   Article as LogsIcon,
   Inventory2 as ArtifactsIcon,
+  Dns as ComputeIcon,
+  Group as TeamIcon,
+  Key as SecretsIcon,
+  Extension as PluginsIcon,
+  ReceiptLong as AuditIcon,
+  Code as SdkIcon,
+  Archive as BundlesIcon,
+  School as ClassroomIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -41,6 +49,14 @@ const ICONS = {
   jobs: JobsIcon,
   logs: LogsIcon,
   artifacts: ArtifactsIcon,
+  compute: ComputeIcon,
+  team: TeamIcon,
+  secrets: SecretsIcon,
+  plugins: PluginsIcon,
+  audit: AuditIcon,
+  sdk: SdkIcon,
+  bundles: BundlesIcon,
+  classroom: ClassroomIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };

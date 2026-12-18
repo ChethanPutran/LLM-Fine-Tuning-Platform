@@ -3,111 +3,17 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
-  MenuItem, Paper, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Box, Button, Chip, FormControlLabel, IconButton, MenuItem, Paper, Stack, Switch, Table, TableBody, TableCell,
+  TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
-import { ContentCopy, DeleteOutline, Logout } from '@mui/icons-material';
+import { DeleteOutline, Logout } from '@mui/icons-material';
 import { apiService } from '../../services/api';
 import { setToken } from '../../services/auth.js';
+import { NewTokenDialog, NewTokenShown, TokenTable } from './tokens';
 import { DEFAULT_PROJECT, getProjectId, setProjectId } from '../../services/project.js';
 
 const errText = (err) => (typeof err?.detail === 'string' ? err.detail : err?.message || 'Request failed');
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
-const STATE_COLOR = { active: 'success', expired: 'warning', revoked: 'default' };
-
-function TokenTable({ tokens, users, onRevoke }) {
-  const owner = (id) => users?.find((u) => u.id === id)?.name;
-  if (!tokens.length) return <Typography color="text.secondary">No tokens yet.</Typography>;
-  return (
-    <Table size="small">
-      <TableHead>
-        <TableRow>
-          <TableCell>Name</TableCell>
-          {users && <TableCell>Owner</TableCell>}
-          <TableCell>Starts with</TableCell>
-          <TableCell>Role</TableCell>
-          <TableCell>State</TableCell>
-          <TableCell>Expires</TableCell>
-          <TableCell>Last used</TableCell>
-          <TableCell />
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {tokens.map((t) => (
-          <TableRow key={t.id}>
-            <TableCell>{t.name}</TableCell>
-            {users && <TableCell>{owner(t.user_id) || t.user_id}</TableCell>}
-            <TableCell sx={{ fontFamily: 'monospace' }}>{t.prefix}…</TableCell>
-            <TableCell>{t.role}</TableCell>
-            <TableCell><Chip size="small" label={t.state} color={STATE_COLOR[t.state]} /></TableCell>
-            <TableCell>{t.expires_at ? fmtDate(t.expires_at) : 'never'}</TableCell>
-            <TableCell>{fmtDate(t.last_used_at)}</TableCell>
-            <TableCell align="right">
-              {t.state === 'active' && (
-                <Tooltip title="Revoke">
-                  <IconButton size="small" aria-label={`Revoke ${t.name}`} onClick={() => onRevoke(t)}>
-                    <DeleteOutline fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function NewTokenDialog({ open, roles, roleHelp, maxRole, users, onClose, onCreated }) {
-  const allowed = roles.slice(0, roles.indexOf(maxRole) + 1);
-  const [form, setForm] = useState({ name: '', role: '', expires_days: 90, user_id: '' });
-  const [error, setError] = useState(null);
-  const submit = async () => {
-    try {
-      const created = await apiService.createApiToken({
-        name: form.name.trim(),
-        role: form.role || null,
-        expires_days: form.expires_days === '' ? null : Number(form.expires_days),
-        user_id: form.user_id || null,
-      });
-      setForm({ name: '', role: '', expires_days: 90, user_id: '' });
-      setError(null);
-      onCreated(created);
-    } catch (err) {
-      setError(errText(err));
-    }
-  };
-  return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>New API token</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          {error && <Alert severity="error">{error}</Alert>}
-          <TextField label="Name" value={form.name} autoFocus
-            onChange={(e) => setForm({ ...form, name: e.target.value })} helperText="Where it is used, e.g. laptop or CI" />
-          {users && (
-            <TextField select label="For user" value={form.user_id}
-              onChange={(e) => setForm({ ...form, user_id: e.target.value })} helperText="Empty: yourself">
-              <MenuItem value="">Myself</MenuItem>
-              {users.filter((u) => !u.disabled).map((u) => <MenuItem key={u.id} value={u.id}>{u.name} ({u.role})</MenuItem>)}
-            </TextField>
-          )}
-          <TextField select label="Role" value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value })} helperText="At most the owner's role">
-            <MenuItem value="">Same as the owner</MenuItem>
-            {(users ? roles : allowed).map((r) => <MenuItem key={r} value={r}>{r}: {roleHelp[r] || ''}</MenuItem>)}
-          </TextField>
-          <TextField label="Expires after (days)" type="number" value={form.expires_days}
-            onChange={(e) => setForm({ ...form, expires_days: e.target.value })} helperText="Empty: never" />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={submit} disabled={!form.name.trim()}>Create</Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
 
 function Users({ users, roles, me, onChange, onError }) {
   const [draft, setDraft] = useState({ name: '', role: 'viewer' });
@@ -437,22 +343,7 @@ export default function Access() {
         onClose={() => setCreating(false)}
         onCreated={(token) => { setCreating(false); setCreated(token); refresh(); }} />
 
-      <Dialog open={Boolean(created)} onClose={() => setCreated(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>Copy your new token</DialogTitle>
-        <DialogContent>
-          <Alert severity="info" sx={{ mb: 2 }}>It is shown only now. Store it somewhere safe.</Alert>
-          <Stack direction="row" alignItems="center" spacing={1}>
-            <TextField fullWidth value={created?.token || ''} inputProps={{ readOnly: true, 'aria-label': 'New token' }}
-              sx={{ fontFamily: 'monospace' }} />
-            <Tooltip title="Copy">
-              <IconButton aria-label="Copy token" onClick={() => navigator.clipboard?.writeText(created?.token || '')}>
-                <ContentCopy />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </DialogContent>
-        <DialogActions><Button onClick={() => setCreated(null)}>Done</Button></DialogActions>
-      </Dialog>
+      <NewTokenShown token={created} onClose={() => setCreated(null)} />
     </Box>
   );
 }
