@@ -13,9 +13,9 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from backend.core.lm.trainer import RunHooks
 from backend.core.model_studio import graph_runtime
@@ -144,6 +144,8 @@ def _run_language_model(
     if not texts:
         raise BatchInferenceError(f"No texts found in {data}")
     tok.padding_side = "left"  # generation continues from the right edge of each prompt
+    # generate comes from GenerationMixin, which PreTrainedModel does not declare
+    generate = cast(Callable[..., torch.Tensor], model.generate)
     sample = float(cfg["temperature"]) > 0
     total, done = len(texts), 0
     for start, end in _batches(total, int(cfg["batch_size"])):
@@ -152,7 +154,7 @@ def _run_language_model(
         prompts = [" ".join(t.split()[: int(cfg["prompt_words"])]) for t in texts[start:end]]
         enc = tok(prompts, return_tensors="pt", padding=True)
         with torch.no_grad():
-            gen = model.generate(
+            gen = generate(
                 **enc,
                 max_new_tokens=int(cfg["max_new_tokens"]),
                 do_sample=sample,
@@ -160,7 +162,7 @@ def _run_language_model(
                 pad_token_id=tok.pad_token_id,
             )
         width = enc["input_ids"].shape[1]
-        completions = [tok.decode(g[width:], skip_special_tokens=True).strip() for g in gen]
+        completions = [cast(str, tok.decode(g[width:], skip_special_tokens=True)).strip() for g in gen]
         _write(
             out,
             [{"row": i} for i in range(start, end)],

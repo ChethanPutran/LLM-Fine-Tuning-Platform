@@ -11,11 +11,19 @@ Reports size and latency before/after, and perplexity on a dataset if given.
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import torch.nn as nn
+    from transformers import PreTrainedTokenizerBase
+    from transformers.pytorch_utils import Conv1D
+
+logger = logging.getLogger(__name__)
 
 SUPPORTED = ("quantization", "pruning", "half_precision", "onnx")
 # Optimizations only graph models have; a language model gets a clear error.
@@ -64,7 +72,7 @@ def _dir_size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
-def _latency_ms(model, tok, runs: int = 5) -> float:
+def _latency_ms(model: nn.Module, tok: PreTrainedTokenizerBase, runs: int = 5) -> float:
     import torch
 
     enc = tok("The quick brown fox jumps over the lazy dog " * 4, return_tensors="pt")
@@ -110,7 +118,8 @@ def optimize_model(
     if kind == "quantization":
         swap_conv1d(model)
         names = quantizable_layers(model)
-        qmodel = torch.ao.quantization.quantize_dynamic(model, set(names), dtype=torch.qint8)
+        quantize_dynamic: Callable[..., nn.Module] = torch.ao.quantization.quantize_dynamic  # untyped in torch
+        qmodel = quantize_dynamic(model, set(names), dtype=torch.qint8)
         # A state dict, loaded with weights_only=True into a freshly quantized model: no pickled classes (ISS-0003).
         torch.save(qmodel.state_dict(), output_dir / QUANTIZED_FILE)
         tok.save_pretrained(str(output_dir))
@@ -130,17 +139,20 @@ def optimize_model(
     elif kind == "pruning":
         import torch.nn.utils.prune as prune
 
-        layers = [(m, "weight") for m in model.modules() if isinstance(m, nn.Linear)]
+        layers: list[tuple[nn.Linear | Conv1D, str]] = [(m, "weight") for m in model.modules() if isinstance(m, nn.Linear)]
         try:
             from transformers.pytorch_utils import Conv1D
 
             layers += [(m, "weight") for m in model.modules() if isinstance(m, Conv1D)]
-        except Exception:
-            pass
-        layers = [(m, n) for m, n in layers if m is not model.get_output_embeddings()]
+        except ImportError:
+            logger.debug("transformers has no Conv1D; pruning only nn.Linear layers")
+        get_output_embeddings: Callable[[], nn.Module | None] = model.get_output_embeddings  # untyped
+        head = get_output_embeddings()
+        layers = [(m, n) for m, n in layers if m is not head]
         prune.global_unstructured(layers, pruning_method=prune.L1Unstructured, amount=float(target_sparsity))
+        remove_reparametrization: Callable[[nn.Module, str], nn.Module] = prune.remove  # untyped in torch
         for m, n in layers:
-            prune.remove(m, n)
+            remove_reparametrization(m, n)
         zeros = sum(int((m.weight == 0).sum()) for m, _ in layers)
         total = sum(m.weight.numel() for m, _ in layers)
         model.save_pretrained(str(output_dir), safe_serialization=True)
@@ -179,7 +191,8 @@ def optimize_model(
             after = evaluate_language_model(str(output_dir), dataset_path, max_batches=10)["metrics"]
             metrics["perplexity_before"] = before["perplexity"]
             metrics["perplexity_after"] = after["perplexity"]
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:  # missing/unreadable data or model
+            logger.warning("Could not compare perplexity: %s", exc)
             metrics["perplexity_note"] = f"could not compare perplexity: {exc}"
     return {
         "model_path": str(output_dir),

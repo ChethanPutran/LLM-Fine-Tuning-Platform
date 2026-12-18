@@ -6,7 +6,7 @@ import csv
 import json
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 TEXT_FIELDS = ("content_clean", "content", "text", "body", "document")
 SPLIT_FILES = {"train": "train.jsonl", "validation": "validation.jsonl", "test": "test.jsonl"}
@@ -20,7 +20,7 @@ class CorpusError(ValueError):
 def text_of(record: dict[str, Any], field: str | None = None) -> str:
     """The text of one record: `field` if given, else the first known text field."""
     if field and isinstance(record.get(field), str):
-        return record[field]
+        return cast(str, record[field])
     for key in TEXT_FIELDS:
         value = record.get(key)
         if isinstance(value, str) and value.strip():
@@ -54,7 +54,7 @@ def _read_jsonl(path: Path) -> Iterator[dict[str, Any]]:
 def _read_parquet(path: Path) -> list[dict[str, Any]]:
     import pandas as pd
 
-    return pd.read_parquet(path).to_dict(orient="records")
+    return cast(list[dict[str, Any]], pd.read_parquet(path).to_dict(orient="records"))
 
 
 def _read_csv(path: Path) -> list[dict[str, Any]]:
@@ -102,11 +102,12 @@ def load_records(path: str | Path, split: str | None = None, limit: int | None =
         raise CorpusError("No input data given")
     if not p.exists():
         raise CorpusError(f"Input data not found: {p}")
+    files: list[Path]
     if p.is_dir():
-        if split and resolve_split(p, split):
-            files = [resolve_split(p, split)]
+        if split and (split_file := resolve_split(p, split)):
+            files = [split_file]
         elif resolve_split(p, "train"):
-            files = [resolve_split(p, s) for s in SPLIT_FILES if resolve_split(p, s)]
+            files = [f for s in SPLIT_FILES if (f := resolve_split(p, s))]
         else:
             files = sorted(
                 f
