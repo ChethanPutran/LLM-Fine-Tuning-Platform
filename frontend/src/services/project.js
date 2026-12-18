@@ -41,3 +41,15 @@ export const openProject = (projectId, path = '/overview') => {
 // stored before projects existed stays in Default.
 export const projectStorageKey = (key, projectId = getProjectId()) =>
   projectId === DEFAULT_PROJECT ? key : `p.${projectId}.${key}`;
+
+// The shared default project, by id or flag; it is listed as "Default (shared)", after the named projects.
+export const isDefaultProject = (project) => project.id === DEFAULT_PROJECT || Boolean(project.is_default);
+export const projectLabel = (project) => (isDefaultProject(project) ? `${project.name} (shared)` : project.name);
+
+// Projects as the projects home lists them: the most recently changed first, the shared default last.
+export const orderProjects = (projects) => (projects || []).slice().sort((a, b) => {
+  if (isDefaultProject(a) !== isDefaultProject(b)) return isDefaultProject(a) ? 1 : -1;
+  const at = a.stats?.modified_at || a.created_at || '';
+  const bt = b.stats?.modified_at || b.created_at || '';
+  return String(bt).localeCompare(String(at));
+});

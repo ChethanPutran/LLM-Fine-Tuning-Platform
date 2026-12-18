@@ -71,6 +71,14 @@ export const OTHER_PAGES = [
   { id: 'settings', label: 'Settings', path: '/settings', item: null },
 ];
 
+// The "Platform" rows of the projects home sidebar (the Main design), under its list of projects.
+export const HOME_PLATFORM = [
+  { id: 'datasets', label: 'Datasets', icon: 'listLines', path: '/datasets' },
+  { id: 'studio', label: 'Model Studio', icon: 'graphNodes', path: '/studio/models' },
+  { id: 'access', label: 'Access', icon: 'settingsAccess', path: '/access' },
+  { id: 'settings', label: 'Settings', icon: 'gear', path: '/settings' },
+];
+
 /** Every page the app links to by name: the sidebar rows, then the other pages (the command palette lists them). */
 export const PAGES = [...SECTIONS.flatMap((s) => s.items), ...OTHER_PAGES];
 
@@ -115,13 +123,16 @@ const DETAIL_SCREENS = [
   { pattern: /^\/runs\/[^/]+\/checkpoints\/?$/, title: 'Checkpoints', item: 'checkpoints' },
   { pattern: /^\/deployments\/[^/]+\/monitoring\/?$/, title: 'Monitoring', item: 'monitoring' },
   { pattern: /^\/runs\/[^/]+\/failure\/?$/, title: 'Failed run', item: 'runs' },
+  // The new-model wizard and the import sheet open over Model Studio.
+  { pattern: /^\/new\/?$/, title: 'New model', item: 'studio' },
+  { pattern: /^\/studio\/import\/?$/, title: 'Import model', item: 'studio' },
 ];
 
 const detailScreen = (pathname) => DETAIL_SCREENS.find((d) => d.pattern.test(pathname));
 
 /** The toolbar title for a location: the active item's label, else the app name. */
 // Titles of screens that have no sidebar row.
-const OTHER_TITLES = { '/projects': 'Projects', '/studio/import': 'Import model', '/new': 'New model', '/welcome': 'Welcome' };
+const OTHER_TITLES = { '/projects': 'Projects', '/welcome': 'Welcome' };
 
 export function pageTitle(pathname, search, storedTab = 0) {
   if (OTHER_TITLES[pathname]) return OTHER_TITLES[pathname];

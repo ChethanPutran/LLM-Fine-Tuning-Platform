@@ -14,6 +14,7 @@ from backend.core.model_studio.codegen import CodegenError
 from backend.core.model_studio.config import GraphTarget
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
+from backend.core.model_studio.templates import TemplateChoice
 
 logger = logging.getLogger(__name__)
 
@@ -61,11 +62,17 @@ async def get_components(controller: ModelStudioController = Depends(get_model_s
     return controller.components()
 
 
-@studio_router.get("/templates")
+@studio_router.get("/templates", response_model=list[TemplateChoice], response_model_exclude_none=True)
 async def get_templates(
+    modality: str | None = Query(None, description="rank for this modality (vision, text, tabular, time_series)"),
+    task_id: str | None = Query(None, description="rank for this task, e.g. 'classification'"),
+    dataset_id: str | None = Query(
+        None, description="the dataset the model is for (accepted; not used for ranking yet)"
+    ),
     controller: ModelStudioController = Depends(get_model_studio_controller),
-) -> list[dict[str, Any]]:
-    return controller.templates()
+) -> list[TemplateChoice]:
+    """Starter graphs. With ``modality`` or ``task_id``: the fitting ones ranked, with size estimates (d21)."""
+    return controller.templates(modality, task_id)
 
 
 @studio_router.get("/schema")

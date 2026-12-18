@@ -35,9 +35,9 @@ function Analysis({ result }) {
   return (
     <>
       <Box sx={{ display: 'flex', gap: '10px', '& > *': { flex: '1 1 140px' }, '& .MuiTypography-root': { lineHeight: 'normal' } }}>
-        <StatTile label="Graph nodes" value={result.graph_nodes} hint={result.structure_note} />
-        <StatTile label="Pretrained weights" value={`${result.weights_bindable} / ${result.weights_total}`} hint="tensors can be bound" />
-        <StatTile
+        <StatTile dense label="Graph nodes" value={result.graph_nodes} hint={result.structure_note} />
+        <StatTile dense label="Pretrained weights" value={`${result.weights_bindable} / ${result.weights_total}`} hint="tensors can be bound" />
+        <StatTile dense
           label="Parameters"
           value={formatCount(result.parameters)}
           hint={result.training_bytes_estimate ? `~${formatBytes(result.training_bytes_estimate)} to fine-tune` : undefined}
@@ -74,9 +74,12 @@ export default function ImportModel() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const targetGraphId = params.get('graph');
+  // A link can open the sheet on a source and model (?source=huggingface&model=google/vit-base-patch16-224): the model
+  // is then analysed right away.
+  const [linked] = useState(() => ({ source: params.get('source'), model: params.get('model') || '' }));
   const [sources, setSources] = useState(null);
-  const [sourceId, setSourceId] = useState(null);
-  const [modelId, setModelId] = useState('');
+  const [sourceId, setSourceId] = useState(linked.source);
+  const [modelId, setModelId] = useState(linked.model);
   const [trust, setTrust] = useState(false);
   const [graph, setGraph] = useState(null);
   const [result, setResult] = useState(null);
@@ -92,12 +95,18 @@ export default function ImportModel() {
         const items = Array.isArray(list) ? list : [];
         setSources(items);
         setFlags((f) => ({ ...f, sources: isPreview(list) }));
-        setSourceId((cur) => cur ?? items.find((s) => s.enabled)?.id ?? items[0]?.id ?? null);
+        const linkedSource = items.find((s) => s.id === linked.source && s.enabled);
+        setSourceId(linkedSource?.id ?? items.find((s) => s.enabled)?.id ?? items[0]?.id ?? null);
+        if (linkedSource && linked.model) {
+          analyse({ source: linkedSource.id, model_id: linked.model, file_id: null, trust_remote_code: false, target_graph_id: targetGraphId })
+            .then((data) => { if (!cancelled) { setResult(data); setFlags((f) => ({ ...f, analysis: isPreview(data) })); } })
+            .catch((e) => { if (!cancelled) setNotice({ severity: 'error', text: errorText(e) }); });
+        }
       })
       .catch((e) => { if (!cancelled) { setSources([]); setNotice({ severity: 'error', text: errorText(e) }); } });
     if (targetGraphId) getGraph(targetGraphId).then((g) => { if (!cancelled) setGraph(g); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [targetGraphId]);
+  }, [targetGraphId, linked]);
 
   const source = sources?.find((s) => s.id === sourceId) || null;
   const close = () => navigate(targetGraphId ? `/studio/models/${encodeURIComponent(targetGraphId)}` : '/studio/models');
@@ -187,7 +196,7 @@ export default function ImportModel() {
           {source?.supports_remote_code && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12 }}>
               <Toggle on={trust} label="Allow remote code" onChange={setTrust} />
-              <span>Allow remote code (<Box component="span" sx={{ ...MONO, fontSize: 11 }}>trust_remote_code</Box>)</span>
+              <span>Allow remote code (<Box component="span" sx={{ ...MONO, fontSize: 11, lineHeight: 1.55 }}>trust_remote_code</Box>)</span>
               <Typography variant="caption" sx={{ lineHeight: 'normal' }}>
                 {trust ? 'On' : 'Off'}{result?.requires_remote_code && !trust ? ' · this model needs it' : ''}
               </Typography>

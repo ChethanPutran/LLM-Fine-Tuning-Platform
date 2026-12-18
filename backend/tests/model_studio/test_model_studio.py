@@ -296,6 +296,27 @@ def client(tmp_path: Path) -> TestClient:
     return TestClient(app)
 
 
+def test_templates_ranked_for_the_wizard(client: TestClient) -> None:
+    """ISS-0067: the wizard's "Start from" step gets fitting templates ranked, with badges and size estimates."""
+    ranked = client.get(
+        "/api/v1/model-studio/templates", params={"modality": "vision", "task_id": "classification"}
+    ).json()
+    assert [t["id"] for t in ranked] == ["resnet18", "resnet34", "small_resnet_cnn", "blank"]
+    assert [t["rank_label"] for t in ranked] == ["Best match", "Good", "Good", "Custom"]
+    assert all("package" not in t for t in ranked)
+    resnet18, resnet34 = ranked[0], ranked[1]
+    # torchvision's resnet18 / resnet34 (1000 classes) have exactly these many parameters.
+    assert resnet18["parameters"] == 11_689_512
+    assert resnet34["parameters"] == 21_797_672
+    assert resnet18["batch_example"] == 32
+    assert 0 < resnet18["training_bytes_estimate"] < resnet34["training_bytes_estimate"]
+    assert resnet18["description"] and resnet18["modality"] == "vision" and resnet18["pretrained"] is False
+
+    gallery = client.get("/api/v1/model-studio/templates").json()
+    assert all(t["package"] for t in gallery) and "rank_label" not in gallery[0]
+    assert gallery[0]["parameters"] > 0
+
+
 def test_api_round_trip(client: TestClient) -> None:
     components = client.get("/api/v1/model-studio/components").json()
     assert any(c["id"] == "core.nn.Linear@1" for c in components["components"])

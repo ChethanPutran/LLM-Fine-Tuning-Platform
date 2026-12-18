@@ -16,6 +16,7 @@ import { isProjectChosen } from './services/project.js';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ModelStudio = lazy(() => import('./pages/ModelStudio'));
+const OverStudio = lazy(() => import('./pages/ModelStudio').then((m) => ({ default: m.OverStudio })));
 const Datasets = lazy(() => import('./pages/Datasets'));
 const Access = lazy(() => import('./pages/Access'));
 const Projects = lazy(() => import('./pages/Projects'));
@@ -109,9 +110,9 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/studio/models" element={<ModelStudio />} />
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
-                <Route path="/studio/import" element={<ImportModel />} />
+                <Route path="/studio/import" element={<OverStudio><ImportModel /></OverStudio>} />
                 <Route path="/studio/components" element={<ComponentLibrary />} />
-                <Route path="/new" element={<TaskWizard />} />
+                <Route path="/new" element={<OverStudio><TaskWizard /></OverStudio>} />
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/models" element={<Models />} />

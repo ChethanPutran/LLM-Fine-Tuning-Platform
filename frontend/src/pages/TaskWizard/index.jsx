@@ -2,7 +2,7 @@
 // head and size, then the graph opens in Model Studio. Modalities, tasks, datasets and templates come from the API.
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, LinearProgress, Stack, TextField, Typography } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import ChoiceCard from '../../components/ui/ChoiceCard.jsx';
 import Stepper from '../../components/ui/Stepper.jsx';
@@ -34,14 +34,25 @@ const schemaText = (details) => (Array.isArray(details?.schema)
   ? details.schema.map((f) => `${f.name} ${f.dtype} [${(f.shape || []).join(', ')}]`).join(' · ')
   : null);
 
+// The choices a link can open the wizard with (?modality=&task=&dataset=&template=&step=, step counted from 1), e.g.
+// "New model" from a dataset. The step stops at the first choice still to make.
+const fromSearch = (search) => {
+  const choice = { modality: search.get('modality'), taskId: search.get('task'), datasetId: search.get('dataset'), templateId: search.get('template') };
+  const made = [choice.modality, choice.taskId, choice.datasetId, choice.templateId].findIndex((v) => !v);
+  const wanted = Math.max(0, (Number(search.get('step')) || 1) - 1);
+  return { choice, step: Math.min(wanted, made < 0 ? 4 : made, 3) };
+};
+
 export default function TaskWizard() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(0);
+  const [search] = useSearchParams();
+  const [initial] = useState(() => fromSearch(search));
+  const [step, setStep] = useState(initial.step);
   const [tasks, setTasks] = useState(null);
   const [datasets, setDatasets] = useState([]);
   const [templates, setTemplates] = useState(null);
   const [details, setDetails] = useState(null);
-  const [choice, setChoice] = useState({ modality: null, taskId: null, datasetId: null, templateId: null });
+  const [choice, setChoice] = useState(initial.choice);
   const [head, setHead] = useState({ numClasses: '', name: '' });
   const [instance, setInstance] = useState(null);
   const [flags, setFlags] = useState({});
