@@ -25,7 +25,8 @@ def _key(node: Node) -> str:
     return node.uid or node.id
 
 
-def _label(node: Node) -> str:
+def node_label(node: Node) -> str:
+    """The name a node is shown with: its label, else its component's, else its id."""
     if node.label:
         return node.label
     component = get_component(node.op)
@@ -65,11 +66,11 @@ class _Side:
         if node.startswith(GRAPH_PORT_PREFIX):
             return f"input {port}" if node == "$in" else endpoint
         found = self.nodes.get(node)
-        return _label(found) if found is not None else node
+        return node_label(found) if found is not None else node
 
 
 def _node_changes(key: str, before: Node, after: Node, old: _Side, new: _Side) -> list[dict[str, Any]]:
-    base = {"kind": "changed", "node_uid": key, "node_id": after.id, "label": _label(after)}
+    base = {"kind": "changed", "node_uid": key, "node_id": after.id, "label": node_label(after)}
     changes = []
     if before.id != after.id:
         changes.append({**base, "setting": "id", "before": before.id, "after": after.id})
@@ -134,7 +135,7 @@ def diff_packages(base: ModelPackage, head: ModelPackage) -> dict[str, Any]:
                         "kind": "added",
                         "node_uid": key,
                         "node_id": shown.id,
-                        "label": _label(shown),
+                        "label": node_label(shown),
                         "setting": None,
                         "before": None,
                         "after": _detail(shown),
@@ -147,7 +148,7 @@ def diff_packages(base: ModelPackage, head: ModelPackage) -> dict[str, Any]:
                         "kind": "removed",
                         "node_uid": key,
                         "node_id": shown.id,
-                        "label": _label(shown),
+                        "label": node_label(shown),
                         "setting": None,
                         "before": _detail(shown),
                         "after": None,
@@ -161,7 +162,7 @@ def diff_packages(base: ModelPackage, head: ModelPackage) -> dict[str, Any]:
                 {
                     "uid": key,
                     "id": shown.id,
-                    "label": _label(shown),
+                    "label": node_label(shown),
                     "detail": _detail(shown),
                     "definition": name,
                     "status": status,

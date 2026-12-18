@@ -1352,56 +1352,6 @@ planned(
         "query": "Literal['cls','mean'] - query token, default cls",
     },
 )
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/live",
-    screen="CoEditing",
-    summary=(
-        "WebSocket: live editing room (ops, presence, server validation, conflicts, saves); its first message, and "
-        "a plain GET, is the room snapshot"
-    ),
-    response=LiveRoom,
-    example=LiveRoom.EXAMPLE,
-)
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/comments",
-    screen="CoEditing",
-    summary="Comment threads on a graph, with the open and resolved counts",
-    response=GraphCommentList,
-    query={"status": "Literal['open','resolved','all'] - default open"},
-)
-planned(
-    router,
-    "POST",
-    "/model-graphs/{graph_id}/comments",
-    screen="CoEditing",
-    summary="Start a thread pinned to a node uid",
-    response=GraphComment,
-    request=GraphCommentInput,
-    status_code=201,
-)
-planned(
-    router,
-    "POST",
-    "/model-graphs/{graph_id}/comments/{comment_id}/replies",
-    screen="CoEditing",
-    summary="Reply to a thread",
-    response=GraphCommentReply,
-    request=GraphReplyInput,
-    status_code=201,
-)
-planned(
-    router,
-    "PATCH",
-    "/model-graphs/{graph_id}/comments/{comment_id}",
-    screen="CoEditing",
-    summary="Resolve or reopen a thread",
-    response=GraphComment,
-    request=GraphCommentPatch,
-)
 # The conversation of the Assistant design: a goal, the drafted pipeline (two steps accepted, one with a problem), a
 # question about the red step and the proposed fix.
 ASSISTANT_CONVERSATION_EXAMPLE: dict[str, Any] = {

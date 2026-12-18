@@ -1,6 +1,6 @@
 // Co-editing (d21 "CoEditing"): the studio's Comments and History tabs. Comment threads are pinned to nodes (the pin
 // numbers show on the canvas); History lists the revisions. Data: GET/POST/PATCH /model-graphs/{id}/comments (+ replies)
-// and GET .../revisions. Live presence needs the planned /live WebSocket, which is not served yet, so it is not shown.
+// and GET .../revisions. GET .../live is served as a snapshot with only the caller present (no live room yet, ISS-0121).
 import { useState } from 'react';
 import { Alert, Box, Button, InputBase } from '@mui/material';
 import { useTheme } from '@mui/material/styles';

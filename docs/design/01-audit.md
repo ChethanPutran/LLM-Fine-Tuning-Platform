@@ -70,6 +70,7 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 | Tensor shape inspection and intermediate outputs | Partial | Every edge shows its inferred shape (symbolic and at example sizes); intermediate values are not captured |
 | Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
 | Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |
+| Comments on graph nodes | Done | Threads pinned to node uids with replies, @mentions and resolve, per graph and project (`core/model_studio/comments.py`, 2026-12-19). Live co-editing (presence, cursors, shared edits) is missing (ISS-0121) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004). Revisions record their number and author; `GET /model-graphs/{id}/diff` compares two revisions (nodes by uid, settings, wiring, size) and `/runs` lists the runs that trained each revision (2026-12-19) |
 
 Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the builder with a training stage set to "Custom graph (Model Studio)", and `core/model_studio/trainer.py` trains it on tabular data or an image folder (d13 status note). Language models still use the GPT-2-style and BERT-style path.

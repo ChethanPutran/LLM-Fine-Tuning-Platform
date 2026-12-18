@@ -594,7 +594,14 @@ Several people edit one graph live with presence, server-validated changes, comm
 | `PUT /projects/{project_id}/members/{user_id}` | 'Share…': add a member with a role |
 | `POST /model-studio/validate` | inspector shapes/problems (the live channel also pushes validation summaries) |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: comments are served by `api/routes/model_studio.py` from
+`core/model_studio/comments.py` (`comments.json` next to the graph; each thread records its `project_id`; the graph's
+project check answers 404 elsewhere). Author and resolver come from the principal (the local user without auth);
+mentions match `@name` against the graph's commenters and, with auth on, the project's members; text is 1..4000
+characters; a thread must be pinned to a node of the working copy (422 otherwise); `node_label` is the node's current
+label. Presence colour slots are per graph, in order of first appearance. **`GET /live` is a plain GET snapshot, not a
+WebSocket:** there is no live room, so the caller is the only participant, `recent_changes` is empty, `synced` is true
+(the server holds no unsaved edits; edits are saved with PUT) and `validated_by_server` is false (ISS-0121).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

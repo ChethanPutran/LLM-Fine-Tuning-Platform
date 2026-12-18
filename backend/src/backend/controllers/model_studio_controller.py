@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.core.config import settings
 from backend.core.model_studio.codegen import CodegenError, generate
+from backend.core.model_studio.comments import GraphCommentStore, initials
 from backend.core.model_studio.components import catalog
 from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
 from backend.core.model_studio.diff import diff_packages
@@ -30,6 +31,14 @@ WORKING_COPY = "working"  # the GraphDiff head that means the saved working copy
 class ModelStudioController:
     def __init__(self, store: ModelGraphStore | None = None) -> None:
         self.store = store or ModelGraphStore(settings.MODEL_STORAGE_PATH / "graphs")
+        self._comments: GraphCommentStore | None = None
+
+    @property
+    def comments(self) -> GraphCommentStore:
+        """The comment store of the current graph store (one instance, so its write lock is shared)."""
+        if self._comments is None or self._comments.graphs is not self.store:
+            self._comments = GraphCommentStore(self.store)
+        return self._comments
 
     @staticmethod
     def components() -> dict[str, Any]:
@@ -157,6 +166,63 @@ class ModelStudioController:
         await self.graph_project(graph_id)  # an unknown graph is a 404, not an empty list
         snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
         return graph_runs(snapshots, graph_id, revision)
+
+    # ---- co-editing ------------------------------------------------------------------------------------------
+
+    @staticmethod
+    async def project_people(project_id: str) -> dict[str, str]:
+        """Project members by lower-case name, for @mentions (none without auth: there are no member records)."""
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from backend.core.auth import auth_enabled
+        from backend.core.identity import get_identity_store
+
+        if not auth_enabled():
+            return {}
+        try:
+            members = await get_identity_store().members(project_id)
+        except SQLAlchemyError:
+            logger.exception("Could not read the members of project %s for mentions", project_id)
+            return {}
+        return {m["name"].lower(): m["user_id"] for m in members}
+
+    async def list_comments(self, graph_id: str, status: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.comments.list, graph_id, status)
+
+    async def add_comment(
+        self, graph_id: str, node_uid: str, text: str, author: dict[str, str], project_id: str
+    ) -> dict[str, Any]:
+        members = await self.project_people(project_id)
+        return await asyncio.to_thread(self.comments.add, graph_id, node_uid, text, author, project_id, members)
+
+    async def reply_comment(
+        self, graph_id: str, comment_id: str, text: str, author: dict[str, str], project_id: str
+    ) -> dict[str, Any]:
+        members = await self.project_people(project_id)
+        return await asyncio.to_thread(self.comments.reply, graph_id, comment_id, text, author, members)
+
+    async def resolve_comment(
+        self, graph_id: str, comment_id: str, resolved: bool, by: dict[str, str]
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.comments.set_resolved, graph_id, comment_id, resolved, by)
+
+    def _live_room_sync(self, graph_id: str, you: dict[str, str]) -> dict[str, Any]:
+        """The room snapshot as far as the server knows it: there is no live room yet (ISS-0121), so the only
+        participant is the caller, nothing is pending on the server (edits are saved with PUT) and no change by
+        someone else has arrived live."""
+        revisions = self.store.revisions(graph_id)
+        person = {**you, "initials": initials(you["name"]), "color": self.comments.colour_of(graph_id, you["id"])}
+        return {
+            "graph_id": graph_id,
+            "revision_number": revisions[0]["number"] if revisions else 0,
+            "synced": True,
+            "validated_by_server": False,
+            "participants": [{"user": person, "you": True, "node_uid": None, "editing": False, "cursor": None}],
+            "recent_changes": [],
+        }
+
+    async def live_room(self, graph_id: str, you: dict[str, str]) -> dict[str, Any]:
+        return await asyncio.to_thread(self._live_room_sync, graph_id, you)
 
     async def revision_code(self, graph_id: str, digest: str | None) -> dict[str, Any]:
         if digest:

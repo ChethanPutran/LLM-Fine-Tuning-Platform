@@ -49,6 +49,10 @@ class ModelGraphStore:
             raise GraphNotFoundError(f"Model graph '{graph_id}' not found")
         return path
 
+    def path(self, graph_id: str) -> Path:
+        """The folder of an existing graph (raises GraphNotFoundError), for data kept next to it (comments)."""
+        return self._dir(graph_id)
+
     @staticmethod
     def _write(path: Path, data: Any) -> None:
         tmp = path.with_suffix(".tmp")
