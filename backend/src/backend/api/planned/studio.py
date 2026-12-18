@@ -655,24 +655,54 @@ class GraphChange(Contract):
     after: str | None = Field(None, description="display text")
 
 
+_RAVI = {"id": "u_ravi", "name": "Ravi", "initials": "RV", "color": 2}
+_CHETHAN = {"id": "u_chethan", "name": "Chethan", "initials": "CH", "color": 0}
+_ASHA = {"id": "u_asha", "name": "Asha", "initials": "AK", "color": 1}
+
+
+class GraphParticipant(UserRef):
+    EXAMPLE: ClassVar[dict[str, Any]] = _RAVI
+    initials: str | None = Field(None, description="NEW, avatar text, e.g. 'RV'")
+    color: int | None = Field(None, description="NEW, presence colour slot of the person in this graph (0-based)")
+
+
 class GraphComment(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "gc_7f1",
+        "number": 2,
+        "pin_color": 0,
         "node_uid": "head_7c2e",
         "node_label": "Classifier head",
-        "author": {"id": "u_ravi", "name": "Ravi"},
+        "author": _RAVI,
         "text": "Val loss climbs after epoch 9. Should we add dropout 0.1 before the head?",
         "mentions": [],
-        "created_at": "2026-12-18T10:42:00Z",
+        "created_at": "2026-12-18T05:12:00Z",
         "resolved": False,
         "resolved_by": None,
         "resolved_at": None,
-        "replies": [],
+        "replies": [
+            {
+                "id": "cr_02",
+                "author": _CHETHAN,
+                "text": "@Ravi agreed. Sweep 12 had dropout and it scored +0.8 points.",
+                "mentions": ["u_ravi"],
+                "created_at": "2026-12-18T05:18:00Z",
+            },
+            {
+                "id": "cr_03",
+                "author": _ASHA,
+                "text": "Adding it now. I will leave this open until the next run finishes.",
+                "mentions": [],
+                "created_at": "2026-12-18T05:21:00Z",
+            },
+        ],
     }
     id: str
+    number: int | None = Field(None, description="NEW, 1-based thread number in the graph, shown on the node's pin")
+    pin_color: int | None = Field(None, description="NEW, colour slot of the pin (presence palette, 0-based)")
     node_uid: str
     node_label: str = Field(description="label at the time of reading, e.g. 'Classifier head'")
-    author: UserRef
+    author: GraphParticipant
     text: str
     mentions: list[str]
     created_at: datetime
@@ -680,6 +710,58 @@ class GraphComment(Contract):
     resolved_by: UserRef | None = Field(None)
     resolved_at: datetime | None = Field(None)
     replies: list[GraphCommentReply]
+
+
+class GraphCommentList(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "threads": [
+            GraphComment.EXAMPLE,
+            {
+                **GraphComment.EXAMPLE,
+                "id": "gc_3a9",
+                "number": 1,
+                "pin_color": 1,
+                "node_uid": "patch_91b0",
+                "node_label": "Patch embed",
+                "author": _ASHA,
+                "text": "Try 14×14 patches for small lesions?",
+                "created_at": "2026-12-17T09:30:00Z",
+                "replies": [
+                    {
+                        "id": "cr_04",
+                        "author": _CHETHAN,
+                        "text": "Worth a sweep.",
+                        "mentions": [],
+                        "created_at": "2026-12-17T10:02:00Z",
+                    },
+                    {
+                        "id": "cr_05",
+                        "author": _RAVI,
+                        "text": "Agreed.",
+                        "mentions": [],
+                        "created_at": "2026-12-17T10:40:00Z",
+                    },
+                ],
+            },
+            {
+                **GraphComment.EXAMPLE,
+                "id": "gc_c41",
+                "number": 3,
+                "pin_color": 2,
+                "node_uid": "loss_5d17",
+                "node_label": "Cross-entropy",
+                "author": _CHETHAN,
+                "text": "Weight classes by frequency, Proliferative is rare.",
+                "created_at": "2026-12-16T11:05:00Z",
+                "replies": [],
+            },
+        ],
+        "open_count": 3,
+        "resolved_count": 4,
+    }
+    threads: list[GraphComment] = Field(description="matching the status filter, latest activity first")
+    open_count: int = Field(description="NEW, open threads in the graph")
+    resolved_count: int = Field(description="NEW, resolved threads in the graph ('Show resolved (4)')")
 
 
 class GraphCommentInput(Contract):
@@ -699,13 +781,13 @@ class GraphCommentPatch(Contract):
 class GraphCommentReply(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "cr_02",
-        "author": {"id": "u_chethan", "name": "Chethan"},
-        "text": "@Ravi agreed.",
+        "author": _CHETHAN,
+        "text": "@Ravi agreed. Sweep 12 had dropout and it scored +0.8 points.",
         "mentions": ["u_ravi"],
-        "created_at": "2026-12-18T10:48:00Z",
+        "created_at": "2026-12-18T05:18:00Z",
     }
     id: str
-    author: UserRef
+    author: GraphParticipant
     text: str
     mentions: list[str] = Field(description="user ids")
     created_at: datetime
@@ -1070,6 +1152,8 @@ DiffSize.model_rebuild()
 DryRunResult.model_rebuild()
 GraphChange.model_rebuild()
 GraphComment.model_rebuild()
+GraphCommentList.model_rebuild()
+GraphParticipant.model_rebuild()
 GraphCommentInput.model_rebuild()
 GraphCommentPatch.model_rebuild()
 GraphCommentReply.model_rebuild()
@@ -1201,8 +1285,8 @@ planned(
     "GET",
     "/model-graphs/{graph_id}/comments",
     screen="CoEditing",
-    summary="Comment threads on a graph",
-    response=list[GraphComment],
+    summary="Comment threads on a graph, with the open and resolved counts",
+    response=GraphCommentList,
     query={"status": "Literal['open','resolved','all'] - default open"},
 )
 planned(

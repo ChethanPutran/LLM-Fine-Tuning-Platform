@@ -19,7 +19,8 @@ import { VIEWS } from './components/studioViews.js';
 import CodeView from './components/views/CodeView.jsx';
 import ValidationPanel from './components/views/ValidationPanel.jsx';
 import CommentsPanel from './components/views/CommentsPanel.jsx';
-import { plural } from './components/views/viewUtils.js';
+import { plural, useLoad } from './components/views/viewUtils.js';
+import { listComments } from './api.js';
 import { ComponentNode, GraphInputNode, GraphOutputNode, ShapeEdge, SubgraphFrameNode } from './components/StudioNodes.jsx';
 import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
 import {
@@ -120,6 +121,16 @@ function Studio() {
   const { load, commit, replace, beginGesture, endGesture, view, setMeta, undo, redo } = useStudioStore.getState();
   const pkg = doc?.pkg;
   const definition = useMemo(() => (pkg ? editingDefinition(pkg) : null), [pkg]);
+  // Comment threads of a stored graph: the Comments tab and the numbered pins on their nodes (d21 "CoEditing").
+  const comments = useLoad(() => listComments(doc.graphId), doc?.graphId || null);
+  const pins = useMemo(() => {
+    const byNode = {};
+    (comments.data?.threads || []).filter((c) => !c.resolved).forEach((c) => {
+      const n = definition?.nodes?.find((x) => (x.uid && x.uid === c.node_uid) || x.id === c.node_uid);
+      if (n && !byNode[n.id]) byNode[n.id] = c;
+    });
+    return byNode;
+  }, [comments.data, definition]);
   const defName = pkg ? editingName(pkg) : null;
   const isMain = pkg ? defName === mainDefinitionName(pkg) : true;
 
@@ -329,7 +340,7 @@ function Studio() {
       ),
       ...definition.nodes.map((n, i) => {
         const preview = openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
-        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id] };
+        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id], pin: pins[n.id] };
         if (!preview) return base(n.id, 'component', i + 1, data);
         return {
           ...base(n.id, 'subgraphFrame', i + 1, {
@@ -366,7 +377,7 @@ function Studio() {
         }));
       }),
     ];
-  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
@@ -914,7 +925,7 @@ function Studio() {
       {showSide && (
         <Box
           sx={{
-            flex: reviewing ? '0 0 300px' : '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
+            flex: reviewing ? '0 0 301px' : '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
             minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
           }}
         >
@@ -925,10 +936,15 @@ function Studio() {
                 ariaLabel="Panel"
                 value={panel}
                 onChange={setPanel}
-                options={[
+                // Reviewing problems: Inspector | Problems N | Comments; collaborating: Inspector | Comments N | History.
+                options={panel === 'problems' ? [
                   { id: 'inspector', label: 'Inspector' },
                   { id: 'problems', label: `Problems ${(report?.diagnostics || []).length}` },
                   { id: 'comments', label: 'Comments', disabled: !doc.graphId },
+                ] : [
+                  { id: 'inspector', label: 'Inspector' },
+                  { id: 'comments', label: comments.data ? `Comments ${comments.data.open_count}` : 'Comments' },
+                  { id: 'history', label: 'History' },
                 ]}
               />
             </Box>
@@ -949,7 +965,7 @@ function Studio() {
             />
           )}
           {panel === 'problems' && <ValidationPanel {...viewCtx} />}
-          {panel === 'comments' && doc.graphId && <CommentsPanel {...viewCtx} />}
+          {(panel === 'comments' || panel === 'history') && doc.graphId && <CommentsPanel {...viewCtx} view={panel} comments={comments} />}
         </Box>
       )}
 

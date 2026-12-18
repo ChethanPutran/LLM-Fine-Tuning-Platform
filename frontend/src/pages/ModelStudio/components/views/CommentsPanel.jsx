@@ -1,36 +1,69 @@
-// Co-editing (d21 "CoEditing"): comment threads pinned to nodes and the revision history, in a side panel next to
-// the canvas. Data: GET/POST/PATCH /model-graphs/{id}/comments (+ replies) and GET .../revisions. Live presence
-// needs the planned /live WebSocket, which is not served yet, so it is not shown.
+// Co-editing (d21 "CoEditing"): the studio's Comments and History tabs. Comment threads are pinned to nodes (the pin
+// numbers show on the canvas); History lists the revisions. Data: GET/POST/PATCH /model-graphs/{id}/comments (+ replies)
+// and GET .../revisions. Live presence needs the planned /live WebSocket, which is not served yet, so it is not shown.
 import { useState } from 'react';
-import { Alert, Box, Button, Chip, Link, Tab, Tabs, TextField, Typography } from '@mui/material';
-import SegmentedControl from '../../../../components/ui/SegmentedControl';
-import ViewFrame from '../../../../components/ui/ViewFrame';
-import CommentThread from '../../../../components/ui/CommentThread';
+import { Alert, Box, Button, InputBase } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import InitialsAvatar from '../../../../components/ui/InitialsAvatar';
+import { MONO_STACK } from '../../../../components/Theme';
 import { formatTime } from '../../../../utils/format';
 import { isPreview } from '../../../../services/contractPreview';
-import { PLANNED_NOTICE, errorText, useLoad } from './viewUtils.js';
-import { addComment, getRevisions, listComments, replyComment, resolveComment } from '../../api.js';
+import { PLANNED_NOTICE, errorText } from './viewUtils.js';
+import { addComment, getRevisions, replyComment, resolveComment } from '../../api.js';
+import { useLoad } from './viewUtils.js';
 
-const STATUSES = [{ id: 'open', label: 'Open' }, { id: 'resolved', label: 'Resolved' }, { id: 'all', label: 'All' }];
+const LAB = { fontSize: 11, color: 'text.secondary', lineHeight: 'normal' };
+const SEC = { fontSize: 11, fontWeight: 600, color: 'text.secondary', lineHeight: 'normal' };
+const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
 
-export default function CommentsPanel({ onClose, graphId, definition, catalog, selection, onSelect }) {
-  const [tab, setTab] = useState('comments');
-  const [status, setStatus] = useState('open');
+/** A thread's number on a pin (rounded except the bottom-left corner, like a speech bubble). */
+export function ThreadPin({ thread, size = 20, sx }) {
+  const theme = useTheme();
+  const colours = theme.palette.graph.presence;
+  return (
+    <Box
+      component="span"
+      sx={{
+        width: size, height: size, flex: `0 0 ${size}px`, borderRadius: `${size / 2}px ${size / 2}px ${size / 2}px 2px`,
+        bgcolor: colours[(thread.pin_color ?? 0) % colours.length], color: 'common.white', fontSize: size >= 20 ? 10 : 9, fontWeight: 700,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 'normal', ...sx,
+      }}
+    >
+      {thread.number ?? '•'}
+    </Box>
+  );
+}
+
+function Avatar({ person, size = 22 }) {
+  const theme = useTheme();
+  const colours = theme.palette.graph.presence;
+  return (
+    <InitialsAvatar
+      name={person?.name}
+      id={person?.id}
+      size={size}
+      fontSize={9}
+      initials={person?.initials}
+      color={person?.color != null ? colours[person.color % colours.length] : null}
+    />
+  );
+}
+
+export default function CommentsPanel({ graphId, definition, selection, onSelect, view = 'comments', comments }) {
   const [openId, setOpenId] = useState(null);
   const [draft, setDraft] = useState('');
+  const [reply, setReply] = useState('');
+  const [showResolved, setShowResolved] = useState(false);
   const [notice, setNotice] = useState(null);
-  const comments = useLoad(() => listComments(graphId, status), `${graphId}|${status}`);
-  const revisions = useLoad(() => getRevisions(graphId), tab === 'history' ? graphId : null);
+  const revisions = useLoad(() => getRevisions(graphId), view === 'history' ? graphId : null);
 
-  const list = Array.isArray(comments.data) ? comments.data : [];
-  const current = list.find((c) => c.id === openId) || list[0];
+  const data = comments.data;
+  const list = (data?.threads || []).filter((c) => showResolved || !c.resolved);
+  const nodeOf = (uid) => definition?.nodes?.find((x) => x.uid === uid || x.id === uid);
+  // The open thread: the one picked, else the one on the selected node, else the latest.
+  const current = list.find((c) => c.id === openId) || list.find((c) => nodeOf(c.node_uid)?.id === selection) || list[0];
   const others = list.filter((c) => c !== current);
   const node = definition?.nodes?.find((n) => n.id === selection);
-  const nodeLabel = node ? catalog?.byId?.[node.op]?.label || node.id : null;
-  const showNode = (uid) => {
-    const n = definition?.nodes?.find((x) => x.uid === uid || x.id === uid);
-    if (n) onSelect(n.id);
-  };
 
   /** Run a write; a planned endpoint shows the notice instead of pretending it worked. Resolves to true on success. */
   const write = (call, apply) =>
@@ -48,88 +81,141 @@ export default function CommentsPanel({ onClose, graphId, definition, catalog, s
         setNotice({ severity: 'error', text: errorText(err) });
         return false;
       });
+  const replace = (c) => comments.setData({ ...data, threads: data.threads.map((x) => (x.id === c.id ? c : x)) });
+  const send = () => {
+    const text = reply.trim();
+    if (!text || !current) return;
+    if (current) {
+      write(() => replyComment(graphId, current.id, text), (r) => { replace({ ...current, replies: [...(current.replies || []), r] }); setReply(''); });
+    }
+  };
 
-  const replace = (c) => comments.setData(list.map((x) => (x.id === c.id ? c : x)));
+  if (view === 'history') {
+    return (
+      <Box sx={{ p: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: 12, lineHeight: 'normal' }}>
+        {revisions.error && <Alert severity="error">{revisions.error}</Alert>}
+        {(Array.isArray(revisions.data) ? revisions.data : []).map((r, i, all) => (
+          <Box key={r.hash} sx={{ borderBottom: 1, borderColor: 'graph.softLine', pb: '6px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span><b>{`rev ${r.number ?? all.length - i}`}</b>{r.author?.name ? ` · ${r.author.name}` : ''}</span>
+            <Box component="span" sx={LAB}>{formatTime(r.created_at)}</Box>
+            <Box component="span" sx={{ ...LAB, fontFamily: MONO_STACK }}>{`${String(r.hash).slice(0, 19)}…`}</Box>
+          </Box>
+        ))}
+      </Box>
+    );
+  }
 
   return (
-    <ViewFrame
-      panel
-      width={400}
-      onClose={onClose}
-      title="Comments"
-      subtitle="Threads pinned to nodes; they follow the node when it moves"
-      preview={comments.preview}
-    >
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ minHeight: 36, px: 1, borderBottom: 1, borderColor: 'divider' }}>
-        <Tab value="comments" label={`Comments ${list.length}`} sx={{ minHeight: 36, py: 0 }} />
-        <Tab value="history" label="History" sx={{ minHeight: 36, py: 0 }} />
-      </Tabs>
-      {tab === 'comments' && (
-        <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <SegmentedControl ariaLabel="Thread status" value={status} onChange={setStatus} options={STATUSES} />
-          {notice && <Alert severity={notice.severity}>{notice.text}</Alert>}
-          {comments.error && <Alert severity="error">{comments.error}</Alert>}
-
-          {current && (
-            <Box sx={{ border: 1, borderColor: 'divider', borderRadius: '10px', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25, bgcolor: 'background.paper' }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 600, flex: 1 }}>On “{current.node_label}”</Typography>
-                {current.resolved && <Chip size="small" label="Resolved" />}
-                <Button size="small" variant="outlined" onClick={() => write(() => resolveComment(graphId, current.id, !current.resolved), replace)}>
-                  {current.resolved ? 'Reopen' : '✓ Resolve'}
-                </Button>
-              </Box>
-              <CommentThread
-                messages={[current, ...(current.replies || [])]}
-                replyPlaceholder="Reply, @ to mention…"
-                onReply={(text) => write(() => replyComment(graphId, current.id, text), (r) => replace({ ...current, replies: [...(current.replies || []), r] }))}
-                footer={<Link component="button" variant="caption" onClick={() => showNode(current.node_uid)}>Show node · {current.node_uid}</Link>}
-              />
-            </Box>
-          )}
-          {!comments.loading && !list.length && <Typography variant="body2" color="text.secondary">No {status === 'all' ? '' : `${status} `}threads.</Typography>}
-
-          {others.length > 0 && (
-            <>
-              <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.4 }}>Other threads</Typography>
-              {others.map((c) => (
-                <Box key={c.id} onClick={() => setOpenId(c.id)} sx={{ cursor: 'pointer', border: 1, borderColor: 'divider', borderRadius: '8px', p: 1, '&:hover': { bgcolor: 'action.hover' } }}>
-                  <Typography sx={{ fontSize: 12 }}><b>{c.node_label}</b> · {c.author?.name}</Typography>
-                  <Typography noWrap sx={{ fontSize: 12 }}>{c.text}</Typography>
-                  <Typography variant="caption" color="text.secondary">{(c.replies || []).length} replies · {c.resolved ? 'resolved' : 'open'}</Typography>
+    <Box sx={{ p: '12px 14px', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden', lineHeight: 'normal' }}>
+      {notice && <Alert severity={notice.severity}>{notice.text}</Alert>}
+      {comments.error && <Alert severity="error">{comments.error}</Alert>}
+      {current && (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <ThreadPin thread={current} />
+            <Box component="span" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{`On "${current.node_label}"`}</Box>
+            <Button
+              variant="outlined"
+              onClick={() => write(() => resolveComment(graphId, current.id, !current.resolved), replace)}
+              sx={{ minHeight: 24, height: 24, fontSize: 12, px: '8px' }}
+            >
+              {current.resolved ? 'Reopen' : '✓ Resolve'}
+            </Button>
+          </Box>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px', p: '10px 12px', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '10px' }}>
+            {[current, ...(current.replies || [])].map((m) => (
+              <Box key={m.id} sx={{ display: 'flex', gap: '8px', fontSize: 12, lineHeight: 1.45 }}>
+                <Avatar person={m.author} />
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                  <span><b>{m.author?.name || 'Unknown'}</b> <Box component="span" sx={{ ...LAB, lineHeight: 'inherit' }}>{clock(m.created_at)}</Box></span>
+                  <Box component="span" sx={{ whiteSpace: 'pre-wrap' }}>{m.text}</Box>
                 </Box>
-              ))}
-            </>
-          )}
-
-          <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-            <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{node ? `New thread on “${nodeLabel}”` : 'Select a node on the canvas to start a thread'}</Typography>
-            <TextField size="small" multiline maxRows={4} placeholder="Comment, @ to mention…" value={draft} disabled={!node} onChange={(e) => setDraft(e.target.value)} />
-            <Box>
-              <Button
-                size="small"
-                variant="contained"
-                disabled={!node || !draft.trim()}
-                onClick={() => write(() => addComment(graphId, { node_uid: node.uid || node.id, text: draft.trim() }), (c) => { comments.setData([c, ...list]); setOpenId(c.id); setDraft(''); })}
-              >
-                Comment
-              </Button>
+              </Box>
+            ))}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: 1, borderColor: 'graph.softLine', pt: '10px' }}>
+              <InputBase
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+                placeholder="Reply, @ to mention…"
+                inputProps={{ 'aria-label': 'Reply' }}
+                sx={{
+                  height: 32, border: 1, borderColor: 'graph.field', borderRadius: '5px', px: '8px', fontSize: 12, bgcolor: 'background.paper',
+                  '& input': { p: 0 }, '& input::placeholder': { color: 'graph.placeholder', opacity: 1 },
+                }}
+              />
+              <Box sx={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <Box component="span" sx={{ ...LAB, flexGrow: 1 }}>{`Pinned to node id ${current.node_uid}, follows it when moved`}</Box>
+                <Button variant="contained" onClick={send} sx={{ minHeight: 24, height: 24, fontSize: 12, px: '14px' }}>Reply</Button>
+              </Box>
             </Box>
+          </Box>
+        </>
+      )}
+      {!comments.loading && !list.length && <Box component="span" sx={LAB}>No open threads.</Box>}
+
+      {others.length > 0 && (
+        <>
+          <Box component="span" sx={SEC}>Other threads</Box>
+          {others.map((c) => (
+            <Box
+              key={c.id}
+              onClick={() => { setOpenId(c.id); const n = nodeOf(c.node_uid); if (n) onSelect(n.id); }}
+              sx={{
+                display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: 12, lineHeight: 1.4, p: '8px 10px', border: 1, borderColor: 'divider',
+                borderRadius: '8px', bgcolor: 'background.paper', cursor: 'pointer', opacity: c.resolved ? 0.6 : 1,
+              }}
+            >
+              <ThreadPin thread={c} size={18} />
+              <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <span><b>{c.node_label}</b>{' · '}{c.author?.name}</span>
+                <Box component="span" sx={{ color: 'text.secondary' }}>{c.text}</Box>
+                <Box component="span" sx={{ ...LAB, lineHeight: 'inherit' }}>
+                  {`${(c.replies || []).length ? `${(c.replies || []).length} ${(c.replies || []).length === 1 ? 'reply' : 'replies'}` : 'No replies'} · ${c.resolved ? 'resolved' : 'open'}`}
+                </Box>
+              </Box>
+            </Box>
+          ))}
+        </>
+      )}
+
+      <Box
+        component="label"
+        sx={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 12, cursor: 'pointer' }}
+      >
+        <Box component="span" sx={{ width: 30, height: 18, borderRadius: '9px', bgcolor: showResolved ? 'primary.main' : 'graph.control', position: 'relative' }}>
+          <Box component="span" sx={{ position: 'absolute', left: showResolved ? 14 : 2, top: 2, width: 14, height: 14, borderRadius: '50%', bgcolor: 'background.paper' }} />
+          <Box component="input" type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} sx={{ position: 'absolute', opacity: 0, inset: 0, m: 0 }} />
+        </Box>
+        {`Show resolved (${data?.resolved_count ?? 0})`}
+      </Box>
+
+      {node && !list.some((c) => nodeOf(c.node_uid)?.id === selection) && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <Box component="span" sx={SEC}>{`New thread on "${node.id}"`}</Box>
+          <InputBase
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Comment, @ to mention…"
+            inputProps={{ 'aria-label': 'New comment' }}
+            sx={{ height: 30, border: 1, borderColor: 'graph.field', borderRadius: '5px', px: '8px', fontSize: 12, bgcolor: 'background.paper', '& input': { p: 0 } }}
+          />
+          <Box>
+            <Button
+              variant="contained"
+              disabled={!draft.trim()}
+              sx={{ minHeight: 24, height: 24, fontSize: 12 }}
+              onClick={() => write(() => addComment(graphId, { node_uid: node.uid || node.id, text: draft.trim() }), (c) => { comments.setData({ ...data, threads: [c, ...(data?.threads || [])], open_count: (data?.open_count ?? 0) + 1 }); setOpenId(c.id); setDraft(''); })}
+            >
+              Comment
+            </Button>
           </Box>
         </Box>
       )}
-      {tab === 'history' && (
-        <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-          {revisions.error && <Alert severity="error">{revisions.error}</Alert>}
-          {(Array.isArray(revisions.data) ? revisions.data : []).map((r, i, all) => (
-            <Box key={r.hash} sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.75 }}>
-              <Typography sx={{ fontSize: 12, fontWeight: 600 }}>rev {r.number ?? all.length - i}{r.author?.name ? ` · ${r.author.name}` : ''}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{formatTime(r.created_at)}</Typography>
-              <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{String(r.hash).slice(0, 19)}…</Typography>
-            </Box>
-          ))}
-        </Box>
-      )}
-    </ViewFrame>
+
+      <Box sx={{ p: '9px 11px', borderRadius: '8px', bgcolor: 'graph.selectedTint', color: 'info.main', fontSize: 12, lineHeight: 1.45 }}>
+        Every change is checked by the server before it is saved. If two people edit the same setting, the later edit wins and both people are told.
+      </Box>
+    </Box>
   );
 }

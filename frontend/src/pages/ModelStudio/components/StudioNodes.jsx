@@ -5,6 +5,7 @@ import { BaseEdge, EdgeLabelRenderer, Handle, Position, getSmoothStepPath, getSt
 import { Box, Chip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { MONO_STACK } from '../../../components/Theme';
+import { ThreadPin } from './views/CommentsPanel.jsx';
 
 const SEVERITY = { error: 'error.main', warning: 'graph.customBar' };
 const BADGE = { error: { bg: 'error.main', t: '!' }, warning: { bg: 'warning.main', t: '▲' } };
@@ -70,7 +71,7 @@ const nodeBox = (selected, severity, io) => ({
 });
 
 export const ComponentNode = memo(({ data, selected }) => {
-  const { node, manifest, severity } = data;
+  const { node, manifest, severity, pin } = data;
   const inputs = manifest?.inputs || [];
   const outputs = manifest?.outputs || [];
   const inline = manifest?.subgraph ? Object.keys(node.params || {}) : manifest?.ui?.inline_params || [];
@@ -85,6 +86,9 @@ export const ComponentNode = memo(({ data, selected }) => {
       <Box component={bold ? 'b' : 'span'}>{manifest?.label || node.op}</Box>
       {detail && <Box component="span" sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{detail}</Box>}
       <Badge severity={severity} />
+      {pin && !severity && (
+        <ThreadPin thread={pin} size={22} sx={{ position: 'absolute', top: -11, right: -11, border: 2, borderColor: 'background.paper', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', fontSize: 11 }} />
+      )}
       {outputs.map((p, i) => (
         <Handle key={p.name} id={p.name} type="source" position={Position.Bottom} style={handleStyle(i, outputs.length)} />
       ))}
