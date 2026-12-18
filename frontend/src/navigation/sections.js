@@ -1,4 +1,4 @@
-// The sidebar's sections (Data, Build, Train, Ship), as in the UI redesign canvas. Only screens that exist are
+// The sidebar's sections (Data, Build, Train, Ship, Admin), as in the UI redesign canvas. Only screens that exist are
 // listed; a dashboard tab is addressed as /dashboard?tab=<key>, so each one has its own sidebar row and URL.
 // Pure data and functions, so it can be tested without React.
 
@@ -32,6 +32,12 @@ export const SECTIONS = [
   {
     label: 'Ship',
     items: [{ id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' }],
+  },
+  {
+    label: 'Admin',
+    items: [
+      { id: 'compute', label: 'Compute', icon: 'compute', path: '/compute' },
+    ],
   },
 ];
 
