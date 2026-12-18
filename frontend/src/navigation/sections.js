@@ -1,0 +1,72 @@
+// The sidebar's sections (Data, Build, Train, Ship), as in the UI redesign canvas. Only screens that exist are
+// listed; a dashboard tab is addressed as /dashboard?tab=<key>, so each one has its own sidebar row and URL.
+// Pure data and functions, so it can be tested without React.
+
+export const DASHBOARD_TABS = ['builder', 'runs', 'history', 'jobs', 'logs', 'artifacts'];
+
+export const SECTIONS = [
+  {
+    label: 'Data',
+    items: [{ id: 'datasets', label: 'Datasets', icon: 'datasets', path: '/datasets' }],
+  },
+  {
+    label: 'Build',
+    items: [
+      { id: 'builder', label: 'Pipeline Canvas', icon: 'canvas', path: '/dashboard', tab: 'builder' },
+      { id: 'studio', label: 'Model Studio', icon: 'studio', path: '/studio/models' },
+    ],
+  },
+  {
+    label: 'Train',
+    items: [
+      { id: 'runs', label: 'Runs', icon: 'runs', path: '/dashboard', tab: 'runs' },
+      { id: 'history', label: 'History', icon: 'history', path: '/dashboard', tab: 'history' },
+      { id: 'jobs', label: 'Active Jobs', icon: 'jobs', path: '/dashboard', tab: 'jobs' },
+      { id: 'logs', label: 'Logs', icon: 'logs', path: '/dashboard', tab: 'logs' },
+    ],
+  },
+  {
+    label: 'Ship',
+    items: [{ id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' }],
+  },
+];
+
+export const FOOTER_ITEMS = [
+  { id: 'access', label: 'Access', icon: 'access', path: '/access' },
+  { id: 'settings', label: 'Settings', icon: 'settings', path: '/settings' },
+];
+
+const ALL_ITEMS = [...SECTIONS.flatMap((s) => s.items), ...FOOTER_ITEMS];
+
+/** The URL a sidebar item opens. */
+export const itemHref = (item) => (item.tab ? `${item.path}?tab=${item.tab}` : item.path);
+
+/** The dashboard tab index named by a query string or URLSearchParams, or -1 when it names none. */
+export const tabFromSearch = (search) => DASHBOARD_TABS.indexOf(new URLSearchParams(search || '').get('tab') || '');
+
+/** A copy of `params` (URLSearchParams or a query string) with the dashboard tab set to `index`. */
+export function withTab(params, index) {
+  const next = new URLSearchParams(params);
+  next.set('tab', DASHBOARD_TABS[index] || DASHBOARD_TABS[0]);
+  return next;
+}
+
+/**
+ * The id of the sidebar item for a location. On /dashboard without a tab in the URL, `storedTab` (the tab the
+ * dashboard last showed) decides.
+ */
+export function activeItemId(pathname, search, storedTab = 0) {
+  if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
+    const index = tabFromSearch(search);
+    return DASHBOARD_TABS[index >= 0 ? index : storedTab] || 'builder';
+  }
+  const hit = ALL_ITEMS.find((item) => !item.tab && (pathname === item.path || pathname.startsWith(`${item.path}/`)));
+  return hit ? hit.id : null;
+}
+
+/** The toolbar title for a location: the active item's label, else the app name. */
+export function pageTitle(pathname, search, storedTab = 0) {
+  if (pathname === '/projects') return 'Projects';
+  const id = activeItemId(pathname, search, storedTab);
+  return ALL_ITEMS.find((item) => item.id === id)?.label || 'Modelwright';
+}

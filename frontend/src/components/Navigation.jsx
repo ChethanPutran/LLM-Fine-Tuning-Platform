@@ -1,163 +1,168 @@
 // src/components/Navigation.jsx
+// The app shell, macOS style: a source-list sidebar (project button, Data / Build / Train / Ship sections, Access and
+// Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
 import React, { useState } from 'react';
 import {
-  AppBar,
-  Toolbar,
-  Typography,
-  Drawer,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  IconButton,
-  Box,
-  Divider,
-  useTheme,
-  useMediaQuery,
+  AppBar, Toolbar, Typography, Drawer, List, ListItemButton, ListItemIcon, ListItemText, IconButton, Box,
+  Tooltip, useTheme, useMediaQuery,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Dashboard as DashboardIcon,
   Settings as SettingsIcon,
-  AccountTree as ModelStudioIcon,
+  Hub as StudioIcon,
+  AccountTree as CanvasIcon,
   Storage as DatasetsIcon,
   VpnKey as AccessIcon,
+  PlayArrow as RunsIcon,
+  History as HistoryIcon,
+  Work as JobsIcon,
+  Article as LogsIcon,
+  Inventory2 as ArtifactsIcon,
+  DarkMode as DarkIcon,
+  LightMode as LightIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
 import { isProjectChosen } from '../services/project.js';
+import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
 
-const drawerWidth = 240;
+export const SIDEBAR_WIDTH = 232;
+export const TOOLBAR_HEIGHT = 52;
 
-const menuItems = [
-  { text: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard' },
-  { text: 'Model Studio', icon: <ModelStudioIcon />, path: '/studio/models' },
-  { text: 'Datasets', icon: <DatasetsIcon />, path: '/datasets' },
-  { text: 'Access', icon: <AccessIcon />, path: '/access' },
-  { text: 'Settings',  icon: <SettingsIcon />,  path: '/settings'  },
-];
+const ICONS = {
+  datasets: DatasetsIcon,
+  canvas: CanvasIcon,
+  studio: StudioIcon,
+  runs: RunsIcon,
+  history: HistoryIcon,
+  jobs: JobsIcon,
+  logs: LogsIcon,
+  artifacts: ArtifactsIcon,
+  access: AccessIcon,
+  settings: SettingsIcon,
+};
 
-const Navigation = ({ children }) => {
+function SidebarRow({ item, active, onOpen }) {
+  const Icon = ICONS[item.icon];
+  return (
+    <ListItemButton
+      selected={active}
+      onClick={() => onOpen(item)}
+      aria-current={active ? 'page' : undefined}
+      sx={{
+        height: 28,
+        px: 1.25,
+        mb: '1px',
+        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+      }}
+    >
+      <ListItemIcon sx={{ minWidth: 26, color: active ? 'inherit' : 'primary.main' }}>
+        <Icon sx={{ fontSize: 16 }} />
+      </ListItemIcon>
+      <ListItemText primary={item.label} slotProps={{ primary: { fontSize: 13, noWrap: true } }} />
+    </ListItemButton>
+  );
+}
+
+const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
   const location = useLocation();
+  const chosen = isProjectChosen();
 
-  const handleDrawerToggle = () => setMobileOpen((v) => !v);
+  // Until a project is opened every route shows the projects page (ISS-0057).
+  const activeId = chosen ? activeItemId(location.pathname, location.search) : null;
+  const title = chosen ? pageTitle(location.pathname, location.search) : 'Projects';
 
-  // Highlight the item whose path is a prefix of the current URL,
-  // so /settings/backup still highlights "Settings".
-  const isActive = (path) =>
-    location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const open = (item) => {
+    navigate(itemHref(item));
+    if (isMobile) setMobileOpen(false);
+  };
 
-  // Page title for the AppBar — falls back to the app name for unknown routes.
-  const activeItem = menuItems.find((item) => isActive(item.path));
-  // Until a project is opened every route shows the projects page.
-  const pageTitle = !isProjectChosen() || isActive('/projects') ? 'Projects' : activeItem?.text || 'Modelwright';
-
-  const drawerContent = (
-    <div>
-      <Toolbar>
-        <Typography variant="h6" noWrap component="div">
-          Modelwright
-        </Typography>
-      </Toolbar>
-      <Divider />
-      <List>
-        {menuItems.map((item) => {
-          const active = isProjectChosen() && isActive(item.path);
-          return (
-            <ListItemButton
-              key={item.text}
-              onClick={() => {
-                navigate(item.path);
-                if (isMobile) setMobileOpen(false);
-              }}
-              selected={active}
-              sx={{
-                '&.Mui-selected': {
-                  backgroundColor: 'rgba(25, 118, 210, 0.08)',
-                  '&:hover': {
-                    backgroundColor: 'rgba(25, 118, 210, 0.12)',
-                  },
-                },
-              }}
-            >
-              <ListItemIcon sx={{ color: active ? 'primary.main' : 'inherit' }}>
-                {item.icon}
-              </ListItemIcon>
-              <ListItemText primary={item.text} />
-            </ListItemButton>
-          );
-        })}
-      </List>
-      <Divider />
+  const sidebar = (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, py: 1.5, boxSizing: 'border-box' }}>
       <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
-    </div>
+      {chosen ? (
+        SECTIONS.map((section) => (
+          <List key={section.label} dense disablePadding component="nav" aria-label={section.label}>
+            <Typography
+              component="div"
+              sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: 1.25, pb: 0.5 }}
+            >
+              {section.label}
+            </Typography>
+            {section.items.map((item) => (
+              <SidebarRow key={item.id} item={item} active={item.id === activeId} onOpen={open} />
+            ))}
+          </List>
+        ))
+      ) : (
+        <Typography sx={{ fontSize: 12, color: 'text.secondary', px: 1.25, pt: 2 }}>
+          Open or create a project to start.
+        </Typography>
+      )}
+      <Box sx={{ flexGrow: 1 }} />
+      <List dense disablePadding aria-label="Workspace">
+        {FOOTER_ITEMS.map((item) => (
+          <SidebarRow key={item.id} item={item} active={item.id === activeId} onOpen={open} />
+        ))}
+      </List>
+    </Box>
   );
+
+  const drawerPaper = { boxSizing: 'border-box', width: SIDEBAR_WIDTH };
 
   return (
     <>
       <AppBar
         position="fixed"
         sx={{
-          width: { sm: `calc(100% - ${drawerWidth}px)` },
-          ml: { sm: `${drawerWidth}px` },
+          width: { sm: `calc(100% - ${SIDEBAR_WIDTH}px)` },
+          ml: { sm: `${SIDEBAR_WIDTH}px` },
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
-        <Toolbar>
+        <Toolbar variant="dense" sx={{ minHeight: `${TOOLBAR_HEIGHT}px !important`, gap: 1 }}>
           <IconButton
             color="inherit"
-            aria-label="open drawer"
+            aria-label="open sidebar"
             edge="start"
-            onClick={handleDrawerToggle}
-            sx={{ mr: 2, display: { sm: 'none' } }}
+            onClick={() => setMobileOpen((v) => !v)}
+            sx={{ display: { sm: 'none' } }}
           >
             <MenuIcon />
           </IconButton>
-          <Typography variant="h6" noWrap component="div">
-            {pageTitle}
+          <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>
+            {title}
           </Typography>
+          {onToggleTheme && (
+            <Tooltip title={isDarkMode ? 'Light appearance' : 'Dark appearance'}>
+              <IconButton size="small" onClick={onToggleTheme} aria-label="Toggle appearance">
+                {isDarkMode ? <LightIcon fontSize="small" /> : <DarkIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          )}
         </Toolbar>
       </AppBar>
 
-      <Box
-        component="nav"
-        sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}
-        aria-label="navigation"
-      >
-        {/* Mobile: temporary drawer */}
+      <Box component="nav" sx={{ width: { sm: SIDEBAR_WIDTH }, flexShrink: { sm: 0 } }} aria-label="Sidebar">
         <Drawer
           variant="temporary"
           open={mobileOpen}
-          onClose={handleDrawerToggle}
+          onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
-          sx={{
-            display: { xs: 'block', sm: 'none' },
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              width: drawerWidth,
-            },
-          }}
+          sx={{ display: { xs: 'block', sm: 'none' }, '& .MuiDrawer-paper': drawerPaper }}
         >
-          {drawerContent}
+          {sidebar}
         </Drawer>
-
-        {/* Desktop: permanent drawer */}
         <Drawer
           variant="permanent"
-          sx={{
-            display: { xs: 'none', sm: 'block' },
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              width: drawerWidth,
-            },
-          }}
           open
+          sx={{ display: { xs: 'none', sm: 'block' }, '& .MuiDrawer-paper': drawerPaper }}
         >
-          {drawerContent}
+          {sidebar}
         </Drawer>
       </Box>
 
@@ -166,9 +171,9 @@ const Navigation = ({ children }) => {
         sx={{
           flexGrow: 1,
           p: 3,
-          width: { sm: `calc(100% - ${drawerWidth}px)` },
-          ml: { sm: `${drawerWidth}px` },
-          mt: 8,
+          width: { sm: `calc(100% - ${SIDEBAR_WIDTH}px)` },
+          ml: { sm: `${SIDEBAR_WIDTH}px` },
+          mt: `${TOOLBAR_HEIGHT}px`,
         }}
       >
         {children}
