@@ -84,6 +84,13 @@ export const describeMissing = (missing = []) =>
  * Stages whose required artifacts aren't produced *somewhere upstream*.
  * Walks the pipeline left-to-right, accumulating produced kinds.
  */
+/** Whether the stage's own settings give an artifact of `kind` (a set input field that accepts it). */
+const suppliedByConfig = (stage, kind) => {
+  const def = STAGE_DEFINITIONS.find((d) => d.id === stage.type);
+  const fields = [...(def?.fields || []), ...(def?.advancedFields || [])];
+  return fields.some((f) => (f.accept || []).includes(kind) && stage.config?.[f.key] != null && stage.config[f.key] !== '');
+};
+
 export const findInvalidStages = (pipeline = []) => {
   const available = new Set();
   const invalid = [];
@@ -92,7 +99,8 @@ export const findInvalidStages = (pipeline = []) => {
     const io = stageIo(stage.type);
     if (!io) return;
 
-    const missing = io.requires.filter((r) => !available.has(r));
+    // A kind is also there when one of the stage's own input fields that accepts it is set (an uploaded dataset).
+    const missing = io.requires.filter((r) => !available.has(r) && !suppliedByConfig(stage, r));
     if (missing.length) invalid.push({ stage, missing });
 
     io.produces.forEach((a) => available.add(a));

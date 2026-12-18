@@ -24,13 +24,13 @@ from backend.api.models import (
     ListJobsResponse,
     LogsResponse,
     StatisticsResponse,
-    TemplateListResponse,
     ValidationResponse,
 )
 from backend.api.run_logs import LogEntryPage, LogSearchResult, StepLogSummary
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
+from backend.core.pipeline_engine import templates as pipeline_templates
 from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
 from backend.core.projects import project_of
 from backend.dependencies.controller import get_pipeline_controller
@@ -519,78 +519,30 @@ async def get_pipeline_statistics(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/templates", response_model=TemplateListResponse)
-async def get_pipeline_templates(
-    controller: PipelineController = Depends(get_pipeline_controller)
-) -> TemplateListResponse:
-    """
-    Get available pipeline templates
-    
-    Returns a list of predefined pipeline templates.
-    """
+@router.get("/templates", response_model=pipeline_templates.TemplateGallery)
+async def get_pipeline_templates() -> pipeline_templates.TemplateGallery:
+    """The pipeline template gallery: templates with their steps and the inputs they need, and modality filters."""
+    return pipeline_templates.gallery()
+
+
+@router.get("/templates/{template_id}", response_model=pipeline_templates.PipelineTemplate)
+async def get_pipeline_template(template_id: str) -> pipeline_templates.PipelineTemplate:
+    """One pipeline template."""
     try:
-        templates = await controller.get_pipeline_templates()
-        return TemplateListResponse(
-            templates=templates,
-            user_id=None,
-            status="success",
-            message="Available pipeline templates retrieved successfully",
-            error=None,
-            tags=[]
-            )
-    except Exception as e:
-        logger.error(f"Failed to get pipeline templates: {e}")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        return pipeline_templates.get_template(template_id)
+    except pipeline_templates.TemplateNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
 
 
-@router.get("/templates/{template_name}", response_model=TemplateListResponse)
-async def get_pipeline_template(
-    template_name: str,
-    controller: PipelineController = Depends(get_pipeline_controller)
-) -> TemplateListResponse:
-    """
-    Get a specific pipeline template by name
-    
-    Returns details about a specific pipeline template.
-    """
+@router.post("/templates/{template_id}/instantiate", response_model=pipeline_templates.InstantiatedTemplate)
+async def instantiate_template(template_id: str) -> pipeline_templates.InstantiatedTemplate:
+    """Stages for the pipeline canvas, built from a template with the stage catalog's defaults."""
     try:
-        templates = await controller.get_pipeline_templates()
-        if template_name not in templates:
-            raise HTTPException(status_code=404, detail=f"Template '{template_name}' not found")
-        
-        return TemplateListResponse(
-            templates={template_name: templates[template_name]},
-            user_id=None,
-            status="success",
-            message="Pipeline template retrieved successfully",
-            error=None,
-            tags=[]
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to get pipeline template: {e}")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-@router.post("/templates/{template_name}/instantiate", response_model=dict[str, Any])
-async def instantiate_template(
-    template_name: str,
-    config: dict[str, Any] | None = None,
-    controller: PipelineController = Depends(get_pipeline_controller)
-) -> dict[str, Any]:
-    """
-    Instantiate a pipeline template
-    
-    Creates a pipeline instance from a template with optional configuration overrides.
-    """
-    try:
-        return await controller.instantiate_template(template_name, config=config)
+        return pipeline_templates.instantiate(template_id)
+    except pipeline_templates.TemplateNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        logger.error(f"Failed to instantiate template: {e}")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
 
 @router.post("/validate", response_model=ValidationResponse)
