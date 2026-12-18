@@ -28,6 +28,13 @@ const AuditLog = lazy(() => import('./pages/AuditLog'));
 const ApiSdk = lazy(() => import('./pages/ApiSdk'));
 const Bundles = lazy(() => import('./pages/Bundles'));
 const Classroom = lazy(() => import('./pages/Classroom'));
+const Templates = lazy(() => import('./pages/Templates'));
+const Automations = lazy(() => import('./pages/Automations'));
+const DataPipelines = lazy(() => import('./pages/DataPipelines'));
+const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx'));
+const ImportModel = lazy(() => import('./pages/ImportModel'));
+const TaskWizard = lazy(() => import('./pages/TaskWizard'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -83,6 +90,9 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/studio/models" element={<ModelStudio />} />
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
+                <Route path="/studio/import" element={<ImportModel />} />
+                <Route path="/new" element={<TaskWizard />} />
+                <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
@@ -94,6 +104,10 @@ function App() {
                 <Route path="/sdk" element={<ApiSdk />} />
                 <Route path="/bundles" element={<Bundles />} />
                 <Route path="/classroom" element={<Classroom />} />
+                <Route path="/templates" element={<Templates />} />
+                <Route path="/automations" element={<Automations />} />
+                <Route path="/data-pipelines" element={<DataPipelines />} />
+                <Route path="/data-pipelines/:id" element={<DataPipelineEditor />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}

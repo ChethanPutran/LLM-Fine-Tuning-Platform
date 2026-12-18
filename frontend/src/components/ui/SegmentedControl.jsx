@@ -1,4 +1,4 @@
-// A macOS segmented control: a small exclusive choice between a few options ({ id, label }).
+// A macOS segmented control: a small exclusive choice between a few options ({ id, label, disabled? }).
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 
 export default function SegmentedControl({ options, value, onChange, ariaLabel, sx }) {
@@ -12,7 +12,7 @@ export default function SegmentedControl({ options, value, onChange, ariaLabel, 
       sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none', lineHeight: 1.6 }, ...sx }}
     >
       {options.map((o) => (
-        <ToggleButton key={o.id} value={o.id}>{o.label}</ToggleButton>
+        <ToggleButton key={String(o.id)} value={o.id} disabled={o.disabled}>{o.label}</ToggleButton>
       ))}
     </ToggleButtonGroup>
   );

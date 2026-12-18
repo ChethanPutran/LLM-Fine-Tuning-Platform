@@ -88,3 +88,12 @@ export function formatDate(iso) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** A large count as "86.6 M", "12.4 K" or "512"; '—' when missing. */
+export function formatCount(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
+  if (Math.abs(n) >= 1e9) return `${(n / 1e9).toFixed(1)} B`;
+  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(1)} M`;
+  if (Math.abs(n) >= 1e4) return `${(n / 1e3).toFixed(1)} K`;
+  return n.toLocaleString();
+}

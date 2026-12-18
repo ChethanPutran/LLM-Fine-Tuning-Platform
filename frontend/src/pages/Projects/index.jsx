@@ -7,9 +7,10 @@ import {
   TableRow, Tooltip, Typography,
 } from '@mui/material';
 import {
-  AccountTree as CanvasIcon, Add as AddIcon, DeleteOutline as DeleteIcon, Edit as EditIcon,
+  AccountTree as CanvasIcon, Add as AddIcon, AutoAwesome as ModelIcon, DeleteOutline as DeleteIcon, Edit as EditIcon,
   ImageOutlined as ImageIcon, Notes as TextIcon, TableChartOutlined as TableIcon,
 } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject } from '../../services/project.js';
 import ProjectDialog from '../../components/ProjectDialog.jsx';
@@ -43,7 +44,8 @@ export default function Projects() {
   const [projects, setProjects] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [error, setError] = useState(null);
-  const [dialog, setDialog] = useState(null); // { project } to edit, { template } (or {}) to create
+  // { project } to edit, { template } (or {}) to create; ?new=1 (the onboarding checklist) opens the create sheet.
+  const [dialog, setDialog] = useState(() => (new URLSearchParams(window.location.search).get('new') ? {} : null));
   const current = isProjectChosen() ? getProjectId() : null;
 
   const [version, setVersion] = useState(0); // bump to list again
@@ -92,6 +94,7 @@ export default function Projects() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, maxWidth: 1200 }}>
       <ToolbarActions>
+        {current && <Button variant="outlined" startIcon={<ModelIcon />} component={RouterLink} to="/new">New model</Button>}
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog({})}>New project</Button>
       </ToolbarActions>
 
@@ -169,11 +172,12 @@ export default function Projects() {
         <ProjectDialog
           open
           project={dialog.project || null}
+          initialTemplateId={dialog.template?.id || null}
           onClose={() => setDialog(null)}
-          onDone={(saved) => {
+          onDone={(saved, template) => {
             setDialog(null);
             if (dialog.project) load();
-            else startProject(saved, dialog.template);
+            else startProject(saved, template);
           }}
         />
       )}

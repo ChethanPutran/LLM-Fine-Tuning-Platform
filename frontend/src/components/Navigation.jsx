@@ -27,11 +27,16 @@ import {
   Code as SdkIcon,
   Archive as BundlesIcon,
   School as ClassroomIcon,
+  ViewQuilt as TemplatesIcon,
+  Bolt as AutomationsIcon,
+  Transform as DataPipelinesIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
+import NotificationsButton from './notifications/NotificationsButton.jsx';
+import CommandPalette from './commandPalette/CommandPalette.jsx';
 import { isProjectChosen } from '../services/project.js';
 import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
 import { SourceListRow, ToolbarSlotContext } from './ui';
@@ -42,8 +47,11 @@ export const TOOLBAR_HEIGHT = 52;
 const ICONS = {
   overview: OverviewIcon,
   datasets: DatasetsIcon,
+  dataPipelines: DataPipelinesIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
+  templates: TemplatesIcon,
+  automations: AutomationsIcon,
   runs: RunsIcon,
   history: HistoryIcon,
   jobs: JobsIcon,
@@ -146,6 +154,8 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             {title}
           </Typography>
           <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} />
+          {chosen && <NotificationsButton />}
+          {chosen && <CommandPalette />}
           {onToggleTheme && (
             <Tooltip title={isDarkMode ? 'Light appearance' : 'Dark appearance'}>
               <IconButton size="small" onClick={onToggleTheme} aria-label="Toggle appearance">

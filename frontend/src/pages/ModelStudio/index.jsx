@@ -32,6 +32,7 @@ import {
   AccountTree,
   Download,
   FolderOpen,
+  Input as ImportIcon,
   NoteAdd,
   PlayArrow,
   Redo,
@@ -752,6 +753,9 @@ function Studio() {
           </Tooltip>
           <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
             Open
+          </Button>
+          <Button size="small" startIcon={<ImportIcon />} onClick={() => navigate(doc.graphId ? `/studio/import?graph=${encodeURIComponent(doc.graphId)}` : '/studio/import')}>
+            Import
           </Button>
           <Tooltip title={report?.valid ? 'Save and download a standalone PyTorch project (model, training loop, tests)' : 'Fix the errors first'}>
             <span>
