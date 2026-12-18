@@ -118,6 +118,10 @@ Rules:
   `formatBytes`, `FileDetails` and `SourceListRow`. Branch `feat/ui-datasets-settings-projects`.
 - [x] UI redesign phase 2d: Projects home with "Start a project" templates from `GET /projects/templates` and a Recent
   table. Same branch.
+- [x] Settings catalog (ISS-0060): Settings shows the configuration that takes effect, from `GET /settings/catalog`;
+  no settings data in the frontend. Branch `feat/settings-catalog`.
+- [ ] Editable runtime settings: make chosen settings (pipeline workers, upload limit, scraper rate limits) editable
+  from the Settings screen, validated and applied by the backend, added to the catalog as each is wired.
 - [ ] UI redesign phase 3: Pipeline Canvas and Model Studio in the new layout (actions in the toolbar, inspector panel).
 - [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
   report, lineage, compute, batch inference, export).
