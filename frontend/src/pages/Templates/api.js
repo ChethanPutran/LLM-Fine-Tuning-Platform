@@ -1,15 +1,11 @@
 // Calls of the Templates screen (d21 "Templates"): the pipeline template gallery.
 import { apiService } from '../../services/api';
 
-/** Templates as a list of { id, ...template }; the route answers { templates: { id: template } } today. */
-export async function listTemplates() {
-  const data = await apiService.request('/pipelines/templates');
-  const raw = data?.templates ?? data;
-  const list = Array.isArray(raw) ? raw : Object.entries(raw || {}).map(([id, t]) => ({ id, ...t }));
-  return { templates: list, data };
-}
+/** { templates: [...], modalities: [{ id, label }] } */
+export const listTemplates = () => apiService.request('/pipelines/templates');
 
 export const getTemplate = (id) => apiService.request(`/pipelines/templates/${encodeURIComponent(id)}`);
 
+/** { template_id, stages: [{ id, type, name, config }] }: stages for the pipeline canvas. */
 export const instantiateTemplate = (id) =>
-  apiService.request(`/pipelines/templates/${encodeURIComponent(id)}/instantiate`, { method: 'POST', data: {} });
+  apiService.request(`/pipelines/templates/${encodeURIComponent(id)}/instantiate`, { method: 'POST' });

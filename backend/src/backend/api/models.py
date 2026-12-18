@@ -273,24 +273,6 @@ class PipelineExecutionResponse(ExecutionStatusResponse):
     pass
 
 
-class Template(ResponseBase):
-    """Response model for template retrieval."""
-    template_id: str = Field(..., description="Identifier for the retrieved template")
-    content: dict[str, Any] = Field(..., description="Content of the template")
-    name: str | None = Field(None, description="Name of the template")
-    description: str | None = Field(None, description="Description of the template")
-    nodes: int | None = Field(
-        None, description="Number of nodes in the pipeline template"
-    )
-
-
-class TemplateListResponse(ResponseBase):
-    """Response model for listing pipeline templates."""
-    templates: dict[str, Template] = Field(
-        ..., description="List of available pipeline templates"
-    )
-
-
 class FinetuningStatusResponse(ResponseBase):
     """Response model for fine-tuning job status."""
     pass

@@ -17,6 +17,18 @@ const read = (key, initial, validate) => {
   }
 };
 
+/** Read a stored value outside a component (another screen's state); `initial` when missing or invalid. */
+export const readPersistentState = read;
+
+/** Store a value for `key` outside a component, e.g. to hand the pipeline canvas a pipeline before navigating there. */
+export const writePersistentState = (key, value) => {
+  try {
+    window.localStorage.setItem(STORAGE_PREFIX + projectStorageKey(key), JSON.stringify(value));
+  } catch {
+    // storage full or disabled: the target screen starts from its own initial value
+  }
+};
+
 export const usePersistentState = (key, initial, validate) => {
   const [value, setValue] = useState(() => read(key, initial, validate));
   useEffect(() => {
