@@ -44,7 +44,9 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [heading, setHeading] = useState(null);
   const [listSlot, setListSlot] = useState(null);
   const [listWidth, setListWidth] = useState(0);
-  const chrome = useMemo(() => ({ setHeading, listSlot, setListWidth }), [listSlot]);
+  // Controls a heading shows right after the title (<PageHeading beside>), e.g. a view switcher.
+  const [besideSlot, setBesideSlot] = useState(null);
+  const chrome = useMemo(() => ({ setHeading, listSlot, setListWidth, besideSlot }), [listSlot, besideSlot]);
   // As in the designs, the list pane's width (250 px) excludes its 1 px right border.
   const paneWidth = listWidth ? listWidth + 1 : 0;
   const contentLeft = SIDEBAR_WIDTH + paneWidth;
@@ -145,7 +147,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           >
             <MenuIcon />
           </IconButton>
-          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }} noWrap>
               {heading?.title || title}
             </Typography>
@@ -153,6 +155,8 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               <Typography component="div" sx={{ fontSize: 11, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>
             )}
           </Box>
+          <Box ref={setBesideSlot} sx={{ display: 'flex', alignItems: 'center', ml: '16px', '&:empty': { display: 'none' } }} />
+          <Box sx={{ flexGrow: 1 }} />
           <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }} />
           {chosen && <NotificationsButton />}
           {chosen && <CommandPalette isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}

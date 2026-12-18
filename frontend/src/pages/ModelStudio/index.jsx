@@ -2,47 +2,11 @@
 // fix problems in one click, read the generated PyTorch and confirm it with a dry-run.
 // The MGIR document is the source of truth; React Flow is a controlled view of it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Background,
-  Controls,
-  MarkerType,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-} from '@xyflow/react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Divider,
-  IconButton,
-  MenuItem,
-  Paper,
-  Snackbar,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import {
-  AccountTree,
-  Download,
-  FolderOpen,
-  Input as ImportIcon,
-  NoteAdd,
-  PlayArrow,
-  Redo,
-  Save,
-  Undo,
-  CenterFocusStrong,
-  GroupWork,
-  CompareArrows,
-  Flag,
-} from '@mui/icons-material';
+import { Alert, Box, Button, CircularProgress, Divider, Menu, MenuItem, Snackbar, Tooltip, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { apiService } from '../../services/api.jsx';
 import { STORAGE_PREFIX, usePersistentState } from '../../hooks/usePersistentState.js';
@@ -51,8 +15,13 @@ import Palette from './components/Palette.jsx';
 import Inspector from './components/Inspector.jsx';
 import BottomPanel from './components/BottomPanel.jsx';
 import GraphDialog from './components/GraphDialog.jsx';
-import StudioViews from './components/StudioViews.jsx';
-import { ComponentNode, GraphInputNode, GraphOutputNode, SubgraphFrameNode } from './components/StudioNodes.jsx';
+import { VIEWS } from './components/studioViews.js';
+import CodeView from './components/views/CodeView.jsx';
+import ValidationPanel from './components/views/ValidationPanel.jsx';
+import CommentsPanel from './components/views/CommentsPanel.jsx';
+import { plural, useLoad } from './components/views/viewUtils.js';
+import { listComments } from './api.js';
+import { ComponentNode, GraphInputNode, GraphOutputNode, ShapeEdge, SubgraphFrameNode } from './components/StudioNodes.jsx';
 import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
 import {
   GRAPH_IN,
@@ -89,13 +58,15 @@ import {
 import { elkLayout } from './layout.js';
 import { createStudioStore } from './store.js';
 import { projectStorageKey } from '../../services/project.js';
-import { ToolbarActions } from '../../components/ui';
+import { DesignIcon, PageHeading, SegmentedControl } from '../../components/ui';
+import { formatBytes, formatCount } from '../../utils/format';
 
 // The unsaved draft belongs to the current project (switching projects reloads the app).
 const DOC_KEY = STORAGE_PREFIX + projectStorageKey('modelStudio.doc');
 // Readable zoom: tall graphs are scrolled rather than shrunk to illegible size.
 const COLLAPSED_HEIGHT = 80; // approximate height of a closed instance node
-const FIT_VIEW = { padding: 0.15, minZoom: 0.5, maxZoom: 1 };
+const FIT_VIEW = { padding: 0.05, minZoom: 0.5, maxZoom: 1 };
+const edgeTypes = { shape: ShapeEdge };
 const nodeTypes = {
   component: ComponentNode,
   graphInput: GraphInputNode,
@@ -150,6 +121,16 @@ function Studio() {
   const { load, commit, replace, beginGesture, endGesture, view, setMeta, undo, redo } = useStudioStore.getState();
   const pkg = doc?.pkg;
   const definition = useMemo(() => (pkg ? editingDefinition(pkg) : null), [pkg]);
+  // Comment threads of a stored graph: the Comments tab and the numbered pins on their nodes (d21 "CoEditing").
+  const comments = useLoad(() => listComments(doc.graphId), doc?.graphId || null);
+  const pins = useMemo(() => {
+    const byNode = {};
+    (comments.data?.threads || []).filter((c) => !c.resolved).forEach((c) => {
+      const n = definition?.nodes?.find((x) => (x.uid && x.uid === c.node_uid) || x.id === c.node_uid);
+      if (n && !byNode[n.id]) byNode[n.id] = c;
+    });
+    return byNode;
+  }, [comments.data, definition]);
   const defName = pkg ? editingName(pkg) : null;
   const isMain = pkg ? defName === mainDefinitionName(pkg) : true;
 
@@ -159,9 +140,18 @@ function Studio() {
   const setSelection = useCallback((id) => setSelected(id ? [id] : []), []);
   const [measured, setMeasured] = useState({});
   const [reportState, setReportState] = useState({ key: null, report: null });
-  const [codeState, setCodeState] = useState({ key: null, code: null, error: null });
   const [dryRunState, setDryRunState] = useState({ key: null, result: null, running: false });
-  const [tab, setTab] = useState('problems');
+  // Graph | Split | Code (the code view next to or instead of the canvas); the right panel's tab; a full-window view.
+  const [mode, setMode] = useState('graph');
+  const [panel, setPanel] = useState('inspector');
+  // A full-window view is part of the URL (?view=diff), so the browser's Back button returns to the canvas.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const fullView = searchParams.get('view');
+  const setFullView = (key) => setSearchParams(key ? { view: key } : {});
+  const FullView = VIEWS.find((v) => v.key === fullView)?.View;
+  const [menu, setMenu] = useState(null);
+  const [revisions, setRevisions] = useState(null);
+  const theme = useTheme();
   const [dialog, setDialog] = useState(null);
   const [saved, setSaved] = useState({ items: [], loading: false, error: null });
   const [toast, setToast] = useState(null);
@@ -195,12 +185,18 @@ function Studio() {
 
   // Open the graph named in the URL (/studio/models/:graphId).
   useEffect(() => {
-    if (!routeGraphId || routeGraphId === useStudioStore.getState().doc?.graphId) return undefined;
+    if (!routeGraphId) return undefined;
+    // The working copy may already be this graph (kept across visits): then only its revision count is read.
+    const current = routeGraphId === useStudioStore.getState().doc?.graphId;
     let alive = true;
     apiService
       .getModelGraph(routeGraphId)
       .then((g) => {
-        if (alive) load({ graphId: g.id, pkg: g.package, dirty: false });
+        if (!alive) return;
+        setRevisions(g.revision_count ?? null);
+        if (current) return;
+        load({ graphId: g.id, pkg: g.package, dirty: false });
+        setTimeout(() => flow.fitView(FIT_VIEW), 50);
       })
       .catch((err) => alive && setToast({ severity: 'error', text: `Could not open ${routeGraphId}: ${errorText(err)}` }));
     return () => {
@@ -245,29 +241,6 @@ function Studio() {
     // `key` captures every semantic change of `pkg`; `targetKey` every change of the run target.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, targetKey]);
-
-  // ---- code (generated when the Code tab is open and the graph is valid) --------------------------------------------
-  const wantCode = tab === 'code' && reportState.key === key && report?.valid;
-  useEffect(() => {
-    if (!wantCode || codeState.key === key) return undefined;
-    let alive = true;
-    apiService
-      .generateModelCode(pkg)
-      .then((code) => alive && setCodeState({ key, code, error: null }))
-      .catch((err) => alive && setCodeState({ key, code: null, error: errorText(err) }));
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantCode, key]);
-
-  const codeError =
-    tab === 'code' && reportState.key === key && report && !report.valid
-      ? `Fix the ${report.counts?.errors} error(s) in Problems to generate code.`
-      : codeState.key === key
-        ? codeState.error
-        : null;
-  const codeLoading = tab === 'code' && !codeError && codeState.key !== key;
 
   // ---- history (store.js: Immer patches; a node drag is one gesture, one entry) ----------------------------------
   useEffect(() => {
@@ -367,7 +340,7 @@ function Studio() {
       ),
       ...definition.nodes.map((n, i) => {
         const preview = openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
-        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id] };
+        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id], pin: pins[n.id] };
         if (!preview) return base(n.id, 'component', i + 1, data);
         return {
           ...base(n.id, 'subgraphFrame', i + 1, {
@@ -404,29 +377,36 @@ function Studio() {
         }));
       }),
     ];
-  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
     const types = Object.fromEntries((report?.edges || []).map((e) => [`${e.src}->${e.dst}`, e.type]));
+    // A second edge out of the same port is a skip connection: drawn in purple with a "skip" label.
+    const seen = new Set();
+    // An edge into a port with an error (a shape mismatch) is drawn red and dashed, its label on red.
+    const broken = new Map(
+      (report?.diagnostics || [])
+        .filter((d) => d.severity === 'error' && d.node && d.port)
+        .map((d) => [`${d.node}:${d.port}`, d.actual && d.expected ? `${d.actual} → expects ${d.expected}` : null]),
+    );
     return definition.edges
       .map((e) => {
         const s = endpointKey(e.src);
         const t = endpointKey(e.dst);
         if (!s || !t) return null;
         const type = types[edgeId(e)];
+        const skip = seen.has(e.src);
+        seen.add(e.src);
         return {
           id: edgeId(e),
+          type: 'shape',
           source: s.node,
           sourceHandle: s.handle,
           target: t.node,
           targetHandle: t.handle,
-          label: type ? type.label : undefined,
-          labelStyle: { fontFamily: 'monospace', fontSize: 10 },
-          labelBgPadding: [4, 2],
-          labelBgBorderRadius: 4,
-          markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
-          style: { strokeWidth: 1.5 },
+          data: { skip, error: broken.has(e.dst) },
+          label: broken.get(e.dst) || (skip ? 'skip' : type?.shape ? `[${type.shape.join(', ')}]` : type?.label),
         };
       })
       .filter(Boolean)
@@ -442,7 +422,6 @@ function Studio() {
             selectable: false,
             deletable: false,
             zIndex: 1,
-            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
             style: { strokeWidth: 1.25, strokeDasharray: '4 3' },
           }));
         }),
@@ -653,6 +632,7 @@ function Studio() {
         ? await apiService.saveModelGraph(doc.graphId, doc.pkg)
         : await apiService.createModelGraph(doc.pkg);
       setMeta({ graphId: result.id, dirty: false });
+      setRevisions(result.revision_count ?? null);
       navigate(`/studio/models/${result.id}`, { replace: true });
       setToast({
         severity: 'success',
@@ -736,13 +716,13 @@ function Studio() {
   }
 
   const summary = report?.summary;
-  const status = validating ? (
-    <Chip size="small" label="checking…" />
-  ) : report?.valid ? (
-    <Chip size="small" color="success" label="valid" />
-  ) : (
-    <Chip size="small" color="error" label={`${report?.counts?.errors ?? '?'} error(s)`} onClick={() => setTab('problems')} />
-  );
+  const errorCount = report?.counts?.errors || 0;
+  const safeFixes = (report?.diagnostics || []).map((d) => (d.fixes || []).find((f) => f.safe)).filter(Boolean);
+  const subtitle = [
+    'Model graph',
+    doc.graphId ? (revisions ? `revision ${revisions}` : null) : 'not saved',
+    doc.dirty ? 'unsaved changes' : 'saved',
+  ].filter(Boolean).join(' · ');
 
   const focusNode = (id) => {
     setSelection(id);
@@ -750,142 +730,161 @@ function Studio() {
     if (n) flow.setCenter(n.position.x + 90, n.position.y + 30, { zoom: 1, duration: 300 });
   };
   const onFix = (op) => commit((p) => applyFix(p, op, studioCatalog));
+  const fixAllSafe = () => commit((p) => safeFixes.reduce((acc, fix) => applyFix(acc, fix.op, studioCatalog), p));
   const viewCtx = {
     pkg, graphId: doc.graphId, catalog: studioCatalog, report, validating, definition, defName, selection,
     onSelect: focusNode, onFix, onLoad: loadPackage, onExport: exportProject, onReplace: (next) => commit(() => next), onOpenDefinition: showDefinition,
+    onTrain: isMain && report?.valid ? train : null,
   };
+  const menuItem = (label, action, disabled = false) => (
+    <MenuItem key={label} dense disabled={disabled} onClick={() => { setMenu(null); action(); }} sx={{ fontSize: 13 }}>{label}</MenuItem>
+  );
+  const reviewing = panel !== 'inspector';
+  const showSide = mode === 'graph';
+  const canvas = (
+    <Box
+      ref={canvasRef}
+      sx={{ flex: 1, minHeight: 0, minWidth: 0, bgcolor: 'background.canvas', position: 'relative' }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }}
+      onDrop={onDrop}
+      data-testid="model-canvas"
+    >
+      {!isMain && (
+        <Button
+          variant="outlined"
+          onClick={() => showDefinition(mainDefinitionName(pkg))}
+          sx={{ position: 'absolute', left: 12, top: 10, zIndex: 5, fontSize: 12, minHeight: 24, py: 0 }}
+        >
+          ← {mainDefinitionName(pkg)} · editing {defName}
+        </Button>
+      )}
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onNodeDragStart={beginGesture}
+        onNodeDragStop={endGesture}
+        onNodesDelete={(deleted) => remove(deleted.map((n) => n.id))}
+        onEdgesDelete={(deleted) => remove([], deleted.map((e) => e.id))}
+        onPaneClick={() => setSelection(null)}
+        multiSelectionKeyCode={['Control', 'Meta']}
+        deleteKeyCode={['Delete', 'Backspace']}
+        fitView
+        fitViewOptions={FIT_VIEW}
+        minZoom={0.1}
+        proOptions={{ hideAttribution: true }}
+      >
+        {panel === 'problems' && (
+          <Box
+            sx={{
+              position: 'absolute', left: 16, bottom: 14, zIndex: 5, display: 'flex', gap: '12px', fontSize: 11, color: 'text.secondary',
+              bgcolor: 'rgba(255,255,255,0.92)', p: '5px 10px', borderRadius: '6px', border: 1, borderColor: 'divider',
+            }}
+          >
+            <span><Box component="b" sx={{ color: 'error.main' }}>✕</Box> Error</span>
+            <span><Box component="b" sx={{ color: 'warning.main' }}>▲</Box> Warning</span>
+            <span><Box component="b" sx={{ color: 'info.main' }}>i</Box> Info</span>
+            <span>Edges show tensor shapes</span>
+          </Box>
+        )}
+        <Background variant={BackgroundVariant.Dots} gap={18} size={2} color={theme.palette.graph.dot} bgColor={theme.palette.background.canvas} />
+      </ReactFlow>
+    </Box>
+  );
+
+  if (FullView) {
+    return <FullView {...viewCtx} onClose={() => setFullView(null)} onOpenDefinition={(name) => { setFullView(null); showDefinition(name); }} />;
+  }
 
   return (
-    <Box sx={{ height: 'calc(100vh - 112px)', display: 'flex', flexDirection: 'column', gap: 1, minHeight: 480 }}>
-      <ToolbarActions>
-          <Tooltip title="New from template">
-            <Button size="small" startIcon={<NoteAdd />} onClick={() => openDialog('templates')}>
-              New
-            </Button>
-          </Tooltip>
-          <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
-            Open
-          </Button>
-          <Button size="small" startIcon={<ImportIcon />} onClick={() => navigate(doc.graphId ? `/studio/import?graph=${encodeURIComponent(doc.graphId)}` : '/studio/import')}>
-            Import
-          </Button>
-          <Tooltip title={report?.valid ? 'Save and download a standalone PyTorch project (model, training loop, tests)' : 'Fix the errors first'}>
-            <span>
-              <Button size="small" startIcon={<Download />} onClick={exportProject} disabled={saving || !report?.valid}>
-                Export
-              </Button>
-            </span>
-          </Tooltip>
-          <Button
-            size="small"
-            variant="contained"
-            startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <Save />}
-            onClick={save}
-            disabled={saving}
-          >
-            Save
-          </Button>
-          <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : 'Fix the errors first'}>
-            <span>
-              <Button size="small" startIcon={<PlayArrow />} onClick={train} disabled={saving || !isMain || !report?.valid}>
-                Train
-              </Button>
-            </span>
-          </Tooltip>
-      </ToolbarActions>
-      <Paper variant="outlined" sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-        <AccountTree color="primary" sx={{ mr: 0.5 }} />
-        <Typography variant="subtitle1" sx={{ fontWeight: 700, mr: 1 }} data-testid="model-name">
-          {pkg.name}
-        </Typography>
-        <Typography variant="caption" sx={{ color: 'text.secondary', mr: 1 }}>
-          {doc.graphId ? doc.graphId : 'not saved'}
-          {doc.dirty ? ' · unsaved changes' : ''}
-        </Typography>
-        {status}
-        {summary && (
-          <Typography variant="caption" sx={{ color: 'text.secondary', ml: 1 }}>
-            {summary.parameters.toLocaleString()} parameters
-          </Typography>
+    <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', minHeight: 480, bgcolor: 'background.paper' }}>
+      <PageHeading
+        title={pkg.name}
+        subtitle={subtitle}
+        beside={
+          <SegmentedControl
+            variant="track"
+            ariaLabel="View"
+            value={mode}
+            onChange={setMode}
+            options={[{ id: 'graph', label: 'Graph' }, { id: 'split', label: 'Split' }, { id: 'code', label: 'Code' }]}
+          />
+        }
+      >
+        {mode === 'graph' && errorCount > 0 && (
+          <>
+            <Box component="span" onClick={() => setPanel('problems')} sx={{ cursor: 'pointer', fontSize: 12, color: 'error.main', display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+              <DesignIcon name="errorCircle" size={14} strokeWidth={2.2} />
+              {plural(errorCount, 'error')} block training
+            </Box>
+            {safeFixes.length > 0 && <Button variant="outlined" onClick={fixAllSafe}>Fix All Safe</Button>}
+          </>
         )}
-        <Box sx={{ flex: 1 }} />
-        <StudioViews ctx={viewCtx} />
-        <TextField
-          select
-          size="small"
-          label="Editing"
-          value={defName}
-          onChange={(e) => showDefinition(e.target.value)}
-          sx={{ minWidth: 170 }}
-          slotProps={{ htmlInput: { 'data-testid': 'definition-select' } }}
-        >
-          {Object.keys(pkg.definitions).map((name) => {
-            const role = definitionRole(pkg, name);
-            return (
-              <MenuItem key={name} value={name}>
-                {name}
-                {role === 'model' ? ' (model)' : role === 'objective' ? ' (loss)' : role ? ` (${role})` : ' (subgraph)'}
-              </MenuItem>
-            );
-          })}
-        </TextField>
-        <Tooltip title="Move the selected nodes into a reusable subgraph (Shift-drag or Ctrl-click to select several)">
-          <span>
-            <Button
-              size="small"
-              startIcon={<GroupWork />}
-              onClick={groupSelection}
-              disabled={!selected.some((id) => definition.nodes.some((n) => n.id === id))}
-            >
-              Group
-            </Button>
-          </span>
-        </Tooltip>
-        <Tooltip title={pkg.submodels?.objective ? 'Edit the loss graph used for training' : 'Add a loss graph used for training (otherwise cross-entropy or MSE)'}>
-          <Button size="small" startIcon={<Flag />} onClick={openObjective}>
-            Loss
-          </Button>
-        </Tooltip>
-        <Tooltip
-          title={
-            pkg.submodels?.discriminator
-              ? 'Edit the GAN discriminator'
-              : 'Add a GAN discriminator: train with the task "GAN" and this graph becomes the generator'
-          }
-        >
-          <Button size="small" startIcon={<CompareArrows />} onClick={openDiscriminator}>
-            Discriminator
-          </Button>
-        </Tooltip>
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-        <Tooltip title="Undo (Ctrl+Z)">
-          <span>
-            <IconButton size="small" onClick={undo} disabled={!canUndo}>
-              <Undo fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Redo (Ctrl+Shift+Z)">
-          <span>
-            <IconButton size="small" onClick={redo} disabled={!canRedo}>
-              <Redo fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Automatic layout (ELK)">
-          <IconButton size="small" onClick={autoLayout} data-testid="auto-layout">
-            <AccountTree fontSize="small" />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Fit view">
-          <IconButton size="small" onClick={() => flow.fitView(FIT_VIEW)}>
-            <CenterFocusStrong fontSize="small" />
-          </IconButton>
-        </Tooltip>
-      </Paper>
+        {mode === 'graph' && errorCount === 0 && summary && (
+          <Box component="span" sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+            {formatCount(summary.parameters)} parameters · {formatBytes(summary.weights_bytes)}
+          </Box>
+        )}
+        {mode === 'graph' && doc.dirty && (
+          <Button variant="outlined" onClick={save} disabled={saving}>Save</Button>
+        )}
+        {mode === 'graph' && errorCount === 0 && (
+          <Button variant="outlined" onClick={runDryRun} disabled={dryRunState.running || !report?.valid}>Dry run</Button>
+        )}
+        {mode === 'graph' && errorCount === 0 && (
+          <Button variant="outlined" onClick={exportProject} disabled={saving || !report?.valid}>Export…</Button>
+        )}
+        {mode === 'graph' && (
+          <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : `Fix the ${plural(errorCount, 'error')} first`}>
+            <span>
+              <Button
+                variant="contained"
+                onClick={train}
+                disabled={saving || !isMain || !report?.valid}
+                sx={{ px: '14px', '&.Mui-disabled': { bgcolor: 'primary.main', color: 'primary.contrastText', opacity: 0.45 } }}
+              >
+                {errorCount > 0 ? 'Train' : 'Use in Pipeline'}
+              </Button>
+            </span>
+          </Tooltip>
+        )}
+        <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu" sx={{ order: 10 }}>More…</Button>
+      </PageHeading>
+      <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        {menuItem('New from template…', () => openDialog('templates'))}
+        {menuItem('Open…', () => openDialog('saved'))}
+        {menuItem('Import…', () => navigate(doc.graphId ? `/studio/import?graph=${encodeURIComponent(doc.graphId)}` : '/studio/import'))}
+        {menuItem(saving ? 'Saving…' : 'Save', save, saving)}
+        <Divider />
+        {VIEWS.map((v) => menuItem(v.label, () => setFullView(v.key), v.needsGraph && !doc.graphId))}
+        {menuItem('Problems', () => setPanel('problems'))}
+        {menuItem('Comments', () => setPanel('comments'), !doc.graphId)}
+        <Divider />
+        {menuItem('Group into block', groupSelection, !selected.some((id) => definition.nodes.some((n) => n.id === id)))}
+        {menuItem(pkg.submodels?.objective ? 'Edit loss graph' : 'Add loss graph', openObjective)}
+        {menuItem(pkg.submodels?.discriminator ? 'Edit discriminator' : 'Add GAN discriminator', openDiscriminator)}
+        <Divider />
+        {menuItem('Undo', undo, !canUndo)}
+        {menuItem('Redo', redo, !canRedo)}
+        {menuItem('Tidy layout', autoLayout)}
+        {menuItem('Fit view', () => flow.fitView(FIT_VIEW))}
+        <Divider />
+        {Object.keys(pkg.definitions).map((name) => {
+          const role = definitionRole(pkg, name);
+          const kind = role === 'model' ? 'model' : role === 'objective' ? 'loss' : role || 'block';
+          return menuItem(`Edit ${name} (${kind})${name === defName ? ' ✓' : ''}`, () => showDefinition(name));
+        })}
+      </Menu>
 
-      <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '220px 1fr 320px', gap: 1, minHeight: 0 }}>
-        <Paper variant="outlined" sx={{ minHeight: 0, overflow: 'hidden' }}>
+      {mode === 'graph' && !reviewing && (
+        <Box sx={{ flex: '0 0 190px', borderRight: 1, borderColor: 'divider', bgcolor: 'background.inspector', minHeight: 0 }}>
           <Palette
             catalog={studioCatalog}
             onAdd={(id) => addAt(id, centerPosition())}
@@ -899,80 +898,77 @@ function Studio() {
               if (created) setSelection(created);
             }}
           />
-        </Paper>
+        </Box>
+      )}
 
-        <Box sx={{ display: 'grid', gridTemplateRows: '1fr 220px', gap: 1, minHeight: 0 }}>
-          <Paper
-            variant="outlined"
-            ref={canvasRef}
-            sx={{ minHeight: 0, overflow: 'hidden' }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'move';
-            }}
-            onDrop={onDrop}
-            data-testid="model-canvas"
-          >
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              onNodeDragStart={beginGesture}
-              onNodeDragStop={endGesture}
-              onNodesDelete={(deleted) => remove(deleted.map((n) => n.id))}
-              onEdgesDelete={(deleted) => remove([], deleted.map((e) => e.id))}
-              onPaneClick={() => setSelection(null)}
-              multiSelectionKeyCode={['Control', 'Meta']}
-              deleteKeyCode={['Delete', 'Backspace']}
-              fitView
-              fitViewOptions={FIT_VIEW}
-              minZoom={0.1}
-              proOptions={{ hideAttribution: true }}
-            >
-              <Background gap={16} />
-              <MiniMap pannable zoomable nodeStrokeWidth={3} />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </Paper>
-          <Paper variant="outlined" sx={{ minHeight: 0, overflow: 'hidden' }}>
+      {mode !== 'code' && (
+        <Box sx={{ flex: mode === 'split' ? '0 0 45%' : '999 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', borderRight: mode === 'split' ? 1 : 0, borderColor: 'divider' }}>
+          {canvas}
+          {showSide && !reviewing && (
             <BottomPanel
-              tab={tab}
-              onTab={setTab}
               report={report}
               validating={validating}
+              dryRun={{ result: dryRunState.key === key ? dryRunState.result : null, running: dryRunState.running }}
+              onSelect={focusNode}
+              onFix={onFix}
+              onOpen={() => setPanel('problems')}
+            />
+          )}
+        </Box>
+      )}
+      {mode !== 'graph' && (
+        <Box sx={{ flex: '1 1 0', minWidth: 0, minHeight: 0 }}>
+          <CodeView pkg={pkg} report={report} selection={selection} onReplace={(next) => commit(() => next)} onExport={exportProject} />
+        </Box>
+      )}
+
+      {showSide && (
+        <Box
+          sx={{
+            flex: reviewing ? '0 0 301px' : '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
+            minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
+          }}
+        >
+          {reviewing && (
+            <Box sx={{ height: 52, flexShrink: 0, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', px: '14px', boxSizing: 'border-box' }}>
+              <SegmentedControl
+                variant="track"
+                ariaLabel="Panel"
+                value={panel}
+                onChange={setPanel}
+                // Reviewing problems: Inspector | Problems N | Comments; collaborating: Inspector | Comments N | History.
+                options={panel === 'problems' ? [
+                  { id: 'inspector', label: 'Inspector' },
+                  { id: 'problems', label: `Problems ${(report?.diagnostics || []).length}` },
+                  { id: 'comments', label: 'Comments', disabled: !doc.graphId },
+                ] : [
+                  { id: 'inspector', label: 'Inspector' },
+                  { id: 'comments', label: comments.data ? `Comments ${comments.data.open_count}` : 'Comments' },
+                  { id: 'history', label: 'History' },
+                ]}
+              />
+            </Box>
+          )}
+          {panel === 'inspector' && (
+            <Inspector
+              pkg={pkg}
+              definition={definition}
+              selection={selection}
+              multiple={selected.length > 1 ? selected.length : 0}
+              catalog={studioCatalog}
+              report={report}
+              handlers={handlers}
+              openInstances={openInstances}
               targetSchema={isMain ? catalog?.target : null}
               target={target}
               onTarget={setTarget}
-              code={codeState.key === key ? codeState.code : null}
-              codeError={codeError}
-              codeLoading={codeLoading}
-              dryRun={{
-                result: dryRunState.key === key ? dryRunState.result : null,
-                running: dryRunState.running,
-                run: runDryRun,
-              }}
-              onSelect={focusNode}
-              onFix={onFix}
             />
-          </Paper>
+          )}
+          {panel === 'problems' && <ValidationPanel {...viewCtx} />}
+          {(panel === 'comments' || panel === 'history') && doc.graphId && <CommentsPanel {...viewCtx} view={panel} comments={comments} />}
         </Box>
+      )}
 
-        <Paper variant="outlined" sx={{ minHeight: 0, overflowY: 'auto' }}>
-          <Inspector
-            pkg={pkg}
-            definition={definition}
-            selection={selection}
-            multiple={selected.length > 1 ? selected.length : 0}
-            catalog={studioCatalog}
-            report={report}
-            handlers={handlers}
-            openInstances={openInstances}
-          />
-        </Paper>
-      </Box>
 
       {dialog && (
         <GraphDialog
@@ -987,7 +983,10 @@ function Studio() {
           onOpen={(id) =>
             apiService
               .getModelGraph(id)
-              .then((g) => loadPackage(g.id, g.package))
+              .then((g) => {
+                loadPackage(g.id, g.package);
+                setRevisions(g.revision_count ?? null);
+              })
               .catch((err) => setToast({ severity: 'error', text: errorText(err) }))
           }
           onDelete={(id) =>

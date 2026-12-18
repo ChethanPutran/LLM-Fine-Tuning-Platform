@@ -1,24 +1,19 @@
-// Component palette (d10 §4): categories and components come from GET /model-studio/components.
+// Component palette (d10 §4): categories and components come from GET /model-studio/components; the package's own
+// reusable blocks are listed under "My blocks". Drag a row onto the canvas or double-click it to add it.
 import { useMemo, useState } from 'react';
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Box,
-  Button,
-  Divider,
-  InputAdornment,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import { ExpandMore, Search, Input as InputIcon, Output as OutputIcon } from '@mui/icons-material';
+import { Box, InputBase, Tooltip, Typography } from '@mui/material';
 import { DRAG_TYPE } from '../constants.js';
+import { DesignIcon } from '../../../components/ui';
 
+const SEARCH = { display: 'flex', alignItems: 'center', gap: '6px', height: 26, px: 1, bgcolor: 'background.track', borderRadius: '6px', mb: 1, flexShrink: 0 };
+const HEADER = { fontSize: 11, fontWeight: 600, color: 'text.secondary', p: '10px 8px 2px' };
+const ROW = {
+  display: 'flex', alignItems: 'center', gap: 1, height: 26, minHeight: 26, px: 1, borderRadius: '6px', fontSize: 12, cursor: 'grab',
+  '&:hover': { bgcolor: 'action.hover' },
+};
 
 const Palette = ({ catalog, onAdd, onAddPort }) => {
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState({ mlp: true });
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -28,91 +23,52 @@ const Palette = ({ catalog, onAdd, onAddPort }) => {
       .map((cat) => ({ ...cat, items: catalog.components.filter((c) => c.category === cat.id && match(c)) }))
       .filter((cat) => cat.items.length > 0);
   }, [catalog, query]);
+  const ports = !query.trim() || 'input output'.includes(query.trim().toLowerCase());
 
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <Box sx={{ p: 1 }}>
-        <TextField
-          size="small"
-          fullWidth
-          placeholder="Search components"
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '1px', p: '10px 8px', boxSizing: 'border-box', minHeight: 0 }}>
+      <Box component="label" sx={{ ...SEARCH, color: 'text.secondary' }}>
+        <DesignIcon name="searchComponents" size={12} strokeWidth={2} />
+        <InputBase
+          placeholder="Components"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
+          inputProps={{ 'aria-label': 'Search components' }}
+          sx={{ flex: 1, fontSize: 12, '& input': { p: 0 } }}
         />
-        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-          <Button size="small" variant="outlined" startIcon={<InputIcon />} onClick={() => onAddPort('$in')} fullWidth>
-            Input
-          </Button>
-          <Button size="small" variant="outlined" startIcon={<OutputIcon />} onClick={() => onAddPort('$out')} fullWidth>
-            Output
-          </Button>
-        </Box>
       </Box>
-      <Divider />
-      <Box sx={{ overflowY: 'auto', flex: 1 }}>
-        {grouped.map((cat) => (
-          <Accordion
-            key={cat.id}
-            disableGutters
-            elevation={0}
-            expanded={Boolean(query.trim()) || Boolean(open[cat.id])}
-            onChange={(_, isOpen) => setOpen((o) => ({ ...o, [cat.id]: isOpen }))}
-          >
-            <AccordionSummary expandIcon={<ExpandMore />} sx={{ minHeight: 36, '& .MuiAccordionSummary-content': { my: 0.5 } }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {cat.label}{' '}
-                <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}>
-                  {cat.items.length}
-                </Typography>
-              </Typography>
-            </AccordionSummary>
-            <AccordionDetails sx={{ p: 0.5, pt: 0 }}>
-              {cat.items.map((c) => (
-                <Tooltip key={c.id} title={c.summary} placement="right">
-                  <Box
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_TYPE, c.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDoubleClick={() => onAdd(c.id)}
-                    sx={{
-                      px: 1,
-                      py: 0.5,
-                      mb: 0.5,
-                      borderRadius: 1,
-                      cursor: 'grab',
-                      borderLeft: 4,
-                      borderColor: c.ui?.color || 'divider',
-                      bgcolor: 'action.hover',
-                      '&:hover': { bgcolor: 'action.selected' },
-                    }}
-                  >
-                    <Typography variant="body2">{c.label}</Typography>
-                  </Box>
-                </Tooltip>
-              ))}
-            </AccordionDetails>
-          </Accordion>
+      <Box sx={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1px', mx: '-8px', px: '8px' }}>
+        {grouped.map((cat, i) => (
+          <Box key={cat.id} sx={{ display: 'contents' }}>
+            <Typography sx={{ ...HEADER, pt: i === 0 ? '6px' : '10px' }}>{cat.id === 'subgraph' ? 'My blocks' : cat.label}</Typography>
+            {cat.items.map((c) => (
+              <Tooltip key={c.id} title={c.summary} placement="right" enterDelay={600}>
+                <Box
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(DRAG_TYPE, c.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDoubleClick={() => onAdd(c.id)}
+                  sx={{ ...ROW, color: c.subgraph ? 'info.main' : 'text.primary' }}
+                >
+                  {c.label}
+                </Box>
+              </Tooltip>
+            ))}
+          </Box>
         ))}
-        {grouped.length === 0 && (
-          <Typography variant="body2" sx={{ p: 2, color: 'text.secondary' }}>
-            No component matches “{query}”.
-          </Typography>
+        {ports && (
+          <>
+            <Typography sx={HEADER}>Graph</Typography>
+            <Box sx={{ ...ROW, cursor: 'pointer' }} onDoubleClick={() => onAddPort('$in')} title="Double-click to add a graph input">Input</Box>
+            <Box sx={{ ...ROW, cursor: 'pointer' }} onDoubleClick={() => onAddPort('$out')} title="Double-click to add a graph output">Output</Box>
+          </>
+        )}
+        {grouped.length === 0 && !ports && (
+          <Typography sx={{ p: 1, fontSize: 12, color: 'text.secondary' }}>No component matches “{query}”.</Typography>
         )}
       </Box>
-      <Typography variant="caption" sx={{ p: 1, color: 'text.secondary' }}>
-        Drag onto the canvas or double-click to add.
-      </Typography>
     </Box>
   );
 };

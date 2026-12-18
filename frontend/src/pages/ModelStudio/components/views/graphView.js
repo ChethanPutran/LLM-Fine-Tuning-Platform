@@ -10,6 +10,9 @@ const keyOf = (ep) => {
 /** The text of a type as the validator reports it (a string in the contract, an object with a label today). */
 export const typeText = (t) => (t == null ? '' : typeof t === 'string' ? t : t.label || t.text || '');
 
+/** Colour of an inspected module's square by its category (tensor inspector). */
+export const KIND_COLOUR = { input: 'secondary.main', module: 'primary.main', output: 'success.main' };
+
 const formatValue = (value) => (Array.isArray(value) ? `(${value.join(', ')})` : String(value));
 
 /** Short subtitle of a node: its inline parameters (as on the canvas). */

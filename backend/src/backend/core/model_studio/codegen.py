@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from importlib import metadata
 from typing import Any
 
 from backend.core.model_studio.component_packs import HELPERS
@@ -88,8 +89,17 @@ def generate(a: Analysis, factory: str = "build_model") -> dict[str, Any]:
         "class_name": cls,
         "content_hash": digest,
         "generator_version": GENERATOR_VERSION,
+        "torch_version": _torch_version(),
         "code_map": code_map,
     }
+
+
+def _torch_version() -> str | None:
+    """The PyTorch the code targets, as "2.5" (the code view's header); None when torch is not installed."""
+    try:
+        return ".".join(metadata.version("torch").split("+")[0].split(".")[:2])
+    except metadata.PackageNotFoundError:
+        return None
 
 
 def _helpers(a: Analysis) -> set[str]:

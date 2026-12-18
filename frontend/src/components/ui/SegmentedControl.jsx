@@ -1,5 +1,6 @@
 // A macOS segmented control: a small exclusive choice between a few options ({ id, label, disabled? }).
 // `variant="pill"` is the designs' .seg: a grey track with the chosen segment raised in white.
+// `variant="track"` is the same control as the studio toolbar's switcher draws it, with taller segments.
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 
 const PILL = {
@@ -11,10 +12,14 @@ const PILL = {
   },
 };
 
+const TRACK = {
+  ...PILL, flexShrink: 0,
+  '& .MuiToggleButton-root': { ...PILL['& .MuiToggleButton-root'], whiteSpace: 'nowrap', lineHeight: 1.5 },
+};
+
 export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default' }) {
-  const base = variant === 'pill'
-    ? PILL
-    : { '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none', lineHeight: 1.6 } };
+  const base = { pill: PILL, track: TRACK }[variant]
+    ?? { '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none', lineHeight: 1.6 } };
   return (
     <ToggleButtonGroup
       size="small"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any, ClassVar, Literal
 
@@ -12,6 +13,126 @@ from backend.api.planned.base import Contract, planned
 from backend.api.planned.common import UserRef
 
 router = APIRouter()
+
+
+_TAIL_FROM = 5.0  # activations above this get the small tail of the example histogram
+
+
+# Example data of the tensor inspector (the design's ViT run): one batch of 8 fundus images through retina-vit-tiny.
+def _example_histogram(mean: float, std: float) -> dict[str, Any]:
+    """28 bins from -6 to 8 of a roughly normal activation with a small tail above 5."""
+    edges = [-6.0 + 0.5 * i for i in range(29)]
+    weights = [
+        math.exp(-((e + 0.25 - mean) ** 2) / (2 * std**2)) + (0.02 if e + 0.25 > _TAIL_FROM else 0.0)
+        for e in edges[:-1]
+    ]
+    return {"bin_edges": edges, "counts": [max(1, round(w * 100000)) for w in weights]}
+
+
+def _example_stats(shape: list[int], low: float, high: float, mean: float, std: float) -> dict[str, Any]:
+    return {
+        "shape": shape,
+        "dtype": "float32",
+        "device": "cpu",
+        "min": low,
+        "max": high,
+        "mean": mean,
+        "std": std,
+        "nan_count": 0,
+        "inf_count": 0,
+        "histogram": _example_histogram(mean, std),
+    }
+
+
+def _example_attention(rows: int, cols: int) -> list[list[float]]:
+    """CLS attention concentrated on two regions (the optic disc and a lesion) over a faint background."""
+    return [
+        [
+            round(
+                max(
+                    math.exp(-((r - 5) ** 2 + (c - 3) ** 2) / 4),
+                    0.85 * math.exp(-((r - 7) ** 2 + (c - 8) ** 2) / 3),
+                    0.05 + ((r * 7 + c * 3) % 5) * 0.03,
+                ),
+                3,
+            )
+            for c in range(cols)
+        ]
+        for r in range(rows)
+    ]
+
+
+_TOKENS = [8, 197, 768]
+_EXAMPLE_INSPECTED_NODES: dict[str, dict[str, Any]] = {
+    key: {
+        "label": label,
+        "detail": detail,
+        "category": category,
+        "position": position,
+        "output": stats,
+        "params": {},
+        "has_attention": key == "block3.attn",
+        "heads": 12 if key == "block3.attn" else None,
+    }
+    for key, label, detail, category, position, stats in [
+        (
+            "input",
+            "Input",
+            "image [8, 3, 224, 224]",
+            "input",
+            [20, 40],
+            _example_stats([8, 3, 224, 224], -2.12, 2.64, 0.08, 0.97),
+        ),
+        (
+            "patch_embed",
+            "PatchEmbedding",
+            "16 × 16 patches · 192 → 768",
+            "module",
+            [250, 40],
+            _example_stats([8, 196, 768], -4.87, 5.12, 0.01, 0.88),
+        ),
+        (
+            "cls_pos",
+            "+ CLS + positions",
+            "learned",
+            "module",
+            [480, 40],
+            _example_stats(_TOKENS, -4.91, 5.30, 0.01, 0.90),
+        ),
+        (
+            "block2",
+            "block2",
+            "TransformerEncoderBlock",
+            "module",
+            [480, 200],
+            _example_stats(_TOKENS, -5.88, 7.04, 0.002, 1.02),
+        ),
+        (
+            "block3.attn",
+            "block3.attn",
+            "MultiheadAttention · 12 heads",
+            "module",
+            [250, 200],
+            _example_stats(_TOKENS, -6.41, 7.92, 0.003, 1.07),
+        ),
+        (
+            "block3.mlp",
+            "block3.mlp",
+            "MLP 768 → 3072 → 768",
+            "module",
+            [20, 200],
+            _example_stats(_TOKENS, -6.02, 7.37, 0.004, 1.04),
+        ),
+        (
+            "head",
+            "Head",
+            "LayerNorm · Linear 768 → 5",
+            "module",
+            [20, 360],
+            _example_stats([8, 5], -3.21, 4.48, 0.11, 1.62),
+        ),
+    ]
+}
 
 
 class AssistantContext(Contract):
@@ -197,7 +318,8 @@ class AttentionMap(Contract):
         "query": "cls",
         "source_grid": [14, 14],
         "grid": [12, 12],
-        "values": [[0.02, 0.05], [0.4, 0.9]],
+        "values": _example_attention(12, 12),
+        "note": "Attention concentrates on the optic disc and the lesion area.",
     }
     node: str
     head: int
@@ -206,6 +328,7 @@ class AttentionMap(Contract):
     source_grid: list[int] = Field(description="patch grid, e.g. [14, 14]")
     grid: list[int] = Field(description="displayed grid after pooling")
     values: list[list[float]] = Field(description="normalised 0..1, rows x cols of grid")
+    note: str | None = Field(None, description="NEW, one sentence on where the attention concentrates")
 
 
 class CodeSyncRequest(Contract):
@@ -330,15 +453,26 @@ class CustomComponent(CustomComponentInput):
         "status": "draft",
         "ref": None,
         "source_hash": "sha256:77ab...",
-        "last_test": None,
+        "last_test": {
+            "ok": True,
+            "source_hash": "sha256:77ab...",
+            "input_shapes": {"x": [2, 256, 14, 14]},
+            "output_shapes": {"y": [2, 256, 14, 14]},
+            "expected_shapes": {"y": [2, 256, 14, 14]},
+            "parameters": 98,
+            "matches_rule": True,
+            "error": None,
+            "seconds": 0.31,
+            "tested_at": "2026-12-18T09:21:04Z",
+        },
         "created_at": "2026-12-18T09:00:00Z",
         "updated_at": "2026-12-18T09:20:00Z",
         "name": "GatedSpatialAttention",
         "category": "attention",
-        "ports": [],
-        "params": [],
-        "init_source": "...",
-        "forward_source": "...",
+        "ports": CustomComponentInput.EXAMPLE["ports"],
+        "params": CustomComponentInput.EXAMPLE["params"],
+        "init_source": CustomComponentInput.EXAMPLE["init_source"],
+        "forward_source": CustomComponentInput.EXAMPLE["forward_source"],
         "shape_rule": "out = x",
     }
     id: str = Field(description="cc_<12 hex>")
@@ -461,8 +595,10 @@ class DiffNode(Contract):
     uid: str
     id: str
     label: str
+    detail: str | None = Field(None, description="NEW, one-line summary under the label, e.g. 'heads 12 · RMSNorm'")
     definition: str
     status: Literal["added", "removed", "changed", "unchanged"]
+    position: list[float] | None = Field(None, description="NEW, [x, y] of the node in the Merged view")
 
 
 class DiffSize(Contract):
@@ -519,24 +655,54 @@ class GraphChange(Contract):
     after: str | None = Field(None, description="display text")
 
 
+_RAVI = {"id": "u_ravi", "name": "Ravi", "initials": "RV", "color": 2}
+_CHETHAN = {"id": "u_chethan", "name": "Chethan", "initials": "CH", "color": 0}
+_ASHA = {"id": "u_asha", "name": "Asha", "initials": "AK", "color": 1}
+
+
+class GraphParticipant(UserRef):
+    EXAMPLE: ClassVar[dict[str, Any]] = _RAVI
+    initials: str | None = Field(None, description="NEW, avatar text, e.g. 'RV'")
+    color: int | None = Field(None, description="NEW, presence colour slot of the person in this graph (0-based)")
+
+
 class GraphComment(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "gc_7f1",
+        "number": 2,
+        "pin_color": 0,
         "node_uid": "head_7c2e",
         "node_label": "Classifier head",
-        "author": {"id": "u_ravi", "name": "Ravi"},
+        "author": _RAVI,
         "text": "Val loss climbs after epoch 9. Should we add dropout 0.1 before the head?",
         "mentions": [],
-        "created_at": "2026-12-18T10:42:00Z",
+        "created_at": "2026-12-18T05:12:00Z",
         "resolved": False,
         "resolved_by": None,
         "resolved_at": None,
-        "replies": [],
+        "replies": [
+            {
+                "id": "cr_02",
+                "author": _CHETHAN,
+                "text": "@Ravi agreed. Sweep 12 had dropout and it scored +0.8 points.",
+                "mentions": ["u_ravi"],
+                "created_at": "2026-12-18T05:18:00Z",
+            },
+            {
+                "id": "cr_03",
+                "author": _ASHA,
+                "text": "Adding it now. I will leave this open until the next run finishes.",
+                "mentions": [],
+                "created_at": "2026-12-18T05:21:00Z",
+            },
+        ],
     }
     id: str
+    number: int | None = Field(None, description="NEW, 1-based thread number in the graph, shown on the node's pin")
+    pin_color: int | None = Field(None, description="NEW, colour slot of the pin (presence palette, 0-based)")
     node_uid: str
     node_label: str = Field(description="label at the time of reading, e.g. 'Classifier head'")
-    author: UserRef
+    author: GraphParticipant
     text: str
     mentions: list[str]
     created_at: datetime
@@ -544,6 +710,58 @@ class GraphComment(Contract):
     resolved_by: UserRef | None = Field(None)
     resolved_at: datetime | None = Field(None)
     replies: list[GraphCommentReply]
+
+
+class GraphCommentList(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "threads": [
+            GraphComment.EXAMPLE,
+            {
+                **GraphComment.EXAMPLE,
+                "id": "gc_3a9",
+                "number": 1,
+                "pin_color": 1,
+                "node_uid": "patch_91b0",
+                "node_label": "Patch embed",
+                "author": _ASHA,
+                "text": "Try 14×14 patches for small lesions?",
+                "created_at": "2026-12-17T09:30:00Z",
+                "replies": [
+                    {
+                        "id": "cr_04",
+                        "author": _CHETHAN,
+                        "text": "Worth a sweep.",
+                        "mentions": [],
+                        "created_at": "2026-12-17T10:02:00Z",
+                    },
+                    {
+                        "id": "cr_05",
+                        "author": _RAVI,
+                        "text": "Agreed.",
+                        "mentions": [],
+                        "created_at": "2026-12-17T10:40:00Z",
+                    },
+                ],
+            },
+            {
+                **GraphComment.EXAMPLE,
+                "id": "gc_c41",
+                "number": 3,
+                "pin_color": 2,
+                "node_uid": "loss_5d17",
+                "node_label": "Cross-entropy",
+                "author": _CHETHAN,
+                "text": "Weight classes by frequency, Proliferative is rare.",
+                "created_at": "2026-12-16T11:05:00Z",
+                "replies": [],
+            },
+        ],
+        "open_count": 3,
+        "resolved_count": 4,
+    }
+    threads: list[GraphComment] = Field(description="matching the status filter, latest activity first")
+    open_count: int = Field(description="NEW, open threads in the graph")
+    resolved_count: int = Field(description="NEW, resolved threads in the graph ('Show resolved (4)')")
 
 
 class GraphCommentInput(Contract):
@@ -563,13 +781,13 @@ class GraphCommentPatch(Contract):
 class GraphCommentReply(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "cr_02",
-        "author": {"id": "u_chethan", "name": "Chethan"},
-        "text": "@Ravi agreed.",
+        "author": _CHETHAN,
+        "text": "@Ravi agreed. Sweep 12 had dropout and it scored +0.8 points.",
         "mentions": ["u_ravi"],
-        "created_at": "2026-12-18T10:48:00Z",
+        "created_at": "2026-12-18T05:18:00Z",
     }
     id: str
-    author: UserRef
+    author: GraphParticipant
     text: str
     mentions: list[str] = Field(description="user ids")
     created_at: datetime
@@ -592,19 +810,57 @@ class GraphDiff(Contract):
             "author": {"id": "u_chethan", "name": "Chethan"},
         },
         "nodes": [
-            {"uid": "rope", "id": "rope", "label": "Rotary embeddings", "definition": "Model", "status": "added"}
+            {
+                "uid": uid,
+                "id": uid,
+                "label": label,
+                "detail": detail,
+                "definition": "Model",
+                "status": status,
+                "position": [x, y],
+            }
+            for uid, label, detail, status, x, y in [
+                ("in", "Image input", "uint8 [B,3,224,224]", "unchanged", 20, 50),
+                ("patch", "Patch embed", "conv 16×16 → 768", "unchanged", 200, 50),
+                ("rope", "Rotary embeddings", "dim 64 · base 10000", "added", 380, 50),
+                ("block", "Encoder × 12", "heads 12 · RMSNorm", "changed", 560, 50),
+                ("pool", "CLS pool", "token 0", "unchanged", 740, 50),
+                ("drop", "Dropout", "p 0.1", "added", 920, 50),
+                ("mean", "Mean pool", "over tokens", "removed", 740, 200),
+                ("head", "Classifier head", "768 → 5", "changed", 920, 200),
+                ("loss", "Cross-entropy", "label smoothing 0.1", "unchanged", 560, 200),
+            ]
         ],
-        "edges": [{"src": "patch:out", "dst": "rope:x", "status": "added"}],
+        "edges": [
+            {"src": "in:out", "dst": "patch:x", "status": "unchanged"},
+            {"src": "patch:out", "dst": "rope:x", "status": "added"},
+            {"src": "rope:out", "dst": "block:x", "status": "added"},
+            {"src": "block:out", "dst": "pool:x", "status": "unchanged"},
+            {"src": "pool:out", "dst": "drop:x", "status": "added"},
+            {"src": "drop:out", "dst": "head:x", "status": "added"},
+            {"src": "block:out", "dst": "mean:x", "status": "removed"},
+            {"src": "mean:out", "dst": "head:x", "status": "removed"},
+            {"src": "head:out", "dst": "loss:logits", "status": "unchanged"},
+        ],
         "changes": [
             {
-                "kind": "changed",
-                "node_uid": "block",
-                "node_id": "block",
-                "label": "Encoder × 12",
-                "setting": "num_heads",
-                "before": "8",
-                "after": "12",
+                "kind": kind,
+                "node_uid": uid,
+                "node_id": uid,
+                "label": label,
+                "setting": setting,
+                "before": before,
+                "after": after,
             }
+            for kind, uid, label, setting, before, after in [
+                ("added", "rope", "Rotary embeddings", None, None, "dim 64, base 10000"),
+                ("added", "drop", "Dropout", None, None, "p 0.1 before head"),
+                ("removed", "mean", "Mean pool", None, "mean over tokens", "— (CLS pool used)"),
+                ("changed", "block", "Encoder × 12", "heads", "8", "12"),
+                ("changed", "block", "Encoder × 12", "norm", "LayerNorm", "RMSNorm"),
+                ("changed", "block", "Encoder × 12", "position", "learned absolute", "rotary"),
+                ("changed", "head", "Classifier head", "input", "Mean pool", "Dropout"),
+            ]
         ],
         "counts": {"added": 2, "removed": 1, "changed": 2, "unchanged": 4},
         "size": {
@@ -655,7 +911,7 @@ class GraphRun(Contract):
         "started_at": "2026-12-14T17:00:00Z",
         "dataset": "var/data/fundus-2025-clean",
         "recipe_hash": "sha256:3e9b...",
-        "metrics": {"accuracy": 0.912},
+        "metrics": {"val_acc": 0.912},
     }
     execution_id: str
     name: str = Field(description="run display name, e.g. 'Run #11'")
@@ -691,31 +947,26 @@ class Inspection(Contract):
         "id": "job_8f2c",
         "status": "completed",
         "revision": "sha256:12aa...",
+        "revision_number": 3,
         "dataset_id": "ds_fundus2025clean",
+        "dataset_name": "fundus-2025-clean",
         "split": "val",
         "batch_size": 8,
         "duration_ms": 212,
         "error": None,
         "created_at": "2026-12-18T10:02:11Z",
-        "nodes": {
-            "block3_attn": {
-                "output": {
-                    "shape": [8, 197, 768],
-                    "dtype": "float32",
-                    "device": "cpu",
-                    "min": -6.41,
-                    "max": 7.92,
-                    "mean": 0.003,
-                    "std": 1.07,
-                    "nan_count": 0,
-                    "inf_count": 0,
-                    "histogram": {"bin_edges": [-6.0, -5.5, 8.0], "counts": [12, 40]},
-                },
-                "params": {},
-                "has_attention": True,
-                "heads": 12,
-            }
-        },
+        "nodes": _EXAMPLE_INSPECTED_NODES,
+        "edges": [
+            {"src": src, "dst": dst, "shape": _EXAMPLE_INSPECTED_NODES[src]["output"]["shape"]}
+            for src, dst in [
+                ("input", "patch_embed"),
+                ("patch_embed", "cls_pos"),
+                ("cls_pos", "block2"),
+                ("block2", "block3.attn"),
+                ("block3.attn", "block3.mlp"),
+                ("block3.mlp", "head"),
+            ]
+        ],
     }
     id: str
     status: Literal["queued", "running", "completed", "failed", "cancelled"]
@@ -725,7 +976,14 @@ class Inspection(Contract):
     batch_size: int
     duration_ms: int | None = Field(None)
     error: str | None = Field(None)
-    nodes: dict[str, NodeInspection] = Field(description="empty until completed")
+    nodes: dict[str, NodeInspection] = Field(
+        description="empty until completed; keyed by module path, e.g. 'block3.attn'"
+    )
+    edges: list[InspectionEdge] = Field(
+        default_factory=list, description="NEW, data flow between the inspected modules with the measured shape"
+    )
+    revision_number: int | None = Field(None, description="NEW, 'rev 3'")
+    dataset_name: str | None = Field(None, description="NEW, display name of the dataset")
     created_at: datetime
 
 
@@ -746,24 +1004,19 @@ class InspectionRequest(Contract):
     seed: int = Field(description="default 42")
 
 
+class InspectionEdge(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"src": "block2", "dst": "block3.attn", "shape": [8, 197, 768]}
+    src: str = Field(description="module path")
+    dst: str = Field(description="module path")
+    shape: list[int] = Field(description="measured output shape of src")
+
+
 class NodeInspection(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "output": {
-            "shape": [8, 197, 768],
-            "dtype": "float32",
-            "device": "cpu",
-            "min": -6.41,
-            "max": 7.92,
-            "mean": 0.003,
-            "std": 1.07,
-            "nan_count": 0,
-            "inf_count": 0,
-            "histogram": {"bin_edges": [-6.0, 8.0], "counts": [1576704]},
-        },
-        "params": {},
-        "has_attention": True,
-        "heads": 12,
-    }
+    EXAMPLE: ClassVar[dict[str, Any]] = _EXAMPLE_INSPECTED_NODES["block3.attn"]
+    label: str | None = Field(None, description="NEW, display name, e.g. 'block3.attn'")
+    detail: str | None = Field(None, description="NEW, one-line summary, e.g. 'MultiheadAttention · 12 heads'")
+    category: Literal["input", "module", "output"] | None = Field(None, description="NEW, colour of the node")
+    position: list[float] | None = Field(None, description="NEW, [x, y] in the inspector's graph view")
     output: TensorStats
     params: dict[str, TensorStats] = Field(description="parameter name -> stats (Params tab)")
     has_attention: bool
@@ -771,18 +1024,7 @@ class NodeInspection(Contract):
 
 
 class TensorStats(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "shape": [8, 197, 768],
-        "dtype": "float32",
-        "device": "cpu",
-        "min": -6.41,
-        "max": 7.92,
-        "mean": 0.003,
-        "std": 1.07,
-        "nan_count": 0,
-        "inf_count": 0,
-        "histogram": {"bin_edges": [-6.0, 8.0], "counts": [1576704]},
-    }
+    EXAMPLE: ClassVar[dict[str, Any]] = _EXAMPLE_INSPECTED_NODES["block3.attn"]["output"]
     shape: list[int]
     dtype: str
     device: str
@@ -910,6 +1152,8 @@ DiffSize.model_rebuild()
 DryRunResult.model_rebuild()
 GraphChange.model_rebuild()
 GraphComment.model_rebuild()
+GraphCommentList.model_rebuild()
+GraphParticipant.model_rebuild()
 GraphCommentInput.model_rebuild()
 GraphCommentPatch.model_rebuild()
 GraphCommentReply.model_rebuild()
@@ -920,6 +1164,7 @@ GraphRun.model_rebuild()
 GraphTargetReport.model_rebuild()
 Inspection.model_rebuild()
 InspectionRequest.model_rebuild()
+InspectionEdge.model_rebuild()
 NodeInspection.model_rebuild()
 TensorStats.model_rebuild()
 ValidationEdge.model_rebuild()
@@ -1000,6 +1245,14 @@ planned(
 planned(
     router,
     "GET",
+    "/model-graphs/{graph_id}/inspections",
+    screen="TensorInspector",
+    summary="NEW: the graph's inspections, latest first (the inspector opens on the latest)",
+    response=list[Inspection],
+)
+planned(
+    router,
+    "GET",
     "/model-graphs/{graph_id}/inspections/{inspection_id}",
     screen="TensorInspector",
     summary="Status and per-node results of an inspection",
@@ -1032,8 +1285,8 @@ planned(
     "GET",
     "/model-graphs/{graph_id}/comments",
     screen="CoEditing",
-    summary="Comment threads on a graph",
-    response=list[GraphComment],
+    summary="Comment threads on a graph, with the open and resolved counts",
+    response=GraphCommentList,
     query={"status": "Literal['open','resolved','all'] - default open"},
 )
 planned(
@@ -1082,6 +1335,17 @@ planned(
     summary="Pipeline runs that trained a revision of this graph, with headline metrics",
     response=list[GraphRun],
     query={"revision": "str | None - one revision hash; all when omitted"},
+    example=[
+        {
+            **GraphRun.EXAMPLE,
+            "execution_id": "2b7c1e90-4d3f-4a8e-b6c2-9f0e1d2a3b4c",
+            "name": "Run #9",
+            "revision": "sha256:0be2...",
+            "started_at": "2026-12-09T12:00:00Z",
+            "metrics": {"val_acc": 0.890},
+        },
+        GraphRun.EXAMPLE,
+    ],
 )
 planned(
     router,

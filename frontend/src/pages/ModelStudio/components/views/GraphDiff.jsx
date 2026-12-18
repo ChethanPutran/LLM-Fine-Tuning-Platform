@@ -3,31 +3,37 @@
 // GET /model-graphs/{id}/diff and /runs, PUT /model-graphs/{id} to restore.
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Typography } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import ViewFrame from '../../../../components/ui/ViewFrame';
-import KeyValueList from '../../../../components/ui/KeyValueList';
-import { formatBytes } from '../../../../utils/format';
+import { MONO_STACK } from '../../../../components/Theme';
 import { isPreview } from '../../../../services/contractPreview';
 import GraphPreview from './GraphPreview.jsx';
 import { definitionView } from './graphView.js';
-import { errorText, formatCount, useLoad } from './viewUtils.js';
+import { errorText, useLoad } from './viewUtils.js';
 import { getGraphDiff, getGraphRuns, getRevision, getRevisions, saveGraph } from '../../api.js';
 import { mainDefinitionName } from '../../mgirOps.js';
 
 const WORKING = 'working';
 const STATUS = {
-  added: { tone: 'success', tag: '+ Added', sign: '+' },
-  removed: { tone: 'error', tag: '− Removed', sign: '−', dashed: true, strike: true, faded: true },
-  changed: { tone: 'info', tag: '~ Changed', sign: '~' },
+  added: { tone: 'success', tag: '+ Added', tint: 'graph.addedTint' },
+  removed: { tone: 'error', tag: '− Removed', tint: 'graph.removedTint', dashed: true, strike: true, faded: true },
+  changed: { tone: 'info', tag: '~ Changed', tint: 'graph.changedTint' },
   unchanged: {},
 };
-const field = { '& .MuiInputBase-root': { fontSize: 12 } };
+const LAB = { fontSize: 11, color: 'text.secondary' };
+const H = { fontSize: 13, fontWeight: 600 };
+const CARD = { border: 1, borderColor: 'divider', borderRadius: '10px', p: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 };
+const CARD_W = 150;
+const TH = { textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'text.secondary', p: '6px 8px', borderBottom: 1, borderColor: 'divider' };
+const TD = { p: '7px 8px', borderBottom: 1, borderColor: 'graph.softLine' };
 
-const delta = (a, b, fmt) => (a == null || b == null ? '—' : `${b - a >= 0 ? '+' : '−'}${fmt(Math.abs(b - a))}`);
+const millions = (n) => `${(n / 1e6).toFixed(2)} M`;
+const gb = (b) => (b / 1024 ** 3).toFixed(1);
+const signed = (v, text) => `${v >= 0 ? '+' : '−'}${text}`;
+const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+const revLabel = (r) => (r ? `rev ${r.number}` : '');
 
 function Side({ title, pkg, catalog, statusOf }) {
   const view = useMemo(() => {
@@ -42,16 +48,106 @@ function Side({ title, pkg, catalog, statusOf }) {
   );
 }
 
+/** The Merged view when the diff places every node: cards at their positions, edges between their sides. */
+function DiffBoard({ nodes, edges }) {
+  const theme = useTheme();
+  const at = Object.fromEntries(nodes.map((n) => [n.uid, n.position]));
+  const path = (a, b) => {
+    const [ax, ay] = at[a];
+    const [bx, by] = at[b];
+    if (ay === by) return ax < bx ? `M${ax + CARD_W} ${ay + 30} L${bx} ${by + 30}` : `M${ax} ${ay + 30} L${bx + CARD_W} ${by + 30}`;
+    const x1 = ax + CARD_W / 2;
+    const y1 = ay + 58;
+    const x2 = bx + CARD_W / 2;
+    const m = (y1 + by) / 2;
+    return `M${x1} ${y1} C${x1} ${m} ${x2} ${m} ${x2} ${by}`;
+  };
+  const stroke = { added: theme.palette.success.main, removed: theme.palette.error.main };
+  return (
+    <>
+      <Box component="svg" aria-hidden="true" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+        {edges.map((e) => {
+          const a = e.src.split(':')[0];
+          const b = e.dst.split(':')[0];
+          if (!at[a] || !at[b]) return null;
+          return (
+            <path
+              key={`${e.src}->${e.dst}`}
+              d={path(a, b)}
+              fill="none"
+              stroke={stroke[e.status] || theme.palette.graph.lineNumber}
+              strokeWidth="1.8"
+              strokeDasharray={e.status === 'removed' ? '5 4' : undefined}
+            />
+          );
+        })}
+      </Box>
+      {nodes.map((n) => {
+        const s = STATUS[n.status] || {};
+        return (
+          <Box
+            key={n.uid}
+            sx={{
+              position: 'absolute', left: n.position[0], top: n.position[1], width: CARD_W, boxSizing: 'content-box', borderRadius: '10px', fontSize: 12,
+              border: s.tone ? `2px ${s.dashed ? 'dashed' : 'solid'}` : '1px solid', borderColor: s.tone ? `${s.tone}.main` : 'graph.control',
+              bgcolor: s.tint || 'background.paper', opacity: s.faded ? 0.85 : 1,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', p: '7px 10px', borderBottom: 1, borderColor: 'graph.softLine' }}>
+              <Box component="span" sx={{ fontWeight: 600, flexGrow: 1, textDecoration: s.strike ? 'line-through' : 'none' }}>{n.label}</Box>
+            </Box>
+            <Box sx={{ p: '6px 10px 8px', color: 'text.secondary', lineHeight: 1.4 }}>{n.detail || n.id}</Box>
+            {s.tag && (
+              <Box
+                component="span"
+                sx={{ position: 'absolute', top: -10, left: 8, fontSize: 10, fontWeight: 700, color: 'common.white', bgcolor: `${s.tone}.main`, p: '1px 6px', borderRadius: '4px' }}
+              >
+                {s.tag}
+              </Box>
+            )}
+          </Box>
+        );
+      })}
+    </>
+  );
+}
+
+/** A revision picker drawn like the design's field: "rev 38 · 9 Dec · Asha ▾" over an invisible native select. */
+function RevisionPicker({ label, revision, value, onChange, children, ariaLabel }) {
+  return (
+    <Box
+      sx={{
+        position: 'relative', height: 26, border: 1, borderColor: 'graph.field', borderRadius: '5px', px: '8px', display: 'flex',
+        alignItems: 'center', gap: '6px', fontSize: 12, bgcolor: 'background.paper', whiteSpace: 'nowrap', flexShrink: 0,
+      }}
+    >
+      {label}
+      {revision && <Box component="span" sx={LAB}>{`· ${shortDate(revision.created_at)}${revision.author?.name ? ` · ${revision.author.name}` : ''}`}</Box>}
+      ▾
+      <Box
+        component="select"
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        sx={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%' }}
+      >
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
   const navigate = useNavigate();
   const revisions = useLoad(() => getRevisions(graphId), graphId);
   const revs = useMemo(() => (Array.isArray(revisions.data) ? revisions.data : []), [revisions.data]);
-  const [picked, setPicked] = useState({ base: null, head: WORKING });
+  const [picked, setPicked] = useState({ base: null, head: null });
   const [layout, setLayout] = useState('merged');
   const [confirm, setConfirm] = useState(false);
   const [notice, setNotice] = useState(null);
+  // Latest saved revision against the one before it, as the design opens; the working copy is one of the choices.
+  const head = picked.head || revs[0]?.hash || WORKING;
   const base = picked.base || revs[1]?.hash || revs[0]?.hash || null;
-  const head = picked.head;
   const numberOf = (hash) => {
     if (hash === WORKING) return 'working copy';
     const i = revs.findIndex((r) => r.hash === hash);
@@ -61,15 +157,19 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
   const diff = useLoad(() => getGraphDiff(graphId, base, head), base ? `${base}|${head}` : null);
   const basePkg = useLoad(() => getRevision(graphId, base), base);
   const headPkg = useLoad(() => getRevision(graphId, head), head !== WORKING ? head : null);
-  const runs = useLoad(() => Promise.all([getGraphRuns(graphId, base), head === WORKING ? [] : getGraphRuns(graphId, head)]), base ? `${base}|${head}` : null);
+  const runs = useLoad(() => getGraphRuns(graphId), graphId);
 
   const d = diff.data;
+  // The diff names the two revisions it compared (number, date, author); fall back to the picked hashes.
+  const baseName = revLabel(d?.base) || numberOf(base);
+  const headName = head === WORKING ? 'working copy' : revLabel(d?.head) || numberOf(head);
   const byUid = useMemo(() => Object.fromEntries((d?.nodes || []).map((n) => [n.uid, n.status])), [d]);
   const statusOf = useMemo(() => (uid) => byUid[uid], [byUid]);
+  const placed = (d?.nodes || []).length > 0 && d.nodes.every((n) => Array.isArray(n.position));
   const merged = useMemo(() => ({
     nodes: (d?.nodes || []).map((n) => {
       const s = STATUS[n.status] || {};
-      return { id: n.uid, title: n.label, sub: n.id, tone: s.tone, tag: s.tag, dashed: s.dashed, strike: s.strike, faded: s.faded };
+      return { id: n.uid, title: n.label, sub: n.detail || n.id, tone: s.tone, tag: s.tag, dashed: s.dashed, strike: s.strike, faded: s.faded };
     }),
     edges: (d?.edges || []).map((e) => ({
       source: e.src.split(':')[0], target: e.dst.split(':')[0],
@@ -77,7 +177,12 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
     })),
   }), [d]);
   const size = d?.size;
-  const runRows = [...(runs.data?.[0] || []).map((r) => ({ ...r, side: numberOf(base) })), ...(runs.data?.[1] || []).map((r) => ({ ...r, side: numberOf(head) }))];
+  const allRuns = Array.isArray(runs.data) ? runs.data : [];
+  const runRows = [
+    ...allRuns.filter((r) => d?.base && r.revision === d.base.hash).map((r) => ({ ...r, side: baseName })),
+    ...allRuns.filter((r) => d?.head && head !== WORKING && r.revision === d.head.hash).map((r) => ({ ...r, side: headName })),
+  ];
+  const sameSetup = runRows.length > 1 && runRows.every((r) => r.dataset === runRows[0].dataset && r.recipe_hash === runRows[0].recipe_hash);
 
   const restore = () => {
     setConfirm(false);
@@ -86,101 +191,133 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
       .catch((err) => setNotice(errorText(err)));
   };
 
-  const revOptions = revs.map((r, i) => <MenuItem key={r.hash} value={r.hash}>rev {r.number ?? revs.length - i}{r.author?.name ? ` · ${r.author.name}` : ''}</MenuItem>);
+  const revOptions = revs.map((r, i) => <option key={r.hash} value={r.hash}>rev {r.number ?? revs.length - i}{r.author?.name ? ` · ${r.author.name}` : ''}</option>);
+  const counts = d?.counts || {};
+  const sizeRows = size
+    ? [
+      ['Parameters', `${millions(size.parameters_before)} → ${millions(size.parameters_after)}`, signed(size.parameters_after - size.parameters_before, millions(Math.abs(size.parameters_after - size.parameters_before))), 'warning.main'],
+      ...(size.training_bytes_before != null && size.training_bytes_after != null
+        ? [[
+          `Est. peak memory${size.batch_example ? `, batch ${size.batch_example}` : ''}`,
+          `${gb(size.training_bytes_before)} → ${gb(size.training_bytes_after)} GB`,
+          `${signed(size.training_bytes_after - size.training_bytes_before, gb(Math.abs(size.training_bytes_after - size.training_bytes_before)))} GB`,
+          'warning.main',
+        ]]
+        : []),
+      ['Nodes', `${size.nodes_before} → ${size.nodes_after}`, `+${counts.added ?? 0} −${counts.removed ?? 0}`, 'text.secondary'],
+    ]
+    : [];
   return (
     <ViewFrame
+      screen
       onClose={onClose}
       title={`${pkg.name} · compare revisions`}
       subtitle="Model Studio · graph diff"
-      preview={diff.preview || (runs.data || []).some(isPreview)}
+      preview={diff.preview || isPreview(runs.data)}
       actions={
         <>
-          <TextField select size="small" label="Base" value={base || ''} onChange={(e) => setPicked({ ...picked, base: e.target.value })} sx={{ width: 150, ...field }}>{revOptions}</TextField>
-          <Typography variant="caption" color="text.secondary">→</Typography>
-          <TextField select size="small" label="Head" value={head} onChange={(e) => setPicked({ ...picked, head: e.target.value })} sx={{ width: 150, ...field }}>
-            <MenuItem value={WORKING}>Working copy</MenuItem>
+          <RevisionPicker ariaLabel="Base revision" label={baseName} revision={d?.base} value={base || ''} onChange={(v) => setPicked({ ...picked, base: v })}>
             {revOptions}
-          </TextField>
-          <SegmentedControl ariaLabel="Diff layout" value={layout} onChange={setLayout} options={[{ id: 'merged', label: 'Merged' }, { id: 'side', label: 'Side by side' }]} />
-          <Button size="small" variant="outlined" disabled={!basePkg.data} onClick={() => setConfirm(true)}>Restore {numberOf(base)}…</Button>
-          <Button size="small" variant="contained" disabled={runRows.length < 2} onClick={() => navigate('/dashboard?tab=runs')}>Compare Runs Trained on These</Button>
+          </RevisionPicker>
+          <Box component="span" sx={LAB}>→</Box>
+          <RevisionPicker ariaLabel="Head revision" label={headName} revision={head === WORKING ? null : d?.head} value={head} onChange={(v) => setPicked({ ...picked, head: v })}>
+            <option value={WORKING}>Working copy</option>
+            {revOptions}
+          </RevisionPicker>
+          <SegmentedControl variant="track" ariaLabel="Diff layout" value={layout} onChange={setLayout} options={[{ id: 'merged', label: 'Merged' }, { id: 'side', label: 'Side by side' }]} />
+          <Button variant="outlined" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!basePkg.data} onClick={() => setConfirm(true)}>{`Restore ${baseName}…`}</Button>
+          <Button variant="contained" sx={{ px: '14px', whiteSpace: 'nowrap', flexShrink: 0 }} disabled={runRows.length < 2} onClick={() => navigate('/dashboard?tab=runs')}>Compare Runs Trained on These</Button>
         </>
       }
     >
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
         {(diff.error || revisions.error || notice) && <Alert severity="error" sx={{ borderRadius: 0 }}>{diff.error || revisions.error || notice}</Alert>}
         {!revisions.loading && !revs.length && <Alert severity="info" sx={{ borderRadius: 0 }}>Save the graph to create a revision to compare against.</Alert>}
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative' }}>
-          {layout === 'merged' ? (
-            <Box sx={{ flex: 1 }}><GraphPreview nodes={merged.nodes} edges={merged.edges} /></Box>
-          ) : (
+        <Box
+          sx={{
+            position: 'relative', height: 331, flexShrink: 0, display: 'flex', overflow: 'hidden', bgcolor: 'background.canvas', borderBottom: 1, borderColor: 'divider',
+            backgroundImage: (t) => `radial-gradient(${t.palette.graph.diffDot} 1px, transparent 1px)`, backgroundSize: '18px 18px',
+          }}
+        >
+          {layout === 'merged' && placed && <DiffBoard nodes={d.nodes} edges={d.edges || []} />}
+          {layout === 'merged' && !placed && <Box sx={{ flex: 1 }}><GraphPreview nodes={merged.nodes} edges={merged.edges} /></Box>}
+          {layout === 'side' && (
             <>
-              <Side title={numberOf(base)} pkg={basePkg.data} catalog={catalog} statusOf={statusOf} />
-              <Side title={numberOf(head)} pkg={head === WORKING ? pkg : headPkg.data} catalog={catalog} statusOf={statusOf} />
+              <Side title={baseName} pkg={basePkg.data} catalog={catalog} statusOf={statusOf} />
+              <Side title={headName} pkg={head === WORKING ? pkg : headPkg.data} catalog={catalog} statusOf={statusOf} />
             </>
           )}
           {d?.counts && (
-            <Box sx={{ position: 'absolute', left: 12, bottom: 12, display: 'flex', gap: 0.75 }}>
-              {['added', 'removed', 'changed', 'unchanged'].map((k) => (
-                <Chip key={k} size="small" variant="outlined" color={STATUS[k].tone || 'default'} label={`${STATUS[k].sign || ''} ${k} ${d.counts[k] ?? 0}`} sx={{ bgcolor: 'background.paper', textTransform: 'capitalize' }} />
-              ))}
+            <Box
+              sx={{
+                position: 'absolute', right: 14, top: 12, display: 'flex', gap: '12px', fontSize: 11, p: '5px 10px', borderRadius: '6px',
+                border: 1, borderColor: 'divider', bgcolor: (t) => alpha(t.palette.background.paper, 0.94),
+              }}
+            >
+              <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>{`+ Added ${counts.added ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>{`− Removed ${counts.removed ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'info.main', fontWeight: 600 }}>{`~ Changed ${counts.changed ?? 0}`}</Box>
+              <Box component="span" sx={{ color: 'text.secondary' }}>{`Unchanged ${counts.unchanged ?? 0}`}</Box>
             </Box>
           )}
         </Box>
-        <Box sx={{ borderTop: 1, borderColor: 'divider', p: 2, display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 2, maxHeight: '42%', overflow: 'auto' }}>
-          <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'auto' }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600, px: 2, pt: 1.5, pb: 0.5 }}>Changed settings</Typography>
-            <Table size="small">
-              <TableHead>
-                <TableRow><TableCell>Change</TableCell><TableCell>Node</TableCell><TableCell>Setting</TableCell><TableCell>{numberOf(base)}</TableCell><TableCell>{numberOf(head)}</TableCell></TableRow>
-              </TableHead>
-              <TableBody>
+        <Box sx={{ p: '16px 20px', display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', gap: '14px', alignItems: 'start' }}>
+          <Box sx={{ ...CARD, pb: '6px' }}>
+            <Box component="span" sx={H}>Changed settings</Box>
+            <Box component="table" sx={{ borderCollapse: 'collapse', width: '100%', fontSize: 12 }}>
+              <thead>
+                <tr>
+                  {['Change', 'Node', 'Setting', baseName, headName].map((h, i) => <Box component="th" key={i} sx={TH}>{h}</Box>)}
+                </tr>
+              </thead>
+              <tbody>
                 {(d?.changes || []).map((c, i) => (
-                  <TableRow key={i}>
-                    <TableCell sx={{ color: `${STATUS[c.kind]?.tone}.main`, fontWeight: 600, whiteSpace: 'nowrap' }}>{STATUS[c.kind]?.tag}</TableCell>
-                    <TableCell>{c.label}</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{c.setting || 'node'}</TableCell>
-                    <TableCell sx={{ color: 'text.secondary' }}>{c.before ?? '—'}</TableCell>
-                    <TableCell>{c.after ?? '—'}</TableCell>
-                  </TableRow>
+                  <tr key={i}>
+                    <Box component="td" sx={{ ...TD, color: `${STATUS[c.kind]?.tone}.main`, fontWeight: 600, whiteSpace: 'nowrap' }}>{STATUS[c.kind]?.tag}</Box>
+                    <Box component="td" sx={TD}>{c.label}</Box>
+                    <Box component="td" sx={{ ...TD, fontFamily: MONO_STACK, lineHeight: 1.55 }}>{c.setting || 'node'}</Box>
+                    <Box component="td" sx={{ ...TD, color: 'text.secondary' }}>{c.before ?? '—'}</Box>
+                    <Box component="td" sx={TD}>{c.after ?? '—'}</Box>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          </Paper>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Paper variant="outlined" sx={{ borderRadius: '10px', p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Size</Typography>
-              {size && (
-                <KeyValueList
-                  rows={[
-                    ['Parameters', `${formatCount(size.parameters_before)} → ${formatCount(size.parameters_after)} (${delta(size.parameters_before, size.parameters_after, formatCount)})`],
-                    [`Est. peak memory${size.batch_example ? `, batch ${size.batch_example}` : ''}`, `${formatBytes(size.training_bytes_before)} → ${formatBytes(size.training_bytes_after)} (${delta(size.training_bytes_before, size.training_bytes_after, formatBytes)})`],
-                    ['Nodes', `${size.nodes_before} → ${size.nodes_after}`],
-                  ]}
-                />
-              )}
-            </Paper>
-            <Paper variant="outlined" sx={{ borderRadius: '10px', p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Runs trained on each revision</Typography>
-              {!runRows.length && <Typography variant="caption" color="text.secondary">No runs trained these revisions yet.</Typography>}
+              </tbody>
+            </Box>
+          </Box>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <Box sx={CARD}>
+              <Box component="span" sx={H}>Size</Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '6px 14px', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                {sizeRows.map(([k, v, dv, colour]) => (
+                  <Box key={k} sx={{ display: 'contents' }}>
+                    <Box component="span" sx={LAB}>{k}</Box>
+                    <span>{v}</span>
+                    <Box component="span" sx={{ color: colour }}>{dv}</Box>
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+            <Box sx={CARD}>
+              <Box component="span" sx={H}>Runs trained on each revision</Box>
+              {!runRows.length && <Box component="span" sx={LAB}>No runs trained these revisions yet.</Box>}
               {runRows.map((r) => (
-                <Box key={`${r.side}-${r.execution_id}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 12 }}>
-                  <Typography sx={{ fontFamily: 'monospace', fontSize: 11, color: 'text.secondary', width: 90 }}>{r.side}</Typography>
-                  <Link component="button" onClick={() => navigate('/dashboard?tab=runs')} sx={{ fontSize: 12 }}>{r.name}</Link>
-                  <Box sx={{ flex: 1 }} />
-                  <Typography sx={{ fontSize: 12 }}>
-                    {Object.entries(r.metrics || {}).map(([k, v]) => <span key={k}>{k} <b>{typeof v === 'number' ? v.toFixed(3) : v}</b> </span>)}
-                  </Typography>
+                <Box key={`${r.side}-${r.execution_id}`} sx={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 12 }}>
+                  <Box component="span" sx={{ fontFamily: MONO_STACK, fontSize: 11, lineHeight: 1.55, p: '1px 6px', borderRadius: '4px', bgcolor: 'graph.softLine' }}>{r.side}</Box>
+                  <Link component="button" underline="none" onClick={() => navigate('/dashboard?tab=runs')} sx={{ fontSize: 12, color: 'primary.dark' }}>{r.name}</Link>
+                  <Box sx={{ flexGrow: 1 }} />
+                  <span>
+                    {Object.entries(r.metrics || {}).map(([k, v]) => <span key={k}>{`${k.replace(/_/g, ' ')} `}<b>{typeof v === 'number' ? v.toFixed(3) : v}</b></span>)}
+                  </span>
                 </Box>
               ))}
-            </Paper>
+              {sameSetup && <Box component="span" sx={LAB}>Same dataset version and recipe, so the difference comes from the graph.</Box>}
+            </Box>
           </Box>
         </Box>
       </Box>
       <Dialog open={confirm} onClose={() => setConfirm(false)}>
-        <DialogTitle>Restore {numberOf(base)}?</DialogTitle>
+        <DialogTitle>Restore {baseName}?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2">The graph is saved with the package of {numberOf(base)} as a new revision. Unsaved changes of the working copy are replaced.</Typography>
+          <Typography variant="body2">The graph is saved with the package of {baseName} as a new revision. Unsaved changes of the working copy are replaced.</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(false)}>Cancel</Button>
