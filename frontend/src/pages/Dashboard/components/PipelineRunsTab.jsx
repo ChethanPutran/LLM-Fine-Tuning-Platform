@@ -18,6 +18,7 @@ import { DataCollectionMonitor } from './DataCollectionMonitor';
 import { TrainingCharts } from './TrainingCharts';
 import { StepStats } from './StepStats';
 import { LineageDialog } from './LineageDialog';
+import StepTimeline from './StepTimeline';
 import { StatusDot } from '../../../components/ui';
 import { formatTime, runProgress } from '../../../utils/format';
 
@@ -452,6 +453,7 @@ export const PipelineRunsTab = ({
                 </Alert>
               )}
               {selected.error && <Alert severity="error" sx={{ mb: 1 }}>{selected.error}</Alert>}
+              <StepTimeline steps={selected.steps} />
               <Stack spacing={1}>
                 {(selected.steps || []).map((step) => (
                   <StepRow

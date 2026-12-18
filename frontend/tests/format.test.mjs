@@ -16,3 +16,27 @@ test('runProgress counts completed steps of the run', () => {
   assert.deepEqual(runProgress({ steps: [{}, {}] }), { done: 0, total: 2 });
   assert.deepEqual(runProgress(undefined), { done: 0, total: 0 });
 });
+
+const { formatDuration, timelineBars } = await import('../src/utils/format.js');
+
+test('formatDuration picks seconds, minutes or hours', () => {
+  assert.equal(formatDuration(45), '45s');
+  assert.equal(formatDuration(185), '3m 05s');
+  assert.equal(formatDuration(3720), '1h 02m');
+  assert.equal(formatDuration(null), '');
+});
+
+test('timelineBars places steps on the run span', () => {
+  const t0 = '2026-12-18T10:00:00Z';
+  const bars = timelineBars([
+    { node_id: 'a', started_at: t0, ended_at: '2026-12-18T10:01:00Z' },
+    { node_id: 'b', started_at: '2026-12-18T10:01:00Z', ended_at: null },
+    { node_id: 'c' },
+  ], Date.parse('2026-12-18T10:04:00Z'));
+  assert.deepEqual(bars.map((b) => [b.left, b.width, b.seconds]), [[0, 25, 60], [25, 75, 180], [null, null, null]]);
+});
+
+test('timelineBars without times has no bars', () => {
+  assert.deepEqual(timelineBars([{ node_id: 'a' }]).map((b) => b.left), [null]);
+  assert.deepEqual(timelineBars(undefined), []);
+});

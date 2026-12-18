@@ -22,6 +22,11 @@ const TONES = {
   unhealthy: 'error',
 };
 
+/** Theme colour of each tone, for dots and bars. */
+export const TONE_COLOR = {
+  success: 'success.main', info: 'info.main', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled',
+};
+
 /** The tone of a status: success, info, warning, error or neutral. */
 export const statusTone = (status) => TONES[String(status || '').toLowerCase()] || 'neutral';
 
