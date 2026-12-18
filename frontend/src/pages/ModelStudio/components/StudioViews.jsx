@@ -1,0 +1,41 @@
+// The Model Studio sub-screens (d21 "Model Studio"): a row of buttons in the studio header, each opening a view in
+// a dialog or a side panel. `ctx` is the studio state the views read (package, report, selection) and its actions.
+import { useState } from 'react';
+import { Box, Button, Tooltip } from '@mui/material';
+import { ReportProblemOutlined } from '@mui/icons-material';
+import ValidationPanel from './views/ValidationPanel.jsx';
+
+const VIEWS = [
+  { key: 'problems', label: 'Problems', icon: ReportProblemOutlined, View: ValidationPanel, tip: 'Problems grouped by severity, with fixes' },
+];
+
+export default function StudioViews({ ctx }) {
+  const [open, setOpen] = useState(null);
+  const View = VIEWS.find((v) => v.key === open)?.View;
+  return (
+    <>
+      <Box sx={{ display: 'flex', gap: 0.25, flexWrap: 'wrap' }}>
+        {VIEWS.map(({ key, label, icon, tip, needsGraph }) => {
+          const Icon = icon;
+          const disabled = needsGraph && !ctx.graphId;
+          return (
+            <Tooltip key={key} title={disabled ? 'Save the graph first' : tip}>
+              <span>
+                <Button
+                  size="small"
+                  startIcon={<Icon fontSize="small" />}
+                  disabled={disabled}
+                  color={open === key ? 'primary' : 'inherit'}
+                  onClick={() => setOpen(open === key ? null : key)}
+                >
+                  {label}
+                </Button>
+              </span>
+            </Tooltip>
+          );
+        })}
+      </Box>
+      {View && <View {...ctx} onClose={() => setOpen(null)} />}
+    </>
+  );
+}

@@ -1,0 +1,65 @@
+// The frame of a Model Studio sub-screen: a large dialog (or a side panel next to the canvas) with a 52 px toolbar
+// holding the title, the actions and the preview badge (contract example data, d21).
+import { Box, Dialog, Drawer, IconButton, Tooltip, Typography } from '@mui/material';
+import { Close } from '@mui/icons-material';
+import PreviewBadge from '../../../../components/ui/PreviewBadge';
+import ToolbarActions from '../../../../components/ui/ToolbarActions';
+
+const TOOLBAR = 52;
+
+function Header({ title, subtitle, actions, preview, onClose }) {
+  return (
+    <Box
+      sx={{
+        height: TOOLBAR, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 2,
+        borderBottom: 1, borderColor: 'divider',
+      }}
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, mr: 1 }}>
+        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>{title}</Typography>
+        {subtitle && <Typography noWrap variant="caption" color="text.secondary">{subtitle}</Typography>}
+      </Box>
+      <Box sx={{ flex: 1 }} />
+      {preview !== undefined && <PreviewBadge show={preview} />}
+      {actions}
+      <Tooltip title="Close">
+        <IconButton size="small" onClick={onClose} aria-label="Close">
+          <Close fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+}
+
+export default function ViewFrame({ open = true, onClose, title, subtitle, actions, preview, panel = false, width = 380, children }) {
+  if (panel) {
+    // A side panel keeps the canvas usable ("Show node", fixes); the window toolbar stays visible above it.
+    return (
+      <Drawer
+        anchor="right"
+        variant="persistent"
+        open={open}
+        slotProps={{ paper: { sx: { width, top: TOOLBAR, height: `calc(100% - ${TOOLBAR}px)`, display: 'flex', flexDirection: 'column' } } }}
+      >
+        <ToolbarActions><PreviewBadge show={Boolean(preview)} /></ToolbarActions>
+        <Header title={title} subtitle={subtitle} actions={actions} onClose={onClose} />
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{children}</Box>
+      </Drawer>
+    );
+  }
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth={false}
+      slotProps={{
+        paper: {
+          sx: { width: 'calc(100vw - 48px)', height: 'calc(100vh - 48px)', maxWidth: 'none', maxHeight: 'none', m: 3, borderRadius: '12px', display: 'flex', flexDirection: 'column' },
+        },
+      }}
+    >
+      <Header title={title} subtitle={subtitle} actions={actions} preview={Boolean(preview)} onClose={onClose} />
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>{children}</Box>
+    </Dialog>
+  );
+}
