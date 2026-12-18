@@ -1,13 +1,14 @@
 // A small histogram in SVG: bars from `counts` over `binEdges` (n+1 edges for n bins), an axis with the first, zero
 // (when in range) and last edge, and a <title> tooltip per bar. Width follows the container. `width` and `axisRoom`
-// (optional) set the drawing's width and the room under the bars for the axis labels.
+// (optional) set the drawing's width and the room under the bars for the axis labels; `typographicMinus` prints −6.
 import { Box } from '@mui/material';
 
 const H = 100;
 
-const fmt = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(3)).toString());
+const plain = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(3)).toString());
 
-export default function Histogram({ binEdges = [], counts = [], height = 120, label, width: W = 280, axisRoom = 16 }) {
+export default function Histogram({ binEdges = [], counts = [], height = 120, label, width: W = 280, axisRoom = 16, typographicMinus = false }) {
+  const fmt = (v) => (typographicMinus ? plain(v).replace('-', '−') : plain(v));
   const max = Math.max(1, ...counts);
   const total = counts.reduce((a, b) => a + b, 0) || 1;
   const lo = binEdges[0];

@@ -184,7 +184,7 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
             : <GraphPreview nodes={view.nodes} edges={view.edges} onNodeClick={setPicked} />}
         </Box>
       </Box>
-      <Box sx={{ width: 310, flexShrink: 0, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+      <Box sx={{ width: 311, flexShrink: 0, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
         <TensorStatsHeader node={nodes[nodeId]} nodeId={nodeId} tab={tab} onTab={setTab} />
         <TensorStatsPanel graphId={graphId} inspection={inspection} nodeId={nodeId} tab={tab} />
       </Box>

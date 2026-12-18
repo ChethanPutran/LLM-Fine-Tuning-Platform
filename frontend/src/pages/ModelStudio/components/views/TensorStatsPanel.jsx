@@ -17,19 +17,16 @@ const SEC = { fontSize: 11, fontWeight: 600, color: 'text.secondary', lineHeight
 // "−6.41": three significant digits with a typographic minus, as the design prints numbers.
 const num = (v) => (typeof v === 'number' ? Number(v.toPrecision(3)).toString().replace('-', '−') : '—');
 
-/** An invisible native select over a label, so the label reads as text and still picks a value. */
-const Picker = ({ label, value, onChange, count, text, ariaLabel }) => (
-  <Box component="span" sx={{ position: 'relative' }}>
-    {label}
-    <Box
-      component="select"
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      sx={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%' }}
-    >
-      {Array.from({ length: count }, (_, i) => <option key={i} value={i}>{text(i)}</option>)}
-    </Box>
+/** An invisible native select over one half of a label, so the label reads as text and still picks a value. */
+const Picker = ({ side, value, onChange, count, text, ariaLabel }) => (
+  <Box
+    component="select"
+    aria-label={ariaLabel}
+    value={value}
+    onChange={(e) => onChange(Number(e.target.value))}
+    sx={{ position: 'absolute', top: 0, bottom: 0, [side]: 0, width: '50%', opacity: 0, cursor: 'pointer' }}
+  >
+    {Array.from({ length: count }, (_, i) => <option key={i} value={i}>{text(i)}</option>)}
   </Box>
 );
 
@@ -40,11 +37,11 @@ function Stats({ s }) {
     ['dtype · device', `${s.dtype} · ${s.device}`],
     ['min / max', `${num(s.min)} / ${num(s.max)}`],
     ['mean / std', `${num(s.mean)} / ${num(s.std)}`],
-    ['NaN / Inf', <Box key="v" component="span" sx={{ color: bad ? 'error.main' : 'success.main' }}>● {bad ? `${s.nan_count} / ${s.inf_count}` : 'None'}</Box>],
+    ['NaN / Inf', <Box key="v" component="span" sx={{ color: bad ? 'error.main' : 'success.main' }}>{`● ${bad ? `${s.nan_count} / ${s.inf_count}` : 'None'}`}</Box>],
   ];
   return (
     <>
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 12, alignItems: 'baseline' }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 12 }}>
         {rows.map(([k, v]) => (
           <Box key={k} sx={{ display: 'contents' }}>
             <Box component="span" sx={LAB}>{k}</Box>
@@ -58,6 +55,7 @@ function Stats({ s }) {
           <Histogram
             width={278}
             axisRoom={20}
+            typographicMinus
             binEdges={s.histogram.bin_edges}
             counts={s.histogram.counts}
             label={`Value distribution from ${num(s.min)} to ${num(s.max)}`}
@@ -82,19 +80,19 @@ function Attention({ graphId, inspection, nodeId, heads }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <Box component="span" sx={SEC}>Attention map · {a?.query === 'mean' ? 'mean' : 'CLS'} → patches</Box>
+        <Box component="span" sx={SEC}>{`Attention map · ${a?.query === 'mean' ? 'mean' : 'CLS'} → patches`}</Box>
         <Box sx={{ flexGrow: 1 }} />
-        <Box component="span" sx={LAB}>
-          <Picker ariaLabel="Head" label={`head ${head}`} value={head} count={heads || 1} text={(i) => `head ${i}`} onChange={(v) => setPick({ head: v, sample })} />
-          {' · '}
-          <Picker ariaLabel="Image" label={`image ${sample}`} value={sample} count={inspection.batch_size || 1} text={(i) => `image ${i}`} onChange={(v) => setPick({ head, sample: v })} />
+        <Box component="span" sx={{ ...LAB, position: 'relative' }}>
+          {`head ${head} · image ${sample}`}
+          <Picker ariaLabel="Head" side="left" value={head} count={heads || 1} text={(i) => `head ${i}`} onChange={(v) => setPick({ head: v, sample })} />
+          <Picker ariaLabel="Image" side="right" value={sample} count={inspection.batch_size || 1} text={(i) => `image ${i}`} onChange={(v) => setPick({ head, sample: v })} />
         </Box>
       </Box>
       {map.error && <Alert severity="error">{map.error}</Alert>}
       {a?.values && <Heatmap values={a.values} ramp={theme.palette.graph.heatRamp} cellTitle={(r, c, v) => `patch (${r}, ${c}): ${v.toFixed(2)}`} />}
       {a?.source_grid && a?.grid && (
         <Box component="span" sx={LAB}>
-          Pooled from {a.source_grid.join(' × ')} patches to {a.grid.join(' × ')}.{a.note ? ` ${a.note}` : ''}
+          {`Pooled from ${a.source_grid.join(' × ')} patches to ${a.grid.join(' × ')}.${a.note ? ` ${a.note}` : ''}`}
         </Box>
       )}
     </Box>
