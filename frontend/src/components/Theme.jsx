@@ -251,7 +251,7 @@ const build = (mode) => {
           root: { borderBottomColor: t.rowLine, fontSize: '0.75rem', padding: '9px 16px' },
           head: {
             color: t.textSecondary, fontWeight: 600, fontSize: '0.6875rem', padding: '8px 16px',
-            backgroundColor: t.tableHead, borderBottomColor: t.hairline,
+            borderBottomColor: t.hairline,
           },
           sizeSmall: { padding: '9px 16px' },
         },
