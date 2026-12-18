@@ -87,6 +87,7 @@ import {
 import { elkLayout } from './layout.js';
 import { createStudioStore } from './store.js';
 import { projectStorageKey } from '../../services/project.js';
+import { ToolbarActions } from '../../components/ui';
 
 // The unsaved draft belongs to the current project (switching projects reloads the app).
 const DOC_KEY = STORAGE_PREFIX + projectStorageKey('modelStudio.doc');
@@ -743,6 +744,39 @@ function Studio() {
 
   return (
     <Box sx={{ height: 'calc(100vh - 112px)', display: 'flex', flexDirection: 'column', gap: 1, minHeight: 480 }}>
+      <ToolbarActions>
+          <Tooltip title="New from template">
+            <Button size="small" startIcon={<NoteAdd />} onClick={() => openDialog('templates')}>
+              New
+            </Button>
+          </Tooltip>
+          <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
+            Open
+          </Button>
+          <Tooltip title={report?.valid ? 'Save and download a standalone PyTorch project (model, training loop, tests)' : 'Fix the errors first'}>
+            <span>
+              <Button size="small" startIcon={<Download />} onClick={exportProject} disabled={saving || !report?.valid}>
+                Export
+              </Button>
+            </span>
+          </Tooltip>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <Save />}
+            onClick={save}
+            disabled={saving}
+          >
+            Save
+          </Button>
+          <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : 'Fix the errors first'}>
+            <span>
+              <Button size="small" startIcon={<PlayArrow />} onClick={train} disabled={saving || !isMain || !report?.valid}>
+                Train
+              </Button>
+            </span>
+          </Tooltip>
+      </ToolbarActions>
       <Paper variant="outlined" sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
         <AccountTree color="primary" sx={{ mr: 0.5 }} />
         <Typography variant="subtitle1" sx={{ fontWeight: 700, mr: 1 }} data-testid="model-name">
@@ -805,37 +839,6 @@ function Studio() {
           <Button size="small" startIcon={<CompareArrows />} onClick={openDiscriminator}>
             Discriminator
           </Button>
-        </Tooltip>
-        <Tooltip title="New from template">
-          <Button size="small" startIcon={<NoteAdd />} onClick={() => openDialog('templates')}>
-            New
-          </Button>
-        </Tooltip>
-        <Button size="small" startIcon={<FolderOpen />} onClick={() => openDialog('saved')}>
-          Open
-        </Button>
-        <Tooltip title={report?.valid ? 'Save and download a standalone PyTorch project (model, training loop, tests)' : 'Fix the errors first'}>
-          <span>
-            <Button size="small" startIcon={<Download />} onClick={exportProject} disabled={saving || !report?.valid}>
-              Export
-            </Button>
-          </span>
-        </Tooltip>
-        <Button
-          size="small"
-          variant="contained"
-          startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <Save />}
-          onClick={save}
-          disabled={saving}
-        >
-          Save
-        </Button>
-        <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : 'Fix the errors first'}>
-          <span>
-            <Button size="small" startIcon={<PlayArrow />} onClick={train} disabled={saving || !isMain || !report?.valid}>
-              Train
-            </Button>
-          </span>
         </Tooltip>
         <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
         <Tooltip title="Undo (Ctrl+Z)">
