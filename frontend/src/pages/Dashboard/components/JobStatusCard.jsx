@@ -1,4 +1,5 @@
-import { Card, CardContent, Box, Typography, Chip, LinearProgress, Alert, Button } from '@mui/material';
+import { Card, CardContent, Box, Typography, LinearProgress, Alert, Button } from '@mui/material';
+import { StatusDot, jobDisplayStatus } from '../../../components/ui';
 
 export const JobStatusCard = ({ job, onCancel, onViewDetails, onControl }) => (
   <Card sx={{ mb: 1 }}>
@@ -8,16 +9,7 @@ export const JobStatusCard = ({ job, onCancel, onViewDetails, onControl }) => (
           <Typography variant="subtitle2">{job.name || `${job.type} Job`}</Typography>
           <Typography variant="caption" color="text.secondary">ID: {job.id}</Typography>
         </Box>
-        <Chip
-          size="small"
-          label={job.control === 'paused' && job.status === 'running' ? 'paused' : job.status}
-          color={
-            job.status === 'completed' ? 'success' :
-            job.status === 'running' ? 'info' :
-            job.status === 'failed' ? 'error' :
-            job.status === 'cancelled' ? 'warning' : 'default'
-          }
-        />
+        <StatusDot status={jobDisplayStatus(job)} />
       </Box>
 
       {job.progress !== undefined && (

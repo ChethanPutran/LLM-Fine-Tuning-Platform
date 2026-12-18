@@ -1,5 +1,6 @@
-import { Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Box, Typography, Chip, Paper, Button } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Box, Typography, Paper, Button } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
+import { StatusDot } from '../../../components/ui';
 
 export const JobDetailsDialog = ({ open, onClose, job, metrics }) => (
   <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -16,16 +17,7 @@ export const JobDetailsDialog = ({ open, onClose, job, metrics }) => (
           <Typography variant="body2" color="text.secondary" paragraph>{job.id}</Typography>
 
           <Typography variant="subtitle2">Status</Typography>
-          <Chip
-            label={job.status}
-            color={
-              job.status === 'completed' ? 'success' :
-              job.status === 'running' ? 'info' :
-              job.status === 'failed' ? 'error' : 'default'
-            }
-            size="small"
-            sx={{ mb: 2 }}
-          />
+          <Box sx={{ mb: 2 }}><StatusDot status={job.status} /></Box>
 
           {metrics && Object.keys(metrics).length > 0 && (
             <>

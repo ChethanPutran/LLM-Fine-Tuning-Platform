@@ -87,7 +87,7 @@ export default function ProjectSwitcher({ onNavigate }) {
               key={p.id}
               selected={active}
               dense
-              onClick={go(() => (active ? navigate('/dashboard') : openProject(p.id)))}
+              onClick={go(() => (active ? navigate('/overview') : openProject(p.id)))}
             >
               <ListItemIcon>{active ? <FolderOpenIcon fontSize="small" /> : <FolderIcon fontSize="small" />}</ListItemIcon>
               <ListItemText primary={displayName(p)} slotProps={{ primary: { noWrap: true } }} />

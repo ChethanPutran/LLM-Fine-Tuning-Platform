@@ -18,22 +18,12 @@ import { DataCollectionMonitor } from './DataCollectionMonitor';
 import { TrainingCharts } from './TrainingCharts';
 import { StepStats } from './StepStats';
 import { LineageDialog } from './LineageDialog';
+import { StatusDot } from '../../../components/ui';
+import { formatTime, runProgress } from '../../../utils/format';
 
 
-const STATUS_COLOR = {
-  running: 'info', paused: 'warning', completed: 'success', failed: 'error',
-  cancelled: 'warning', pending: 'default', created: 'default', skipped: 'default',
-};
 const FINISHED = new Set(['completed', 'failed', 'cancelled', 'skipped']);
 
-const fmtTime = (iso) => {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return '';
-  }
-};
 
 const errText = (err) =>
   (typeof err?.detail === 'string' && err.detail) || err?.message || 'Request failed';
@@ -163,7 +153,7 @@ const StepSettingsDialog = ({ open, onClose, run, step, notify }) => {
     <Dialog open={open} onClose={() => onClose()} maxWidth="sm" fullWidth>
       <DialogTitle>
         {step.name} settings
-        <Chip size="small" sx={{ ml: 1 }} label={step.status} color={STATUS_COLOR[step.status] || 'default'} />
+        <StatusDot status={step.status} sx={{ ml: 1.5 }} />
       </DialogTitle>
       <DialogContent dividers>
         {!editable && (
@@ -276,7 +266,7 @@ const StepRow = ({ run, step, live, onAction, onSettings, collection, onScraperC
             {step.depends_on?.length ? ` · after ${step.depends_on.join(', ')}` : ''}
           </Typography>
         </Box>
-        <Chip size="small" label={status} color={STATUS_COLOR[status] || 'default'} />
+        <StatusDot status={status} />
         {step.control === 'stopped' && !FINISHED.has(step.status) && (
           <Chip size="small" label="stopping" color="warning" variant="outlined" />
         )}
@@ -395,8 +385,7 @@ export const PipelineRunsTab = ({
             )}
             <Stack spacing={1} sx={{ maxHeight: 620, overflowY: 'auto' }}>
               {runs.map((r) => {
-                const done = (r.completed_nodes || []).length;
-                const total = r.nodes || (r.steps || []).length;
+                const { done, total } = runProgress(r);
                 const live = LIVE_RUN_STATES.has(r.status);
                 const isSel = selected?.execution_id === r.execution_id;
                 return (
@@ -407,10 +396,10 @@ export const PipelineRunsTab = ({
                         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                           <Typography variant="subtitle2" noWrap>{r.pipeline_name || 'Pipeline'}</Typography>
                           <Typography variant="caption" color="text.secondary" display="block">
-                            {fmtTime(r.started_at)} · {done}/{total} steps done
+                            {formatTime(r.started_at)} · {done}/{total} steps done
                           </Typography>
                         </Box>
-                        <Chip size="small" label={r.status} color={STATUS_COLOR[r.status] || 'default'} />
+                        <StatusDot status={r.status} />
                       </Stack>
                       {live && (
                         <LinearProgress
@@ -436,11 +425,11 @@ export const PipelineRunsTab = ({
                 <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                   <Typography variant="h6" noWrap>{selected.pipeline_name || 'Pipeline'}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    Run {selected.execution_id} · started {fmtTime(selected.started_at)}
-                    {selected.ended_at ? ` · ended ${fmtTime(selected.ended_at)}` : ''}
+                    Run {selected.execution_id} · started {formatTime(selected.started_at)}
+                    {selected.ended_at ? ` · ended ${formatTime(selected.ended_at)}` : ''}
                   </Typography>
                 </Box>
-                <Chip label={selected.status} color={STATUS_COLOR[selected.status] || 'default'} />
+                <StatusDot status={selected.status} />
                 {LIVE_RUN_STATES.has(selected.status) && (
                   <Controls
                     what="pipeline"

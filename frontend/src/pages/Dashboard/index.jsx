@@ -1,29 +1,17 @@
 // src/pages/Dashboard/index.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Container, Box, Typography, Chip, Tooltip, IconButton,
-  Tabs, Tab, Snackbar, Alert, Zoom, Fab,
-  useTheme,
+  Container, Box, Chip, Snackbar, Alert, Zoom, Fab, useTheme,
 } from '@mui/material';
 import {
-  Timeline as TimelineIcon,
-  History as HistoryIcon,
-  Assessment as AssessmentIcon,
   PlayArrow as PlayArrowIcon,
-  DirectionsRun as RunsIcon,
   TravelExplore as TravelExploreIcon,
-  Work as WorkIcon,
-  CheckCircle as CheckCircleIcon,
-  Error as ErrorIcon,
-  TrendingUp as StatsIcon,
-  Inventory2 as ArtifactsIcon,
 } from '@mui/icons-material';
 
 import { ExecutionMonitor } from './components/ExecutionMonitor';
 import { DataCollectionMonitor } from './components/DataCollectionMonitor';
 
 import { TabPanel } from './components/TabPanel';
-import { StatsCards } from './components/StatsCards';
 import { PipelineStatsBar } from './components/PipelineStatsBar';
 import { BuilderTab } from './components/BuilderTab';
 import { HistoryTab } from './components/HistoryTab';
@@ -48,17 +36,10 @@ import { usePipelineRuns } from '../../hooks/usePipelineRuns';
 import { apiService } from '../../services/api';
 import { STAGE_DEFINITIONS } from '../../constants/pipelineStages';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
-import { tabFromSearch, withTab } from '../../navigation/sections';
+import { DASHBOARD_TABS, tabFromSearch, withTab } from '../../navigation/sections';
+import { StatusDot, ToolbarActions } from '../../components/ui';
 import { useSearchParams } from 'react-router-dom';
 
-const TABS = [
-  { label: 'Pipeline Builder', icon: <TimelineIcon /> },
-  { label: 'Pipeline Runs', icon: <RunsIcon /> },
-  { label: 'History', icon: <HistoryIcon /> },
-  { label: 'Active Jobs', icon: <WorkIcon /> },
-  { label: 'Execution Logs', icon: <AssessmentIcon /> },
-  { label: 'Artifacts', icon: <ArtifactsIcon /> },
-];
 
 const isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const isStageList = (v) =>
@@ -74,7 +55,7 @@ const Dashboard = () => {
   // The tab is in the URL (?tab=runs) so each sidebar row opens its own tab; the last tab shown is remembered for a
   // bare /dashboard.
   const [storedTab, setStoredTab] = usePersistentState(
-    'dashboard.tab', 0, (v) => Number.isInteger(v) && v >= 0 && v < TABS.length
+    'dashboard.tab', 0, (v) => Number.isInteger(v) && v >= 0 && v < DASHBOARD_TABS.length
   );
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = tabFromSearch(searchParams);
@@ -110,7 +91,7 @@ const Dashboard = () => {
     []
   );
 
-  const { statistics, loadStatistics } = useStatistics(autoRefresh);
+  const { statistics } = useStatistics(autoRefresh);
   const { pipelineHistory, saveToHistory, deleteFromHistory } = usePipelineHistory();
   const jobs = useJobs();
 
@@ -327,65 +308,13 @@ const Dashboard = () => {
 
   // -------------------- Render --------------------
   return (
-    <Container maxWidth="xl" sx={{ py: 4, position: 'relative' }}>
-      {/* Header */}
-      <Box sx={{ mb: 4 }}>
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            mb: 2,
-          }}
-        >
-          <Box>
-            <Typography variant="h4" fontWeight="700" gutterBottom>
-              ML Pipeline Builder
-            </Typography>
-            <Typography variant="body1" color="text.secondary">
-              Design, visualize, and execute machine learning pipelines with real-time monitoring
-            </Typography>
-          </Box>
-
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Tooltip title="Refresh Statistics">
-              <IconButton onClick={loadStatistics} color="primary">
-                <StatsIcon />
-              </IconButton>
-            </Tooltip>
-
-            <Tooltip title="Connection Status">
-              <Chip
-                icon={wsConnected ? <CheckCircleIcon /> : <ErrorIcon />}
-                label={wsConnected ? 'Connected' : 'Disconnected'}
-                color={wsConnected ? 'success' : 'error'}
-                variant="outlined"
-                size="small"
-              />
-            </Tooltip>
-          </Box>
-        </Box>
-
-        <StatsCards statistics={statistics} theme={theme} />
-        <PipelineStatsBar pipeline={pipeline} theme={theme} />
-
-        <Tabs
-          value={currentTab}
-          onChange={(_, v) => setCurrentTab(v)}
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
-        >
-          {TABS.map((t) => (
-            <Tab
-              key={t.label}
-              label={t.label === 'Pipeline Runs' && runs.liveCount ? `${t.label} (${runs.liveCount} live)` : t.label}
-              icon={t.icon}
-              iconPosition="start"
-            />
-          ))}
-        </Tabs>
-      </Box>
+    <Container maxWidth="xl" disableGutters sx={{ position: 'relative' }}>
+      <ToolbarActions>
+        <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
+      </ToolbarActions>
 
       <TabPanel value={currentTab} index={0}>
+        <PipelineStatsBar pipeline={pipeline} theme={theme} />
         <SectionBoundary name="Pipeline builder" onReset={() => setPipeline([])} resetLabel="Clear pipeline">
         <BuilderTab
           pipeline={pipeline}

@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
+  SpaceDashboard as OverviewIcon,
   Settings as SettingsIcon,
   Hub as StudioIcon,
   AccountTree as CanvasIcon,
@@ -25,11 +26,13 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
 import { isProjectChosen } from '../services/project.js';
 import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
+import { ToolbarSlotContext } from './ui';
 
 export const SIDEBAR_WIDTH = 232;
 export const TOOLBAR_HEIGHT = 52;
 
 const ICONS = {
+  overview: OverviewIcon,
   datasets: DatasetsIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
@@ -66,6 +69,8 @@ function SidebarRow({ item, active, onOpen }) {
 
 const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The element pages render their toolbar actions into (<ToolbarActions>).
+  const [toolbarSlot, setToolbarSlot] = useState(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
@@ -86,13 +91,22 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
       <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
       {chosen ? (
         SECTIONS.map((section) => (
-          <List key={section.label} dense disablePadding component="nav" aria-label={section.label}>
-            <Typography
-              component="div"
-              sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: 1.25, pb: 0.5 }}
-            >
-              {section.label}
-            </Typography>
+          <List
+            key={section.label || 'project'}
+            dense
+            disablePadding
+            component="nav"
+            aria-label={section.label || 'Project'}
+            sx={{ pt: section.label ? 0 : 0.75 }}
+          >
+            {section.label && (
+              <Typography
+                component="div"
+                sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: 1.25, pb: 0.5 }}
+              >
+                {section.label}
+              </Typography>
+            )}
             {section.items.map((item) => (
               <SidebarRow key={item.id} item={item} active={item.id === activeId} onOpen={open} />
             ))}
@@ -137,6 +151,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>
             {title}
           </Typography>
+          <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} />
           {onToggleTheme && (
             <Tooltip title={isDarkMode ? 'Light appearance' : 'Dark appearance'}>
               <IconButton size="small" onClick={onToggleTheme} aria-label="Toggle appearance">
@@ -176,7 +191,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           mt: `${TOOLBAR_HEIGHT}px`,
         }}
       >
-        {children}
+        <ToolbarSlotContext.Provider value={toolbarSlot}>{children}</ToolbarSlotContext.Provider>
       </Box>
     </>
   );
