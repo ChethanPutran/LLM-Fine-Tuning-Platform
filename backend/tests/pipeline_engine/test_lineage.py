@@ -164,3 +164,30 @@ def test_lineage_route_is_scoped_to_the_current_project(monkeypatch: pytest.Monk
     assert client.get("/pipelines/lineage", params={"uri": "/m/1", "direction": "up", "depth": 3}).status_code == 200
     assert calls == [("/m/1", "vision", "up", 3)]
     assert client.get("/pipelines/lineage", params={"uri": "/m/1", "direction": "sideways"}).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_lineage_nodes_have_labels_and_details_and_edges_carry_the_run(tmp_path: Path) -> None:
+    """The Lineage screen's cards: a name, the producing step's summary (or where a source lives), the run's number."""
+    store = RunStore(_url(tmp_path / "runs.db"))
+    await store.start()
+    prep = _step("prep", "data_processing", {"config.input_path": "s3://raw/upload set 2"}, {"output_path": "/d/clean@v3"})
+    train = _step(
+        "train", "model_training", {"dataset_config.dataset_path": "/d/clean@v3"}, {"model_path": "/m/clf v3"},
+        summary="int8 · 11.2 MB",
+    )
+    data_run = {**_run("r-data", [prep, _step("x", "data_processing", {}, {})]), "run_number": 4}
+    train_run = {**_run("r-train", [train]), "run_number": 11, "ended_at": "2026-12-18T11:12:00+00:00"}
+    await store.save(data_run)
+    await store.save(train_run)
+    graph = await store.lineage("/m/clf v3")
+    nodes = {n["uri"]: (n["label"], n["detail"]) for n in graph["nodes"]}
+    assert nodes == {
+        "/m/clf v3": ("clf v3", "int8 · 11.2 MB"),
+        "/d/clean@v3": ("clean@v3", "/d"),  # its step has no summary: where it lives
+        "s3://raw/upload set 2": ("upload set 2", "s3://raw"),
+    }
+    runs = {e["execution_id"]: (e["run_number"], e["run_steps"], e["run_ended_at"]) for e in graph["edges"]}
+    assert {e["execution_id"]: e["pipeline_kind"] for e in graph["edges"]} == {"r-data": "data", "r-train": "model"}
+    assert runs == {"r-data": (4, 2, None), "r-train": (11, 1, "2026-12-18T11:12:00+00:00")}
+    await store.close()

@@ -28,11 +28,11 @@ from backend.core.pipeline_engine.control import (
 from backend.core.pipeline_engine.dag_validator import DAGValidator
 from backend.core.pipeline_engine.executor import PipelineExecutor
 from backend.core.pipeline_engine.job_view import job_summary
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
+from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, headline_metric
 from backend.core.pipeline_engine.models import Pipeline, PipelineNode
 from backend.core.pipeline_engine.optimizer import PipelineOptimizer
 from backend.core.pipeline_engine.retry_handler import RetryHandler
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.pipeline_engine.run_store import RunStore, pipeline_kind
 from backend.core.pipeline_engine.run_store import default_url as run_store_url
 from backend.core.pipeline_engine.scheduler import PipelineScheduler, PriorityScheduler
 from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
@@ -86,6 +86,7 @@ class ExecutionContext:
         self.retry_counts: dict[str, int] = {}
         self.result: dict[str, Any] | None = None
         self.project_id: str = DEFAULT_PROJECT  # the project the run belongs to (ISS-0045)
+        self.run_number: int | None = None  # per-project run number ("Run #12"), set when the run starts
 
 
 class PipelineOrchestrator:
@@ -585,14 +586,23 @@ class PipelineOrchestrator:
     async def list_executions_with_history(self, limit: int = 20, project_id: str | None = None) -> list[dict[str, Any]]:
         """Runs in memory plus earlier ones from the run store, newest first."""
         current = self.list_executions(limit, project_id)
-        if self.run_store is None:
-            return current
-        stored = await self.run_store.list(
-            limit, exclude={r["execution_id"] for r in current}, project_id=project_id
+        stored = (
+            await self.run_store.list(limit, exclude={r["execution_id"] for r in current}, project_id=project_id)
+            if self.run_store is not None
+            else []
         )
         merged = current + stored
         merged.sort(key=lambda r: r.get("started_at") or "", reverse=True)
+        for run in merged[:limit]:  # entries are fresh dicts (snapshots), so they are annotated in place
+            run["headline_metric"] = headline_metric(run.get("steps") or [])
+            run["pipeline_kind"] = pipeline_kind(run.get("steps") or [])
         return merged[:limit]
+
+    async def _next_run_number(self, project_id: str) -> int:
+        """The next per-project run number: one more than the highest number among stored and live runs."""
+        live = [c.run_number or 0 for c in self.active_executions.values() if c.project_id == project_id]
+        stored = await self.run_store.max_run_number(project_id) if self.run_store is not None else 0
+        return max([stored, *live]) + 1
 
     async def _persist_run(self, execution_id: Any, force: bool = False) -> None:
         """Save the run's snapshot; at most every RUN_SAVE_INTERVAL seconds unless forced (start and end)."""
@@ -626,6 +636,7 @@ class PipelineOrchestrator:
             "execution_id": str(ctx.execution_id),
             "pipeline_name": ctx.pipeline.name,
             "project_id": ctx.project_id,
+            "run_number": ctx.run_number,
             "status": ctx.status,
             "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
             "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
@@ -839,6 +850,7 @@ class PipelineOrchestrator:
         execution_context.execution_plan = optimization_result.execution_plan
         execution_context.generated_code_path = generated_code["path"]
         execution_context.project_id = project_id
+        execution_context.run_number = await self._next_run_number(project_id)
         for node in pipeline.nodes.values():  # the run's jobs belong to its project (ISS-0046)
             job_metadata = getattr(node.job, "metadata", None)
             if isinstance(job_metadata, dict):
