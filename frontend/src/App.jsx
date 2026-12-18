@@ -40,6 +40,7 @@ const Evaluation = lazy(() => import('./pages/Evaluation'));
 const Deployments = lazy(() => import('./pages/Deployments'));
 const Monitoring = lazy(() => import('./pages/Deployments/Monitoring'));
 const Rollout = lazy(() => import('./pages/Deployments/Rollout'));
+const BatchInference = lazy(() => import('./pages/BatchInference'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -108,6 +109,7 @@ function App() {
                 <Route path="/deployments/:deploymentId/monitoring" element={<Monitoring />} />
                 <Route path="/deployments/:deploymentId/rollouts" element={<Rollout />} />
                 <Route path="/deployments/:deploymentId/rollouts/:rolloutId" element={<Rollout />} />
+                <Route path="/batch-inference" element={<BatchInference />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />

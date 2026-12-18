@@ -33,6 +33,7 @@ import {
   ModelTraining as ModelsIcon,
   Assessment as EvaluationIcon,
   RocketLaunch as DeploymentsIcon,
+  DynamicFeed as BatchIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -71,6 +72,7 @@ const ICONS = {
   models: ModelsIcon,
   evaluation: EvaluationIcon,
   deployments: DeploymentsIcon,
+  batch: BatchIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
