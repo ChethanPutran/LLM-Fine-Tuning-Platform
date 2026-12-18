@@ -2,8 +2,9 @@
 import { Box } from '@mui/material';
 import { TONE_COLOR, statusLabel, statusTone } from './status';
 
-export default function StatusDot({ status, label, size = 'medium', sx }) {
-  const tone = statusTone(status);
+export default function StatusDot({ status, label, tone: toneProp, size = 'medium', sx }) {
+  // `tone` (success, info, warning, error, neutral) overrides the tone looked up from `status`.
+  const tone = toneProp || statusTone(status);
   const small = size === 'small';
   return (
     <Box

@@ -35,6 +35,14 @@ const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx')
 const ImportModel = lazy(() => import('./pages/ImportModel'));
 const TaskWizard = lazy(() => import('./pages/TaskWizard'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
+const Models = lazy(() => import('./pages/Models'));
+const ModelExport = lazy(() => import('./pages/Models/Export'));
+const ModelCard = lazy(() => import('./pages/Models/ModelCard'));
+const Evaluation = lazy(() => import('./pages/Evaluation'));
+const Deployments = lazy(() => import('./pages/Deployments'));
+const Monitoring = lazy(() => import('./pages/Deployments/Monitoring'));
+const Rollout = lazy(() => import('./pages/Deployments/Rollout'));
+const BatchInference = lazy(() => import('./pages/BatchInference'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -94,6 +102,18 @@ function App() {
                 <Route path="/new" element={<TaskWizard />} />
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/datasets" element={<Datasets />} />
+                <Route path="/models" element={<Models />} />
+                <Route path="/models/:modelName" element={<Models />} />
+                <Route path="/models/:modelName/versions/:version/export" element={<ModelExport />} />
+                <Route path="/models/:modelName/versions/:version/card" element={<ModelCard />} />
+                <Route path="/evaluation" element={<Evaluation />} />
+                <Route path="/evaluation/:reportId" element={<Evaluation />} />
+                <Route path="/deployments" element={<Deployments />} />
+                <Route path="/deployments/:deploymentId" element={<Deployments />} />
+                <Route path="/deployments/:deploymentId/monitoring" element={<Monitoring />} />
+                <Route path="/deployments/:deploymentId/rollouts" element={<Rollout />} />
+                <Route path="/deployments/:deploymentId/rollouts/:rolloutId" element={<Rollout />} />
+                <Route path="/batch-inference" element={<BatchInference />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />

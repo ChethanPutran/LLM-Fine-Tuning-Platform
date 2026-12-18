@@ -36,7 +36,13 @@ export const SECTIONS = [
   },
   {
     label: 'Ship',
-    items: [{ id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' }],
+    items: [
+      { id: 'models', label: 'Models', icon: 'models', path: '/models' },
+      { id: 'evaluation', label: 'Evaluation', icon: 'evaluation', path: '/evaluation' },
+      { id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' },
+      { id: 'deployments', label: 'Deployments', icon: 'deployments', path: '/deployments' },
+      { id: 'batch', label: 'Batch inference', icon: 'batch', path: '/batch-inference' },
+    ],
   },
   {
     label: 'Admin',
