@@ -128,7 +128,8 @@ Rules:
 - [x] UI redesign phase 3a: Pipeline Canvas as a workspace (stage palette · canvas · inspector; Run, import, export,
   save and clear in the toolbar; canvas follows dark mode; the broken custom zoom buttons, minimap and floating Run
   button removed). Branch `feat/canvas-workspace-layout`.
-- [ ] UI redesign phase 3b: Model Studio actions (Save, Train, Export) in the toolbar.
+- [x] UI redesign phase 3b: Model Studio document actions (New, Open, Export, Save, Train) in the toolbar. Branch
+  `feat/studio-toolbar`.
 - [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
   report, lineage, compute, batch inference, export).
 - [x] Code-split the bundle (ISS-0010). Branch `chore/frontend-hygiene`.
