@@ -20,8 +20,8 @@ const Row = ({ item, active, muted }) => (
   </Box>
 );
 
-// The designs' nav column is 200 px plus its 1 px border.
-export default function LinkListPane({ title, items, moreItems = [], activeId, width = 201 }) {
+// The designs' nav column is 200 px (the shell adds its 1 px border).
+export default function LinkListPane({ title, items, moreItems = [], activeId, width = 200 }) {
   return (
     <ListPane title={title} width={width}>
       <Box component="nav" aria-label={title} sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>

@@ -74,7 +74,7 @@ export default function Plugins() {
         {shown.map((p) => <PluginCard key={p.id} plugin={p} onToggle={toggle} />)}
       </Box>
 
-      <Callout tone="info">
+      <Callout tone="info" sx={{ lineHeight: 1.45 }}>
         Plugin code runs in a sandbox: its own container with no network unless the manifest asks for it and an owner
         approves. Components, stages and metrics show up in the palette and stage catalog once enabled.
       </Callout>
