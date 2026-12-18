@@ -1,30 +1,29 @@
 # app/api/routes/general.py
+"""General routes: jobs across stages, task lists, health, system information and logs."""
 
-from datetime import datetime
-
-from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends, HTTPException, Query, Request
 import logging
-from typing import Any, Dict, Literal, Optional
+from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
+from backend.api.websocket import manager
+from backend.controllers.general_controller import GeneralController
 from backend.core.auth import current_project, require_websocket_token
 from backend.core.config import settings
 from backend.dependencies.controller import get_general_controller
-from backend.controllers.general_controller import GeneralController
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter( tags=["General"])
-
-from backend.api.websocket import manager 
 
 
 # WebSocket endpoint for real-time updates
 # Authenticated like the /ws router (ISS-0046): the HTTP middleware does not see WebSockets.
 @router.websocket("/ws/{client_id}", dependencies=[Depends(require_websocket_token)])
 async def websocket_endpoint(websocket: WebSocket, client_id: str,
-                             controller: GeneralController = Depends(get_general_controller)):
+                             controller: GeneralController = Depends(get_general_controller)) -> None:
     """
     WebSocket endpoint for real-time job status updates
     """
@@ -78,9 +77,9 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str,
 
 @router.get("/jobs")
 async def list_all_jobs(
-    status: Optional[str] = None,
+    status: str | None = None,
     limit: int = Query(100, ge=1, le=1000),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Jobs of every type in the current project, newest first: this process's, then earlier ones from the run
     store (status ``interrupted`` when the server stopped while they ran; ISS-0004)."""
     from backend.dependencies.controller import get_orchestrator
@@ -90,7 +89,7 @@ async def list_all_jobs(
 
 
 @router.get("/jobs/{job_id}")
-async def get_job_record(job_id: str, request: Request) -> Dict[str, Any]:
+async def get_job_record(job_id: str, request: Request) -> dict[str, Any]:
     """One job of the current project, live or stored."""
     from backend.dependencies.controller import get_orchestrator
 
@@ -134,7 +133,7 @@ async def list_available_tasks(
         return {"categories": tasks}
     except Exception as e:
         logger.error(f"Failed to list available tasks: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.get("/tasks")
 async def list_available_task_types_by_query(
@@ -149,7 +148,7 @@ async def list_available_task_types_by_query(
         return {"tasks": tasks}
     except Exception as e:
         logger.error(f"Failed to list available tasks: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     
 @router.get("/tasks/{category}")
 async def list_available_task_types(
@@ -164,7 +163,7 @@ async def list_available_task_types(
         return {"tasks": tasks}
     except Exception as e:
         logger.error(f"Failed to list available tasks: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 # Available datasets endpoint
 @router.get("/task/datasets/{task_type}")
@@ -180,7 +179,7 @@ async def list_available_datasets(
         return {"datasets": datasets}
     except Exception as e:
         logger.error(f"Failed to list available datasets: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.get("/tasks/datasets/{task_type}")
 async def list_available_datasets_alias(
@@ -208,7 +207,7 @@ async def list_available_models(
             }
     except Exception as e:
         logger.error(f"Failed to list available models: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     
 
 
@@ -232,9 +231,10 @@ async def system_info():
     """
     Get system information
     """
-    import torch
-    import psutil
     import platform
+
+    import psutil
+    import torch
     
     return {
         "python_version": platform.python_version(),
@@ -345,7 +345,6 @@ async def system_logs(tail: int = 100):
     """
     Return recent application log lines when a local log file exists.
     """
-    from pathlib import Path
 
     from backend.core.config import settings as app_settings
 
@@ -373,13 +372,13 @@ async def system_logs(tail: int = 100):
 
 
 @router.post("/jobs/{job_id}/{action}")
-async def control_job(job_id: UUID, action: Literal["pause", "resume", "stop"]) -> Dict[str, Any]:
+async def control_job(job_id: UUID, action: Literal["pause", "resume", "stop"]) -> dict[str, Any]:
     """Pause, resume or stop the step running a job."""
     from backend.dependencies.controller import get_orchestrator
 
     try:
         return await get_orchestrator().control_job(job_id, action)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc).strip("'\""))
+        raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

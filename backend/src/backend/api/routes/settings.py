@@ -1,12 +1,14 @@
 # app/api/routes/settings.py
+"""Settings routes: read, update, back up and restore the platform settings."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
 import logging
+from typing import Any
 
-from backend.dependencies.controller import get_settings_controller
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
 from backend.controllers.settings_controller import SettingsController
+from backend.dependencies.controller import get_settings_controller
 
 logger = logging.getLogger(__name__)
 
@@ -16,24 +18,24 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 # Request/Response Models
 class UpdateSettingsRequest(BaseModel):
     """Request model for updating settings"""
-    settings: Dict[str, Any] = Field(..., description="Settings to update")
+    settings: dict[str, Any] = Field(..., description="Settings to update")
 
 
 class ImportSettingsRequest(BaseModel):
     """Request model for importing settings"""
-    settings: Dict[str, Any] = Field(..., description="Settings to import")
+    settings: dict[str, Any] = Field(..., description="Settings to import")
 
 
 class SettingsResponse(BaseModel):
     """Response model for settings"""
-    settings: Dict[str, Any]
-    message: Optional[str] = None
+    settings: dict[str, Any]
+    message: str | None = None
 
 
 @router.get("/", response_model=SettingsResponse)
 async def get_settings(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> SettingsResponse:
     """
     Get all application settings
     
@@ -48,14 +50,14 @@ async def get_settings(
         return SettingsResponse(settings=settings)
     except Exception as e:
         logger.error(f"Failed to get settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/", response_model=SettingsResponse)
 async def update_settings(
     request: UpdateSettingsRequest,
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> SettingsResponse:
     """
     Update application settings
     
@@ -66,16 +68,16 @@ async def update_settings(
         result = await controller.update_settings(request.settings)
         return SettingsResponse(settings=result["settings"], message=result["message"])
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to update settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/reset", response_model=SettingsResponse)
 async def reset_settings(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> SettingsResponse:
     """
     Reset settings to default values
     
@@ -86,13 +88,13 @@ async def reset_settings(
         return SettingsResponse(settings=result["settings"], message=result["message"])
     except Exception as e:
         logger.error(f"Failed to reset settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/export", response_model=Dict[str, Any])
+@router.get("/export", response_model=dict[str, Any])
 async def export_settings(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Export settings as JSON file
     
@@ -103,14 +105,14 @@ async def export_settings(
         return result
     except Exception as e:
         logger.error(f"Failed to export settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/import", response_model=SettingsResponse)
 async def import_settings(
     request: ImportSettingsRequest,
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> SettingsResponse:
     """
     Import settings from JSON
     
@@ -120,17 +122,17 @@ async def import_settings(
         result = await controller.import_settings(request.settings)
         return SettingsResponse(settings=result["settings"], message=result["message"])
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to import settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # Backup Management
-@router.get("/backups", response_model=Dict[str, Any])
+@router.get("/backups", response_model=dict[str, Any])
 async def list_backups(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     List all available settings backups
     
@@ -141,13 +143,13 @@ async def list_backups(
         return result
     except Exception as e:
         logger.error(f"Failed to list backups: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/backups", response_model=Dict[str, Any])
+@router.post("/backups", response_model=dict[str, Any])
 async def create_backup(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Create a new settings backup
     
@@ -158,14 +160,14 @@ async def create_backup(
         return result
     except Exception as e:
         logger.error(f"Failed to create backup: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/backups/{backup_id}/restore", response_model=SettingsResponse)
 async def restore_backup(
     backup_id: str,
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> SettingsResponse:
     """
     Restore settings from a backup
     
@@ -175,17 +177,17 @@ async def restore_backup(
         result = await controller.restore_backup(backup_id)
         return SettingsResponse(settings=result["settings"], message=result["message"])
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to restore backup: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.delete("/backups/{backup_id}", response_model=Dict[str, Any])
+@router.delete("/backups/{backup_id}", response_model=dict[str, Any])
 async def delete_backup(
     backup_id: str,
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Delete a settings backup
     
@@ -195,17 +197,17 @@ async def delete_backup(
         result = await controller.delete_backup(backup_id)
         return result
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to delete backup: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # Environment Variables
-@router.get("/env", response_model=Dict[str, Any])
+@router.get("/env", response_model=dict[str, Any])
 async def get_environment_variables(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Get application environment variables
     
@@ -216,14 +218,14 @@ async def get_environment_variables(
         return result
     except Exception as e:
         logger.error(f"Failed to get environment variables: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # System Information
-@router.get("/system/info", response_model=Dict[str, Any])
+@router.get("/system/info", response_model=dict[str, Any])
 async def get_system_info(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Get system information
     
@@ -234,13 +236,13 @@ async def get_system_info(
         return result
     except Exception as e:
         logger.error(f"Failed to get system info: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/system/resources", response_model=Dict[str, Any])
+@router.get("/system/resources", response_model=dict[str, Any])
 async def get_resource_usage(
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Get current resource usage
     
@@ -251,15 +253,15 @@ async def get_resource_usage(
         return result
     except Exception as e:
         logger.error(f"Failed to get resource usage: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # Module-specific settings endpoints
-@router.get("/modules/{module_name}", response_model=Dict[str, Any])
+@router.get("/modules/{module_name}", response_model=dict[str, Any])
 async def get_module_settings(
     module_name: str,
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Get settings for a specific module
     
@@ -281,15 +283,15 @@ async def get_module_settings(
         raise
     except Exception as e:
         logger.error(f"Failed to get module settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/modules/{module_name}", response_model=Dict[str, Any])
+@router.put("/modules/{module_name}", response_model=dict[str, Any])
 async def update_module_settings(
     module_name: str,
-    updates: Dict[str, Any],
+    updates: dict[str, Any],
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Update settings for a specific module
     
@@ -313,15 +315,15 @@ async def update_module_settings(
         raise
     except Exception as e:
         logger.error(f"Failed to update module settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # Validation endpoint
-@router.post("/validate", response_model=Dict[str, Any])
+@router.post("/validate", response_model=dict[str, Any])
 async def validate_settings(
-    settings: Dict[str, Any],
+    settings: dict[str, Any],
     controller: SettingsController = Depends(get_settings_controller)
-):
+) -> dict[str, Any]:
     """
     Validate settings without saving
     
@@ -358,4 +360,4 @@ async def validate_settings(
         }
     except Exception as e:
         logger.error(f"Failed to validate settings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

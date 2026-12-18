@@ -1,16 +1,23 @@
 # app/api/routes/data_collection.py
+"""Data collection routes: create, run and inspect scraping jobs."""
 
+import logging
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field
-
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Dict, Any, List, Literal, Optional
-import logging
 
-from backend.dependencies.controller import get_data_collection_controller
+from backend.api.models import (
+    ExecutionStatusResponse,
+    JobCreationResponse,
+    JobStatusResponse,
+    ListJobsResponse,
+    ListResourcesResponse,
+    StartCollectionRequest,
+    StatisticsResponse,
+)
 from backend.controllers.data_collection_controller import DataCollectionController
-from backend.api.models import ExecutionStatusResponse, JobCreationResponse, JobStatusResponse, ListJobsResponse, ListResourcesResponse, RequestBase, StartCollectionRequest, StatisticsResponse 
+from backend.dependencies.controller import get_data_collection_controller
 
 logger = logging.getLogger(__name__)
 
@@ -20,9 +27,9 @@ router = APIRouter(prefix="/data-collection", tags=["data-collection"])
 @router.post("/add", response_model=JobCreationResponse)
 async def create_collection_job(
     request: StartCollectionRequest,
-    user_id: Optional[str] = Query(None, description="User ID for job ownership (optional)"),
+    user_id: str | None = Query(None, description="User ID for job ownership (optional)"),
     controller: DataCollectionController = Depends(get_data_collection_controller),
-):
+) -> JobCreationResponse:
     """
     Create a data collection job
     
@@ -37,14 +44,14 @@ async def create_collection_job(
         
     except Exception as e:
         logger.error(f"Failed to create data collection job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/execute/{job_id}", response_model=ExecutionStatusResponse)
 async def execute_collection_job(
     job_id: str,
     controller: DataCollectionController = Depends(get_data_collection_controller)
-):
+) -> ExecutionStatusResponse:
     """
     Execute an existing data collection job
     
@@ -67,14 +74,14 @@ async def execute_collection_job(
         raise
     except Exception as e:
         logger.error(f"Failed to execute data collection job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/status/{job_id}", response_model=JobStatusResponse)
 async def get_job_status(
     job_id: str,
     controller: DataCollectionController = Depends(get_data_collection_controller)
-):
+) -> JobStatusResponse:
     """Get collection job status with details"""
     status = await controller.get_job_status(job_id)
     if not status:
@@ -86,7 +93,7 @@ async def get_job_status(
 async def remove_collection_job(
     job_id: str,
     controller: DataCollectionController = Depends(get_data_collection_controller)
-):
+) -> JobStatusResponse:
     """Remove a running data collection job"""
     removed = await controller.remove_job(job_id)
     if removed:
@@ -96,7 +103,7 @@ async def remove_collection_job(
 
 
 @router.get("/sources", response_model=ListResourcesResponse)
-async def get_available_sources():
+async def get_available_sources() -> ListResourcesResponse:
     """Scrapers that can run together in one data collection job."""
     from backend.core.data_collection.sources import SCRAPER_CLASSES
 
@@ -124,12 +131,12 @@ async def get_available_sources():
 async def get_collection_progress(
     job_id: str,
     controller: DataCollectionController = Depends(get_data_collection_controller),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Latest live status of every scraper in a collection job."""
     try:
         job = controller._get_job(UUID(job_id))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid job ID")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid job ID") from exc
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return {
@@ -142,12 +149,12 @@ async def get_collection_progress(
 
 @router.get("/jobs", response_model=ListJobsResponse)
 async def list_collection_jobs(
-    status: Optional[str] = Query(None, description="Filter by job status"),
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    status: str | None = Query(None, description="Filter by job status"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     limit: int = Query(50, ge=1, le=100, description="Number of jobs to return"),
     offset: int = Query(0, ge=0, description="Number of jobs to skip"),
     controller: DataCollectionController = Depends(get_data_collection_controller)
-):
+) -> ListJobsResponse:
     """
     List all data collection jobs with pagination and filters
     
@@ -165,9 +172,9 @@ async def list_collection_jobs(
 
 @router.get("/statistics", response_model=StatisticsResponse)
 async def get_collection_statistics(
-    user_id: Optional[str] = Query(None, description="Filter by user ID"),
+    user_id: str | None = Query(None, description="Filter by user ID"),
     controller: DataCollectionController = Depends(get_data_collection_controller)
-):
+) -> StatisticsResponse:
     """
     Get statistics about data collection jobs
     
@@ -179,14 +186,14 @@ async def get_collection_statistics(
     
     except Exception as e:
         logger.error(f"Failed to get collection statistics: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/jobs/{job_id}/scrapers/{scraper_id}/{action}")
 async def control_scraper(
     job_id: UUID,
     scraper_id: str,
     action: Literal["pause", "resume", "stop"],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Pause, resume or stop one scraper of a running collection. A stopped
     scraper keeps the documents it collected; its unused share of the limit
@@ -197,4 +204,4 @@ async def control_scraper(
     try:
         return await get_orchestrator().control_scraper(job_id, scraper_id, action)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc).strip("'\""))
+        raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc

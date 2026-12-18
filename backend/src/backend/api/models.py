@@ -1,10 +1,12 @@
 # backend/api/models.py
+"""Request and response models of the HTTP API."""
 
-from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional, Dict, Any
+from typing import Any
 from uuid import UUID, uuid4
 
-from backend.common.job_models import JobPriority
+from pydantic import BaseModel, Field, field_validator
+
+from backend.common.enums import JobPriority
 from backend.core.data_collection.config import DataCollectionConfig
 from backend.core.datasets.config import DatasetConfig
 from backend.core.deployment.config import DeploymentConfig
@@ -13,9 +15,8 @@ from backend.core.models.config import ModelConfig
 from backend.core.optimization.config import OptimizationConfig
 from backend.core.pipeline_engine.config import PipelineConfig
 from backend.core.preprocessing.config import PreprocessingConfig
-from backend.core.training.config import TrainingConfig
 from backend.core.tokenization.config import TokenizationConfig
-
+from backend.core.training.config import TrainingConfig
 
 # ---------------------------------------------------------------------------
 # Request models
@@ -26,7 +27,7 @@ class RequestBase(BaseModel):
     auto_execute: bool = Field(
         True, description="Automatically execute the job after creation"
     )
-    tags: Optional[List[str]] = Field(
+    tags: list[str] | None = Field(
         None, description="Optional tags for categorization"
     )
     user_id: str = Field(
@@ -97,14 +98,14 @@ class TrainTokenizerRequest(RequestBase):
 class EncodeRequest(RequestBase):
     tokenizer_path: str = Field(..., description="Path to tokenizer")
     text: str = Field(..., description="Text to encode")
-    max_length: Optional[int] = Field(
+    max_length: int | None = Field(
         None, description="Maximum sequence length"
     )
 
 
 class DecodeRequest(RequestBase):
     tokenizer_path: str = Field(..., description="Path to tokenizer")
-    token_ids: List[int] = Field(..., description="Token IDs to decode")
+    token_ids: list[int] = Field(..., description="Token IDs to decode")
 
 
 class ExecutePipelineRequest(RequestBase):
@@ -132,20 +133,20 @@ class ResponseBase(BaseModel):
     that omits it (or that returns early with only an error message)
     still satisfies the schema.
     """
-    tags: Optional[List[str]] = Field(
+    tags: list[str] | None = Field(
         None, description="Optional tags for categorization"
     )
-    user_id: Optional[UUID] = Field(
+    user_id: UUID | None = Field(
         None, description="User ID who triggered the request"
     )
     status: str = Field(
         default="success",
         description="Current status of the job/request",
     )
-    message: Optional[str] = Field(
+    message: str | None = Field(
         default=None, description="Additional information about the job status"
     )
-    error: Optional[str] = Field(
+    error: str | None = Field(
         default=None, description="Error message if the job failed"
     )
 
@@ -153,47 +154,47 @@ class ResponseBase(BaseModel):
 class JobCreationResponse(ResponseBase):
     """Response model for job creation."""
     job_id: UUID = Field(..., description="Job identifier")
-    job_type: Optional[str] = Field(
+    job_type: str | None = Field(
         None,
         description="Type of the job (e.g., training, data collection)",
     )
-    execution_id: Optional[str] = Field(
+    execution_id: str | None = Field(
         None, description="Execution ID if the job was auto-executed"
     )
-    node_id: Optional[str] = None
-    progress: Optional[float] = Field(
+    node_id: str | None = None
+    progress: float | None = Field(
         None, description="Progress percentage of the job"
     )
-    result: Optional[Dict[str, Any]] = None
+    result: dict[str, Any] | None = None
 
 
 class ExecutionStatusResponse(ResponseBase):
     """Response model for execution status."""
     # Optional: queued executions may not have an id at return time.
-    execution_id: Optional[UUID] = Field(
+    execution_id: UUID | None = Field(
         None, description="Execution identifier (None while queued)"
     )
-    job_id: Optional[UUID] = Field(
+    job_id: UUID | None = Field(
         None, description="Associated job identifier"
     )
-    node_id: Optional[str] = None
-    progress: Optional[float] = Field(
+    node_id: str | None = None
+    progress: float | None = Field(
         None, description="Progress percentage of the execution"
     )
-    optimization: Optional[Dict[str, Any]] = Field(
+    optimization: dict[str, Any] | None = Field(
         None, description="Pipeline optimization summary"
     )
-    execution_plan: Optional[List[List[str]]] = Field(
+    execution_plan: list[list[str]] | None = Field(
         None, description="Parallel execution plan"
     )
-    generated_code_path: Optional[str] = Field(
+    generated_code_path: str | None = Field(
         None, description="Path to generated Python execution code"
     )
-    result: Optional[Dict[str, Any]] = None
+    result: dict[str, Any] | None = None
 
     @field_validator("execution_id", "job_id", mode="before")
     @classmethod
-    def _coerce_uuid(cls, v):
+    def _coerce_uuid(cls, v: Any) -> UUID | None:
         """
         Accept UUID, str UUID, empty string, or the literal 'None' / 'null'.
         Everything that isn't a real UUID becomes Python None — this is
@@ -215,16 +216,16 @@ class ExecutionStatusResponse(ResponseBase):
 class JobStatusResponse(ResponseBase):
     """Response model for a single job's status."""
     job_id: UUID = Field(..., description="Job identifier")
-    job_type: Optional[str] = None
-    execution_id: Optional[str] = None
-    node_id: Optional[str] = None
-    progress: Optional[float] = None
-    result: Optional[Dict[str, Any]] = None
+    job_type: str | None = None
+    execution_id: str | None = None
+    node_id: str | None = None
+    progress: float | None = None
+    result: dict[str, Any] | None = None
 
 
 class ListJobsResponse(ResponseBase):
     """Response model for listing jobs."""
-    jobs: List[JobStatusResponse] = Field(
+    jobs: list[JobStatusResponse] = Field(
         ..., description="List of jobs matching the criteria"
     )
 
@@ -243,7 +244,7 @@ class StatisticsResponse(ResponseBase):
     in_progress_jobs: int = Field(..., description="Number of jobs in progress")
     cancelled_jobs: int = Field(..., description="Number of cancelled jobs")
     removed_jobs: int = Field(..., description="Number of removed jobs")
-    average_duration: Optional[float] = Field(
+    average_duration: float | None = Field(
         None, description="Average duration of completed jobs in seconds"
     )
 
@@ -256,7 +257,7 @@ class MetricResponse(ResponseBase):
 
 class LogsResponse(ResponseBase):
     """Response model for logs retrieval."""
-    logs: List[str] = Field(..., description="List of log entries")
+    logs: list[str] = Field(..., description="List of log entries")
     tail: int = Field(
         ..., description="Number of log lines returned from the end"
     )
@@ -264,7 +265,7 @@ class LogsResponse(ResponseBase):
 
 class ListResourcesResponse(ResponseBase):
     """Response model for listing resources."""
-    items: List[Dict[str, Any]] = Field(..., description="List of resources")
+    items: list[dict[str, Any]] = Field(..., description="List of resources")
 
 
 class PipelineExecutionResponse(ExecutionStatusResponse):
@@ -275,17 +276,17 @@ class PipelineExecutionResponse(ExecutionStatusResponse):
 class Template(ResponseBase):
     """Response model for template retrieval."""
     template_id: str = Field(..., description="Identifier for the retrieved template")
-    content: Dict[str, Any] = Field(..., description="Content of the template")
-    name: Optional[str] = Field(None, description="Name of the template")
-    description: Optional[str] = Field(None, description="Description of the template")
-    nodes: Optional[int] = Field(
+    content: dict[str, Any] = Field(..., description="Content of the template")
+    name: str | None = Field(None, description="Name of the template")
+    description: str | None = Field(None, description="Description of the template")
+    nodes: int | None = Field(
         None, description="Number of nodes in the pipeline template"
     )
 
 
 class TemplateListResponse(ResponseBase):
     """Response model for listing pipeline templates."""
-    templates: Dict[str, Template] = Field(
+    templates: dict[str, Template] = Field(
         ..., description="List of available pipeline templates"
     )
 
@@ -305,12 +306,12 @@ class ValidationResponse(ResponseBase):
     valid: bool = Field(
         ..., description="Indicates if the pipeline configuration is valid"
     )
-    errors: Optional[List[str]] = Field(
+    errors: list[str] | None = Field(
         None, description="List of validation errors if the configuration is invalid"
     )
-    nodes: Optional[int] = Field(
+    nodes: int | None = Field(
         None, description="Number of nodes in the pipeline configuration"
     )
-    edges: Optional[int] = Field(
+    edges: int | None = Field(
         None, description="Number of edges in the pipeline configuration"
     )

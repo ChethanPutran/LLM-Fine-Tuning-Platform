@@ -1,53 +1,29 @@
 {
- "backend/src/backend/api/models.py": {
-  "attr-defined": 1,
-  "no-untyped-def": 1
- },
- "backend/src/backend/api/routes/data_collection.py": {
-  "no-untyped-def": 7
- },
  "backend/src/backend/api/routes/deployment.py": {
-  "attr-defined": 1,
-  "no-untyped-def": 9
- },
- "backend/src/backend/api/routes/evaluation.py": {
-  "no-untyped-def": 4
+  "attr-defined": 1
  },
  "backend/src/backend/api/routes/finetuning.py": {
   "arg-type": 6,
-  "attr-defined": 1,
-  "no-untyped-def": 10
+  "attr-defined": 1
  },
  "backend/src/backend/api/routes/general.py": {
   "no-untyped-call": 2,
-  "no-untyped-def": 16
+  "no-untyped-def": 15
  },
  "backend/src/backend/api/routes/optimization.py": {
-  "attr-defined": 1,
-  "no-untyped-def": 8
+  "attr-defined": 1
  },
  "backend/src/backend/api/routes/pipeline.py": {
-  "attr-defined": 1,
-  "no-untyped-def": 14
+  "attr-defined": 1
  },
  "backend/src/backend/api/routes/preprocessing.py": {
-  "attr-defined": 2,
-  "no-untyped-def": 9
- },
- "backend/src/backend/api/routes/settings.py": {
-  "no-untyped-def": 15
+  "attr-defined": 1
  },
  "backend/src/backend/api/routes/tokenization.py": {
-  "attr-defined": 1,
-  "no-untyped-def": 9
- },
- "backend/src/backend/api/routes/training.py": {
-  "no-untyped-def": 11
+  "attr-defined": 1
  },
  "backend/src/backend/api/websocket.py": {
-  "arg-type": 1,
-  "no-untyped-call": 1,
-  "no-untyped-def": 15
+  "arg-type": 1
  },
  "backend/src/backend/common/job_models.py": {
   "no-untyped-def": 9
