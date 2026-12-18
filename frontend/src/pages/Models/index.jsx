@@ -1,9 +1,9 @@
 // Model registry (d21 "Models"): registered models, a model's versions with stage and headline metrics, and the
 // selected version's confusion matrix, lineage and reproducibility record; promote, download, deploy, export.
 import { useCallback, useState } from 'react';
-import { Alert, Box, Button, Menu, MenuItem, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, Menu, MenuItem, Typography } from '@mui/material';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDropDown } from '@mui/icons-material';
+import { MoreHoriz } from '@mui/icons-material';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
@@ -27,12 +27,12 @@ const STAGE_ACTIONS = [
 const modelLine = (m) => {
   const versions = `${m.version_count} ${m.version_count === 1 ? 'version' : 'versions'}`;
   if (m.production_version) return `${versions} · v${m.production_version} in production`;
-  if (m.staging_version) return `${versions} · v${m.staging_version} in staging`;
-  return `${versions} · ${keyLabel(m.task).toLowerCase()}`;
+  if (m.staging_version) return `${versions} · staging`;
+  return `${versions} · ${(m.task_label || keyLabel(m.task)).toLowerCase()}`;
 };
 
 const Reproducibility = ({ record }) => (record ? (
-  <KeyValueList sx={{ mt: 2 }} rows={[
+  <KeyValueList sx={{ mt: 2 }} labelWidth={200} rows={[
     ['Code version', record.code_version && `commit ${record.code_version}`],
     ['Environment', record.environment],
     ['Data hash', record.data_hash],
@@ -44,6 +44,7 @@ function ModelDetail({ name, listPreview }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [menu, setMenu] = useState(null);
+  const [more, setMore] = useState(null);
   const [notice, setNotice] = useState(null);
   const modelLoader = useCallback(() => getModel(name), [name]);
   const model = useApiData(modelLoader);
@@ -89,7 +90,7 @@ function ModelDetail({ name, listPreview }) {
   if (!model.data) return null;
   const m = model.data;
   const facts = [
-    keyLabel(m.task),
+    m.task_label || keyLabel(m.task),
     m.classes?.length ? `${m.classes.length} classes` : null,
     m.graph_name ? `graph ${m.graph_name}` : null,
   ].filter(Boolean).join(' · ');
@@ -100,46 +101,50 @@ function ModelDetail({ name, listPreview }) {
       <ToolbarActions>
         <PreviewBadge show={listPreview || isPreview(model.data) || isPreview(detail.data)} />
         <Button size="small" variant="outlined" disabled={!uri} onClick={download}>Download</Button>
-        <Button size="small" variant="outlined" disabled={!version} endIcon={<ArrowDropDown />}
-                onClick={(e) => setMenu(e.currentTarget)}>
+        <Button size="small" variant="outlined" disabled={!version} onClick={(e) => setMenu(e.currentTarget)}>
           {version ? `Promote v${version.version}…` : 'Promote…'}
         </Button>
-        <Button size="small" variant="outlined" disabled={!version} onClick={() => navigate(`${versionPath}/export`)}>Export…</Button>
         <Button size="small" variant="contained" disabled={!uri} onClick={deploy}>Deploy…</Button>
+        <IconButton size="small" aria-label="More actions" disabled={!version} onClick={(e) => setMore(e.currentTarget)}>
+          <MoreHoriz fontSize="small" />
+        </IconButton>
       </ToolbarActions>
+      <Menu anchorEl={more} open={Boolean(more)} onClose={() => setMore(null)}>
+        <MenuItem onClick={() => navigate(`${versionPath}/export`)}>Export…</MenuItem>
+        <MenuItem onClick={() => navigate(`${versionPath}/card`)}>Model card</MenuItem>
+        {detail.data?.evaluation_report_id && <Divider />}
+        {detail.data?.evaluation_report_id && (
+          <MenuItem onClick={() => navigate(`/evaluation/${detail.data.evaluation_report_id}`)}>Evaluation report</MenuItem>
+        )}
+      </Menu>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {STAGE_ACTIONS.map((a) => (
           <MenuItem key={a.stage} disabled={version?.stage === a.stage} onClick={() => setStage(a.stage)}>{a.label}</MenuItem>
         ))}
       </Menu>
 
-      <PageHeading title={m.name} subtitle={facts}>
-        {version && <Button size="small" onClick={() => navigate(`${versionPath}/card`)}>Model card</Button>}
-      </PageHeading>
+      <PageHeading title={m.name} subtitle={facts} />
       {m.description && <Typography variant="body2" color="text.secondary">{m.description}</Typography>}
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
-      <Panel title="Versions" bodySx={{ px: 0, pb: 1 }}>
-        <VersionTable
-          versions={versions}
-          selected={version?.version}
-          onSelect={(v) => setParams((p) => { const next = new URLSearchParams(p); next.set('version', v); return next; })}
-        />
-      </Panel>
+      <VersionTable
+        versions={versions}
+        metricLabels={m.metric_labels}
+        selected={version?.version}
+        onSelect={(v) => setParams((p) => { const next = new URLSearchParams(p); next.set('version', v); return next; })}
+      />
 
       {version && (
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
+        <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
           <Panel title={`v${version.version} · confusion matrix${detail.data?.evaluation_split
-            ? ` (${detail.data.evaluation_split}${detail.data.evaluation_samples ? `, ${detail.data.evaluation_samples.toLocaleString()} samples` : ''})` : ''}`}
-                 actions={detail.data?.evaluation_report_id && (
-                   <Button size="small" onClick={() => navigate(`/evaluation/${detail.data.evaluation_report_id}`)}>Report</Button>
-                 )}>
+            ? ` (${detail.data.evaluation_split}${detail.data.evaluation_samples
+              ? `, ${detail.data.evaluation_samples.toLocaleString()} ${detail.data.evaluation_unit || 'samples'}` : ''})` : ''}`}>
             {detail.data?.confusion_matrix
               ? <ConfusionMatrix {...detail.data.confusion_matrix} showToggle={false} />
               : <Typography variant="body2" color="text.secondary">No evaluation of this version yet.</Typography>}
           </Panel>
           <Panel title={`v${version.version} · lineage`}>
-            <LineageChain uri={uri} label={`model v${version.version}`} />
+            <LineageChain uri={uri} label={`model v${version.version}`} steps={detail.data?.lineage} />
             <Reproducibility record={detail.data?.reproducibility} />
           </Panel>
         </Box>
@@ -156,7 +161,7 @@ export default function Models() {
   const selected = modelName || models[0]?.name || null;
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)' }, maxWidth: 1400 }}>
+    <Box sx={{ minWidth: 0 }}>
       {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Models"

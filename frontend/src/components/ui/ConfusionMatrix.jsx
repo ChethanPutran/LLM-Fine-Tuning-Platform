@@ -36,10 +36,10 @@ export default function ConfusionMatrix({ labels = [], matrix = [], showToggle =
                 <Tooltip key={`${labels[i]}-${labels[j]}`} title={`true ${labels[i]}, predicted ${labels[j]}: ${v} (${Math.round(share * 100)}%)`}>
                   <Box sx={{
                     height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px',
-                    bgcolor: v === 0 ? 'action.hover' : alpha(theme.palette.primary.main, 0.1 + 0.85 * share),
-                    color: strong ? 'primary.contrastText' : 'text.primary', fontVariantNumeric: 'tabular-nums',
+                    bgcolor: alpha(theme.palette.info.main, 0.12 + 0.88 * share),
+                    color: strong ? 'info.contrastText' : 'text.primary', fontVariantNumeric: 'tabular-nums',
                   }}>
-                    {mode === 'counts' ? v.toLocaleString() : `${Math.round(share * 100)}%`}
+                    {mode === 'counts' ? String(v) : `${Math.round(share * 100)}%`}
                   </Box>
                 </Tooltip>
               );

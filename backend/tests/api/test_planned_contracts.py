@@ -4,9 +4,10 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
 from backend.api.planned import admin, common, data_train, home_build, ship, studio
-from backend.api.planned.base import PLANNED, Contract
+from backend.api.planned.base import PLANNED, Contract, PlannedEndpoint
 from backend.main import app
 
 MODULES = [admin, common, data_train, home_build, ship, studio]
@@ -47,3 +48,33 @@ def test_every_planned_route_is_reached_and_answers_501() -> None:
             continue  # no example body to send; the route was reached (a real route would not know this body)
         assert response.status_code == 501, (endpoint.method, endpoint.path, response.text)
         assert endpoint.screen in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [e for e in PLANNED if e.example is not None],
+    ids=lambda e: f"{e.method} {e.path}",
+)
+def test_route_example_validates_against_its_response(endpoint: PlannedEndpoint) -> None:
+    TypeAdapter(endpoint.response).validate_python(endpoint.example)
+
+
+def _without_none(value: object) -> object:
+    """The example as OpenAPI publishes it (FastAPI leaves out None values)."""
+    if isinstance(value, dict):
+        return {k: _without_none(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_without_none(v) for v in value]
+    return value
+
+
+def test_route_example_is_published_in_openapi() -> None:
+    spec = app.openapi()
+    for endpoint in PLANNED:
+        if endpoint.example is None:
+            continue
+        operation = spec["paths"][f"/api/v1{endpoint.path}"][endpoint.method.lower()]
+        assert any(
+            r.get("content", {}).get("application/json", {}).get("example") == _without_none(endpoint.example)
+            for r in operation["responses"].values()
+        )

@@ -1,15 +1,17 @@
-// The heading of a detail screen: its title and a line of context under it (the window toolbar keeps the
-// sidebar item's name). `children` go on the right, for small controls that belong to the heading.
-import { Box, Typography } from '@mui/material';
+// The toolbar heading of a screen: a title and a grey subtitle line (the design's 52 px pane header). Without it the
+// toolbar shows the screen name from the sidebar. `children` are small controls that belong to the heading; they go
+// with the toolbar actions.
+import { useContext, useEffect } from 'react';
+import { PageChromeContext } from './pageChrome';
+import ToolbarActions from './ToolbarActions';
 
 export default function PageHeading({ title, subtitle, children }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flexGrow: 1 }}>
-        <Typography component="h2" sx={{ fontSize: 17, fontWeight: 700 }} noWrap>{title}</Typography>
-        {subtitle && <Typography variant="caption" component="div" noWrap>{subtitle}</Typography>}
-      </Box>
-      {children}
-    </Box>
-  );
+  const chrome = useContext(PageChromeContext);
+  const setHeading = chrome?.setHeading;
+  useEffect(() => {
+    if (!setHeading) return undefined;
+    setHeading({ title, subtitle });
+    return () => setHeading(null);
+  }, [setHeading, title, subtitle]);
+  return children ? <ToolbarActions>{children}</ToolbarActions> : null;
 }

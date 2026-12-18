@@ -1,7 +1,7 @@
 // What a model version was made from and where it is used, as one chain of chips: inputs, steps, the model,
 // then later uses (GET /pipelines/lineage, d16 §3).
 import { useCallback } from 'react';
-import { Box, Chip, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import { useApiData } from '../../hooks/useApiData';
 import { getLineage } from './api';
 
@@ -30,7 +30,34 @@ const walk = (edges, uri, upstream) => {
 
 const Arrow = () => <Typography component="span" color="text.secondary" sx={{ fontSize: 12 }}>→</Typography>;
 
-export default function LineageChain({ uri, label }) {
+// One chip of the chain: an outlined box; this version itself in the accent colour.
+const ChainChip = ({ text, title, current }) => (
+  <Box component="span" title={title} sx={{
+    px: 1.25, py: '6px', border: 1, borderRadius: '6px', fontSize: 11, whiteSpace: 'nowrap', bgcolor: 'background.paper',
+    borderColor: current ? 'primary.main' : 'divider', color: current ? 'primary.main' : 'text.primary',
+  }}>{text}</Box>
+);
+
+const Chain = ({ chips }) => (
+  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+    {chips.map((c, i) => (
+      <Box key={c.key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+        {i > 0 && <Arrow />}
+        <ChainChip text={c.text} title={c.title} current={c.self} />
+      </Box>
+    ))}
+  </Box>
+);
+
+/** `steps`: the version's lineage from the API ([{label, kind, uri, current}]); otherwise it is read from the graph. */
+export default function LineageChain({ uri, label, steps }) {
+  if (steps?.length) {
+    return <Chain chips={steps.map((s, i) => ({ key: `${i}-${s.label}`, text: s.label, title: s.uri || s.label, self: s.current }))} />;
+  }
+  return <GraphLineage uri={uri} label={label} />;
+}
+
+function GraphLineage({ uri, label }) {
   const loader = useCallback(() => (uri ? getLineage(uri, 'both') : Promise.resolve(null)), [uri]);
   const { data, error, loading } = useApiData(loader);
   if (!uri) return <Typography variant="body2" color="text.secondary">No stored artifact for this version.</Typography>;
@@ -50,17 +77,9 @@ export default function LineageChain({ uri, label }) {
     chips.push({ key: `n-${e.far}`, text: baseName(e.far), title: e.far });
   });
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-      {chips.map((c, i) => (
-        <Box key={c.key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-          {i > 0 && <Arrow />}
-          <Chip size="small" title={c.title} label={c.text} variant={c.self ? 'filled' : 'outlined'}
-                color={c.self ? 'primary' : 'default'} sx={{ fontSize: 11, borderStyle: c.step ? 'dashed' : 'solid' }} />
-        </Box>
-      ))}
-      {chips.length === 1 && (
-        <Typography variant="caption" sx={{ width: '100%' }}>No recorded inputs or uses yet.</Typography>
-      )}
-    </Box>
+    <>
+      <Chain chips={chips} />
+      {chips.length === 1 && <Typography variant="caption" sx={{ display: 'block', mt: 1 }}>No recorded inputs or uses yet.</Typography>}
+    </>
   );
 }

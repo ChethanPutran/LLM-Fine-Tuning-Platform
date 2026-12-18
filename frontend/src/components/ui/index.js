@@ -48,3 +48,6 @@ export { default as SourceBadge } from './SourceBadge';
 export { default as MeterRow } from './MeterRow';
 export { default as StepStrip } from './StepStrip';
 export { default as ComparisonTable } from './ComparisonTable';
+export { PageChromeContext } from './pageChrome';
+export { default as ListPane, LIST_PANE_WIDTH } from './ListPane';
+export { default as Pill } from './Pill';

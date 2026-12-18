@@ -9,6 +9,7 @@ const SPEC = {
     '/api/v1/sweeps': { get: { responses: { 200: { content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Sweep' } } } } } } } },
     '/api/v1/sweeps/{sweep_id}': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Sweep' } } } } } } },
     '/api/v1/sweeps/catalog': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Catalog' } } } } } } },
+    '/api/v1/models': { get: { responses: { 200: { content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Sweep' } }, example: [{ name: 'a' }, { name: 'b' }] } } } } } },
     '/api/v1/audit/events': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Page_Event_' } } } } } } },
   },
   components: {
@@ -51,4 +52,10 @@ test('a list, an item, a literal path and a page come from the examples, marked 
   assert.deepEqual(await contractExample(client, 'get', '/audit/events'), { items: [{ id: 'ev_1' }], next_cursor: null });
   assert.equal(fetched, 1, 'the OpenAPI document is fetched once');
   assert.equal(isPreview({ id: 'real' }), false);
+});
+
+test("a route's whole-response example wins over one built from the models", async () => {
+  const list = await contractExample(client, 'get', '/models');
+  assert.deepEqual(list, [{ name: 'a' }, { name: 'b' }]);
+  assert.ok(isPreview(list));
 });

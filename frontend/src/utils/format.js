@@ -52,13 +52,16 @@ export function timelineBars(steps, now = Date.now()) {
     }));
 }
 
-/** A size in bytes as "512 B", "3.4 KB" or "120 MB"; '—' when missing. */
-export function formatBytes(bytes) {
+/**
+ * A size in bytes as "512 B", "3.4 KB" or "120 MB"; '—' when missing. `minUnit` keeps a column in one unit or larger
+ * ('MB' gives "0.4 MB").
+ */
+export function formatBytes(bytes, minUnit = 'B') {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '—';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  while ((value >= 1024 || unit < units.indexOf(minUnit)) && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
@@ -96,4 +99,16 @@ export function formatCount(n) {
   if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(1)} M`;
   if (Math.abs(n) >= 1e4) return `${(n / 1e3).toFixed(1)} K`;
   return n.toLocaleString();
+}
+
+/** A date as the design's lists show it: "Today", "Yesterday", or "Dec 15"; '' when missing. */
+export function formatDay(iso, now = Date.now()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const startOf = (t) => new Date(new Date(t).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(d.getTime())) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
