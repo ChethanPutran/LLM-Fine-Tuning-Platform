@@ -18,17 +18,6 @@ import { LineageDialog } from './LineageDialog';
 import { FileDetails } from '../../../components/ui';
 import { formatTime } from '../../../utils/format';
 
-// Display names for the artifact categories the backend reports; unknown ones show as they come.
-const CATEGORY_LABELS = {
-  data: 'Datasets',
-  tokenizer: 'Tokenizers',
-  model: 'Models',
-  checkpoint: 'Checkpoints',
-  predictions: 'Predictions',
-  report: 'Reports',
-  endpoint: 'Endpoints',
-  model_graph: 'Graph packages',
-};
 const CATEGORY_COLOR = {
   data: 'info', tokenizer: 'secondary', model: 'primary', predictions: 'success', report: 'default',
   endpoint: 'warning', model_graph: 'primary', checkpoint: 'default',
@@ -125,6 +114,12 @@ export const ArtifactsTab = () => {
     artifacts.forEach((a) => { c[a.category] = (c[a.category] || 0) + 1; });
     return c;
   }, [artifacts]);
+  // Category display names come with the artifacts (category_label).
+  const categoryLabel = useMemo(() => {
+    const labels = {};
+    artifacts.forEach((a) => { labels[a.category] = a.category_label || a.category; });
+    return labels;
+  }, [artifacts]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -159,9 +154,7 @@ export const ArtifactsTab = () => {
     }
   };
 
-  const categories = Object.keys(counts).sort(
-    (a, b) => Object.keys(CATEGORY_LABELS).indexOf(a) - Object.keys(CATEGORY_LABELS).indexOf(b),
-  );
+  const categories = Object.keys(counts).sort((a, b) => categoryLabel[a].localeCompare(categoryLabel[b]));
 
   return (
     <Card>
@@ -190,7 +183,7 @@ export const ArtifactsTab = () => {
           {categories.map((c) => (
             <Chip
               key={c}
-              label={`${CATEGORY_LABELS[c] || c} (${counts[c]})`}
+              label={`${categoryLabel[c]} (${counts[c]})`}
               color={category === c ? 'primary' : 'default'}
               variant={category === c ? 'filled' : 'outlined'}
               onClick={() => setCategory(c)}
@@ -226,7 +219,7 @@ export const ArtifactsTab = () => {
                   return (
                     <TableRow key={`${a.execution_id}:${a.node_id}:${a.kind}:${a.uri}`} hover>
                       <TableCell>
-                        <Chip size="small" label={CATEGORY_LABELS[a.category] || a.category} color={CATEGORY_COLOR[a.category] || 'default'} />
+                        <Chip size="small" label={a.category_label || a.category} color={CATEGORY_COLOR[a.category] || 'default'} />
                       </TableCell>
                       <TableCell sx={{ maxWidth: 420 }}>
                         <Typography variant="body2" fontWeight={500} sx={{ wordBreak: 'break-all' }}>{displayName(a.uri)}</Typography>

@@ -1,4 +1,3 @@
-import { STAGE_IO, ARTIFACT_LABELS } from '../constants/pipelineDependencies';
 import { STAGE_DEFINITIONS } from '../constants/pipelineStages';
 import {
   parseArtifact,
@@ -22,6 +21,21 @@ export {
 /* Kind-level helpers (stage dependency graph)                        */
 /* ------------------------------------------------------------------ */
 
+// What a stage needs and makes, from the backend stage catalog: requires = artifact kinds some earlier stage must
+// produce; produces = [{kind, label}].
+const stageIo = (stageType) => {
+  const def = STAGE_DEFINITIONS.find((d) => d.id === stageType);
+  return def && { requires: def.requires || [], produces: (def.produces || []).map((p) => p.kind) };
+};
+
+const kindLabel = (kind) => {
+  for (const def of STAGE_DEFINITIONS) {
+    const prod = (def.produces || []).find((p) => p.kind === kind);
+    if (prod?.label) return prod.label.toLowerCase();
+  }
+  return kind.replace(/_/g, ' ');
+};
+
 /**
  * Set of artifact *kinds* produced by any stage in the pipeline.
  *   { 'raw_data', 'clean_data', 'model', ... }
@@ -32,7 +46,7 @@ export {
 export const getAvailableKinds = (pipeline = []) => {
   const kinds = new Set();
   pipeline.forEach((stage) => {
-    const io = STAGE_IO[stage.type];
+    const io = stageIo(stage.type);
     if (!io) return;
     io.produces.forEach((k) => kinds.add(k));
   });
@@ -44,7 +58,7 @@ export const getAvailableKinds = (pipeline = []) => {
  * stage in `pipeline`.
  */
 export const getMissingRequirements = (stageType, pipeline = []) => {
-  const io = STAGE_IO[stageType];
+  const io = stageIo(stageType);
   if (!io) return [];
   const available = getAvailableKinds(pipeline);
   return io.requires.filter((req) => !available.has(req));
@@ -59,7 +73,7 @@ export const canAddStage = (stageType, pipeline = []) => {
 /** "raw data and a trained model" */
 export const describeMissing = (missing = []) =>
   missing
-    .map((a) => ARTIFACT_LABELS[a] || a)
+    .map(kindLabel)
     .join(' and ');
 
 /* ------------------------------------------------------------------ */
@@ -75,7 +89,7 @@ export const findInvalidStages = (pipeline = []) => {
   const invalid = [];
 
   pipeline.forEach((stage) => {
-    const io = STAGE_IO[stage.type];
+    const io = stageIo(stage.type);
     if (!io) return;
 
     const missing = io.requires.filter((r) => !available.has(r));

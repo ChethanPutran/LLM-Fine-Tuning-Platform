@@ -14,9 +14,6 @@ import { FileDetails, Panel, ToolbarActions } from '../../components/ui';
 import { formatBytes, formatTime } from '../../utils/format';
 
 const ACCEPT = '.csv,.parquet,.jsonl,.json,.txt,.zip';
-const KIND_LABEL = {
-  table: 'Table', text: 'Text', image_folder: 'Image folder', folder: 'Folder', file: 'File',
-};
 
 const errText = (err) => (typeof err?.detail === 'string' ? err.detail : err?.message || 'Request failed');
 
@@ -58,7 +55,7 @@ const DatasetPreview = ({ dataset, onOpen, onDelete }) => {
         {dataset.path}
       </Typography>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-        <Chip size="small" label={KIND_LABEL[dataset.kind] || dataset.kind} />
+        <Chip size="small" label={dataset.kind_label} />
         <Typography variant="body2" color="text.secondary">
           Uploaded {formatTime(dataset.created_at * 1000)}
         </Typography>
@@ -107,7 +104,7 @@ export default function Datasets() {
       try {
         const meta = await apiService.uploadDataset(file, setProgress);
         setSelectedId(meta.id);
-        setMessage({ severity: 'success', text: `Uploaded ${meta.name} (${KIND_LABEL[meta.kind] || meta.kind}, ${formatBytes(meta.size_bytes)})` });
+        setMessage({ severity: 'success', text: `Uploaded ${meta.name} (${meta.kind_label}, ${formatBytes(meta.size_bytes)})` });
       } catch (err) {
         setMessage({ severity: 'error', text: `${file.name}: ${errText(err)}` });
       }
@@ -188,7 +185,7 @@ export default function Datasets() {
                       <TableCell sx={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {d.name}
                       </TableCell>
-                      <TableCell>{KIND_LABEL[d.kind] || d.kind}</TableCell>
+                      <TableCell>{d.kind_label}</TableCell>
                       <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
                       <TableCell align="right">{d.files.toLocaleString()}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatTime(d.created_at * 1000)}</TableCell>

@@ -84,7 +84,7 @@ async def test_lineage_walks_up_and_down_across_runs(tmp_path: Path) -> None:
         ("/d/raw", "/d/clean"),
     }
     deployed = next(e for e in up["edges"] if e["dst"] == "http://localhost:9001")
-    assert deployed["relation"] == "deployed_from"
+    assert deployed["relation"] == "deployed_from" and deployed["relation_label"] == "deployed from"
     assert deployed["step_name"] == "Deploy" and deployed["pipeline_name"] == "pipe-b"
 
     down = await store.lineage("/d/clean", direction="down")

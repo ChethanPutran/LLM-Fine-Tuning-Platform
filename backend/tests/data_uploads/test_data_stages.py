@@ -44,6 +44,7 @@ def test_upload_list_and_delete_a_table(client: TestClient) -> None:
     assert r.status_code == 201, r.text
     meta = r.json()
     assert meta["kind"] == "table" and meta["name"] == "My_Data.csv" and meta["size_bytes"] == 12
+    assert meta["kind_label"] == "Table"
     assert Path(meta["path"]).read_text() == "a,b\n1,2\n3,4\n" and ".." not in meta["path"]
     assert [d["id"] for d in client.get("/api/v1/datasets").json()] == [meta["id"]]
     assert client.delete(f"/api/v1/datasets/{meta['id']}").status_code == 204
@@ -56,6 +57,7 @@ def test_zip_of_an_image_folder_is_unpacked(client: TestClient) -> None:
     archive = _zip({"pets/cat/1.png": png, "pets/dog/1.png": png, "__MACOSX/._x": b"junk"})
     meta = client.post("/api/v1/datasets/upload", files={"file": ("pets.zip", archive)}).json()
     assert meta["kind"] == "image_folder" and Path(meta["path"]).name == "pets" and meta["files"] == 2
+    assert meta["kind_label"] == "Image folder"
     assert not (Path(meta["path"]).parent / "pets.zip").exists()
 
 

@@ -76,6 +76,7 @@ async def test_artifacts_carry_a_category_and_location_and_resolve_only_in_their
     await store.save(_run("a", paths, "vision"))
     rows = await store.artifacts(project_id="vision")
     found = {(r["category"], r["location"]) for r in rows}
+    assert {r["category"]: r["category_label"] for r in rows}["model"] == "Models"
     assert {
         ("data", "local"),
         ("tokenizer", "local"),

@@ -15,3 +15,14 @@ def test_builder_prefills_name_catalog_stages() -> None:
     stages = {s["id"] for s in stage_catalog()}
     prefills = [t.prefill.stage for t in PROJECT_TEMPLATES if t.prefill]
     assert prefills and set(prefills) <= stages
+
+
+def test_stage_requirements_name_kinds_that_some_stage_produces() -> None:
+    """The builder's "Needs ..." gate comes from the catalog: every required kind must be producible."""
+    stages = stage_catalog()
+    produced = {p["kind"] for s in stages for p in s["produces"]}
+    for stage in stages:
+        assert set(stage["requires"]) <= produced, stage["id"]
+        assert all(p["label"] for p in stage["produces"])
+    by_id = {s["id"]: s["requires"] for s in stages}
+    assert by_id["data_collection"] == [] and by_id["finetuning"] == ["model"]

@@ -46,6 +46,9 @@ def safe_filename(name: str) -> str:
     return base[:120]
 
 
+KIND_LABELS = {"table": "Table", "text": "Text", "image_folder": "Image folder", "folder": "Folder", "file": "File"}
+
+
 def _kind(path: Path) -> str:
     if path.is_file():
         suffix = path.suffix.lower()
