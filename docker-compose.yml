@@ -12,8 +12,9 @@
 #
 #   DEPLOY_RUNNER_TOKEN=$(openssl rand -hex 32) docker compose up --build
 #
-# The runner uses the host network so the model servers it starts on 127.0.0.1 are reachable for health checks; it
-# listens on the Docker bridge address (172.17.0.1 by default), which other machines cannot reach.
+# The runner is not published to the host. The model servers it starts join the `models` network (named by
+# DEPLOY_NETWORK), which only the runner shares, so it health-checks them by container name and they cannot reach Redis,
+# the API or the object store. Their ports are published on 127.0.0.1 as before (ISS-0049).
 #
 # Step outputs are also stored in the object-store service (SeaweedFS's S3 API; MinIO and AWS S3 work the same way),
 # so workers that do not share ./var can fetch their inputs (d16). It needs S3 keys you choose:
@@ -70,14 +71,12 @@ services:
     command: ["python", "-m", "backend.core.shared_memory_orchestration.runner", "pipeline-worker"]
     environment:
       REDIS_URL: redis://redis:6379/0
-      DEPLOY_RUNNER_URL: http://host.docker.internal:8100
+      DEPLOY_RUNNER_URL: http://deploy-runner:8100
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
       ARTIFACT_STORE: s3
       S3_ENDPOINT_URL: http://object-store:8333
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID (see the top of this file)}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY (see the top of this file)}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ./var:/app/var
     depends_on:
@@ -90,11 +89,12 @@ services:
       context: ./backend
       args:
         TORCH_EXTRA: ${TORCH_EXTRA:-cpu}
-    command: ["python", "-m", "backend.core.deployment.runner", "--host", "${DEPLOY_RUNNER_BIND:-172.17.0.1}", "--port", "8100"]
-    network_mode: host
+    command: ["python", "-m", "backend.core.deployment.runner", "--host", "0.0.0.0", "--port", "8100"]
     environment:
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
+      DEPLOY_NETWORK: ${DEPLOY_NETWORK:-llm-platform-models}
       RUNTIME_PATH: /app/var
+    networks: [default, models]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./var:/app/var:ro
@@ -116,14 +116,12 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OIDC_ROLE_CLAIM: ${OIDC_ROLE_CLAIM:-roles}
-      DEPLOY_RUNNER_URL: http://host.docker.internal:8100
+      DEPLOY_RUNNER_URL: http://deploy-runner:8100
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
       ARTIFACT_STORE: s3
       S3_ENDPOINT_URL: http://object-store:8333
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID (see the top of this file)}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY (see the top of this file)}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ./var:/app/var
     ports:
@@ -143,6 +141,11 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+networks:
+  default:
+  models:
+    name: ${DEPLOY_NETWORK:-llm-platform-models}  # model servers and the deploy runner only
 
 volumes:
   redis_data:

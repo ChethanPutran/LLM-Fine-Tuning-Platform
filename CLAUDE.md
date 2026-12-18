@@ -190,7 +190,8 @@ var/                            runtime output (git-ignored), see Configuration
 - **Artifacts:** `ARTIFACT_STORE` (`local` | `s3`), `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
   (d16; Compose uses its `object-store` service).
 - **Deployments:** `DEPLOY_RUNNER_URL` / `DEPLOY_RUNNER_TOKEN` send Docker work to the deploy runner
-  (`python -m backend.core.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket.
+  (`python -m backend.core.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket. `DEPLOY_NETWORK`
+  puts model containers on a Docker network the deployer shares (Compose; ISS-0049).
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
 

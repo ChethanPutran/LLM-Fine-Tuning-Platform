@@ -244,8 +244,10 @@ Principle: **the control plane only reads manifests (JSON)**. Shape rules and sc
   socket. It requires `Authorization: Bearer <DEPLOY_RUNNER_TOKEN>` (constant-time compare), accepts only model folders
   under `RUNTIME_PATH`, UUID-like deployment ids, loopback or all-interfaces binds and at most 8 replicas, chooses the
   build-context folder itself, and builds only the platform's own Dockerfile. Progress is streamed back as NDJSON.
-  Compose runs it on the host network, bound to the Docker bridge address, with `var/` read-only except
-  `var/data/deployments`. Without the setting the API uses Docker directly (development).
+  Compose runs it on the stack's network, unpublished, with `var/` read-only except `var/data/deployments`. Model
+  servers join a separate `models` network (`DEPLOY_NETWORK`) shared only with the runner, which health-checks them
+  there by container name; their ports are published on 127.0.0.1 (ISS-0049). An earlier version used the host network
+  and the docker0 address, which host firewalls such as ufw blocked. Without the setting the API uses Docker directly (development).
 
 **Straightforward** individually; **Substantial engineering** as a pipeline.
 
