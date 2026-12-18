@@ -296,6 +296,15 @@ def _client() -> Any:
         ) from exc
 
 
+def _published_port(container: Any) -> int:
+    """The host port Docker assigned to a started container's server port."""
+    container.reload()
+    bindings = (container.attrs.get("NetworkSettings", {}).get("Ports") or {}).get(f"{CONTAINER_PORT}/tcp") or []
+    if not bindings:
+        raise DeploymentError(f"Docker did not publish a port for {container.name}")
+    return int(bindings[0]["HostPort"])
+
+
 def _free_port(preferred: int | None = None, host: str = "127.0.0.1") -> int:
     if preferred:
         with socket.socket() as s:
@@ -402,11 +411,19 @@ def deploy_model(
     health_timeout: float = 180.0,
     bind_address: str = "127.0.0.1",
     api_key: str = "",
+    network: str | None = None,
 ) -> dict[str, Any]:
     """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
-    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token."""
+    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token.
+
+    ``network`` (default ``DEPLOY_NETWORK``) is for a deployer that runs in a container, like the Compose deploy
+    runner: the model containers join that Docker network and are health-checked there by name, and Docker picks
+    each host port unless ``host_port`` is given. Endpoints are still reported as ``http://localhost:<host port>``."""
     import docker.errors
 
+    from backend.core.config import settings
+
+    network = settings.DEPLOY_NETWORK if network is None else network
     report = report or (lambda p, m: None)
     client = _client()
     short = deployment_id.replace("-", "")[:12]
@@ -418,18 +435,21 @@ def deploy_model(
     for i in range(max(1, replicas)):
         if should_stop():
             break
-        port = _free_port(host_port + i if host_port else None, bind_address)
+        wanted = host_port + i if host_port else None
+        # In a container the deployer cannot probe the host's ports: Docker assigns one (None) or refuses a busy one.
+        port: int | None = wanted if network else _free_port(wanted, bind_address)
         name = f"llm-model-{short}-{i}"
         try:
             client.containers.get(name).remove(force=True)
         except docker.errors.DockerException as exc:  # usually NotFound: no old container to replace
             logger.debug("No old container %s to remove: %s", name, exc)
-        report(60 + 10 * i / max(1, replicas), f"Starting container {name} on port {port}")
+        report(60 + 10 * i / max(1, replicas), f"Starting container {name}" + (f" on port {port}" if port else ""))
         c = client.containers.run(
             tag,
             detach=True,
             name=name,
             ports={f"{CONTAINER_PORT}/tcp": (bind_address, port)},
+            **({"network": network} if network else {}),
             labels={LABEL: deployment_id, f"{LABEL}.replica": str(i)},
             mem_limit=memory_limit,
             nano_cpus=int(cpus * 1e9),
@@ -437,12 +457,14 @@ def deploy_model(
             restart_policy={"Name": "unless-stopped"},
         )
         containers.append(c)
-        ports.append(port)
+        ports.append(port if port else _published_port(c))
 
     report(75, "Waiting for the model server to become healthy")
     deadline = time.time() + health_timeout
     endpoints = [f"http://localhost:{p}" for p in ports]
-    pending = set(endpoints)
+    # Where this process reaches each server: the published port, or the container by name on the shared network.
+    probes = [f"http://{c.name}:{CONTAINER_PORT}" if network else ep for c, ep in zip(containers, endpoints, strict=True)]
+    pending = set(probes)
     while pending and time.time() < deadline:
         if should_stop():
             raise DeploymentError("Deployment stopped by the user while waiting for health")
@@ -464,7 +486,7 @@ def deploy_model(
 
     info = {}
     try:
-        request = urllib.request.Request(endpoints[0] + "/info", headers={"X-API-Key": api_key} if api_key else {})
+        request = urllib.request.Request(probes[0] + "/info", headers={"X-API-Key": api_key} if api_key else {})
         with urllib.request.urlopen(request, timeout=10) as r:
             info = json.loads(r.read())
     except (OSError, http.client.HTTPException, ValueError) as exc:  # ValueError: invalid JSON

@@ -1,9 +1,12 @@
+import logging
 from enum import Enum
 from pathlib import Path
 from typing import ClassVar, List, Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 
 class Environment(str, Enum):
@@ -111,6 +114,9 @@ class Settings(BaseSettings):
     # workers need no Docker socket. Start it with `python -m backend.core.deployment.runner`; both sides share the token.
     DEPLOY_RUNNER_URL: str = ""
     DEPLOY_RUNNER_TOKEN: str = ""
+    # Docker network the deployer and the model containers share when the deployer itself runs in a container (Compose);
+    # model servers are then health-checked by container name on it. Empty = the deployer is on the host.
+    DEPLOY_NETWORK: str = ""
 
     # Artifact store (d16 §4): "local" keeps step outputs as files under RUNTIME_PATH (workers share the folder);
     # "s3" also uploads them to S3-compatible storage (MinIO locally) so workers without the folder can fetch inputs.
@@ -247,7 +253,10 @@ def ensure_directories() -> None:
         directories.append(Path(settings.MLFLOW_TRACKING_URI))
 
     for directory in directories:
-        Path(directory).mkdir(parents=True, exist_ok=True)
+        try:
+            Path(directory).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:  # e.g. the deploy runner, which mounts var/ read-only
+            logger.warning("Could not create %s: %s", directory, exc)
 
 
 ensure_directories()

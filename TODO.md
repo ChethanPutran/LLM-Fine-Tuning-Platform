@@ -20,8 +20,8 @@ Rules:
 - [ ] Each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
 
 ## Verify recent changes
-- [ ] Build the new backend image and run `docker compose up --build` end to end (ISS-0017): UI, API, coordinator and
-  two workers sharing `../var`.
+- [x] Build the new backend image and run `docker compose up --build` end to end (ISS-0017): UI, API, coordinator and
+  two workers sharing `../var`. Done 2026-12-18 with the full pipeline including deployment, branch `fix/compose-deploy-runner`.
 - [ ] Run the full pipeline once on a GPU machine (training, fine-tuning, optimization, Docker deploy with a CUDA base
   image).
 
