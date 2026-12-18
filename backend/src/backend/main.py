@@ -20,6 +20,7 @@ from backend.api.routes import model_studio as model_studio_routes
 from backend.api.routes import datasets as datasets_routes
 from backend.api.routes import auth as auth_routes
 from backend.api.routes import projects as projects_routes
+from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
 from backend.core.auth import TokenAuthMiddleware
@@ -121,6 +122,8 @@ app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(projects_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
+# Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
+app.include_router(planned_routes.router, prefix=settings.API_V1_PREFIX)
 # Live updates for the UI: /ws/client/{id}, /ws/executions/{id}, /ws/jobs/{id}
 app.include_router(websocket_router)
 
