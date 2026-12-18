@@ -168,105 +168,19 @@
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
-  "no-untyped-def": 4
- },
- "backend/src/backend/core/pipeline_engine/builder.py": {
-  "assignment": 6,
-  "attr-defined": 1,
-  "no-untyped-def": 2,
-  "type-arg": 2,
-  "var-annotated": 2
- },
- "backend/src/backend/core/pipeline_engine/code_generator.py": {
-  "attr-defined": 1
- },
- "backend/src/backend/core/pipeline_engine/control.py": {
-  "assignment": 1,
-  "no-untyped-def": 7
- },
- "backend/src/backend/core/pipeline_engine/dag_validator.py": {
-  "var-annotated": 1
- },
- "backend/src/backend/core/pipeline_engine/executor.py": {
-  "attr-defined": 2,
-  "no-untyped-call": 1,
-  "no-untyped-def": 13,
-  "type-arg": 12
- },
- "backend/src/backend/core/pipeline_engine/handlers/base_handler.py": {
-  "no-untyped-def": 4
- },
- "backend/src/backend/core/pipeline_engine/handlers/data_collection_handler.py": {
-  "no-untyped-def": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/deployment_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/evaluation_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/finetuning_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/optimization_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/preprocessing_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/registry.py": {
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/tokenization_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/training_handler.py": {
-  "no-any-return": 1,
-  "type-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/models.py": {
-  "no-untyped-def": 1,
-  "type-arg": 8
- },
  "backend/src/backend/core/pipeline_engine/orchestrator.py": {
-  "assignment": 1,
-  "attr-defined": 2,
   "comparison-overlap": 1,
   "misc": 1,
-  "no-untyped-call": 6,
-  "no-untyped-def": 20,
-  "type-arg": 5,
-  "untyped-decorator": 8
+  "no-untyped-call": 3
  },
  "backend/src/backend/core/pipeline_engine/retry_handler.py": {
-  "no-any-return": 3,
-  "no-untyped-def": 1,
-  "return": 1,
-  "type-arg": 1
+  "return": 1
  },
  "backend/src/backend/core/pipeline_engine/scheduler.py": {
-  "arg-type": 1,
-  "attr-defined": 1
+  "arg-type": 1
  },
  "backend/src/backend/core/pipeline_engine/stage_catalog.py": {
   "call-arg": 1
- },
- "backend/src/backend/core/pipeline_engine/state_manager.py": {
-  "arg-type": 1,
-  "attr-defined": 3,
-  "misc": 1,
-  "no-any-return": 3,
-  "no-untyped-call": 5,
-  "no-untyped-def": 5,
-  "type-arg": 3
  },
  "backend/src/backend/core/shared_memory_orchestration/coordinator.py": {
   "type-arg": 1
@@ -321,7 +235,6 @@
   "no-untyped-call": 9
  },
  "backend/src/backend/main.py": {
-  "no-untyped-call": 1,
   "no-untyped-def": 9
  }
 }

@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import TrainingJob
 from backend.core.config import settings
@@ -25,8 +25,8 @@ def _model_name(job: TrainingJob) -> str:
     return "" if name.lower() in PLACEHOLDER_NAMES else name
 
 
-class TrainingHandler(BaseHandler):
-    async def execute(self, job: TrainingJob) -> Dict[str, Any]:
+class TrainingHandler(BaseHandler[TrainingJob]):
+    async def execute(self, job: TrainingJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
@@ -59,7 +59,7 @@ class TrainingHandler(BaseHandler):
                 save_total_limit=c.save_total_limit, resume_from=c.resume_from or None,
             )
             control = self._control_for(job)
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: train_language_model(
                     params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
             m = result["metrics"]

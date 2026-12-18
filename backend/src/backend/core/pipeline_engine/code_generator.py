@@ -1,12 +1,14 @@
+"""Code generation: a standalone Python script that runs a pipeline through the engine."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Dict, List
+from typing import Any
 from uuid import UUID
 
-from backend.common.job_models import JobPriority
+from backend.common.enums import JobPriority
 
 from .models import Pipeline
 
@@ -14,7 +16,7 @@ from .models import Pipeline
 class PipelineCodeGenerator:
     """Generate Python code that executes a pipeline through the engine."""
 
-    def __init__(self, output_dir: str | Path | None = None):
+    def __init__(self, output_dir: str | Path | None = None) -> None:
         if output_dir is None:
             from backend.core.config import settings
             output_dir = settings.DATA_STORAGE_PATH / "generated_pipelines"
@@ -23,12 +25,12 @@ class PipelineCodeGenerator:
     def generate(
         self,
         pipeline: Pipeline,
-        execution_plan: List[List[str]],
-        optimization_summary: Dict[str, Any],
+        execution_plan: list[list[str]],
+        optimization_summary: dict[str, Any],
         execution_id: UUID,
         user_id: str | None = None,
         priority: JobPriority = JobPriority.NORMAL,
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         filename = f"pipeline_{execution_id}.py"
         path = self.output_dir / filename
@@ -48,8 +50,8 @@ class PipelineCodeGenerator:
     def render(
         self,
         pipeline: Pipeline,
-        execution_plan: List[List[str]],
-        optimization_summary: Dict[str, Any],
+        execution_plan: list[list[str]],
+        optimization_summary: dict[str, Any],
         user_id: str | None = None,
         priority: JobPriority = JobPriority.NORMAL,
     ) -> str:
@@ -101,7 +103,7 @@ class PipelineCodeGenerator:
                 asyncio.run(main())
             """)
 
-    def _pipeline_to_dict(self, pipeline: Pipeline) -> Dict[str, Any]:
+    def _pipeline_to_dict(self, pipeline: Pipeline) -> dict[str, Any]:
         return {
             "id": str(pipeline.id),
             "name": pipeline.name,

@@ -1,24 +1,26 @@
-from typing import Dict, List, Optional, Any, Union, Callable, Tuple
-from uuid import uuid4
-from abc import ABC, abstractmethod
+"""Pipeline builder: step-by-step construction of a pipeline graph with visual layout and templates."""
+
 import json
+from abc import ABC, abstractmethod
+from collections.abc import Callable
 from datetime import datetime
+from typing import Any
+from uuid import uuid4
 
+from backend.common.enums import NodeType
 
-from .models import (
-    Pipeline, PipelineNode, PipelineEdge, NodeType, 
-    NodeConfig, VisualNode, VisualEdge
-)
-from .models import Pipeline, NodePosition
+from .models import NodeConfig, NodePosition, Pipeline, PipelineEdge, PipelineNode, VisualEdge, VisualNode
 
-    
+# Node counts above which `_generate_tags` labels a pipeline "complex" or "medium".
+_COMPLEX_NODE_COUNT = 10
+_MEDIUM_NODE_COUNT = 5
 
 
 class LayoutAlgorithm(ABC):
     """Abstract strategy for node layout algorithms"""
     
     @abstractmethod
-    def layout(self, nodes: List[VisualNode], edges: List[VisualEdge]) -> List[NodePosition]:
+    def layout(self, nodes: list[VisualNode], edges: list[VisualEdge]) -> list[NodePosition]:
         """Calculate positions for nodes"""
         pass
 
@@ -26,14 +28,14 @@ class LayoutAlgorithm(ABC):
 class HierarchicalLayout(LayoutAlgorithm):
     """Hierarchical/tree layout for DAG"""
     
-    def __init__(self, horizontal_spacing: float = 200, vertical_spacing: float = 100):
+    def __init__(self, horizontal_spacing: float = 200, vertical_spacing: float = 100) -> None:
         self.horizontal_spacing = horizontal_spacing
         self.vertical_spacing = vertical_spacing
     
-    def layout(self, nodes: List[VisualNode], edges: List[VisualEdge]) -> List[NodePosition]:
+    def layout(self, nodes: list[VisualNode], edges: list[VisualEdge]) -> list[NodePosition]:
         """Calculate hierarchical layout based on node levels"""
         # Build adjacency and compute levels
-        adjacency = {node.node.id: [] for node in nodes}
+        adjacency: dict[str, list[str]] = {node.node.id: [] for node in nodes}
         in_degree = {node.node.id: 0 for node in nodes}
         
         for edge in edges:
@@ -55,7 +57,7 @@ class HierarchicalLayout(LayoutAlgorithm):
                     queue.append(neighbor)
         
         # Group nodes by level
-        level_groups = {}
+        level_groups: dict[int, list[VisualNode]] = {}
         for node in nodes:
             level = levels.get(node.node.id, 0)
             if level not in level_groups:
@@ -69,7 +71,7 @@ class HierarchicalLayout(LayoutAlgorithm):
             total_width = (len(level_nodes) - 1) * self.horizontal_spacing
             start_x = -total_width / 2
             
-            for i, node in enumerate(level_nodes):
+            for i, _node in enumerate(level_nodes):
                 x = start_x + i * self.horizontal_spacing
                 positions.append(NodePosition(x=x, y=y))
         
@@ -79,18 +81,18 @@ class HierarchicalLayout(LayoutAlgorithm):
 class ForceDirectedLayout(LayoutAlgorithm):
     """Force-directed layout for organic positioning"""
     
-    def __init__(self, iterations: int = 100, repulsion: float = 100, attraction: float = 0.1):
+    def __init__(self, iterations: int = 100, repulsion: float = 100, attraction: float = 0.1) -> None:
         self.iterations = iterations
         self.repulsion = repulsion
         self.attraction = attraction
     
-    def layout(self, nodes: List[VisualNode], edges: List[VisualEdge]) -> List[NodePosition]:
+    def layout(self, nodes: list[VisualNode], edges: list[VisualEdge]) -> list[NodePosition]:
         """Calculate positions using force-directed algorithm"""
         import random
         
         # Initialize random positions
         positions = []
-        for i, node in enumerate(nodes):
+        for _ in nodes:
             positions.append(NodePosition(
                 x=random.uniform(-500, 500),
                 y=random.uniform(-500, 500)
@@ -99,7 +101,7 @@ class ForceDirectedLayout(LayoutAlgorithm):
         # Run iterations
         for _ in range(self.iterations):
             # Calculate forces
-            forces = [{"x": 0, "y": 0} for _ in nodes]
+            forces: list[dict[str, float]] = [{"x": 0, "y": 0} for _ in nodes]
             
             # Repulsion forces
             for i in range(len(nodes)):
@@ -140,7 +142,7 @@ class ForceDirectedLayout(LayoutAlgorithm):
         
         return positions
     
-    def _find_node_index(self, nodes: List[VisualNode], node_id: str) -> Optional[int]:
+    def _find_node_index(self, nodes: list[VisualNode], node_id: str) -> int | None:
         """Find node index by ID"""
         for i, node in enumerate(nodes):
             if node.node.id == node_id:
@@ -154,7 +156,7 @@ class PipelineBuilder:
     Implements Builder pattern for step-by-step pipeline construction
     """
     
-    def __init__(self, name: str, description: str):
+    def __init__(self, name: str, description: str) -> None:
         """
         Initialize pipeline builder
         
@@ -166,14 +168,14 @@ class PipelineBuilder:
             name=name or f"Pipeline_{uuid4().hex[:8]}",
             description=description
         )
-        self.visual_nodes: Dict[str, VisualNode] = {}
-        self.visual_edges: List[VisualEdge] = []
-        self._node_templates: Dict[str, Dict[str, Any]] = {}
+        self.visual_nodes: dict[str, VisualNode] = {}
+        self.visual_edges: list[VisualEdge] = []
+        self._node_templates: dict[str, dict[str, Any]] = {}
         self._layout_algorithm: LayoutAlgorithm = HierarchicalLayout()
-        self._change_handlers: List[Callable] = []
+        self._change_handlers: list[Callable[..., Any]] = []
     
     # ==================== Node Operations ====================
-    def add_job(self, job):
+    def add_job(self, job: Any) -> None:
         self.add_node(
             name=job.metadata.get("name", job.job_id),
             node_type=job.type.value,
@@ -185,13 +187,13 @@ class PipelineBuilder:
     def add_node(
         self,
         name: str,
-        node_type: Union[NodeType, str],
-        node_id: Optional[str] = None,
-        resources: Optional[Dict[str, Any]] = None,
-        retry_policy: Optional[Dict[str, Any]] = None,
-        position: Optional[Tuple[float, float] | NodePosition] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-        job: Optional[Any] = None
+        node_type: NodeType | str,
+        node_id: str | None = None,
+        resources: dict[str, Any] | None = None,
+        retry_policy: dict[str, Any] | None = None,
+        position: tuple[float, float] | NodePosition | None = None,
+        metadata: dict[str, Any] | None = None,
+        job: Any | None = None
 
     ) -> 'PipelineBuilder':
         """
@@ -290,9 +292,9 @@ class PipelineBuilder:
     def update_node_config(
         self,
         node_id: str,
-        config: Optional[Dict[str, Any]] = None,
-        resources: Optional[Dict[str, Any]] = None,
-        retry_policy: Optional[Dict[str, Any]] = None
+        config: dict[str, Any] | None = None,
+        resources: dict[str, Any] | None = None,
+        retry_policy: dict[str, Any] | None = None
     ) -> 'PipelineBuilder':
         """
         Update node configuration
@@ -330,8 +332,8 @@ class PipelineBuilder:
         self,
         source: str,
         target: str,
-        condition: Optional[str] = None,
-        label: Optional[str] = None
+        condition: str | None = None,
+        label: str | None = None
     ) -> 'PipelineBuilder':
         """
         Add a dependency edge between nodes
@@ -419,7 +421,7 @@ class PipelineBuilder:
         
         positions = self._layout_algorithm.layout(nodes, self.visual_edges)
         
-        for node, position in zip(nodes, positions):
+        for node, position in zip(nodes, positions, strict=False):
             node.position = position
         
         self._notify_change("layout_applied", {})
@@ -446,7 +448,7 @@ class PipelineBuilder:
     
     # ==================== Template Operations ====================
     
-    def register_node_template(self, name: str, template: Dict[str, Any]) -> 'PipelineBuilder':
+    def register_node_template(self, name: str, template: dict[str, Any]) -> 'PipelineBuilder':
         """
         Register a reusable node template
         
@@ -463,8 +465,8 @@ class PipelineBuilder:
     def add_node_from_template(
         self,
         template_name: str,
-        overrides: Optional[Dict[str, Any]] = None,
-        position: Optional[Tuple[float, float]] = None
+        overrides: dict[str, Any] | None = None,
+        position: tuple[float, float] | None = None
     ) -> 'PipelineBuilder':
         """
         Add a node using a registered template
@@ -516,7 +518,7 @@ class PipelineBuilder:
         
         return self.pipeline
     
-    def validate(self) -> Tuple[bool, List[str]]:
+    def validate(self) -> tuple[bool, list[str]]:
         """
         Validate the pipeline structure
         
@@ -581,7 +583,7 @@ class PipelineBuilder:
         
         return False
     
-    def _generate_tags(self) -> List[str]:
+    def _generate_tags(self) -> list[str]:
         """Generate tags based on pipeline content"""
         tags = set()
         
@@ -589,9 +591,9 @@ class PipelineBuilder:
             tags.add(node.type.value)
         
         # Add complexity tag
-        if len(self.pipeline.nodes) > 10:
+        if len(self.pipeline.nodes) > _COMPLEX_NODE_COUNT:
             tags.add("complex")
-        elif len(self.pipeline.nodes) > 5:
+        elif len(self.pipeline.nodes) > _MEDIUM_NODE_COUNT:
             tags.add("medium")
         else:
             tags.add("simple")
@@ -600,7 +602,7 @@ class PipelineBuilder:
     
     # ==================== Serialization ====================
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert builder state to dictionary for serialization
         
@@ -641,7 +643,7 @@ class PipelineBuilder:
         return json.dumps(self.to_dict(), indent=indent, default=str)
     
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'PipelineBuilder':
+    def from_dict(cls, data: dict[str, Any]) -> 'PipelineBuilder':
         """
         Create builder from dictionary
         
@@ -685,7 +687,7 @@ class PipelineBuilder:
     
     # ==================== Helper Methods ====================
     
-    def _get_default_style(self, node_type: NodeType) -> Dict[str, Any]:
+    def _get_default_style(self, node_type: NodeType) -> dict[str, Any]:
         """Get default visual style for node type"""
         styles = {
             NodeType.DATA_INGESTION: {
@@ -722,7 +724,7 @@ class PipelineBuilder:
         
         return styles.get(node_type, styles[NodeType.CUSTOM])
     
-    def _notify_change(self, change_type: str, data: Dict[str, Any]) -> None:
+    def _notify_change(self, change_type: str, data: dict[str, Any]) -> None:
         """Notify all change handlers of pipeline modification"""
         for handler in self._change_handlers:
             try:
@@ -730,7 +732,7 @@ class PipelineBuilder:
             except Exception as e:
                 print(f"Error in change handler: {e}")
     
-    def on_change(self, handler: Callable) -> 'PipelineBuilder':
+    def on_change(self, handler: Callable[..., Any]) -> 'PipelineBuilder':
         """
         Register handler for pipeline changes
         
@@ -745,7 +747,7 @@ class PipelineBuilder:
     
     # ==================== Export/Import ====================
     
-    def export_to_dag_json(self) -> Dict[str, Any]:
+    def export_to_dag_json(self) -> dict[str, Any]:
         """
         Export pipeline in DAG format for visualization tools
         
@@ -775,7 +777,7 @@ class PipelineBuilder:
             ]
         }
     
-    def get_subgraph(self, node_ids: List[str]) -> 'PipelineBuilder':
+    def get_subgraph(self, node_ids: list[str]) -> 'PipelineBuilder':
         """
         Create a subgraph containing only specified nodes
         
@@ -1226,7 +1228,7 @@ if __name__ == "__main__":
     
     # Example 6: Change tracking
     print("\n=== Example 6: Change Tracking ===")
-    def on_change(change_type, data, builder):
+    def on_change(change_type: str, data: dict[str, Any], builder: PipelineBuilder) -> None:
         print(f"  Change: {change_type} - {data}")
     
     builder = PipelineTemplate.classification_pipeline()

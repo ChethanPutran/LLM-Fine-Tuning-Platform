@@ -1,23 +1,25 @@
-from typing import Any, List, Dict, Optional, Callable
-from abc import ABC, abstractmethod
+"""Scheduling of ready pipeline nodes: ordering strategies and memory-aware admission."""
+
 from collections import defaultdict
-from dataclasses import dataclass
-from .models import Pipeline, PipelineNode, NodeStatus, ResourceAvailability, SchedulingContext
-from backend.common.enums import NodeType
-from .dag_validator import DAGValidator
+from collections.abc import Callable
+from typing import Any
+
+from backend.common.enums import NodeStatus
+
 from .base import SchedulingStrategy
+from .models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
 
 
 class FIFOScheduler(SchedulingStrategy):
     """First In First Out scheduler"""
     
-    def schedule(self, pipeline: Pipeline, ready_nodes: List[str]) -> List[str]:
+    def schedule(self, pipeline: Pipeline, ready_nodes: list[str]) -> list[str]:
         return ready_nodes  # Preserve order
 
 class PriorityScheduler(SchedulingStrategy):
     """Priority-based scheduler"""
     
-    def __init__(self, priority_func: Optional[Callable[[PipelineNode], int]] = None):
+    def __init__(self, priority_func: Callable[[PipelineNode], int] | None = None) -> None:
         self.priority_func = priority_func or self._default_priority
     
     def _default_priority(self, node: PipelineNode) -> int:
@@ -32,7 +34,7 @@ class PriorityScheduler(SchedulingStrategy):
         }
         return priority_map.get(node.type.value, 10)
     
-    def schedule(self, pipeline: Pipeline, ready_nodes: List[str]) -> List[str]:
+    def schedule(self, pipeline: Pipeline, ready_nodes: list[str]) -> list[str]:
         nodes_with_priority = [
             (node_id, self.priority_func(pipeline.nodes[node_id]))
             for node_id in ready_nodes
@@ -103,12 +105,12 @@ def memory_estimate(node: PipelineNode, pipeline: Pipeline | None = None) -> dic
 class PipelineScheduler:
     """Main scheduler orchestrating pipeline execution"""
     
-    def __init__(self, strategy: Optional[SchedulingStrategy] = None):
+    def __init__(self, strategy: SchedulingStrategy | None = None) -> None:
         self.strategy = strategy or FIFOScheduler()
-        self._dependency_counter: Dict[str, int] = defaultdict(int)
-        self._reverse_dependencies: Dict[str, List[str]] = defaultdict(list)
+        self._dependency_counter: dict[str, int] = defaultdict(int)
+        self._reverse_dependencies: dict[str, list[str]] = defaultdict(list)
     
-    def get_ready_nodes(self, pipeline: Pipeline, context: SchedulingContext) -> List[str]:
+    def get_ready_nodes(self, pipeline: Pipeline, context: SchedulingContext) -> list[str]:
         """Determine which nodes are ready to execute"""
         ready_nodes = []
         
@@ -130,7 +132,7 @@ class PipelineScheduler:
         
         return ready_nodes
     
-    def schedule_pipeline(self, pipeline: Pipeline, context: SchedulingContext) -> List[str]:
+    def schedule_pipeline(self, pipeline: Pipeline, context: SchedulingContext) -> list[str]:
         """
         Schedule the pipeline execution
         Returns: List of node IDs to execute in order
@@ -154,10 +156,10 @@ class PipelineScheduler:
     
     def _apply_resource_constraints(
         self, 
-        nodes: List[str], 
+        nodes: list[str], 
         pipeline: Pipeline,
         resource_availability: ResourceAvailability
-    ) -> List[str]:
+    ) -> list[str]:
         """Filter nodes that can be executed based on resource availability"""
         available_nodes = []
         

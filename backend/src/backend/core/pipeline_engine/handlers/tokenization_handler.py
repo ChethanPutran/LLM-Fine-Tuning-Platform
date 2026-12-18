@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import TokenizationJob
 from backend.core.config import settings
@@ -13,15 +13,15 @@ from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 logger = logging.getLogger(__name__)
 
 
-class TokenizationHandler(BaseHandler):
-    async def execute(self, job: TokenizationJob) -> Dict[str, Any]:
+class TokenizationHandler(BaseHandler[TokenizationJob]):
+    async def execute(self, job: TokenizationJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
             if not c.dataset_path:
                 raise ValueError("No corpus: connect a data step or set dataset_path")
             out_dir = Path(c.output_path) if c.output_path else Path(settings.MODEL_STORAGE_PATH) / "tokenizers" / str(job.job_id)
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: train_tokenizer(
                     c.dataset_path, out_dir.resolve(), tokenizer_type=c.tokenizer_type, vocab_size=c.vocab_size,
                     min_frequency=c.min_frequency, text_field=c.text_field or None, lowercase=c.lowercase,

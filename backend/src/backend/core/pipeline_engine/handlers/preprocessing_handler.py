@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import PreprocessingJob
 from backend.core.config import settings
@@ -13,8 +13,8 @@ from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 logger = logging.getLogger(__name__)
 
 
-class PreprocessingHandler(BaseHandler):
-    async def execute(self, job: PreprocessingJob) -> Dict[str, Any]:
+class PreprocessingHandler(BaseHandler[PreprocessingJob]):
+    async def execute(self, job: PreprocessingJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
@@ -30,7 +30,7 @@ class PreprocessingHandler(BaseHandler):
                 chunk_overlap_words=c.chunk_overlap_words, validation_split=c.validation_split, test_split=c.test_split,
                 text_field=c.text_field or None,
             )
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: preprocess(c.input_path, out_dir.resolve(), opts,
                                                report=lambda p, m: report(p, m)))
             s = result["stats"]

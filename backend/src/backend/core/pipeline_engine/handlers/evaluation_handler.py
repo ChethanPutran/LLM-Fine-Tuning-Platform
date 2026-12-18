@@ -4,7 +4,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import EvaluationJob
 from backend.core.config import settings
@@ -16,8 +16,8 @@ from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 logger = logging.getLogger(__name__)
 
 
-class EvaluationHandler(BaseHandler):
-    async def execute(self, job: EvaluationJob) -> Dict[str, Any]:
+class EvaluationHandler(BaseHandler[EvaluationJob]):
+    async def execute(self, job: EvaluationJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         p = c.additional_params or {}
@@ -26,7 +26,7 @@ class EvaluationHandler(BaseHandler):
                 raise ValueError("Evaluation needs a model and a dataset: connect upstream steps or set them")
             graph = is_graph_model(c.model_path)
             if graph:
-                result = await self._run_with_progress(
+                result: dict[str, Any] = await self._run_with_progress(
                     job, lambda report: evaluate_graph_model(c.model_path, c.dataset_path,
                                                              report=lambda pr, m: report(pr, m)))
             else:

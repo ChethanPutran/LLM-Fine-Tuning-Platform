@@ -1,8 +1,9 @@
 # backend/core/pipeline_engine/handlers/data_collection_handler.py
+"""Data collection stage: run the job's scrapers in parallel and save the documents they collect."""
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import DataCollectionJob
 from backend.core.config import settings
@@ -16,21 +17,21 @@ PREVIEW_DOCUMENTS = 10
 PREVIEW_CHARS = 500
 
 
-class DataCollectionHandler(BaseHandler):
+class DataCollectionHandler(BaseHandler[DataCollectionJob]):
     """
     Runs several scrapers at once for the job's topic and streams their live
     status (state, current activity, documents collected) to the UI as
     `collection_progress` WebSocket messages.
     """
 
-    async def execute(self, job: DataCollectionJob) -> Dict[str, Any]:
+    async def execute(self, job: DataCollectionJob) -> dict[str, Any]:
         await self._mark_started(job)
         config = job.config
         job_id = str(job.job_id)
         execution_id = str(job.execution_id) if job.execution_id else None
         node_id = job.node_id
 
-        async def publish(snapshot: Dict[str, Any]) -> None:
+        async def publish(snapshot: dict[str, Any]) -> None:
             job.progress = snapshot["progress"]
             job.metadata["collection_status"] = snapshot
             await self._broadcast({
@@ -44,7 +45,7 @@ class DataCollectionHandler(BaseHandler):
         try:
             scope_exec, scope_node = step_scope(execution_id, node_id, job_id)
 
-            def control(scraper_id):
+            def control(scraper_id: str | None) -> str | None:
                 if scraper_id is None:
                     return controls.node_state(scope_exec, scope_node)
                 return controls.scraper_state(scope_exec, scope_node, scraper_id)

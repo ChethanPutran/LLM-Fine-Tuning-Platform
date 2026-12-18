@@ -3,12 +3,17 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import FinetuningJob
 from backend.core.config import settings
-from backend.core.lm.trainer import (DEFAULT_CAUSAL_MODEL, LMTrainingParams, RunHooks, objective_for,
-                                     train_language_model)
+from backend.core.lm.trainer import (
+    DEFAULT_CAUSAL_MODEL,
+    LMTrainingParams,
+    RunHooks,
+    objective_for,
+    train_language_model,
+)
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -16,8 +21,8 @@ logger = logging.getLogger(__name__)
 STRATEGIES = {"lora": "lora", "qlora": "lora", "full": "full", "full_finetune": "full"}
 
 
-class FinetuningHandler(BaseHandler):
-    async def execute(self, job: FinetuningJob) -> Dict[str, Any]:
+class FinetuningHandler(BaseHandler[FinetuningJob]):
+    async def execute(self, job: FinetuningJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
@@ -42,7 +47,7 @@ class FinetuningHandler(BaseHandler):
                 lora_target_modules=c.lora_target_modules or None, sample_prompts=c.sample_prompts, seed=c.seed,
             )
             control = self._control_for(job)
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: train_language_model(
                     params, RunHooks(report=lambda p, msg, x: report(p, msg, x), control=control)))
             mt = result["metrics"]

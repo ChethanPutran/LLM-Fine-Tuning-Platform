@@ -1,21 +1,26 @@
 # app/core/pipeline_engine/handlers/base_handler.py
+"""Base class of the stage handlers: job status updates, live progress, and pause/stop checks."""
 
-from abc import ABC, abstractmethod
-from typing import Any, Awaitable, Callable, Dict, Generic, Optional, TypeVar
 import asyncio
 import logging
 import time
+from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
+from typing import Any, Generic, TypeVar
 
-from backend.common.job_models import BaseJob
 from backend.api.websocket import manager
+from backend.common.job_models import BaseJob
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, append_point, metric_point
-
 
 logger = logging.getLogger(__name__)
 
+# Progress at or above this, or a jump of at least this step, is a milestone that is always reported.
+_MILESTONE_PROGRESS = 90
+_MILESTONE_STEP = 10
+
 # Set by the orchestrator: async fn(execution_id, node_id, job_id, data) that
 # emits an execution_update (UI + execution logs). Absent in remote workers.
-stage_reporter: Optional[Callable[..., Awaitable[None]]] = None
+stage_reporter: Callable[..., Awaitable[None]] | None = None
 
 
 # Create a Type Variable that must be a subclass of BaseJob
@@ -25,11 +30,11 @@ class BaseHandler(ABC, Generic[T]):
     """Base class for all job handlers"""
     
     @abstractmethod
-    async def execute(self, job: T) -> Dict[str, Any]:
+    async def execute(self, job: T) -> dict[str, Any]:
         """Execute the job"""
         pass
     
-    async def _broadcast(self, message: Dict[str, Any]) -> None:
+    async def _broadcast(self, message: dict[str, Any]) -> None:
         """
         Send a message to every connected WebSocket client. Looks up the
         module-level `manager` at call time, so shared-memory workers (which
@@ -44,8 +49,8 @@ class BaseHandler(ABC, Generic[T]):
     # Live progress for long-running stages
     # ------------------------------------------------------------------
 
-    async def _report(self, job: T, progress: Optional[float], message: str,
-                      level: str = "info", metrics: Optional[Dict[str, Any]] = None) -> None:
+    async def _report(self, job: T, progress: float | None, message: str,
+                      level: str = "info", metrics: dict[str, Any] | None = None) -> None:
         """Record progress on the job and stream it to the UI and execution logs."""
         if progress is not None:
             job.progress = round(float(progress), 1)
@@ -69,7 +74,7 @@ class BaseHandler(ABC, Generic[T]):
         except Exception:
             logger.debug("Could not publish stage progress", exc_info=True)
 
-    def _control_for(self, job: T) -> Callable[[], Optional[str]]:
+    def _control_for(self, job: T) -> Callable[[], str | None]:
         """User pause/stop state for this job's step ('paused' | 'stopped' | None)."""
         from backend.core.pipeline_engine.control import controls, step_scope
 
@@ -86,12 +91,12 @@ class BaseHandler(ABC, Generic[T]):
         loop = asyncio.get_running_loop()
         last = {"t": 0.0, "p": -1.0}
 
-        def report(progress: Optional[float], message: str, metrics: Optional[Dict[str, Any]] = None) -> None:
+        def report(progress: float | None, message: str, metrics: dict[str, Any] | None = None) -> None:
             point = metric_point(metrics)
             if point is not None:  # recorded even when the message below is throttled
                 append_point(job.metadata.setdefault(METRIC_SERIES_KEY, []), point)
             now = time.monotonic()
-            milestone = progress is None or progress >= 90 or (progress - last["p"]) >= 10
+            milestone = progress is None or progress >= _MILESTONE_PROGRESS or (progress - last["p"]) >= _MILESTONE_STEP
             if not milestone and now - last["t"] < min_interval:
                 job.progress = round(float(progress), 1) if progress is not None else job.progress
                 return
@@ -100,7 +105,7 @@ class BaseHandler(ABC, Generic[T]):
 
         return await asyncio.to_thread(work, *args, report=report, **kwargs)
 
-    async def _update_progress(self, job: T, progress: float, message: Optional[str] = None):
+    async def _update_progress(self, job: T, progress: float, message: str | None = None) -> None:
         """Update job progress"""
         if job:
             if hasattr(job, "update_progress"):
@@ -113,7 +118,7 @@ class BaseHandler(ABC, Generic[T]):
                 "message": message
             })
     
-    async def _mark_started(self, job: T):
+    async def _mark_started(self, job: T) -> None:
         """Mark job as started"""
         if job:
             if hasattr(job, "mark_started"):
@@ -125,7 +130,7 @@ class BaseHandler(ABC, Generic[T]):
                 "message": "Job started"
             })
     
-    async def _mark_completed(self, job: T, result: Dict[str, Any]):
+    async def _mark_completed(self, job: T, result: dict[str, Any]) -> None:
         """Mark job as completed"""
         if job:
             if hasattr(job, "mark_completed"):
@@ -137,7 +142,7 @@ class BaseHandler(ABC, Generic[T]):
                 "result": result
             })
     
-    async def _mark_failed(self, job: T, error: str):
+    async def _mark_failed(self, job: T, error: str) -> None:
         """Mark job as failed"""
         if job:
             if hasattr(job, "mark_failed"):

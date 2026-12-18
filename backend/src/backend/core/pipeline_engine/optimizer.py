@@ -1,8 +1,10 @@
+"""Pipeline optimizer: removes redundant edges and plans which nodes can run in parallel."""
+
 from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any
 
 from .dag_validator import DAGValidator
 from .models import Pipeline, PipelineEdge
@@ -13,8 +15,8 @@ class PipelineOptimizationResult:
     """Result produced by the pipeline optimizer."""
 
     pipeline: Pipeline
-    execution_plan: List[List[str]]
-    summary: Dict[str, Any] = field(default_factory=dict)
+    execution_plan: list[list[str]]
+    summary: dict[str, Any] = field(default_factory=dict)
 
 
 class PipelineOptimizer:
@@ -44,7 +46,7 @@ class PipelineOptimizer:
         self._reorder_nodes(optimized, execution_order)
         self._annotate_nodes(optimized, execution_plan)
 
-        optimized.tags = sorted(set(optimized.tags + ["optimized"]))
+        optimized.tags = sorted({*optimized.tags, "optimized"})
 
         return PipelineOptimizationResult(
             pipeline=optimized,
@@ -67,8 +69,8 @@ class PipelineOptimizer:
             raise ValueError(f"Invalid pipeline: {errors}")
 
     def _deduplicate_edges(self, pipeline: Pipeline) -> int:
-        seen: Set[Tuple[str, str, str | None]] = set()
-        unique_edges: List[PipelineEdge] = []
+        seen: set[tuple[str, str, str | None]] = set()
+        unique_edges: list[PipelineEdge] = []
 
         for edge in pipeline.edges:
             key = (edge.source, edge.target, edge.condition)
@@ -82,7 +84,7 @@ class PipelineOptimizer:
         return removed
 
     def _remove_transitive_edges(self, pipeline: Pipeline) -> int:
-        removable: Set[Tuple[str, str, str | None]] = set()
+        removable: set[tuple[str, str, str | None]] = set()
 
         for edge in pipeline.edges:
             if self._has_alternate_path(pipeline, edge.source, edge.target, edge):
@@ -104,13 +106,13 @@ class PipelineOptimizer:
         target: str,
         ignored_edge: PipelineEdge,
     ) -> bool:
-        adjacency: Dict[str, List[str]] = {node_id: [] for node_id in pipeline.nodes}
+        adjacency: dict[str, list[str]] = {node_id: [] for node_id in pipeline.nodes}
         for edge in pipeline.edges:
             if edge is ignored_edge:
                 continue
             adjacency.setdefault(edge.source, []).append(edge.target)
 
-        visited: Set[str] = set()
+        visited: set[str] = set()
         stack = list(adjacency.get(source, []))
 
         while stack:
@@ -127,11 +129,11 @@ class PipelineOptimizer:
     def _build_parallel_execution_plan(
         self,
         pipeline: Pipeline,
-        execution_order: List[str],
-    ) -> List[List[str]]:
-        completed: Set[str] = set()
+        execution_order: list[str],
+    ) -> list[list[str]]:
+        completed: set[str] = set()
         remaining = list(execution_order)
-        plan: List[List[str]] = []
+        plan: list[list[str]] = []
 
         while remaining:
             ready = [
@@ -147,13 +149,13 @@ class PipelineOptimizer:
 
         return plan
 
-    def _reorder_nodes(self, pipeline: Pipeline, execution_order: List[str]) -> None:
+    def _reorder_nodes(self, pipeline: Pipeline, execution_order: list[str]) -> None:
         pipeline.nodes = {
             node_id: pipeline.nodes[node_id]
             for node_id in execution_order
         }
 
-    def _annotate_nodes(self, pipeline: Pipeline, execution_plan: List[List[str]]) -> None:
+    def _annotate_nodes(self, pipeline: Pipeline, execution_plan: list[list[str]]) -> None:
         level_by_node = {
             node_id: level
             for level, node_ids in enumerate(execution_plan)

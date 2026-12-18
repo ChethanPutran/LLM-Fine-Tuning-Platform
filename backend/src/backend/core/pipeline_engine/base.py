@@ -1,7 +1,11 @@
+"""Abstract strategies shared by the pipeline engine: retry delays and scheduling order."""
+
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import Dict, List, Any
+from typing import Any
+
 from .models import Pipeline
+
 
 class RetryStrategy(Enum):
     FIXED = "fixed"
@@ -13,7 +17,7 @@ class BaseRetryStrategy(ABC):
     """Abstract base class for retry strategies"""
     
     @abstractmethod
-    def calculate_delay(self, attempt: int, config: Dict[str, Any]) -> float:
+    def calculate_delay(self, attempt: int, config: dict[str, Any]) -> float:
         """Calculate delay before next retry"""
         pass
 
@@ -22,6 +26,6 @@ class SchedulingStrategy(ABC):
     """Strategy pattern for different scheduling algorithms"""
     
     @abstractmethod
-    def schedule(self, pipeline: Pipeline, ready_nodes: List[str]) -> List[str]:
+    def schedule(self, pipeline: Pipeline, ready_nodes: list[str]) -> list[str]:
         """Return the order of ready nodes to execute"""
         pass
