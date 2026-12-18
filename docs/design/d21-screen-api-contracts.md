@@ -249,7 +249,7 @@ Pipeline canvas: saved pipeline with stage palette, node statuses of the latest 
 
 | Endpoint | What the screen uses |
 |---|---|
-| `GET /pipelines/stages` | Palette items and inspector forms: id, name, color, fields, advancedFields, produces. Needs group and resources (extension below). |
+| `GET /pipelines/stages` | Palette items and inspector forms: id, name, color, fields, advancedFields, produces. The response is `{stages, palette}`: `palette` is the left column's groups (Data, Model, Ship) with rows naming a catalog stage, or a planned row (stage null, note 'coming soon'); a stage may carry `inspector` {title, fields[{key, label, as?}]}, the compact settings grid the inspector draws (training: Hyperparameters). Resources still need the extension below. |
 | `POST /pipelines/validate` | Validate button and Problems tab: valid, errors, warnings. |
 | `POST /pipelines/execute` | Run: config.pipeline_json; response execution_id, status. Extended with pipeline_id below. |
 | `GET /pipelines/executions/{execution_id}/status` | Node badges and header 'Running · step 4 of 8 · 06:12': status, steps[].status/progress/message/summary/started_at, completed_nodes. |
@@ -662,7 +662,7 @@ On the Pipeline Canvas, a chat assistant drafts pipeline steps from a goal and e
 | `POST /assistant/conversations` | Start a conversation bound to a pipeline draft or a model graph | AssistantConversation (201) | New core/assistant/: store conversations per project (file or run store DB). No LLM integration exists today; provider is an open question. |
 | `GET /assistant/conversations/{conversation_id}` | A conversation with its messages and proposals | AssistantConversation | Project filtered (404 for another project's conversation). |
 | `POST /assistant/conversations/{conversation_id}/messages` | Send a user message with the current canvas state; returns the assistant reply | AssistantMessage (201) | The model gets tools that wrap existing code: stage catalog, dataset details/statistics (class counts, channel/greyscale counts), pipelines validate. Every proposed step config is validated against the stage config models before returning; proposals are data only, the server never applies or runs them. Runs off the event loop with a timeout. |
-| `PATCH /assistant/conversations/{conversation_id}/proposals/{proposal_id}` | Record that a proposal (or some of its steps) was applied or discarded | AssistantProposal | Status only; the builder applies the steps client-side. Lets later replies know what is in the pipeline. |
+| `PATCH /assistant/conversations/{conversation_id}/proposals/{proposal_id}` | Record that a proposal (or some of its steps) was applied or discarded | AssistantProposal | Status and `applied_step_ids` (the steps accepted one by one); the builder applies the steps client-side. Lets later replies know what is in the pipeline. Draft steps carry a one-line `summary` and a `role` (source, transform, split, output) for the canvas card. The conversation route's example is the design's conversation (`ASSISTANT_CONVERSATION_EXAMPLE`); the builder opens it at `/dashboard?tab=builder&assistant=<id>` (`new` starts one). |
 
 **Open questions**
 
