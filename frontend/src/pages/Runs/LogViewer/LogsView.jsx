@@ -116,7 +116,7 @@ export default function LogsView({ executionId }) {
   const lineCount = search.data ? `${matchLines.length ? matchIndex + 1 : 0} of ${matchLines.length}${search.data.truncated ? '+' : ''}` : null;
 
   return (
-    <Box sx={fullBleedSx}>
+    <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
       <PageHeading
         untitled
         beside={(
