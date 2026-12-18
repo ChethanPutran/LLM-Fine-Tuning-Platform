@@ -1,37 +1,51 @@
 // Component library (d21 "ComponentLibrary"): the catalog by category with search, plus the project's custom
 // components and their editor. Data: GET /model-studio/components and /model-studio/custom-components.
 import { useState } from 'react';
-import { Alert, Box, Button, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material';
-import { Add, Search } from '@mui/icons-material';
+import { Alert, Box, Button, CircularProgress, InputBase } from '@mui/material';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import CountedList from '../../../../components/ui/CountedList';
+import ListPane from '../../../../components/ui/ListPane';
+import { MONO_STACK } from '../../../../components/Theme';
 import CustomComponentForm from './CustomComponentForm.jsx';
 import { useLoad } from './viewUtils.js';
 import { getComponents, listCustomComponents } from '../../api.js';
 
-const CUSTOM = '$custom'; // the "Custom components" source filter (not a catalog category)
+const CUSTOM = '$custom'; // the "Custom" source filter (not a catalog category)
+const LAB = { fontSize: 11, color: 'text.secondary' };
 
-const portsText = (ports) => (ports || []).map((p) => (p.shape ? `${p.name} ${p.shape}` : p.name)).join(', ');
-const signatureOf = (c) =>
-  c.signature ||
-  `${portsText(c.inputs || (c.ports || []).filter((p) => p.direction === 'in'))} → ${portsText(c.outputs || (c.ports || []).filter((p) => p.direction === 'out'))}`;
+const portText = (ports) => {
+  const shaped = (ports || []).filter((p) => p.shape);
+  if (shaped.length === 1) return shaped[0].shape;
+  return shaped.map((p) => `${p.name} ${p.shape}`).join(', ');
+};
+/** "[B, C, H, W] → same", "[B, T, D] → [B, T, D]", or the inputs alone when outputs have no declared shape. */
+const signatureOf = (c) => {
+  if (c.signature) return c.signature;
+  const ins = c.inputs || (c.ports || []).filter((p) => p.direction === 'in');
+  const outs = c.outputs || (c.ports || []).filter((p) => p.direction === 'out');
+  const a = portText(ins);
+  const b = portText(outs);
+  if (!b) return a;
+  return `${a} → ${a === b ? 'same' : b}`;
+};
 
-function ComponentCard({ c, badge, draft, selected, onClick }) {
+function ComponentCard({ c, badge, draft, selected, onClick, note }) {
   return (
     <Box
       onClick={onClick}
       sx={{
         border: draft ? 2 : 1, borderStyle: draft ? 'dashed' : 'solid', borderColor: selected || draft ? 'primary.main' : 'divider',
-        borderRadius: '10px', px: 1.5, py: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'background.paper',
-        cursor: onClick ? 'pointer' : 'default',
+        borderRadius: '10px', p: draft ? '9px 11px' : '10px 12px', display: 'flex', flexDirection: 'column', gap: '4px',
+        bgcolor: draft ? 'graph.draftTint' : 'background.paper', cursor: onClick ? 'pointer' : 'default', minWidth: 0,
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{c.label || c.name}</Typography>
-        {badge && <Box component="span" sx={{ fontSize: 10, px: 0.75, borderRadius: '4px', bgcolor: 'action.selected', color: 'text.secondary' }}>{badge}</Box>}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <Box component="span" sx={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label || c.name}</Box>
+        <Box sx={{ flex: 1 }} />
+        {badge && <Box component="span" sx={{ fontSize: 10, p: '1px 6px', borderRadius: '4px', bgcolor: 'graph.softLine', color: 'text.secondary', whiteSpace: 'nowrap' }}>{badge}</Box>}
       </Box>
-      <Typography sx={{ fontFamily: 'monospace', fontSize: 11, color: 'text.secondary' }}>{signatureOf(c)}</Typography>
-      {c.summary && <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 1.4 }}>{c.summary}</Typography>}
+      <Box component="span" sx={{ fontFamily: MONO_STACK, fontSize: 11, lineHeight: 1.55, color: 'text.secondary' }}>{signatureOf(c)}</Box>
+      {(note || c.summary) && <Box component="span" sx={{ ...LAB, lineHeight: 1.4 }}>{note || c.summary}</Box>}
     </Box>
   );
 }
@@ -48,19 +62,22 @@ export default function ComponentLibrary({ onClose }) {
   const categories = catalog.data?.categories || [];
   const components = catalog.data?.components || [];
   const customList = Array.isArray(customs.data) ? customs.data : [];
-  const current = category || categories[0]?.id;
+  // The first category with a draft opens by default (the design shows the draft being written), else the first one.
+  const firstDraft = customList.find((c) => c.status === 'draft');
+  const current = category || firstDraft?.category || categories[0]?.id;
+  const shownEditor = editing || (firstDraft ? { component: firstDraft } : null);
   const q = query.trim().toLowerCase();
   const matches = (c) => !q || [c.label, c.name, c.summary].some((t) => String(t || '').toLowerCase().includes(q));
   const shown = current === CUSTOM ? [] : components.filter((c) => c.category === current && matches(c));
   const shownCustom = customList.filter((c) => (current === CUSTOM || c.category === current) && matches(c));
-  const currentLabel = current === CUSTOM ? 'Custom components' : categories.find((c) => c.id === current)?.label;
+  const currentLabel = current === CUSTOM ? 'Custom' : categories.find((c) => c.id === current)?.label;
   const rows = [
     ...categories.map((c) => ({
       id: c.id,
       label: c.label,
       count: components.filter((x) => x.category === c.id).length + customList.filter((x) => x.category === c.id).length,
     })),
-    ...(categories.length ? [{ id: CUSTOM, label: 'Custom components', count: customList.length }] : []),
+    ...(categories.length ? [{ id: CUSTOM, label: 'Custom', count: customList.length }] : []),
   ];
 
   const open = (component) => {
@@ -73,45 +90,59 @@ export default function ComponentLibrary({ onClose }) {
   };
 
   return (
-    <ViewFrame onClose={onClose} title="Component library" subtitle="Built-in and custom components of this project" preview={customs.preview || planned}>
-      <Box sx={{ width: 220, flexShrink: 0, borderRight: 1, borderColor: 'divider', p: 1, overflowY: 'auto' }}>
-        {catalog.loading && <CircularProgress size={16} sx={{ m: 1 }} />}
-        <CountedList items={rows} value={current} onChange={setCategory} />
-      </Box>
-
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{currentLabel}</Typography>
-          <Typography variant="caption" color="text.secondary">{shown.length + shownCustom.length} components</Typography>
-          <Box sx={{ flex: 1 }} />
-          <TextField
-            size="small"
+    <ViewFrame
+      screen
+      onClose={onClose}
+      title={currentLabel || 'Components'}
+      beside={<Box component="span" sx={{ ...LAB, ml: '-6px' }}>{shown.length + shownCustom.length} components</Box>}
+      preview={customs.preview || planned}
+      actions={
+        <>
+          <InputBase
             placeholder="Search components"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }}
-            sx={{ width: 220 }}
+            inputProps={{ 'aria-label': 'Search components' }}
+            sx={{ width: 170, height: 26, px: 1, border: 1, borderColor: 'graph.field', borderRadius: '5px', fontSize: 12, bgcolor: 'background.paper', '& input': { p: 0 } }}
           />
-          <Button size="small" variant="outlined" startIcon={<Add />} onClick={() => open(null)}>New Component</Button>
-        </Box>
-        <Box sx={{ p: 2, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 1.25, alignContent: 'start' }}>
+          <Button variant="outlined" onClick={() => open(null)}>+ New Component</Button>
+        </>
+      }
+    >
+      <ListPane title="Components" width={180}>
+        {catalog.loading && <CircularProgress size={16} sx={{ m: 1 }} />}
+        <CountedList items={rows} value={current} onChange={setCategory} />
+      </ListPane>
+
+      <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        <Box sx={{ p: 2, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '10px', alignContent: 'start' }}>
           {catalog.error && <Alert severity="error">{catalog.error}</Alert>}
           {customs.error && <Alert severity="error">Custom components: {customs.error}</Alert>}
-          {shown.map((c) => <ComponentCard key={c.id} c={c} badge={c.source?.replace('_', '-')} />)}
+          {shown.map((c) => <ComponentCard key={c.id} c={c} badge={c.source ? c.source.replace('_', '-') : 'built-in'} />)}
           {shownCustom.map((c) => (
-            <ComponentCard key={c.id} c={c} badge={c.status} draft={c.status === 'draft'} selected={editing?.component?.id === c.id} onClick={() => open(c)} />
+            <ComponentCard
+              key={c.id}
+              c={c}
+              badge={c.status}
+              draft={c.status === 'draft'}
+              note={c.status === 'draft' ? 'Your component, not registered yet.' : null}
+              selected={shownEditor?.component?.id === c.id}
+              onClick={() => open(c)}
+            />
           ))}
         </Box>
       </Box>
 
-      {editing && (
-        <Box sx={{ width: 340, flexShrink: 0, borderLeft: 1, borderColor: 'divider', overflowY: 'auto', bgcolor: 'background.default' }}>
-          <Box sx={{ height: 52, display: 'flex', alignItems: 'center', px: 2, borderBottom: 1, borderColor: 'divider' }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{editing.component ? editing.component.name : 'New custom component'}</Typography>
+      {shownEditor && (
+        <Box sx={{ flex: '0 0 320px', borderLeft: 1, borderColor: 'divider', overflowY: 'auto', bgcolor: 'background.inspector', boxSizing: 'border-box' }}>
+          <Box sx={{ height: 52, boxSizing: 'border-box', display: 'flex', alignItems: 'center', px: 2, borderBottom: 1, borderColor: 'divider' }}>
+            <Box component="span" sx={{ fontSize: 13, fontWeight: 600 }}>
+              {shownEditor.component?.status === 'registered' ? shownEditor.component.name : 'New custom component'}
+            </Box>
           </Box>
           <CustomComponentForm
-            key={formKey}
-            component={editing.component}
+            key={`${formKey}.${shownEditor.component?.id || 'new'}`}
+            component={shownEditor.component}
             categories={categories}
             defaultCategory={current === CUSTOM ? categories[0]?.id : current}
             onSaved={saved}

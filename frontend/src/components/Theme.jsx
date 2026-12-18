@@ -48,6 +48,8 @@ export const tokens = {
     noteBg: '#FFF4E5',
     noteText: '#8A3D00',
     skip: '#AF52DE',
+    draftTint: '#F3F8FF',
+    successTint: '#E6F4EA',
     // Status colours always come with a label or an icon, never alone.
     success: '#1E7B34',
     info: '#0058B8',
@@ -97,6 +99,8 @@ export const tokens = {
     noteBg: '#3A2A10',
     noteText: '#FFB340',
     skip: '#BF5AF2',
+    draftTint: '#0F2236',
+    successTint: '#12301B',
     success: '#30D158',
     info: '#64B5FF',
     warning: '#FF9F0A',
@@ -132,7 +136,7 @@ const build = (mode) => {
       graph: {
         dot: t.canvasDot, edge: t.edge, ioNode: t.ioNode, field: t.field, softLine: t.softLine, control: t.control,
         lineNumber: t.lineNumber, selectedTint: t.selectedTint, customTint: t.customTint, customBar: t.customBar,
-        noteBg: t.noteBg, noteText: t.noteText, skip: t.skip,
+        noteBg: t.noteBg, noteText: t.noteText, skip: t.skip, draftTint: t.draftTint, successTint: t.successTint,
       },
     },
     typography: {
