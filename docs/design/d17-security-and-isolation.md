@@ -43,7 +43,7 @@ The current system was built as a single-user local tool. These findings are the
 | F11 | Web scraper SSRF: `_allowed_url` filters by domain blocklist and extension only; it does not reject private, loopback or link-local addresses (e.g. cloud metadata at 169.254.169.254). Links come from scraped pages, i.e. third-party content. | `core/data_collection/sources.py` | Medium; High on cloud VMs |
 | F12 | Base image not pinned by digest, runs as root, ships a JDK and Spark that the current pipeline does not use, and its `CMD` points at a non-existent `app.main:app` (compose overrides it). | `backend/Dockerfile` | Medium (attack surface, hygiene) |
 
-Things done right already, worth keeping: the `web` scraper honours robots.txt via `urllib.robotparser` with an honest User-Agent and per-scraper rate limits and concurrency caps (`PoliteHttpClient`); Redis task transport is JSON, not pickle; trainer and most optimizer paths save with `safe_serialization=True` (safetensors); no `trust_remote_code=True` anywhere in `core/lm`. The legacy `core/data_collection/web_scraper.py` sends a browser User-Agent and has no robots.txt check; it is imported but unused by the live stage and should be deleted.
+Things done right already, worth keeping: the `web` scraper honours robots.txt via `urllib.robotparser` with an honest User-Agent and per-scraper rate limits and concurrency caps (`PoliteHttpClient`); Redis task transport is JSON, not pickle; trainer and most optimizer paths save with `safe_serialization=True` (safetensors); no `trust_remote_code=True` anywhere in `core/lm`. The legacy `core/data_collection/web_scraper.py`, which sent a browser User-Agent without a robots.txt check, has been deleted (ISS-0055).
 
 ## 3. Threat model
 

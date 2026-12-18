@@ -349,7 +349,7 @@ class SettingsController:
                     "free_gb": psutil.disk_usage('/').free / (1024**3)
                 },
                 "active_jobs": len(self.orchestrator.get_active_jobs()) if hasattr(self.orchestrator, 'active_jobs') else 0,
-                "queued_jobs": len(await self.orchestrator.get_queued_jobs()) if hasattr(self.orchestrator, 'job_queue') else 0
+                "queued_jobs": await self.orchestrator.queued_job_count(),
             }
             
             return resource_usage

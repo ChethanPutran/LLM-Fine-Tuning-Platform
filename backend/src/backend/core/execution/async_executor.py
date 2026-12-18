@@ -36,11 +36,6 @@ class AsyncExecutor:
 
             self.workers.append(worker)
             
-    async def get_queued_jobs(self) -> list[dict[str, Any]]:
-        """Get list of queued jobs"""
-        jobs = await self.job_queue.list_jobs(JobStatus.QUEUED)
-        return [job.to_dict() for job in jobs]
-    
     async def start(self) -> None:
         """Start all workers"""
         for worker in self.workers:
@@ -94,11 +89,6 @@ class AsyncExecutor:
         }
         return mapping.get(node_type.value, JobType.DATA_PROCESSING)
     
-    async def get_job_status(self, job_id: UUID) -> dict[str, Any] | None:
-        """Get status of a specific job"""
-        job = await self.job_queue.get_job_status(job_id)
-        return job.to_dict() if job else None
-    
     async def cancel_job(self, job_id: UUID) -> bool:
         """Cancel a pending or queued job"""
         return await self.job_queue.cancel_job(job_id)
@@ -113,8 +103,3 @@ class AsyncExecutor:
                 for status in JobStatus
             }
         }
-    
-    async def list_jobs(self, status: JobStatus | None = None) -> list[dict[str, Any]]:
-        """List all jobs"""
-        jobs = await self.job_queue.list_jobs(status)
-        return [job.to_dict() for job in jobs]

@@ -137,8 +137,9 @@ class PipelineOrchestrator:
     def get_active_jobs(self) -> list[dict[str, Any]]:
         return [job.model_dump() for job in self.active_jobs.values()]
 
-    async def get_queued_jobs(self) -> list[dict[str, Any]]:
-        return await self.async_executor.get_queued_jobs()
+    async def queued_job_count(self) -> int:
+        """Jobs waiting in the in-process executor's queue."""
+        return await self.async_executor.job_queue.get_queue_size()
 
     # ------------------------------------------------------------------
     # Handler registration

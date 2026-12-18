@@ -39,37 +39,13 @@
   "assignment": 2,
   "override": 1
  },
- "backend/src/backend/core/data_collection/book_scraper.py": {
-  "arg-type": 1,
-  "override": 2,
-  "type-var": 1
- },
  "backend/src/backend/core/data_collection/progress.py": {
   "misc": 1
- },
- "backend/src/backend/core/data_collection/scraper_factory.py": {
-  "abstract": 1,
-  "arg-type": 1
  },
  "backend/src/backend/core/data_collection/sources.py": {
   "union-attr": 2
  },
- "backend/src/backend/core/data_collection/web_scraper.py": {
-  "arg-type": 3,
-  "no-untyped-call": 1,
-  "no-untyped-def": 2,
-  "operator": 2,
-  "return-value": 2,
-  "union-attr": 12,
-  "unused-coroutine": 1
- },
- "backend/src/backend/core/datasets/main.py": {
-  "abstract": 4,
-  "call-arg": 1,
-  "name-defined": 8
- },
  "backend/src/backend/core/execution/async_executor.py": {
-  "attr-defined": 3,
   "call-arg": 8
  },
  "backend/src/backend/core/finetuning/config.py": {
@@ -102,29 +78,6 @@
  },
  "backend/src/backend/core/tasks/tasks.py": {
   "no-untyped-def": 5
- },
- "backend/src/backend/core/tokenization/base.py": {
-  "var-annotated": 2
- },
- "backend/src/backend/core/tokenization/bpe_tokenizer.py": {
-  "arg-type": 1,
-  "no-untyped-def": 1,
-  "override": 1,
-  "var-annotated": 5
- },
- "backend/src/backend/core/tokenization/sentencepiece_tokenizer.py": {
-  "attr-defined": 6,
-  "override": 1
- },
- "backend/src/backend/core/tokenization/tokenizer_factory.py": {
-  "abstract": 1,
-  "no-untyped-def": 2
- },
- "backend/src/backend/core/tokenization/wordpiece_tokenizer.py": {
-  "assignment": 1,
-  "attr-defined": 1,
-  "override": 1,
-  "var-annotated": 1
  },
  "backend/src/backend/core/training/config.py": {
   "type-arg": 1

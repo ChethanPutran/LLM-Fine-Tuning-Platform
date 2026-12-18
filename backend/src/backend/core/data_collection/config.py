@@ -11,25 +11,6 @@ class BaseConfig(BaseModel):
     additional_params: dict[str, Any] | None = None
 
 
-class WebScraperConfig(BaseModel):
-    """Scraper configuration model"""
-    rate_limit: float = Field(default=1.0, ge=0.1, le=10.0, description="Rate limit for scraping (requests per second)")
-    timeout: int = Field(default=10, ge=1, le=60, description="Timeout for scraping requests (seconds)")
-    search_engine: str | None = Field(default=None, description="Search engine to use for web scraping (google, bing, duckduckgo)")
-    platform: str | None = Field(default=None, description="Social media platform to scrape (twitter, reddit)")
-    api_endpoint: str | None = Field(default=None, description="API endpoint for data collection")
-    api_key: str | None = Field(default=None, description="API key for data collection")
-    file_path: str | None = Field(default=None, description="File path for data collection from files")
-    file_type: str | None = Field(default=None, description="File type for data collection from files (csv, json)")
-
-class BookScraperConfig(BaseModel):
-    """Book scraper configuration model"""
-    rate_limit: float = Field(default=1.0, ge=0.1, le=10.0, description="Rate limit for scraping (requests per second)")
-    timeout: int = Field(default=10, ge=1, le=60, description="Timeout for scraping requests (seconds)")
-    source: str | None = Field(default=None, description="Source to scrape books from (goodreads, openlibrary)")
-    additional_params: dict[str, Any] = Field(default_factory=dict, description="Additional parameters for book scraping")
-
-
 # Scrapers that can run in one collection job (see sources.py).
 AVAILABLE_SOURCES = ("wikipedia", "arxiv", "web", "gutenberg", "openlibrary", "huggingface")
 

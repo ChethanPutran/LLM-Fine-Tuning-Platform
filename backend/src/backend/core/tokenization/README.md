@@ -1,27 +1,21 @@
 # Tokenization Module
 
-This module trains and applies tokenizers for text data.
+This module holds the tokenization stage's configuration model. Training and loading tokenizers happen in `core/lm/tokenizer.py` (Hugging Face `tokenizers`).
 
 ## Key Files
 
-- `base.py`: Tokenizer interface.
-- `config.py`: Tokenizer configuration, vocabulary size, paths, special tokens, and SentencePiece options.
-- `tokenizer_factory.py`: Selects tokenizer implementation.
-- `bpe_tokenizer.py`: Byte Pair Encoding tokenizer.
-- `wordpiece_tokenizer.py`: WordPiece tokenizer.
-- `sentencepiece_tokenizer.py`: SentencePiece tokenizer.
+- `config.py`: Tokenizer configuration, vocabulary size, paths, special tokens, and SentencePiece options. The stage catalog reads its fields, defaults and limits.
 
 ## Flow
 
-1. Receive a `TokenizationConfig`.
-2. Select tokenizer implementation by `tokenizer_type`.
-3. Train from the configured dataset path.
-4. Save tokenizer artifacts.
-5. Optionally encode or decode text through API routes.
+1. The tokenization handler receives a `TokenizationConfig`.
+2. `core/lm/tokenizer.py` trains a byte-level BPE, WordPiece or Unigram (SentencePiece-style) tokenizer from the configured dataset (`SUPPORTED`).
+3. The tokenizer is saved as `tokenizer.json` with its config in the step's output folder.
+4. The encode and decode routes load it with `load_trained_tokenizer` (`controllers/tokenization_controller.py`).
 
 ## Extension Points
 
-Add a tokenizer by implementing the base interface and registering it in `tokenizer_factory.py`. Keep special-token handling consistent with `DefaultTokens`.
+Add a tokenizer type to `SUPPORTED` in `core/lm/tokenizer.py`; the stage catalog picks it up.
 
 ## Notes
 

@@ -4,7 +4,6 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from backend.core.datasets.main import Datasets
 from backend.core.models.main import Models
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.tasks import TaskCategory, Tasks, TaskType
@@ -61,10 +60,6 @@ class GeneralController:
                 "translation": ["t5-small", "facebook/nllb-200-distilled-600M"],
                 "text-generation": ["gpt2", "distilgpt2"],
             }.get(category_str, ["bert-base-uncased"])
-
-    def get_datasets(self) -> Any:
-        """Get all available datasets"""
-        return Datasets.get_datasets()
 
     def get_models(self) -> Any:
         """Get all available models"""
