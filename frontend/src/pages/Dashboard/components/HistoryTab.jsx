@@ -48,7 +48,7 @@ export const HistoryTab = ({
                     <Chip
                       size="small"
                       label={job.status}
-                      color={job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'default'}
+                      color={job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : job.status === 'interrupted' ? 'warning' : 'default'}
                     />
                   </Box>
                   <Typography variant="caption" color="text.secondary" display="block">

@@ -48,10 +48,9 @@
   "UP045": 5
  },
  "backend/src/backend/api/routes/general.py": {
-  "ANN001": 1,
   "ANN201": 16,
   "B904": 7,
-  "BLE001": 6,
+  "BLE001": 5,
   "D100": 1,
   "E402": 1,
   "F401": 1,

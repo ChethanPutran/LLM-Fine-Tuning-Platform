@@ -16,6 +16,7 @@ from backend.core.pipeline_engine.scheduler import PipelineScheduler, PrioritySc
 from backend.core.pipeline_engine.dag_validator import DAGValidator
 from backend.core.pipeline_engine.optimizer import PipelineOptimizer
 from backend.core.pipeline_engine.code_generator import PipelineCodeGenerator
+from backend.core.pipeline_engine.job_view import job_summary
 from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -512,6 +513,7 @@ class PipelineOrchestrator:
         if job.execution_id:
             await self.cancel_execution(job.execution_id)
         job.mark_removed()
+        await self._persist_jobs([job])
         await manager.notify_job_update(str(job_id), {
             "status": "removed",
             "message": "Job removed by user",
@@ -598,6 +600,16 @@ class PipelineOrchestrator:
             await self.run_store.save(self._execution_entry(ctx))
         except Exception:  # history must never break a run
             logger.exception("Could not persist run %s", key)
+        await self._persist_jobs([j for j in self._jobs.values() if j.execution_id == key])
+
+    async def _persist_jobs(self, jobs: list[BaseJob]) -> None:
+        """Save the jobs' list view to the run store (ISS-0004); configs are not stored."""
+        if self.run_store is None or not jobs:
+            return
+        try:
+            await self.run_store.save_jobs([job_summary(job) for job in jobs])
+        except Exception:  # history must never break a run
+            logger.exception("Could not persist %d job(s)", len(jobs))
 
     def _execution_entry(self, ctx: "ExecutionContext") -> dict[str, Any]:
         return {
@@ -713,6 +725,31 @@ class PipelineOrchestrator:
             "offset": offset,
             "jobs": paginated_jobs,
         }
+
+    async def list_jobs_with_history(
+        self, status: str | None = None, limit: int = 100, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """This process's jobs (list view), then stored ones from earlier processes, newest first."""
+        project_id = project_id or request_project.get() or DEFAULT_PROJECT
+        live = [job_summary(j) for j in self.list_jobs(status=status, limit=limit, project_id=project_id)["jobs"]]
+        if self.run_store is None or len(live) >= limit:
+            return live
+        stored = await self.run_store.list_jobs(
+            project_id, status, limit - len(live), exclude={str(j) for j in self._jobs}
+        )
+        return [*live, *stored]
+
+    async def job_record(self, job_id: str) -> dict[str, Any] | None:
+        """A job's list view, from memory or, after a restart, from the run store."""
+        try:
+            job = self._jobs.get(_to_uuid(job_id))
+        except ValueError:
+            return None
+        if job is not None:
+            return job_summary(job)
+        if self.run_store is None:
+            return None
+        return await self.run_store.get_job(str(_to_uuid(job_id)))
 
     # ==================== Pipeline Builder ====================
 

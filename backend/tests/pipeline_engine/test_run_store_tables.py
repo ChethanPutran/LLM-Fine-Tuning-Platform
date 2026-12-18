@@ -66,9 +66,9 @@ async def test_a_store_made_before_migrations_is_stamped_and_upgraded(tmp_path: 
         )
     store = RunStore(_url(db))
     await store.start()
-    assert {"alembic_version", "pipeline_steps", "step_metrics", "step_logs", "run_artifacts", "users", "api_tokens", "projects", "project_members", "lineage_edges"} <= _tables(db)
+    assert {"alembic_version", "pipeline_steps", "step_metrics", "step_logs", "run_artifacts", "users", "api_tokens", "projects", "project_members", "lineage_edges", "jobs"} <= _tables(db)
     with sqlite3.connect(db) as conn:
-        assert conn.execute("select version_num from alembic_version").fetchone()[0] == "0005"
+        assert conn.execute("select version_num from alembic_version").fetchone()[0] == "0006"
     assert [r["execution_id"] for r in await store.list(5)] == ["old"]
     await store.close()
     with sqlite3.connect(db) as conn:  # a run saved by the old code: snapshot only

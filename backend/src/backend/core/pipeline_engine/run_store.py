@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -173,6 +174,33 @@ def step_lineage(step: dict[str, Any]) -> list[tuple[str, str, str, str, str]]:
     ]
 
 
+class JobRecord(Base):
+    """One job's last known state (the Jobs list view, without its config): kept after a restart (ISS-0004)."""
+
+    __tablename__ = "jobs"
+
+    job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(64), index=True)
+    job_type: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    execution_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    node_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    progress: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    record: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+UNFINISHED_JOBS = ("pending", "queued", "running", "retrying")
+# Fields of the Jobs list view that are stored; configs are not (they may hold credentials).
+JOB_RECORD_KEYS = (
+    "job_id", "job_type", "name", "type", "status", "priority", "progress", "created_at", "updated_at", "started_at",
+    "completed_at", "execution_id", "pipeline_id", "node_id", "user_id", "error", "metrics", "summary", "project_id",
+)
+
+
 class RunArtifact(Base):
     __tablename__ = "run_artifacts"
 
@@ -227,9 +255,16 @@ class RunStore:
                 .where(PipelineRun.status.in_(UNFINISHED))
                 .values(status=INTERRUPTED, ended_at=datetime.now(UTC), updated_at=datetime.now(UTC))
             )
+            jobs = await session.execute(
+                update(JobRecord)
+                .where(JobRecord.status.in_(UNFINISHED_JOBS))
+                .values(status=INTERRUPTED, updated_at=datetime.now(UTC))
+            )
         count = result.rowcount or 0
         if count:
             logger.warning("Marked %d run(s) from a previous server process as interrupted", count)
+        if jobs.rowcount:
+            logger.warning("Marked %d job(s) from a previous server process as interrupted", jobs.rowcount)
         await self._backfill_steps()
         return count
 
@@ -511,12 +546,82 @@ class RunStore:
                 return None
             return {**row.snapshot, "status": row.status, "stored": True, "project_id": row.project_id}
 
+    async def save_jobs(self, records: Sequence[dict[str, Any]]) -> None:
+        """Insert or replace job records (the Jobs list view); only ``JOB_RECORD_KEYS`` are kept."""
+        if not records:
+            return
+        try:
+            async with self._session() as session, session.begin():
+                for data in records:
+                    job_id = str(data.get("job_id") or "")
+                    if not job_id:
+                        continue
+                    record = {k: data[k] for k in JOB_RECORD_KEYS if k in data}
+                    row = await session.get(JobRecord, job_id)
+                    if row is None:
+                        row = JobRecord(job_id=job_id, created_at=_parse_time(data.get("created_at")) or datetime.now(UTC))
+                        session.add(row)
+                    progress = data.get("progress")
+                    row.project_id = str(data.get("project_id") or DEFAULT_PROJECT)[:64]
+                    row.job_type = str(data.get("job_type") or "")[:64]
+                    row.status = str(data.get("status") or "pending")[:32]
+                    row.execution_id = str(data["execution_id"])[:64] if data.get("execution_id") else None
+                    row.node_id = str(data["node_id"])[:128] if data.get("node_id") else None
+                    row.user_id = str(data["user_id"])[:255] if data.get("user_id") else None
+                    row.progress = float(progress) if isinstance(progress, (int, float)) else None
+                    row.error = data.get("error")
+                    row.record = record
+                    row.updated_at = datetime.now(UTC)
+        except SQLAlchemyError as exc:
+            logger.error("Could not save %d job(s) to the run store: %s", len(records), exc)
+
+    async def list_jobs(
+        self,
+        project_id: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+        exclude: set[str] | None = None,
+    ) -> Sequence[dict[str, Any]]:
+        """Stored job records, newest first, skipping ``exclude`` (jobs the caller has in memory)."""
+        exclude = exclude or set()
+        query = select(JobRecord).order_by(JobRecord.created_at.desc()).limit(limit + len(exclude))
+        if project_id is not None:
+            query = query.where(JobRecord.project_id == project_id)
+        if status:
+            query = query.where(JobRecord.status == status)
+        try:
+            async with self._session() as session:
+                rows = (await session.execute(query)).scalars().all()
+        except SQLAlchemyError as exc:
+            logger.error("Could not read jobs from the run store: %s", exc)
+            return []
+        return [_job_view(row) for row in rows if row.job_id not in exclude][:limit]
+
+    async def get_job(self, job_id: str) -> dict[str, Any] | None:
+        async with self._session() as session:
+            row = await session.get(JobRecord, job_id)
+        return _job_view(row) if row is not None else None
+
     async def delete(self, execution_id: str) -> bool:
         async with self._session() as session, session.begin():
+            await session.execute(delete(JobRecord).where(JobRecord.execution_id == execution_id))
             for model in (PipelineStep, StepMetric, StepLog, RunArtifact, LineageEdge):
                 await session.execute(delete(model).where(model.execution_id == execution_id))
             result = await session.execute(delete(PipelineRun).where(PipelineRun.execution_id == execution_id))
         return bool(result.rowcount)
+
+
+def _job_view(row: JobRecord) -> dict[str, Any]:
+    """A stored job in the shape of the live Jobs list (status and project from the row, which start() may change)."""
+    return {
+        **row.record,
+        "job_id": row.job_id,
+        "id": row.job_id,
+        "status": row.status,
+        "project_id": row.project_id,
+        "control": None,
+        "stored": True,
+    }
 
 
 def _iso(value: datetime | None) -> str | None:
