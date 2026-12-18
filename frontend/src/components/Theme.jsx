@@ -56,6 +56,8 @@ export const tokens = {
     // Run screens: a finished step's dot and bar; the log view's paper, search hits (the current one stronger), the
     // current hit's row and a warning's row.
     doneMark: '#28A745',
+    // Compare: a setting of the reference run that differs from the others.
+    diffCell: '#FFF6E5',
     logPaper: '#FBFBFC',
     logHit: '#FFF3B0',
     logHitCurrent: '#FFD60A',
@@ -146,6 +148,7 @@ export const tokens = {
     secondaryTint: 'rgba(191, 90, 242, 0.18)',
     avatars: ['#FF9F0A', '#BF5AF2', '#64B5FF', '#30D158'],
     doneMark: '#30D158',
+    diffCell: '#3A2E1A',
     logPaper: '#1A1A1C',
     logHit: 'rgba(255, 214, 10, 0.28)',
     logHitCurrent: 'rgba(255, 214, 10, 0.6)',
@@ -224,7 +227,7 @@ const build = (mode) => {
       switchOn: t.switchOn,
       // Avatar fills of people in a list, in order; a log excerpt on a dark panel, in both appearances.
       avatars: t.avatars,
-      run: { done: t.doneMark },
+      run: { done: t.doneMark, diffCell: t.diffCell },
       log: { paper: t.logPaper, hit: t.logHit, hitCurrent: t.logHitCurrent, currentRow: t.logCurrentRow, warnRow: t.logWarnRow },
       terminal: { bg: '#1D1D1F', text: '#E5E5EA', lineNumber: '#8E8E93', warning: '#FFD60A', error: '#FFD5D2', errorRow: 'rgba(255,69,58,0.28)' },
       graph: {

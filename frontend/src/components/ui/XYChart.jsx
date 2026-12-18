@@ -33,7 +33,8 @@ export default function XYChart({
   // xLabelOffset: x tick labels' baseline distance from the bottom edge (default 8 in the card look, else 6).
   // yLabelAt { x, dy, anchor }: y labels at x (left-aligned unless `anchor`), dy below their gridline.
   // gridColor: a palette path or colour for the gridlines. A marker may have its own `color`, `dash` and `notes`
-  // ([{ text, y }]: short labels right of the marker, e.g. the latest values).
+  // ([{ text, y }]: short labels right of the marker, e.g. the latest values). A series' `endLabel` is a short text at
+  // the end of its line ('#12 0.866').
   const card = look === 'card';
   const pad = { ...(card ? CARD_PAD : PAD), ...padOverride };
   const W = width ?? (card ? 420 : 600);
@@ -123,6 +124,15 @@ export default function XYChart({
                   <polyline points={pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ')}
                             fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
                 )}
+                {s.endLabel && pts.length > 0 && (() => {
+                  // A plain 10 px label at the line's end: right of it, or left of it and below when it would leave the plot.
+                  const last = pts[pts.length - 1];
+                  const right = sx(last.x) + 6 + s.endLabel.length * 5.5 <= W - pad.right;
+                  return (
+                    <text x={sx(last.x) + (right ? 6 : -6)} y={sy(last.y) + (right ? -2 : 12)} textAnchor={right ? 'start' : 'end'}
+                          fontSize="10" fill={theme.palette.text.primary}>{s.endLabel}</text>
+                  );
+                })()}
                 {s.labelLast && pts.length > 0 && (() => {
                   const last = pts[pts.length - 1];
                   return (
