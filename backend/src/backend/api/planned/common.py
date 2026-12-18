@@ -2,12 +2,41 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any, ClassVar, Literal
+from urllib.parse import quote
 
 from pydantic import Field
 
 from backend.api.planned.base import Contract
+
+
+def svg_data_url(svg: str) -> str:
+    """An inline SVG as a data URL, for example images (the preview has no sample files to serve)."""
+    return "data:image/svg+xml;utf8," + quote(svg)
+
+
+def radial_bands(cx: float, cy: float, r: float, stops: list[tuple[str, int, int]]) -> str:
+    """A radialGradient with hard colour bands: (colour, from %, to %) per band."""
+    marks = "".join(
+        f'<stop offset="{a}%" stop-color="{c}"/><stop offset="{b}%" stop-color="{c}"/>' for c, a, b in stops
+    )
+    return f'<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}">{marks}</radialGradient>'
+
+
+def fundus_tile(
+    width: int, height: int, disc_x: float, bands: list[tuple[str, int, int]], rotate_degrees: float = 0
+) -> str:
+    """An example fundus thumbnail as the designs draw it: a CSS-style radial gradient (circle, farthest corner)
+    centred at ``disc_x`` of the width, optionally rotated as an augmented copy is."""
+    cx, cy = disc_x * width, height / 2
+    r = math.hypot(max(cx, width - cx), max(cy, height - cy))
+    turn = f' transform="rotate({rotate_degrees:g} {width / 2:g} {height / 2:g})"' if rotate_degrees else ""
+    return svg_data_url(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+        f'<defs>{radial_bands(cx, cy, r, bands)}</defs><rect width="{width}" height="{height}" fill="url(#g)"{turn}/></svg>'
+    )
 
 
 class JobAccepted(Contract):

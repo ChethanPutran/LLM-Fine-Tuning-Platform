@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from backend.api.planned.base import Contract, Page, planned
-from backend.api.planned.common import JobAccepted, ModelVersionSummary
+from backend.api.planned.common import JobAccepted, ModelVersionSummary, fundus_tile
 
 router = APIRouter()
 
@@ -466,6 +466,15 @@ class DataNodeStats(Contract):
     cached_at: datetime | None = Field(None)
 
 
+# The DataPipeline design's sample tiles: fundus photos in eight skin tones; augmented copies are turned a little.
+_SAMPLE_TONES = ["#C98A6B", "#B5735A", "#D49A7A", "#A86B52", "#C27E60", "#B8805F", "#CF9470", "#AD7056"]
+
+
+def _sample_thumb(index: int) -> str:
+    bands = [("#F2D3A8", 0, 12), (_SAMPLE_TONES[index], 13, 62), ("#1D1D1F", 63, 100)]
+    return fundus_tile(92, 70, 0.40 + (index % 3) * 0.10, bands, (index * 3) % 15 if index % 2 else 0)
+
+
 # The Augment step's cached preview as the DataPipeline design shows it: 8 of 200 sampled rows, originals and
 # augmented copies in turn, and the class-balance warning.
 _FUNDUS_PREVIEW: dict[str, Any] = {
@@ -478,6 +487,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "original",
             "before_file": "s1_before.jpg",
             "after_file": "s1_after.jpg",
+            "thumbnail_url": _sample_thumb(0),
             "fields": {"label": "No DR"},
         },
         {
@@ -485,6 +495,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "augmented",
             "before_file": "s2_before.jpg",
             "after_file": "s2_after.jpg",
+            "thumbnail_url": _sample_thumb(1),
             "fields": {"label": "No DR"},
         },
         {
@@ -492,6 +503,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "original",
             "before_file": "s3_before.jpg",
             "after_file": "s3_after.jpg",
+            "thumbnail_url": _sample_thumb(2),
             "fields": {"label": "Mild"},
         },
         {
@@ -499,6 +511,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "augmented",
             "before_file": "s4_before.jpg",
             "after_file": "s4_after.jpg",
+            "thumbnail_url": _sample_thumb(3),
             "fields": {"label": "Mild"},
         },
         {
@@ -506,6 +519,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "original",
             "before_file": "s5_before.jpg",
             "after_file": "s5_after.jpg",
+            "thumbnail_url": _sample_thumb(4),
             "fields": {"label": "Moderate"},
         },
         {
@@ -513,6 +527,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "augmented",
             "before_file": "s6_before.jpg",
             "after_file": "s6_after.jpg",
+            "thumbnail_url": _sample_thumb(5),
             "fields": {"label": "Moderate"},
         },
         {
@@ -520,6 +535,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "original",
             "before_file": "s7_before.jpg",
             "after_file": "s7_after.jpg",
+            "thumbnail_url": _sample_thumb(6),
             "fields": {"label": "Severe"},
         },
         {
@@ -527,6 +543,7 @@ _FUNDUS_PREVIEW: dict[str, Any] = {
             "label": "augmented",
             "before_file": "s8_before.jpg",
             "after_file": "s8_after.jpg",
+            "thumbnail_url": _sample_thumb(7),
             "fields": {"label": "Severe"},
         },
     ],
@@ -769,6 +786,9 @@ class DataSample(Contract):
     label: Literal["original", "augmented"] | None = Field(None)
     before_file: str | None = Field(None, description="file name for the files endpoint")
     after_file: str | None = Field(None)
+    thumbnail_url: str | None = Field(
+        None, description="inline picture of the sample after the step (data: URL); without it the UI loads after_file"
+    )
     fields_: dict[str, Any] = Field(description="non-media values", alias="fields")
 
 
@@ -1837,7 +1857,7 @@ ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
         "verb": "model_promoted",
         "text": "Asha promoted retina-classifier v3 to production",
         "target": {"kind": "model_version", "id": "m_retina:3", "label": "retina-classifier v3"},
-        "created_at": "2025-12-18T10:10:00+05:30",
+        "created_at": "2026-12-18T10:10:00+05:30",
     },
     {
         "id": "ev_809",
@@ -1845,7 +1865,7 @@ ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
         "verb": "run_started",
         "text": "Chethan started run #12 from the canvas",
         "target": {"kind": "run", "id": "e12...", "label": "#12"},
-        "created_at": "2025-12-18T09:10:00+05:30",
+        "created_at": "2026-12-18T09:10:00+05:30",
     },
     {
         "id": "ev_801",
@@ -1853,7 +1873,7 @@ ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
         "verb": "sweep_finished",
         "text": 'Sweep "lr × batch" finished 24 trials',
         "target": {"kind": "sweep", "id": "sw_3", "label": "lr × batch"},
-        "created_at": "2025-12-17T18:20:00+05:30",
+        "created_at": "2026-12-17T18:20:00+05:30",
     },
     {
         "id": "ev_795",
@@ -1861,7 +1881,7 @@ ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
         "verb": "dataset_uploaded",
         "text": "Ravi uploaded dataset fundus-2025 (8,412 images)",
         "target": {"kind": "dataset", "id": "ds_fundus", "label": "fundus-2025"},
-        "created_at": "2025-12-15T15:40:00+05:30",
+        "created_at": "2026-12-14T15:40:00+05:30",
     },
     {
         "id": "ev_791",
@@ -1869,7 +1889,7 @@ ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
         "verb": "comment_added",
         "text": "Asha commented on the evaluation report",
         "target": {"kind": "evaluation_report", "id": "ev_rep_3", "label": "retina-classifier v3"},
-        "created_at": "2025-12-15T11:05:00+05:30",
+        "created_at": "2026-12-14T11:05:00+05:30",
     },
 ]
 
@@ -1886,7 +1906,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "deployment", "id": "d_42", "label": "retina-classifier v3"},
         "project_id": "p_3f9a1c2b7d10",
         "read": False,
-        "created_at": "2025-12-18T09:12:00+05:30",
+        "created_at": "2026-12-18T09:12:00+05:30",
     },
     {
         "id": "n_3309",
@@ -1899,7 +1919,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "comment", "id": "c_77", "label": "Classifier head"},
         "project_id": "p_3f9a1c2b7d10",
         "read": False,
-        "created_at": "2025-12-18T10:51:00+05:30",
+        "created_at": "2026-12-18T10:51:00+05:30",
     },
     {
         "id": "n_3305",
@@ -1912,7 +1932,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "run", "id": "e12...", "label": "#12"},
         "project_id": "p_3f9a1c2b7d10",
         "read": False,
-        "created_at": "2025-12-18T11:40:00+05:30",
+        "created_at": "2026-12-18T11:40:00+05:30",
     },
     {
         "id": "n_3301",
@@ -1925,7 +1945,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "run", "id": "e10...", "label": "#10"},
         "project_id": "p_3f9a1c2b7d10",
         "read": False,
-        "created_at": "2025-12-18T08:03:00+05:30",
+        "created_at": "2026-12-18T08:03:00+05:30",
     },
     {
         "id": "n_3288",
@@ -1938,7 +1958,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "sweep", "id": "sw_3", "label": "lr × batch × LoRA rank"},
         "project_id": "p_3f9a1c2b7d10",
         "read": True,
-        "created_at": "2025-12-17T16:20:00+05:30",
+        "created_at": "2026-12-17T16:20:00+05:30",
     },
     {
         "id": "n_3275",
@@ -1951,7 +1971,7 @@ NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
         "target": {"kind": "artifact", "id": "art_onnx_3", "label": "retina-classifier v3 · ONNX"},
         "project_id": "p_3f9a1c2b7d10",
         "read": True,
-        "created_at": "2025-12-15T12:30:00+05:30",
+        "created_at": "2026-12-14T12:30:00+05:30",
     },
 ]
 
