@@ -45,10 +45,13 @@ export default function ApiSdk() {
       </Box>
 
       <Callout tone="info" sx={{ p: '9px 12px' }}>
-        You need an API token to log in. Tokens are created and revoked in{' '}
-        <Link component={RouterLink} to="/team" color="inherit" sx={{ mx: '4px' }}>Team › API tokens</Link>.
-        {!info.docs_url && ' Interactive docs are off on this server; the schema is at '}
-        {!info.docs_url && <Link href={info.openapi_url} target="_blank" rel="noreferrer">openapi.json</Link>}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span>You need an API token to log in. Tokens are created and revoked in</span>
+          <Link component={RouterLink} to="/team" color="primary.dark" underline="always">Team › API tokens</Link>
+          <span>.</span>
+          {!info.docs_url && <span>Interactive docs are off on this server; the schema is at</span>}
+          {!info.docs_url && <Link href={info.openapi_url} target="_blank" rel="noreferrer">openapi.json</Link>}
+        </Box>
       </Callout>
 
       {client && (

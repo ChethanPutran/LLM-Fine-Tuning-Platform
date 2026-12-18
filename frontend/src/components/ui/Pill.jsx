@@ -34,8 +34,8 @@ export default function Pill({ tone = 'neutral', label, shape = 'pill' }) {
     <Box
       component="span"
       sx={{
-        display: 'inline-block', px: tag ? '7px' : 1, py: '2px', borderRadius: tag ? '4px' : '10px', bgcolor: bg, color: fg,
-        fontSize: 11, fontWeight: tag ? 600 : 400, lineHeight: 1.4, whiteSpace: 'nowrap',
+        display: tag ? 'inline' : 'inline-block', px: tag ? '7px' : 1, py: '2px', borderRadius: tag ? '4px' : '10px', bgcolor: bg, color: fg,
+        fontSize: 11, fontWeight: tag ? 600 : 400, lineHeight: tag ? 'inherit' : 1.4, whiteSpace: 'nowrap',
       }}
     >
       {label}

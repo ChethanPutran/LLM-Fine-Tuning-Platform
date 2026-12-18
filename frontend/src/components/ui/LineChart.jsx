@@ -33,7 +33,9 @@ export default function LineChart({
   const t1 = Math.max(...times);
   const span = Math.max(t1 - t0, 1);
   const x = (t) => LEFT + ((t - t0) / span) * (RIGHT - LEFT);
-  const y = (v) => BOTTOM - (Math.max(0, Math.min(v, yMax)) / yMax) * (BOTTOM - TOP);
+  // The design look puts the top of the scale at y = 16 (146 - 100 × 1.3).
+  const top = look === 'design' ? 16 : TOP;
+  const y = (v) => BOTTOM - (Math.max(0, Math.min(v, yMax)) / yMax) * (BOTTOM - top);
   const grid = [yMax / 2, yMax];
   const xTicks = givenTicks
     || Array.from({ length: ticks }, (_, i) => ({ t: t0 + (span * i) / (ticks - 1), label: timeLabel(t0 + (span * i) / (ticks - 1), span) }));

@@ -12,7 +12,7 @@ export default function PluginCard({ plugin, onToggle }) {
   if (!compatible) tip = 'Cannot enable: incompatible';
   return (
     <Paper variant="outlined" sx={{ borderRadius: '10px', p: '12px 14px', display: 'flex', alignItems: 'center', gap: '14px', opacity: compatible ? 1 : 0.75 }}>
-      <InitialsAvatar name={plugin.name} id={plugin.id} size={36} variant="rounded" muted={!compatible} />
+      <InitialsAvatar name={plugin.name} id={plugin.id} size={36} fontSize={13} variant="rounded" muted={!compatible} />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '3px', flexGrow: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{plugin.name}</Typography>
@@ -20,7 +20,7 @@ export default function PluginCard({ plugin, onToggle }) {
           {plugin.kinds.map((k) => <Tag key={k} label={k.replace(/_/g, ' ')} sx={{ fontSize: 10, bgcolor: 'gridline', color: 'text.secondary' }} />)}
         </Box>
         <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{plugin.description}</Typography>
-        <Typography sx={{ fontSize: 11, lineHeight: 1.55, color: 'text.secondary', fontFamily: MONO_STACK }}>{plugin.source.type}: {plugin.source.ref}</Typography>
+        <Typography sx={{ fontSize: 11, lineHeight: '1.55 !important', color: 'text.secondary', fontFamily: MONO_STACK }}>{`${plugin.source.type}: ${plugin.source.ref}`}</Typography>
         {pending.length > 0 && (
           <Typography sx={{ fontSize: 11, color: 'warning.main' }}>
             Asks for: {pending.map((p) => `${p.id} (${p.detail})`).join(', ')}
@@ -28,7 +28,7 @@ export default function PluginCard({ plugin, onToggle }) {
         )}
       </Box>
       <Typography sx={{ fontSize: 12, width: 150, flexShrink: 0, color: compatible ? 'success.main' : 'error.main' }}>
-        {compatible ? '✓ Compatible' : `✕ Incompatible${plugin.compatibility_message ? `: ${plugin.compatibility_message}` : ''}`}
+        {compatible ? '✓' : '✕'} {compatible ? 'Compatible' : `Incompatible${plugin.compatibility_message ? `: ${plugin.compatibility_message}` : ''}`}
       </Typography>
       <Tooltip title={tip}>
         <span>

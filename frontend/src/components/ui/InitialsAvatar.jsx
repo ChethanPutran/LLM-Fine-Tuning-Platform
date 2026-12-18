@@ -4,8 +4,9 @@ import { Avatar } from '@mui/material';
 const COLORS = ['primary.main', 'secondary.main', 'orange.main', 'success.main', 'info.dark', 'error.dark', 'text.secondary'];
 
 const initials = (name, twoLetters) => {
-  const words = String(name || '?').split(/[\s._-]+/).filter(Boolean);
-  // `twoLetters`: a one-word name gives its first two letters ("Chethan" -> "CH"), as the admin designs show.
+  // `twoLetters`: names split on spaces only and a one-word name gives its first two letters ("Chethan" -> "CH",
+  // "ci-bot" -> "CI"), as the admin designs show.
+  const words = String(name || '?').split(twoLetters ? /\s+/ : /[\s._-]+/).filter(Boolean);
   if (twoLetters && words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 };
@@ -16,17 +17,17 @@ const colorOf = (key) => {
   return COLORS[h % COLORS.length];
 };
 
-export default function InitialsAvatar({ name, id, size = 24, muted = false, variant = 'circular', twoLetters = false }) {
+export default function InitialsAvatar({ name, id, size = 24, muted = false, variant = 'circular', twoLetters = false, initials: given, fontSize }) {
   return (
     <Avatar
       aria-hidden
       variant={variant}
       sx={{
-        width: size, height: size, fontSize: Math.round(size * 0.4), fontWeight: 700,
+        width: size, height: size, fontSize: fontSize ?? Math.round(size * 0.4), fontWeight: 700,
         bgcolor: muted ? 'text.disabled' : colorOf(id || name), color: 'common.white',
       }}
     >
-      {initials(name, twoLetters)}
+      {given || initials(name, twoLetters)}
     </Avatar>
   );
 }

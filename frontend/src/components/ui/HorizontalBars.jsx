@@ -14,7 +14,7 @@ function DesignBars({ items, frac, baseline, ariaLabel }) {
   const LEFT = 76;
   const SPAN = 230;
   const rowsHeight = 6 + items.length * 27;
-  const height = rowsHeight + (baseline ? 26 : 0);
+  const height = rowsHeight + (baseline ? 24 : 0);
   const bx = baseline ? LEFT + frac(baseline.value) * SPAN : 0;
   return (
     <svg viewBox={`0 0 360 ${height}`} style={{ width: '100%', height, display: 'block' }} role="img" aria-label={ariaLabel}>
@@ -32,8 +32,8 @@ function DesignBars({ items, frac, baseline, ariaLabel }) {
       })}
       {baseline && (
         <>
-          <line x1={bx} y1="4" x2={bx} y2={rowsHeight} stroke={muted} strokeWidth="1.2" strokeDasharray="4 3" />
-          <text x={bx} y={rowsHeight + 18} textAnchor="middle" fontSize="10" fill={muted}>{baseline.label}</text>
+          <line x1={bx} y1="4" x2={bx} y2={rowsHeight - 4} stroke={muted} strokeWidth="1.2" strokeDasharray="4 3" />
+          <text x={bx} y={rowsHeight + 14} textAnchor="middle" fontSize="10" fill={muted}>{baseline.label}</text>
         </>
       )}
     </svg>

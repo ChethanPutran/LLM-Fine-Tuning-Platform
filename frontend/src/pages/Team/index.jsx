@@ -2,7 +2,7 @@
 // existing /auth routes (the same pieces as Access); invites are planned.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
-import { PageHeading, Panel, PreviewBadge, StatusDot, designPageSx } from '../../components/ui';
+import { PageHeading, Panel, PreviewBadge, StatusDot, designPageSx, smallButtonSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { isPreview } from '../../services/contractPreview';
 import { apiService } from '../../services/api';
@@ -89,7 +89,7 @@ export default function Team() {
         <Panel
           variant="card"
           title="API tokens"
-          actions={<Button size="small" variant="outlined" sx={{ fontSize: 12 }} onClick={() => setCreatingToken(true)}>New Token…</Button>}
+          actions={<Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => setCreatingToken(true)}>New Token…</Button>}
           sx={{ pb: '6px' }}
         >
           <TokenTable compact tokens={tokens} users={users} onRevoke={(t) => act(() => apiService.revokeApiToken(t.id), `${t.name} revoked.`)} />

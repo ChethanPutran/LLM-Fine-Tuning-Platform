@@ -65,7 +65,7 @@ def _data_collection() -> dict[str, Any]:
     C = DataCollectionConfig
     return {
         "id": "data_collection",
-        "name": "Data Collection",
+        "name": "Data collection",
         "color": "#2563eb",
         "produces": [{"kind": "raw_data", "key": "output_path", "label": "Raw Data"}],
         "requires": [],

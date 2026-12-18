@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert, Box, Button, LinearProgress, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx, designPageSx } from '../../components/ui';
+import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
@@ -79,7 +79,7 @@ export default function AuditLog() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <AuditFilters filters={filters} onChange={changeFilters} facets={facets} users={users} />
         <Box sx={{ flexGrow: 1 }} />
-        {page && <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{page.total} events</Typography>}
+        {page && <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{`${page.total} events`}</Typography>}
       </Box>
 
       <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
@@ -89,7 +89,7 @@ export default function AuditLog() {
           <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No events match these filters.</Typography>
         )}
         {items.length > 0 && (
-          <Table size="small" aria-label="Audit events" sx={{ ...compactTableSx, '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
+          <Table size="small" aria-label="Audit events" sx={compactTableSx}>
             <TableHead>
               <TableRow>
                 <TableCell>Time</TableCell>
@@ -106,7 +106,7 @@ export default function AuditLog() {
                   <TableCell sx={{ whiteSpace: 'nowrap', color: 'text.secondary' }}>{formatEventTime(ev.at)}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-                      <InitialsAvatar name={ev.actor?.name} id={ev.actor?.id} size={22} twoLetters />
+                      <InitialsAvatar name={ev.actor?.name} id={ev.actor?.id} initials={ev.actor?.initials} size={22} twoLetters />
                       {ev.actor?.name}
                     </Box>
                   </TableCell>
@@ -117,7 +117,7 @@ export default function AuditLog() {
                     )}
                   </TableCell>
                   <TableCell>{ev.summary}</TableCell>
-                  <TableCell sx={{ fontFamily: MONO_STACK, fontSize: '11px !important', color: 'text.secondary' }}>
+                  <TableCell sx={{ fontFamily: MONO_STACK, fontSize: '11px !important', lineHeight: '1.55 !important', color: 'text.secondary' }}>
                     {[ev.ip, ev.client].filter(Boolean).join(' · ')}
                   </TableCell>
                   <TableCell>
@@ -130,16 +130,16 @@ export default function AuditLog() {
         )}
       </Paper>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12, color: 'text.secondary' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12, lineHeight: 'normal', color: 'text.secondary' }}>
         <span>{items.length ? `Showing ${first}–${first + items.length - 1} of ${page.total}` : ''}</span>
         <Box sx={{ flexGrow: 1 }} />
-        <Button size="small" variant="outlined" sx={{ fontSize: 12 }} disabled={cursors.length < 2} onClick={() => setCursors(cursors.slice(0, -1))}>Previous</Button>
-        <Button size="small" variant="outlined" sx={{ fontSize: 12 }} disabled={!page?.next_cursor} onClick={() => setCursors([...cursors, page.next_cursor])}>Next</Button>
+        <Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => cursors.length > 1 && setCursors(cursors.slice(0, -1))}>Previous</Button>
+        <Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => page?.next_cursor && setCursors([...cursors, page.next_cursor])}>Next</Button>
       </Box>
 
-      <Callout tone="neutral" sx={{ p: '9px 12px', bgcolor: 'background.note' }}>
-        Events are kept for {facets.retention_days} days and can&apos;t be edited or deleted, even by owners. Secret values
-        are never written to the log.
+      <Callout tone="neutral" sx={{ p: '9px 12px', bgcolor: 'background.note', lineHeight: 1.45 }}>
+        {`Events are kept for ${facets.retention_days} days and can't be edited or deleted, even by owners. Secret values `
+          + 'are never written to the log.'}
       </Callout>
 
       {details && <EventDetailsDialog eventId={details} actionLabel={actionLabel} onClose={() => setDetails(null)} />}

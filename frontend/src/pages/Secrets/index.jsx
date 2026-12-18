@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import {
   Alert, Box, Button, Link, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Panel, PreviewBadge, compactTableSx, designPageSx } from '../../components/ui';
+import { Callout, PageHeading, Panel, PreviewBadge, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
 import Tag from '../../components/ui/Tag';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
@@ -59,10 +59,10 @@ export default function Secrets() {
           key={s.name}
           tone="warning"
           mark="▲"
-          action={<Button size="small" variant="outlined" sx={{ fontSize: 12 }} onClick={() => setRotating(s)}>Rotate…</Button>}
+          action={<Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => setRotating(s)}>Rotate…</Button>}
         >
-          <b>{s.rotation_state === 'overdue' ? 'Rotation overdue:' : 'Rotate soon:'}</b> {s.name} was last rotated
-          {' '}{daysSince(s.rotated_at)} days ago (policy: every {s.rotation_policy_days} days).
+          <b>{s.rotation_state === 'overdue' ? 'Rotation overdue:' : 'Rotate soon:'}</b>
+          {` ${s.name} was last rotated ${daysSince(s.rotated_at)} days ago (policy: every ${s.rotation_policy_days} days).`}
         </Callout>
       ))}
 
@@ -85,8 +85,8 @@ export default function Secrets() {
             <TableBody>
               {secrets.map((s) => (
                 <TableRow key={s.name}>
-                  <TableCell sx={{ fontFamily: MONO_STACK, fontWeight: 600 }}>{s.name}</TableCell>
-                  <TableCell sx={{ fontFamily: MONO_STACK, fontSize: '11px !important', color: 'text.secondary' }} aria-label="hidden value">••••••••</TableCell>
+                  <TableCell sx={{ fontFamily: MONO_STACK, fontWeight: 600, lineHeight: '1.55 !important' }}>{s.name}</TableCell>
+                  <TableCell sx={{ fontFamily: MONO_STACK, fontSize: '11px !important', lineHeight: '1.55 !important', color: 'text.secondary' }} aria-label="hidden value">••••••••</TableCell>
                   <TableCell>{s.scope_label}</TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
@@ -95,10 +95,10 @@ export default function Secrets() {
                   </TableCell>
                   <TableCell>{s.created_by?.name}</TableCell>
                   <TableCell sx={{ color: DUE[s.rotation_state] || 'text.secondary' }}>
-                    {formatShortDate(s.rotated_at)}{DUE[s.rotation_state] ? ` · ${s.rotation_state === 'overdue' ? 'overdue' : 'rotate soon'}` : ''}
+                    {`${formatShortDate(s.rotated_at)}${DUE[s.rotation_state] ? ` · ${s.rotation_state === 'overdue' ? 'overdue' : 'rotate soon'}` : ''}`}
                   </TableCell>
                   <TableCell>
-                    <Link component="button" underline="none" color="primary.dark" sx={{ fontSize: 12 }} onClick={() => setEditing(s)}>Edit</Link>
+                    <Link component="button" underline="none" color="primary.dark" sx={{ fontSize: 12, verticalAlign: 'baseline' }} onClick={() => setEditing(s)}>Edit</Link>
                   </TableCell>
                 </TableRow>
               ))}

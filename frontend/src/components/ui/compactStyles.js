@@ -6,9 +6,11 @@ export const compactTableSx = {
 };
 
 export const compactInputSx = {
-  '& .MuiInputBase-root': { minHeight: 26, fontSize: 12, borderRadius: '5px' },
-  '& .MuiInputBase-input, & .MuiSelect-select': { py: '4px', px: '8px' },
-  '& .MuiSelect-select': { pr: '24px !important' },
+  // The design's .inp: 26 px content box with a 1 px border (28 px), text 8 px inside the border.
+  '& .MuiInputBase-root': { minHeight: 28, fontSize: 12, borderRadius: '5px' },
+  '& .MuiInputBase-input, & .MuiSelect-select': { py: '5px', px: '9px', height: 'auto', lineHeight: 'normal' },
+  '& .MuiOutlinedInput-notchedOutline': { borderColor: 'line.frame' },
+  '& .MuiSelect-select': { pt: '6px', pb: '4px', pr: '24px !important' },
 };
 
 export const fieldLabelSx = { fontSize: 11, fontWeight: 600, color: 'text.secondary' };
@@ -19,5 +21,9 @@ export const fieldLabelSx = { fontSize: 11, fontWeight: 600, color: 'text.second
 export const designPageSx = (top = 14, x = 18) => ({
   mt: `${top - 18}px`,
   mx: `${x - 20}px`,
+  lineHeight: 'normal',
   '& .MuiTypography-root, & .MuiTableCell-root, & .MuiInputBase-root, & .MuiToggleButton-root': { lineHeight: 'normal' },
 });
+
+// The designs' 24 px .btn (height: 24px; font-size: 12px), which the theme's 28 px button size does not cover.
+export const smallButtonSx = { height: 24, minHeight: 24, fontSize: 12 };

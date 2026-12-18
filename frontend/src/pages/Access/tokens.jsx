@@ -1,7 +1,7 @@
 // API tokens: the table, the "New token" dialog and the dialog that shows a new token once. Used by Access and Team.
 import { useState } from 'react';
 import {
-  Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Stack, Table,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { ContentCopy, DeleteOutline } from '@mui/icons-material';
@@ -9,6 +9,7 @@ import { apiService } from '../../services/api';
 import { errorText as errText } from '../../utils/plannedAction';
 import { formatLastSeen, formatShortDate, formatTime } from '../../utils/format';
 import { compactTableSx } from '../../components/ui/compactStyles';
+import { MONO_STACK } from '../../components/Theme';
 
 const fmtDate = (iso) => formatTime(iso) || '—';
 const STATE_COLOR = { active: 'success', expired: 'warning', revoked: 'default' };
@@ -30,8 +31,8 @@ function CompactTokenTable({ tokens, onRevoke }) {
         {tokens.map((t) => (
           <TableRow key={t.id}>
             <TableCell>
-              <b>{t.name}</b>{' '}
-              <Typography component="span" sx={{ fontFamily: 'monospace', fontSize: 11, color: 'text.secondary' }}>{t.prefix}…</Typography>
+              <Box component="span" sx={{ fontWeight: 600 }}>{t.name}</Box>{' '}
+              <Typography component="span" sx={{ fontFamily: MONO_STACK, fontSize: 11, lineHeight: '1.55 !important', color: 'text.secondary' }}>{`${t.prefix}…`}</Typography>
             </TableCell>
             <TableCell>{t.role}</TableCell>
             <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{formatShortDate(t.created_at)}</TableCell>

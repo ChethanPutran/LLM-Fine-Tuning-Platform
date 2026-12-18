@@ -74,7 +74,7 @@ export default function Compute() {
         <PreviewBadge show={preview} />
         {planned.map((b) => (
           <Typography key={b.id} sx={{ fontSize: 11, color: 'text.secondary' }} title={b.description} noWrap>
-            {b.label} backend · coming soon
+            {`${b.label} backend · coming soon`}
           </Typography>
         ))}
         <Button variant="contained" onClick={register}>Register Machine…</Button>
@@ -90,12 +90,12 @@ export default function Compute() {
         <Panel
           variant="card"
           title="GPU utilisation, 24 h"
-          actions={utilization.map((s, i) => (
-            <Box key={s.machine_id} component="span" sx={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, ml: 0.5 }}>
-              <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', mr: '5px', bgcolor: seriesColor(theme, i, 'design') }} />
+          actions={<Box sx={{ display: 'flex', gap: '12px', ml: '4px' }}>{utilization.map((s, i) => (
+            <Box key={s.machine_id} component="span" sx={{ fontSize: 11 }}>
+              <Box component="span" sx={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', mr: '5px', verticalAlign: '1px', bgcolor: seriesColor(theme, i, 'design') }} />
               {s.name}
             </Box>
-          ))}
+          ))}</Box>}
         >
           <LineChart
             ariaLabel="GPU utilisation over 24 hours per machine"
@@ -108,7 +108,7 @@ export default function Compute() {
           title="Cost this month by project"
           actions={(
             <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
-              {money(costs.total, costs.currency)}{costs.budget ? ` of ${money(costs.budget, costs.currency)}` : ''}
+              {`${money(costs.total, costs.currency)}${costs.budget ? ` of ${money(costs.budget, costs.currency)}` : ''}`}
             </Typography>
           )}
         >

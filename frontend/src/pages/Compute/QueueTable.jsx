@@ -25,7 +25,7 @@ export default function QueueTable({ queue }) {
           <TableRow key={q.job_id}>
             <TableCell>{q.label}</TableCell>
             <TableCell>{q.project_name}</TableCell>
-            <TableCell><StatusDot status={TONE[q.state] || q.state} label={statusLabel(q.state)} sx={{ fontWeight: 400 }} /></TableCell>
+            <TableCell><StatusDot status={TONE[q.state] || q.state} label={statusLabel(q.state)} variant="inline" /></TableCell>
             <TableCell>{q.machine_id || '—'}</TableCell>
             <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
               {`${Number(q.reserved_memory_gb).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`}

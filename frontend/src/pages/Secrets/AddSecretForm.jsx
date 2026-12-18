@@ -22,6 +22,8 @@ export default function AddSecretForm({ stages, runs, onAdd, nameRef }) {
   const nameOk = NAME.test(form.name);
   const ready = nameOk && form.value && form.stages.length && (form.scope === 'project' || form.execution_id);
   const submit = async () => {
+    // The button stays enabled, as the design draws it; an incomplete form sends the user back to the name.
+    if (!ready) { nameRef?.current?.focus(); return; }
     if (await onAdd(form)) setForm(empty);
   };
   return (
@@ -42,10 +44,10 @@ export default function AddSecretForm({ stages, runs, onAdd, nameRef }) {
         />
       </Field>
       <SecretAccessFields value={form} onChange={setForm} stages={stages} runs={runs} compact />
-      <Typography variant="caption" color="text.secondary">Values are injected into runs at start and never shown again.</Typography>
+      <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>Values are injected into runs at start and never shown again.</Typography>
       <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
         <Button variant="outlined" onClick={() => setForm(empty)}>Cancel</Button>
-        <Button variant="contained" disabled={!ready} onClick={submit}>Add</Button>
+        <Button variant="contained" onClick={submit}>Add</Button>
       </Box>
     </Panel>
   );

@@ -42,13 +42,13 @@ export default function MachinesTable({ machines }) {
       <TableBody>
         {machines.map((m) => (
           <TableRow key={m.id}>
-            <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{m.name}</TableCell>
+            <TableCell sx={{ fontWeight: 600 }}>{m.name}</TableCell>
             <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{hardwareText(m.hardware)}</TableCell>
             <TableCell>
               <StatusDot
                 status={TONE[m.status] || m.status}
                 label={m.status === 'lost' ? `Lost · last heartbeat ${formatAgo(m.last_heartbeat_at)}` : 'Online'}
-                sx={{ fontWeight: 400, whiteSpace: 'normal', color: m.status === 'lost' ? 'error.main' : 'success.main' }}
+                variant="inline" sx={{ color: m.status === 'lost' ? 'error.main' : 'success.main' }}
               />
             </TableCell>
             {METERS.map(([key, label]) => {

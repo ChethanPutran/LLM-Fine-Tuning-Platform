@@ -303,9 +303,47 @@ class BundleExportPreview(Contract):
         "file_name": "vision-experiments.mwbundle",
         "groups": [
             {
+                "kind": "model_graph",
+                "label": "Model graphs",
+                "count": 2,
+                "size_bytes": 24576,
+                "included": True,
+                "items": [
+                    {
+                        "key": "model_graph:vit-retina",
+                        "kind": "model_graph",
+                        "id": "vit-retina",
+                        "label": "vit-retina · rev 42",
+                        "size_bytes": 14336,
+                        "included": True,
+                        "options": [],
+                        "option": None,
+                    },
+                    {
+                        "key": "model_graph:resnet18-retina",
+                        "kind": "model_graph",
+                        "id": "resnet18-retina",
+                        "label": "resnet18-retina · rev 9",
+                        "size_bytes": 10240,
+                        "included": True,
+                        "options": [],
+                        "option": None,
+                    },
+                ],
+            },
+            {
+                "kind": "training_recipe",
+                "label": "Training recipes",
+                "count": 2,
+                "size_bytes": 6144,
+                "included": True,
+                "items": [],
+            },
+            {
                 "kind": "dataset_version",
                 "label": "Dataset versions",
-                "size_bytes": 1932735283,
+                "count": 1,
+                "size_bytes": 1985000000,
                 "included": True,
                 "items": [
                     {
@@ -313,7 +351,7 @@ class BundleExportPreview(Contract):
                         "kind": "dataset_version",
                         "id": "fundus-2025-clean@v3",
                         "label": "fundus-2025-clean@v3",
-                        "size_bytes": 1932735283,
+                        "size_bytes": 1985000000,
                         "included": True,
                         "options": [
                             {"id": "full", "label": "Full data"},
@@ -322,10 +360,27 @@ class BundleExportPreview(Contract):
                         "option": "metadata_only",
                     }
                 ],
-            }
+            },
+            {
+                "kind": "run_record",
+                "label": "Run records",
+                "count": 12,
+                "size_bytes": 3250586,
+                "included": True,
+                "items": [],
+            },
+            {"kind": "model", "label": "Models", "count": 4, "size_bytes": 220200960, "included": True, "items": []},
+            {
+                "kind": "comments",
+                "label": "Comments and notes",
+                "count": None,
+                "size_bytes": 49152,
+                "included": False,
+                "items": [],
+            },
         ],
         "excluded": ["Secrets are never included"],
-        "total_size_bytes": 2254857830,
+        "total_size_bytes": 2208482266,
     }
     project_id: str
     file_name: str = Field(description="suggested name, e.g. vision-experiments.mwbundle")
@@ -349,12 +404,14 @@ class BundleGroup(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "kind": "model_graph",
         "label": "Model graphs",
+        "count": 2,
         "size_bytes": 24576,
         "included": True,
         "items": [],
     }
     kind: Literal["model_graph", "training_recipe", "dataset_version", "run_record", "model", "comments"]
     label: str
+    count: int | None = Field(None, description="how many items the group holds; null for one-piece groups (comments)")
     size_bytes: int
     included: bool = Field(description="default choice")
     items: list[BundleItem] = Field(description="empty for groups exported as a whole (e.g. comments)")
@@ -908,7 +965,7 @@ class SecretUseEvent(Contract):
         "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
         "stage": "deployment",
         "description": "Access denied to deployment stage",
-        "at": "2026-12-17T09:00:00Z",
+        "at": "2026-12-17T10:00:00+05:30",
     }
     id: str
     name: str = Field(description="secret name")
@@ -1382,7 +1439,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000482",
             "at": "2026-12-18T11:42:00+05:30",
-            "actor": {"id": "u_1a2b3c", "name": "Asha", "kind": "user"},
+            "actor": {"id": "u_1a2b3c", "name": "Asha", "initials": "AK", "kind": "user"},
             "action": "model_promoted",
             "resource_type": "model",
             "resource_id": "retina-classifier",
@@ -1396,7 +1453,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000481",
             "at": "2026-12-18T11:40:00+05:30",
-            "actor": {"id": "u_1a2b3c", "name": "Asha", "kind": "user"},
+            "actor": {"id": "u_1a2b3c", "name": "Asha", "initials": "AK", "kind": "user"},
             "action": "deployment_created",
             "resource_type": "deployment",
             "resource_id": "dep-7f3a",
@@ -1410,7 +1467,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000480",
             "at": "2026-12-18T10:05:00+05:30",
-            "actor": {"id": "u_chethan04", "name": "Chethan", "kind": "user"},
+            "actor": {"id": "u_chethan04", "name": "Chethan", "initials": "CH", "kind": "user"},
             "action": "secret_rotated",
             "resource_type": "secret",
             "resource_id": "S3_SECRET_ACCESS_KEY",
@@ -1424,7 +1481,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000479",
             "at": "2026-12-18T09:31:00+05:30",
-            "actor": {"id": "u_chethan04", "name": "Chethan", "kind": "user"},
+            "actor": {"id": "u_chethan04", "name": "Chethan", "initials": "CH", "kind": "user"},
             "action": "role_changed",
             "resource_type": "user",
             "resource_id": "u_ravi03",
@@ -1438,7 +1495,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000478",
             "at": "2026-12-18T08:03:00+05:30",
-            "actor": {"id": "u_system02", "name": "System", "kind": "system"},
+            "actor": {"id": "u_system02", "name": "System", "initials": "SY", "kind": "system"},
             "action": "run_stopped",
             "resource_type": "run",
             "resource_id": "c1d2e3f4-0000-4000-8000-000000000010",
@@ -1452,7 +1509,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000477",
             "at": "2026-12-17T18:20:00+05:30",
-            "actor": {"id": "u_ravi03", "name": "Ravi", "kind": "user"},
+            "actor": {"id": "u_ravi03", "name": "Ravi", "initials": "RV", "kind": "user"},
             "action": "bundle_exported",
             "resource_type": "bundle",
             "resource_id": "bx_5e21c0",
@@ -1466,7 +1523,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000476",
             "at": "2026-12-17T16:02:00+05:30",
-            "actor": {"id": "u_chethan04", "name": "Chethan", "kind": "user"},
+            "actor": {"id": "u_chethan04", "name": "Chethan", "initials": "CH", "kind": "user"},
             "action": "token_created",
             "resource_type": "token",
             "resource_id": "t_ci",
@@ -1480,7 +1537,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000475",
             "at": "2026-12-17T14:47:00+05:30",
-            "actor": {"id": "u_ravi03", "name": "Ravi", "kind": "user"},
+            "actor": {"id": "u_ravi03", "name": "Ravi", "initials": "RV", "kind": "user"},
             "action": "dataset_deleted",
             "resource_type": "dataset",
             "resource_id": "fundus-2024-draft",
@@ -1494,7 +1551,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000474",
             "at": "2026-12-14T17:11:00+05:30",
-            "actor": {"id": "u_1a2b3c", "name": "Asha", "kind": "user"},
+            "actor": {"id": "u_1a2b3c", "name": "Asha", "initials": "AK", "kind": "user"},
             "action": "deployment_created",
             "resource_type": "deployment",
             "resource_id": "dep-61c0",
@@ -1508,7 +1565,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000473",
             "at": "2026-12-14T12:30:00+05:30",
-            "actor": {"id": "u_chethan04", "name": "Chethan", "kind": "user"},
+            "actor": {"id": "u_chethan04", "name": "Chethan", "initials": "CH", "kind": "user"},
             "action": "role_changed",
             "resource_type": "user",
             "resource_id": "u_1a2b3c",
@@ -1522,7 +1579,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000472",
             "at": "2026-12-14T09:02:00+05:30",
-            "actor": {"id": "u_ravi03", "name": "Ravi", "kind": "user"},
+            "actor": {"id": "u_ravi03", "name": "Ravi", "initials": "RV", "kind": "user"},
             "action": "resource_deleted",
             "resource_type": "run",
             "resource_id": "c1d2e3f4-0000-4000-8000-000000000006",
@@ -1536,7 +1593,7 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
         {
             "id": "ae_000471",
             "at": "2026-12-13T22:15:00+05:30",
-            "actor": {"id": "u_system02", "name": "System", "kind": "system"},
+            "actor": {"id": "u_system02", "name": "System", "initials": "SY", "kind": "system"},
             "action": "secret_rotated",
             "resource_type": "secret",
             "resource_id": "HF_TOKEN",
@@ -1763,7 +1820,7 @@ planned(
                 "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
                 "stage": "finetuning",
                 "description": "Read by run #12 · fine-tuning",
-                "at": "2026-12-18T08:00:00Z",
+                "at": "2026-12-18T08:42:00+05:30",
             },
             {
                 "id": "su_03",
@@ -1772,7 +1829,7 @@ planned(
                 "execution_id": None,
                 "stage": None,
                 "description": "Read by artifact upload",
-                "at": "2026-12-18T08:00:00Z",
+                "at": "2026-12-18T08:42:00+05:30",
             },
             {
                 "id": "su_02",
@@ -1781,7 +1838,7 @@ planned(
                 "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
                 "stage": "training",
                 "description": "Read by run #12 · training",
-                "at": "2026-12-18T08:00:00Z",
+                "at": "2026-12-18T08:42:00+05:30",
             },
             SecretUseEvent.EXAMPLE,
         ],

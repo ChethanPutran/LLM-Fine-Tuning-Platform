@@ -22,9 +22,10 @@ function GpuHours({ user }) {
 }
 
 const selectSx = {
-  width: 110, // the design's 92 px .inp plus its padding and border
-  '& .MuiInputBase-root': { height: 26, fontSize: 12, borderRadius: '5px' },
-  '& .MuiSelect-select': { py: 0, pl: '8px', pr: '20px !important' },
+  width: 110, // the design's .inp: 92 px content box, 8 px padding and a 1 px border (26 px tall inside)
+  '& .MuiInputBase-root': { height: 28, fontSize: 12, borderRadius: '5px' },
+  '& .MuiOutlinedInput-notchedOutline': { borderColor: 'line.frame' },
+  '& .MuiSelect-select': { py: 0, pt: '1px', pl: '9px', pr: '20px !important' },
 };
 
 export default function MembersTable({ users, roles, me, onRole }) {

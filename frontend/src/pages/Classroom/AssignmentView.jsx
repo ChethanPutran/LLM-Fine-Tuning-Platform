@@ -40,7 +40,7 @@ export default function AssignmentView({ assignmentId, onDownload, onData }) {
           <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{a.brief}</Typography>
           <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{a.starting_point}</Typography>
         </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '3px 12px', alignItems: 'baseline' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '3px 12px' }}>
           <Fact label="Due">{formatDue(a.due_at)}</Fact>
           <Fact label="Starter bundle">
             {a.starter_bundle ? (
@@ -49,7 +49,7 @@ export default function AssignmentView({ assignmentId, onDownload, onData }) {
               </Link>
             ) : '—'}
           </Fact>
-          <Fact label="GPU quota">{a.gpu_quota_hours} h per student</Fact>
+          <Fact label="GPU quota">{`${a.gpu_quota_hours} h per student`}</Fact>
         </Box>
       </Panel>
 
@@ -67,7 +67,7 @@ export default function AssignmentView({ assignmentId, onDownload, onData }) {
         <Panel variant="card" title="Students" sx={{ pb: '6px' }}>
           <StudentsTable students={students.items} metricLabel={a.metric.label} />
           <Typography sx={{ fontSize: 11, color: 'text.secondary', py: '6px' }}>
-            Showing {students.items.length} of {students.total} · sorted by status
+            {`Showing ${students.items.length} of ${students.total} · sorted by status`}
           </Typography>
         </Panel>
         <Panel

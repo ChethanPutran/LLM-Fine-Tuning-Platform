@@ -1,6 +1,7 @@
 // "Export": choose groups, items and options, name the file, and build one signed .mwbundle.
 import { useState } from 'react';
-import { Alert, Box, Button, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button } from '@mui/material';
+import { MONO_STACK } from '../../components/Theme';
 import { formatBytes } from '../../utils/format';
 import { runAction } from '../../utils/plannedAction';
 import { startExport } from './api';
@@ -32,28 +33,33 @@ export default function ExportPanel({ preview, onCancel }) {
 
   return (
     <>
-      <Box sx={{ px: 2.5, py: 1.25 }}>
+      <Box sx={{ p: '10px 20px' }}>
         <ExportTree
           groups={preview.groups} excluded={preview.excluded} choice={choice}
           onGroup={(kind, on) => setChoice({ ...choice, groups: { ...choice.groups, [kind]: on } })}
           onItem={(key, c) => setChoice({ ...choice, items: { ...choice.items, [key]: c } })}
         />
       </Box>
-      <Box sx={{ px: 2.5, pb: 1.75, display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="body2">File:</Typography>
-          <TextField size="small" variant="standard" value={choice.file} sx={{ flexGrow: 1, '& input': { fontFamily: 'monospace', fontSize: 12 } }}
-            slotProps={{ htmlInput: { 'aria-label': 'File name' } }} onChange={(e) => setChoice({ ...choice, file: e.target.value })} />
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>Total {formatBytes(totalOf(preview, choice))}</Typography>
+      <Box sx={{ p: '10px 20px 14px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: 12 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <Box component="span" sx={{ flexGrow: 1 }}>
+            {'File: '}
+            <Box component="span" sx={{ fontFamily: MONO_STACK, fontSize: 12, lineHeight: 1.55 }}>{choice.file}</Box>
+          </Box>
+          <b>{`Total ${formatBytes(totalOf(preview, choice))}`}</b>
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
           One signed file with a SHA-256 hash for every item, so the importer can check nothing was changed.
-        </Typography>
+        </Box>
+        <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
+          Import shows a preview first: which items are new, which already exist at another version, and which names
+          clash. You choose keep, replace or rename for each.
+        </Box>
         {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
       </Box>
-      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', px: 2.5, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
+      <Box sx={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', p: '12px 20px', borderTop: 1, borderColor: 'divider', bgcolor: 'background.inspector' }}>
         <Button variant="outlined" onClick={onCancel}>Cancel</Button>
-        <Button variant="contained" disabled={!choice.file.trim()} onClick={submit}>Export…</Button>
+        <Button variant="contained" onClick={submit}>Export…</Button>
       </Box>
     </>
   );

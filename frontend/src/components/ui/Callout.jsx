@@ -17,7 +17,7 @@ export default function Callout({ tone = 'info', mark, action, children, sx }) {
       ? [alpha(theme.palette.text.secondary, 0.12), theme.palette.text.secondary, theme.palette.text.secondary]
       : [alpha(theme.palette[tone].main, 0.16), theme.palette[tone].main, theme.palette[tone].main];
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '10px 12px', borderRadius: 2, bgcolor: bg, color: fg, fontSize: 12, lineHeight: 1.45, ...sx }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', p: '10px 12px', borderRadius: 2, bgcolor: bg, color: fg, fontSize: 12, lineHeight: 'normal', ...sx }}>
       {mark && <Box component="span" aria-hidden sx={{ color: markColor }}>{mark}</Box>}
       <Box sx={{ flexGrow: 1, minWidth: 0 }}>{children}</Box>
       {action}
