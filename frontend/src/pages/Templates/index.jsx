@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import MediaCard from '../../components/ui/MediaCard.jsx';
 import { isPreview } from '../../services/contractPreview.js';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { listTemplates, instantiateTemplate } from './api';
 
 // Card header tints, by position (presentation only).
@@ -84,7 +84,7 @@ export default function Templates() {
     const outcome = await runAction(() => instantiateTemplate(selected.id));
     setBusy(false);
     if (outcome.data) navigate('/dashboard?tab=builder');
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
 
   return (

@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
-import Segmented from '../../components/ui/Segmented.jsx';
+import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import CodeBlock from '../../components/ui/CodeBlock.jsx';
 import { isPreview } from '../../services/contractPreview.js';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import * as api from './api';
 import DataGraph from './DataGraph.jsx';
 import StepInspector from './StepInspector.jsx';
@@ -15,7 +15,7 @@ import PreviewPane from './PreviewPane.jsx';
 
 // DataPreviewRequest.sample_rows: the contract's default.
 const SAMPLE_ROWS = 200;
-const VIEWS = [{ value: 'graph', label: 'Graph' }, { value: 'steps', label: 'Steps' }, { value: 'yaml', label: 'YAML' }];
+const VIEWS = [{ id: 'graph', label: 'Graph' }, { id: 'steps', label: 'Steps' }, { id: 'yaml', label: 'YAML' }];
 
 function StepsTable({ pipeline, specs, onSelect }) {
   return (
@@ -109,7 +109,7 @@ export default function DataPipelineEditor() {
     const outcome = await runAction(call);
     setBusy(false);
     if (outcome.data) onData(outcome.data);
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
   const save = () => act(() => api.saveDataPipeline(pipeline), (saved) => { setPipeline(saved); setDirty(false); setNotice({ severity: 'success', text: 'Saved.' }); });
   const build = () => act(() => api.buildDataset(id), (job) => setNotice({ severity: 'success', text: `Build started (job ${job.job_id}). Follow it in Active Jobs.` }));
@@ -122,7 +122,7 @@ export default function DataPipelineEditor() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, maxWidth: 1500 }}>
       <ToolbarActions>
         <PreviewBadge show={Object.values(previewFlags).some(Boolean)} />
-        <Segmented ariaLabel="View" value={view} options={VIEWS} onChange={setView} />
+        <SegmentedControl ariaLabel="View" value={view} options={VIEWS} onChange={setView} />
         {dirty && <Button variant="outlined" onClick={save} disabled={busy}>Save</Button>}
         <Button variant="outlined" onClick={runPreview} disabled={busy || !node}>Preview {SAMPLE_ROWS} rows</Button>
         <Button variant="contained" onClick={build} disabled={busy || !pipeline}>Build Dataset</Button>
@@ -145,7 +145,7 @@ export default function DataPipelineEditor() {
             {view === 'graph' && <DataGraph document={pipeline.document} specs={specs} stats={stats} selectedId={selectedId} onSelect={setSelectedId} />}
             {view === 'steps' && <StepsTable pipeline={{ ...pipeline, node_stats: stats }} specs={specs} onSelect={setSelectedId} />}
             {view === 'yaml' && (
-              <CodeBlock minHeight={200}>{yaml ? yaml.text : 'Loading…'}</CodeBlock>
+              <CodeBlock code={yaml ? yaml.text : 'Loading…'} sx={{ minHeight: 200 }} />
             )}
             {preview && <PreviewPane pipelineId={id} preview={preview} nodeTitle={previewNode?.title || preview.node_id} />}
           </Box>

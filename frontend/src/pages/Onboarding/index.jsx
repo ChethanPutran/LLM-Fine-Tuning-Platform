@@ -9,7 +9,7 @@ import StepNumber from '../../components/ui/StepNumber.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { openProject } from '../../services/project.js';
 import { pagePath } from '../../navigation/objectRoutes';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { getChecklist, getSystemMetrics, instantiateSample, listSamples } from './api';
 
 // Sample card tints per modality key (presentation only).
@@ -47,7 +47,7 @@ export default function Onboarding() {
     const outcome = await runAction(() => instantiateSample(sample.id));
     setBusy(null);
     if (outcome.data) openProject(outcome.data.project.id);
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
 
   const hardware = gpuText(gpu);

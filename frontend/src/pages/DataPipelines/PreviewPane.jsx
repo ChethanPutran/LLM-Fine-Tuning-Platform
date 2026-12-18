@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { Panel } from '../../components/ui';
-import Segmented from '../../components/ui/Segmented.jsx';
+import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import { previewFileUrl } from './api';
 
-const VIEWS = [{ value: 'samples', label: 'Samples' }, { value: 'schema', label: 'Schema' }, { value: 'stats', label: 'Stats' }];
+const VIEWS = [{ id: 'samples', label: 'Samples' }, { id: 'schema', label: 'Schema' }, { id: 'stats', label: 'Stats' }];
 
 function Sample({ pipelineId, previewId, sample }) {
   const file = sample.after_file || sample.before_file;
@@ -40,7 +40,7 @@ export default function PreviewPane({ pipelineId, preview, nodeTitle }) {
       actions={(
         <>
           <Typography variant="caption">{preview.samples.length} of {preview.sampled_rows.toLocaleString()} sampled rows · before → after</Typography>
-          <Segmented ariaLabel="Preview view" value={view} options={VIEWS} onChange={setView} />
+          <SegmentedControl ariaLabel="Preview view" value={view} options={VIEWS} onChange={setView} />
         </>
       )}
     >

@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { Box, Button, Divider, LinearProgress, Link, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import PreviewBadge from '../ui/PreviewBadge.jsx';
-import Segmented from '../ui/Segmented.jsx';
+import SegmentedControl from '../ui/SegmentedControl.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { objectPath } from '../../navigation/objectRoutes';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { listNotifications, markAllRead, markRead } from './api';
 import NotificationItem from './NotificationItem.jsx';
 
@@ -48,7 +48,7 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
   const readAll = async () => {
     const outcome = await runAction(() => markAllRead(filter));
     if (outcome.data) { setPage((cur) => ({ ...cur, items: cur.items.map((n) => ({ ...n, read: true })) })); onChanged(); setNotice(null); }
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
 
   const groups = [
@@ -65,14 +65,14 @@ export default function NotificationsPanel({ counts, onClose, onChanged }) {
         <Link component="button" underline="hover" sx={{ fontSize: 12 }} onClick={readAll}>Mark all as read</Link>
       </Box>
       <Box sx={{ px: 1.75, pb: 1.25 }}>
-        <Segmented
+        <SegmentedControl
           ariaLabel="Filter"
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'mentions', label: withCount('Mentions', counts?.mentions_unread) },
-            { value: 'alerts', label: withCount('Alerts', counts?.alerts_unread) },
+            { id: 'all', label: 'All' },
+            { id: 'mentions', label: withCount('Mentions', counts?.mentions_unread) },
+            { id: 'alerts', label: withCount('Alerts', counts?.alerts_unread) },
           ]}
         />
       </Box>

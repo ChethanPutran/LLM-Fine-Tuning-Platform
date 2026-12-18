@@ -5,7 +5,7 @@ import { Add as AddIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import { isPreview } from '../../services/contractPreview.js';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { formatTime } from '../../utils/format';
 import { createDataPipeline, listDataPipelines } from './api';
 
@@ -27,7 +27,7 @@ export default function DataPipelines() {
     if (!name?.trim()) return;
     const outcome = await runAction(() => createDataPipeline(name.trim()));
     if (outcome.data) navigate(`/data-pipelines/${encodeURIComponent(outcome.data.id)}`);
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
 
   return (

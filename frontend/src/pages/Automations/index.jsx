@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import { isPreview } from '../../services/contractPreview.js';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import * as api from './api';
 import AutomationList from './AutomationList.jsx';
 import StepCards from './StepCards.jsx';
@@ -76,21 +76,22 @@ export default function Automations() {
 
   const select = (id) => { setNotice(null); setSelectedId(id); };
 
-  const act = async (call, onData) => {
+  const act = async (call, onData, doneText) => {
     setBusy(true);
-    const outcome = await runAction(call);
+    const outcome = await runAction(call, doneText);
     setBusy(false);
     if (outcome.data) { onData?.(outcome.data); setVersion((v) => v + 1); }
-    setNotice(outcomeNotice(outcome));
+    setNotice(outcome.text ? outcome : null);
   };
 
   const save = () => act(
     () => (draft.id ? api.saveAutomation(draft.id, api.toWrite(draft, draft.revision)) : api.createAutomation(api.toWrite(draft))),
     (saved) => { setDraft(saved); setSelectedId(saved.id); },
+    'Saved.',
   );
   const duplicate = () => act(() => api.createAutomation(api.toWrite({ ...draft, name: `${draft.name} (copy)` })), (saved) => setSelectedId(saved.id));
   const toggle = (a, enabled) => act(() => api.toggleAutomation(a.id, enabled));
-  const runNow = () => act(() => api.runNow(draft.id));
+  const runNow = () => act(() => api.runNow(draft.id), null, 'Run started.');
   const createNew = () => { setNotice(null); setSelectedId(null); setRuns({ items: [], error: null }); setDraft(newDraft(catalog)); };
 
   const optionsFor = (field) => {

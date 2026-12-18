@@ -11,7 +11,7 @@ import PreviewBadge from '../ui/PreviewBadge.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { FOOTER_ITEMS, SECTIONS, itemHref } from '../../navigation/sections.js';
 import { objectPath } from '../../navigation/objectRoutes';
-import { errorText, outcomeNotice, PLANNED_ACTION, runAction } from '../../utils/plannedActions';
+import { errorText, PLANNED_ACTION_TEXT, runAction } from '../../utils/plannedAction';
 import { runPipeline, search } from './api';
 import { matchPages, parseQuery } from './paletteQuery';
 
@@ -84,10 +84,10 @@ function Palette({ onClose }) {
     if (act?.action === 'upload_dataset') { onClose(); navigate('/datasets'); return; }
     if (act?.action === 'run_pipeline') {
       const outcome = await runAction(() => runPipeline(act.params.pipeline_id));
-      if (outcome.data) { onClose(); navigate('/dashboard?tab=runs'); } else setNotice(outcomeNotice(outcome));
+      if (outcome.data) { onClose(); navigate('/dashboard?tab=runs'); } else setNotice(outcome);
       return;
     }
-    setNotice({ severity: 'info', text: PLANNED_ACTION });
+    setNotice({ severity: 'info', text: PLANNED_ACTION_TEXT });
   };
 
   const onKeyDown = (e) => {

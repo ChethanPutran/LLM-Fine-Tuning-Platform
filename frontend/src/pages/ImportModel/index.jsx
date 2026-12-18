@@ -7,11 +7,11 @@ import {
 } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
-import Segmented from '../../components/ui/Segmented.jsx';
+import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import LegendItem from '../../components/ui/LegendItem.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes, formatCount } from '../../utils/format';
-import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { analyse, getGraph, listSources, startImport } from './api';
 
 function Analysis({ result }) {
@@ -107,7 +107,7 @@ export default function ImportModel() {
     const outcome = await runAction(() => startImport({ analysis_id: result.analysis_id, trust_remote_code: trust, target_graph_id: targetGraphId, name: null }));
     setBusy(false);
     if (outcome.data) setNotice({ severity: 'success', text: `Import started (job ${outcome.data.job_id}). The graph opens in Model Studio when it is done.` });
-    else setNotice(outcomeNotice(outcome));
+    else setNotice(outcome);
   };
 
   return (
@@ -122,11 +122,11 @@ export default function ImportModel() {
             {graph && <Typography variant="caption">Into {graph.name} · revision {graph.revision_count ?? graph.revision}</Typography>}
           </Box>
           {sources && (
-            <Segmented
+            <SegmentedControl
               ariaLabel="Source"
               value={sourceId}
               onChange={chooseSource}
-              options={sources.map((s) => ({ value: s.id, label: s.label, disabled: !s.enabled }))}
+              options={sources.map((s) => ({ id: s.id, label: s.label, disabled: !s.enabled }))}
             />
           )}
         </Box>

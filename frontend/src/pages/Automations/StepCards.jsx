@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Box, Button, IconButton, Menu, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { Add as AddIcon, ArrowForward, CheckCircleOutline, Close as RemoveIcon } from '@mui/icons-material';
-import Segmented from '../../components/ui/Segmented.jsx';
+import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import SchemaFields from '../../components/ui/SchemaFields.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
 import { formatTime } from '../../utils/format';
@@ -88,10 +88,10 @@ export default function StepCards({ automation, catalog, onChange, optionsFor })
   return (
     <Box sx={{ display: 'grid', gap: 0.75, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1.15fr)' } }}>
       <Card heading="WHEN">
-        <Segmented
+        <SegmentedControl
           ariaLabel="Trigger"
           value={automation.trigger.type}
-          options={catalog.triggers.map((t) => ({ value: t.id, label: t.label, disabled: t.disabled }))}
+          options={catalog.triggers.map((t) => ({ id: t.id, label: t.label, disabled: t.disabled }))}
           onChange={(type) => onChange({ ...automation, trigger: { type, config: {} } })}
         />
         {triggerSpec?.description && <Typography variant="caption">{triggerSpec.description}</Typography>}

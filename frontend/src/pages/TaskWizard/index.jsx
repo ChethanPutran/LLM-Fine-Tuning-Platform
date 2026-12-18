@@ -8,7 +8,7 @@ import ChoiceCard from '../../components/ui/ChoiceCard.jsx';
 import Stepper from '../../components/ui/Stepper.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes, formatCount } from '../../utils/format';
-import { errorText, PLANNED_ACTION } from '../../utils/plannedActions';
+import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import * as api from './api';
 
 const STEPS = ['Modality', 'Task', 'Data', 'Start from', 'Head and size'];
@@ -104,7 +104,7 @@ export default function TaskWizard() {
         return;
       }
       const built = await instantiate();
-      if (isPreview(built)) { setNotice(PLANNED_ACTION); return; }
+      if (isPreview(built)) { setNotice(PLANNED_ACTION_TEXT); return; }
       const saved = await api.saveGraph(built.package);
       navigate(`/studio/models/${encodeURIComponent(saved.id)}`);
     } catch (e) {
@@ -145,7 +145,7 @@ export default function TaskWizard() {
             ))}
           </Box>
           <Stack spacing={1} sx={{ flexGrow: 1, p: 2, minWidth: 0 }} role="radiogroup" aria-label={STEPS[step]}>
-            {notice && <Alert severity={notice === PLANNED_ACTION ? 'info' : 'error'} onClose={() => setNotice(null)}>{notice}</Alert>}
+            {notice && <Alert severity={notice === PLANNED_ACTION_TEXT ? 'info' : 'error'} onClose={() => setNotice(null)}>{notice}</Alert>}
             {step === 0 && (tasks || []).map((m) => (
               <ChoiceCard key={m.modality} title={m.label} description={m.tasks.map((t) => t.label).join(' · ')}
                           selected={choice.modality === m.modality}
