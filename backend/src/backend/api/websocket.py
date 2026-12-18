@@ -3,6 +3,7 @@
 from fastapi import WebSocket, WebSocketDisconnect, APIRouter, Depends
 
 from backend.core.auth import require_websocket_token, websocket_subprotocol
+from backend.core.projects import DEFAULT_PROJECT
 from typing import Dict, Set, Any, Optional
 import json
 import logging
@@ -11,6 +12,16 @@ from uuid import UUID
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ws", tags=["websocket"], dependencies=[Depends(require_websocket_token)])
+
+
+def _socket_project(websocket: WebSocket) -> str:
+    """The project a socket was opened in (``require_websocket_token`` sets it)."""
+    return getattr(websocket.state, "project_id", None) or DEFAULT_PROJECT
+
+
+def _socket_can(websocket: WebSocket, action: str) -> bool:
+    principal = getattr(websocket.state, "principal", None)
+    return principal is None or principal.can(action)  # None: a socket opened before auth existed (tests)
 
 
 class ConnectionManager:
@@ -37,12 +48,19 @@ class ConnectionManager:
                 del self.active_connections[client_id]
         logger.info(f"Client {client_id} disconnected")
     
-    async def subscribe_to_execution(self, websocket: WebSocket, execution_id: str):
-        """Subscribe to execution updates"""
+    async def subscribe_to_execution(self, websocket: WebSocket, execution_id: str) -> bool:
+        """Subscribe to execution updates; refused (False) for a run of another project (ISS-0046)."""
+        from backend.dependencies.controller import get_orchestrator
+
+        project = await get_orchestrator().execution_project(execution_id)
+        if project is not None and project != _socket_project(websocket):
+            logger.info("Refused a subscription to execution %s from another project", execution_id)
+            return False
         if execution_id not in self.execution_subscribers:
             self.execution_subscribers[execution_id] = set()
         self.execution_subscribers[execution_id].add(websocket)
         logger.debug(f"WebSocket subscribed to execution {execution_id}")
+        return True
     
     async def unsubscribe_from_execution(self, websocket: WebSocket, execution_id: str):
         """Unsubscribe from execution updates"""
@@ -52,12 +70,19 @@ class ConnectionManager:
                 del self.execution_subscribers[execution_id]
             logger.debug(f"WebSocket unsubscribed from execution {execution_id}")
     
-    async def subscribe_to_job(self, websocket: WebSocket, job_id: str):
-        """Subscribe to job updates"""
+    async def subscribe_to_job(self, websocket: WebSocket, job_id: str) -> bool:
+        """Subscribe to job updates; refused (False) for a job of another project (ISS-0046)."""
+        from backend.dependencies.controller import get_orchestrator
+
+        project = get_orchestrator().job_project(job_id)
+        if project is not None and project != _socket_project(websocket):
+            logger.info("Refused a subscription to job %s from another project", job_id)
+            return False
         if job_id not in self.job_subscribers:
             self.job_subscribers[job_id] = set()
         self.job_subscribers[job_id].add(websocket)
         logger.debug(f"WebSocket subscribed to job {job_id}")
+        return True
     
     async def unsubscribe_from_job(self, websocket: WebSocket, job_id: str):
         """Unsubscribe from job updates"""
@@ -139,11 +164,16 @@ class ConnectionManager:
         await self.broadcast_execution_update(execution_id, data)
 
     async def broadcast_to_all_clients(self, data: Dict[str, Any]):
-        """Broadcast a message to all connected clients"""
+        """Broadcast a message to all connected clients of the project it concerns (all, if it names none)."""
+        from backend.dependencies.controller import get_orchestrator
+
+        project = get_orchestrator().message_project(data)
         message = json.dumps(data)
         disconnected_clients = []
         for client_id, websockets in self.active_connections.items():
             for websocket in websockets:
+                if project is not None and _socket_project(websocket) != project:
+                    continue
                 try:
                     await websocket.send_text(message)
                 except Exception as e:
@@ -167,7 +197,10 @@ async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
     
     try:
         await manager.connect(websocket, client_id)
-        await manager.subscribe_to_execution(websocket, execution_id)
+        if not await manager.subscribe_to_execution(websocket, execution_id):
+            await websocket.close(code=1008, reason="Execution not found")
+            manager.disconnect(websocket, client_id)
+            return
         
         # Send initial connection confirmation
         await websocket.send_text(json.dumps({
@@ -188,6 +221,12 @@ async def websocket_execution_endpoint(websocket: WebSocket, execution_id: str):
                 if message_type == "ping":
                     await websocket.send_text(json.dumps({"type": "pong"}))
                     
+                elif message_type == "cancel" and not _socket_can(websocket, "run"):
+                    await websocket.send_text(json.dumps({
+                        "type": "error",
+                        "message": "Your role does not allow stopping runs",
+                    }))
+
                 elif message_type == "cancel":
                     # Cancel execution
                     try:
@@ -245,7 +284,10 @@ async def websocket_job_endpoint(websocket: WebSocket, job_id: str):
     
     try:
         await manager.connect(websocket, client_id)
-        await manager.subscribe_to_job(websocket, job_id)
+        if not await manager.subscribe_to_job(websocket, job_id):
+            await websocket.close(code=1008, reason="Job not found")
+            manager.disconnect(websocket, client_id)
+            return
         
         await websocket.send_text(json.dumps({
             "type": "connected",

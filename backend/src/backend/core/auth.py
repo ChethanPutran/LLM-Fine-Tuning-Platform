@@ -47,7 +47,7 @@ from starlette.responses import JSONResponse
 from backend.core import oidc
 from backend.core.config import settings
 from backend.core.identity import ANONYMOUS, ENV_ADMIN, Action, Principal, get_identity_store
-from backend.core.projects import DEFAULT_PROJECT
+from backend.core.projects import DEFAULT_PROJECT, request_project
 
 logger = logging.getLogger(__name__)
 
@@ -271,7 +271,11 @@ class TokenAuthMiddleware:
             return
         state = scope.setdefault("state", {})
         state["principal"], state["project_id"] = principal, project_id
-        await self.app(scope, receive, send)
+        token = request_project.set(project_id)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            request_project.reset(token)
 
     def _protected(self, scope: Scope) -> bool:
         path: str = scope.get("path", "")
@@ -291,12 +295,25 @@ def websocket_subprotocol(websocket: WebSocket) -> str | None:
 
 
 async def require_websocket_token(websocket: WebSocket) -> None:
-    """Router dependency for WebSockets: the token is the subprotocol offered after ``llm-platform.bearer``."""
+    """Router dependency for WebSockets: the token is the subprotocol offered after ``llm-platform.bearer``.
+
+    The project is the ``project`` query parameter (``default`` when absent); the caller needs a role in it. The
+    principal and project are left in ``websocket.state`` so subscriptions and broadcasts stay in the project."""
     offered = _offered_protocols(websocket)
     token = offered[offered.index(WS_SUBPROTOCOL) + 1] if WS_SUBPROTOCOL in offered[:-1] else None
     principal = await authenticate(token)
-    if principal is None or not principal.can("read"):
+    if principal is None:
         raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Authentication required")
+    project_id = websocket.query_params.get("project") or DEFAULT_PROJECT
+    try:
+        role = await get_identity_store().project_role(principal, project_id)
+    except SQLAlchemyError as exc:
+        logger.error("Identity store unavailable, refusing the WebSocket: %s", exc)
+        role = None
+    if role is None or not principal.acting_as(role).can("read"):
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Not a member of this project")
+    websocket.state.principal = principal.acting_as(role)
+    websocket.state.project_id = project_id
 
 
 def main() -> None:

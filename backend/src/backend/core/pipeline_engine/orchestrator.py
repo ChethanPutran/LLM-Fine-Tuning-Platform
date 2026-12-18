@@ -20,7 +20,7 @@ from backend.core.pipeline_engine.state_manager import PipelineStateManager, Red
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.pipeline_engine.run_store import RunStore, default_url as run_store_url
-from backend.core.projects import DEFAULT_PROJECT
+from backend.core.projects import DEFAULT_PROJECT, request_project
 from backend.core.execution.resource_manager import ResourceManager
 from backend.core.execution.async_executor import AsyncExecutor
 from backend.common.job_models import JobPriority, BaseJob
@@ -497,6 +497,8 @@ class PipelineOrchestrator:
             position=metadata["position"],
             job=job,
         )
+        # Jobs made through the per-stage routes belong to the request's project (ISS-0046).
+        job.metadata.setdefault("project_id", request_project.get() or DEFAULT_PROJECT)
         self._jobs[job.job_id] = job
         self._job_metadata[job.job_id] = metadata
         logger.info("Job %s registered with type %s", job.job_id, job.job_type.value)
@@ -518,6 +520,36 @@ class PipelineOrchestrator:
 
     def get_job(self, job_id: UUID) -> Optional[BaseJob]:
         return self._jobs.get(job_id)
+
+    def job_project(self, job_id: Any) -> str | None:
+        """The project a job belongs to; None for an unknown job."""
+        try:
+            job = self._jobs.get(_to_uuid(job_id))
+        except ValueError:
+            return None
+        if job is None:
+            return None
+        return str((job.metadata or {}).get("project_id") or DEFAULT_PROJECT)
+
+    def message_project(self, data: dict[str, Any]) -> str | None:
+        """The project a live update belongs to, from the execution or job it names; None if it names neither."""
+        inner = data.get("data")
+        sources: list[dict[str, Any]] = [data, inner] if isinstance(inner, dict) else [data]
+        for source in sources:
+            execution_id = source.get("execution_id")
+            if execution_id:
+                try:
+                    ctx = self.active_executions.get(_to_uuid(execution_id))
+                except ValueError:
+                    ctx = None
+                if ctx is not None:
+                    return ctx.project_id
+            job_id = source.get("job_id")
+            if job_id:
+                project = self.job_project(job_id)
+                if project is not None:
+                    return project
+        return None
 
     def update_job(self, job_id: UUID, **kwargs) -> bool:
         job = self._jobs.get(job_id)
@@ -654,9 +686,16 @@ class PipelineOrchestrator:
         user_id: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> Dict[str, Any]:
+        project_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Jobs, newest first. Inside an API request they are limited to the request's project (ISS-0046)."""
         jobs_list = list(self._jobs.values())
         jobs_list.sort(key=lambda x: x.created_at, reverse=True)
+        project_id = project_id or request_project.get()
+        if project_id:
+            jobs_list = [
+                j for j in jobs_list if str((j.metadata or {}).get("project_id") or DEFAULT_PROJECT) == project_id
+            ]
 
         if job_type:
             jobs_list = [j for j in jobs_list if j.job_type.value == job_type]
@@ -751,6 +790,10 @@ class PipelineOrchestrator:
         execution_context.execution_plan = optimization_result.execution_plan
         execution_context.generated_code_path = generated_code["path"]
         execution_context.project_id = project_id
+        for node in pipeline.nodes.values():  # the run's jobs belong to its project (ISS-0046)
+            job_metadata = getattr(node.job, "metadata", None)
+            if isinstance(job_metadata, dict):
+                job_metadata["project_id"] = project_id
         self.active_executions[execution_id] = execution_context
         await self._persist_run(execution_id, force=True)
 
@@ -1021,6 +1064,14 @@ class PipelineOrchestrator:
         for execution_id in list(self.active_executions):
             await self._persist_run(execution_id, force=True)
         return await self.run_store.artifacts(kind, limit, project_id)
+
+    async def path_projects(self, path: str) -> set[str]:
+        """Projects whose runs produced ``path`` or a folder above it (ISS-0046)."""
+        if self.run_store is None:
+            return set()
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.path_projects(path)
 
     async def execution_project(self, execution_id: Any) -> str | None:
         """The project a run belongs to, from memory or the run store; None for an unknown run."""

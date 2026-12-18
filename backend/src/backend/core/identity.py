@@ -454,6 +454,41 @@ class IdentityStore:
             session.add(ProjectMember(project_id=project.id, user_id=creator, role="admin", added_at=now))
         return _project_dict(project)
 
+    async def update_project(
+        self, project_id: str, name: str | None = None, description: str | None = None
+    ) -> dict[str, Any]:
+        if project_id == DEFAULT_PROJECT:
+            raise IdentityError("The default project cannot be changed")
+        await self.ready()
+        async with self._session() as session, session.begin():
+            project = await session.get(Project, project_id)
+            if project is None:
+                raise IdentityError(f"No project {project_id}")
+            if name is not None:
+                name = name.strip()
+                taken = (
+                    await session.execute(select(Project).where(Project.name == name, Project.id != project_id))
+                ).scalar_one_or_none()
+                if not name or taken is not None:
+                    raise IdentityError(
+                        f"A project named {name!r} already exists" if name else "A project needs a name"
+                    )
+                project.name = name
+            if description is not None:
+                project.description = description
+        return _project_dict(project)
+
+    async def delete_project(self, project_id: str) -> None:
+        """Remove a project and its memberships (the caller checks that nothing is left in it)."""
+        if project_id == DEFAULT_PROJECT:
+            raise IdentityError("The default project cannot be deleted")
+        await self.ready()
+        async with self._session() as session, session.begin():
+            if await session.get(Project, project_id) is None:
+                raise IdentityError(f"No project {project_id}")
+            await session.execute(delete(ProjectMember).where(ProjectMember.project_id == project_id))
+            await session.execute(delete(Project).where(Project.id == project_id))
+
     async def members(self, project_id: str) -> list[dict[str, Any]]:
         await self.ready()
         async with self._session() as session:

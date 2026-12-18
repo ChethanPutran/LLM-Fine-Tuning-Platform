@@ -14,6 +14,8 @@ Second slice 2026-12-18 (`feat/auth-roles`, §9):
 
 Third slice 2026-12-18 (`feat/projects`, §9.2): projects with members and per-project roles (`core/identity.py`, migration 0004). The UI sends the chosen project as `X-Project-Id`, and the middleware checks the caller's role in that project. That role is the platform role in the shared `default` project and the membership role elsewhere; platform admins are admins everywhere, and a token restricted below its owner's role keeps that limit. Runs, model graphs and datasets record their project; list and by-id routes only show the current project's (others answer 404), and a pipeline may not name another project's graph. Remaining gaps are ISS-0046.
 
+Fourth slice 2026-12-18 (`fix/project-scoping-gaps`, ISS-0046/0047): WebSockets carry the project (`?project=`) and are authenticated on every route; subscriptions and live broadcasts stay within the project; jobs record their project and per-stage job routes are scoped; stage inputs given as paths may not point into another project's datasets or run outputs; empty projects can be deleted.
+
 Not yet: audit log, CLI device flow, refresh tokens in the UI (a user signs in again when the access token expires), sandboxing.
 
 Related: [01-audit.md](01-audit.md), [d06-high-level-architecture.md](d06-high-level-architecture.md), [d11-data-pipeline-architecture.md](d11-data-pipeline-architecture.md), [d13-training-execution.md](d13-training-execution.md), [d14-distributed-orchestration.md](d14-distributed-orchestration.md), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md), [d16-storage-and-experiments.md](d16-storage-and-experiments.md), [d18-api-and-plugins.md](d18-api-and-plugins.md), [d19-mvp-and-roadmap.md](d19-mvp-and-roadmap.md).

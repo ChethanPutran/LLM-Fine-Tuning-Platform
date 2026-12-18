@@ -1,5 +1,6 @@
 // src/services/websocket.js
 import { getToken } from "./auth.js";
+import { getProjectId } from "./project.js";
 
 class WebSocketService {
   constructor() {
@@ -118,7 +119,8 @@ class WebSocketService {
       endpoint = `/ws/client/${clientId || this.clientId}`;
     }
     
-    return `${this.getWebSocketBase()}${endpoint}`;
+    // The project selects which runs and jobs the socket may follow (ISS-0046).
+    return `${this.getWebSocketBase()}${endpoint}?project=${encodeURIComponent(getProjectId())}`;
   }
 
   attemptReconnect(options) {
