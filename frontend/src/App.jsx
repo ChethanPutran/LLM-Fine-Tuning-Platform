@@ -17,6 +17,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ModelStudio = lazy(() => import('./pages/ModelStudio'));
 const Datasets = lazy(() => import('./pages/Datasets'));
+const Access = lazy(() => import('./pages/Access'));
 
 function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -55,6 +56,7 @@ function App() {
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
                 <Route path="/datasets" element={<Datasets />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/access" element={<Access />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
               </Suspense>

@@ -184,7 +184,8 @@ var/                            runtime output (git-ignored), see Configuration
   `SHARED_MEMORY_LEASE_SECONDS`.
 - **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres). Schema changes
   are Alembic revisions in `core/pipeline_engine/migrations/`, applied when the orchestrator starts.
-- **Auth and scraping:** `API_TOKENS` (sha256 token hashes; empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
+- **Auth and scraping:** `API_TOKENS` (bootstrap admin token hashes), `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_ROLE_CLAIM`
+  (single sign-on; both empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
   `INPUT_PATH_ROOTS` / `INPUT_PATH_CHECK` (folders stage inputs may read besides `var/`).
 - **Artifacts:** `ARTIFACT_STORE` (`local` | `s3`), `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
   (d16; Compose uses its `object-store` service).
@@ -226,8 +227,10 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- API tokens are opt-in (`API_TOKENS`, `core/auth.py`; ISS-0001 has roles and OIDC still open). With no tokens the platform
-  is for local, trusted use. Do not expose port 8000.
+- Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/auth.py`, `core/identity.py`, `core/oidc.py`). With it on, every
+  route needs a role: `auth.action_for` maps method and path to an action, and a new route that writes, deploys or
+  changes settings must fall under the right prefix or call `auth.require`. Without auth the platform is for local,
+  trusted use. Do not expose port 8000.
 - Scrapers go through `PoliteHttpClient`, which refuses non-public addresses (ISS-0023). Keep new HTTP fetching on it.
 - Quantized models are int8 state dicts loaded with `weights_only=True`; never add a `weights_only=False` load (ISS-0003).
 - Literal stage-input paths must lie under `RUNTIME_PATH` or `INPUT_PATH_ROOTS` (`artifact_resolver.check_input_path`, ISS-0027).

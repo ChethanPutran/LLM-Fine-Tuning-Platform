@@ -37,10 +37,11 @@ data while testing.
 The platform is meant for local or trusted single-user use today. Be aware of these known limitations before exposing it
 to a network:
 
-- **Authentication is opt-in:** the API (`/api/v1`) requires a bearer token only when `API_TOKENS` is set (sha256 hashes
-  of tokens created with `python -m backend.core.auth`; the UI asks for the token once). With it empty, as by default,
-  anyone who can reach port 8000 can use the API. There are no user accounts or roles yet: every token has full access.
-  Do not expose port 8000 to untrusted networks without tokens and TLS in front.
+- **Authentication is opt-in:** the API (`/api/v1`) requires a bearer token only when `API_TOKENS` (the bootstrap admin
+  token's sha256 hash, from `python -m backend.core.auth`) or `OIDC_ISSUER` (single sign-on) is set. With both empty, as
+  by default, anyone who can reach port 8000 can use the API. Once it is on, users have platform-wide roles (viewer,
+  developer, maintainer, admin), and personal API tokens are managed on the Access page. Roles are not per project yet.
+  Do not expose port 8000 to untrusted networks without authentication and TLS in front.
 - **Scrapers and internal addresses:** scrapers refuse private, loopback, link-local (cloud metadata) and other
   non-public addresses, redirects included, unless `SCRAPER_ALLOW_PRIVATE_NETWORKS=true`.
 - **Model files:** int8-quantized models are saved as state dicts and loaded with `torch.load(weights_only=True)`.

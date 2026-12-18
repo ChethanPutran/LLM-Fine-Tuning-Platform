@@ -11,6 +11,16 @@ Create a token::
 HTTP requests to the API send ``Authorization: Bearer <token>``. Browsers cannot set headers on WebSockets, so they
 offer two subprotocols, ``llm-platform.bearer`` and the token (``new WebSocket(url, ["llm-platform.bearer", token])``);
 the server accepts with ``llm-platform.bearer``. Unlike a query parameter, this keeps the token out of access logs.
+
+Slice 2 (d17 §9): a bearer token is one of
+
+- a hash listed in ``API_TOKENS``: the bootstrap admin (``local:admin``);
+- a personal token created through ``/auth/tokens`` (``core/identity.py``), with the role of the token and its owner;
+- an OIDC access token (a JWT), when ``OIDC_ISSUER`` is set (``core/oidc.py``).
+
+Authentication is on when ``API_TOKENS`` or ``OIDC_ISSUER`` is set. Each request then needs the role for its action:
+reads need ``viewer``; creating, editing and running need ``developer``; deployments need ``maintainer``; settings and
+other people's users and tokens need ``admin``. The principal is left in ``request.state.principal``.
 """
 
 from __future__ import annotations
@@ -20,13 +30,18 @@ import hmac
 import logging
 import re
 import secrets
+import time
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
-from fastapi import WebSocket, WebSocketException, status
+import anyio
+from fastapi import HTTPException, Request, WebSocket, WebSocketException, status
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import JSONResponse
 
+from backend.core import oidc
 from backend.core.config import settings
+from backend.core.identity import ANONYMOUS, ENV_ADMIN, Action, Principal, get_identity_store
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +49,19 @@ TOKEN_PREFIX = "lft_"
 WS_SUBPROTOCOL = "llm-platform.bearer"
 _HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
 # Paths under the API prefix that stay open: load balancers and compose health checks call them.
-OPEN_PATHS = ("/health",)
+OPEN_PATHS = ("/health", "/auth/config")
+# POST routes that only compute an answer from the request body: viewers may call them.
+READ_ONLY_POSTS = (
+    "/model-studio/validate",
+    "/model-studio/codegen",
+    "/pipelines/validate",
+    "/settings/validate",
+    "/tokenization/encode",
+    "/tokenization/decode",
+)
+JWT_DOTS = 2  # header.payload.signature
+OIDC_CACHE_SECONDS = 60
+OIDC_CACHE_SIZE = 1000
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -68,28 +95,104 @@ def token_hashes(raw: str | None = None) -> list[str]:
 
 
 def auth_enabled() -> bool:
-    return bool(token_hashes())
+    return bool(token_hashes()) or oidc.oidc_enabled()
 
 
-def verify(token: str | None) -> bool:
-    """True when authentication is off or the token matches a configured hash (constant-time comparison)."""
-    hashes = token_hashes()
-    if not hashes:
-        return True
-    if not token:
-        return False
+def _env_token(token: str) -> bool:
     presented = hash_token(token)
-    return any(hmac.compare_digest(presented, h) for h in hashes)
+    return any(hmac.compare_digest(presented, h) for h in token_hashes())
+
+
+# OIDC tokens verified recently: token hash -> (principal, monotonic expiry). Saves a signature check and a database
+# write per request; a disabled user is refused again within OIDC_CACHE_SECONDS.
+_oidc_cache: dict[str, tuple[Principal, float]] = {}
+
+
+async def _oidc_principal(token: str) -> Principal | None:
+    key = hash_token(token)
+    cached = _oidc_cache.get(key)
+    if cached and cached[1] > time.monotonic():
+        return cached[0]
+    verifier = oidc.get_verifier()
+    try:
+        claims = await anyio.to_thread.run_sync(verifier.verify, token)
+        principal = verifier.principal(claims)
+    except oidc.OidcError as exc:
+        logger.info("OIDC token refused: %s", exc)
+        return None
+    except OSError as exc:  # the provider could not be reached
+        logger.error("OIDC provider unreachable: %s", exc)
+        return None
+    user = await get_identity_store().upsert_user(principal.subject, principal.name, principal.role, principal.email)
+    if user["disabled"]:
+        return None
+    principal = Principal(**{**principal.__dict__, "user_id": user["id"]})
+    if len(_oidc_cache) >= OIDC_CACHE_SIZE:
+        _oidc_cache.clear()
+    lifetime = min(OIDC_CACHE_SECONDS, max(0.0, float(claims["exp"]) - time.time()))
+    _oidc_cache[key] = (principal, time.monotonic() + lifetime)
+    return principal
+
+
+async def authenticate(token: str | None) -> Principal | None:
+    """The caller behind a bearer token; ANONYMOUS (an admin) when authentication is off; None when refused."""
+    if not auth_enabled():
+        return ANONYMOUS
+    if not token:
+        return None
+    if _env_token(token):
+        return ENV_ADMIN
+    try:
+        if token.startswith(TOKEN_PREFIX):
+            return await get_identity_store().principal_for_token_hash(hash_token(token))
+        if token.count(".") == JWT_DOTS and oidc.oidc_enabled():
+            return await _oidc_principal(token)
+    except SQLAlchemyError as exc:
+        logger.error("Identity store unavailable, refusing the request: %s", exc)
+    return None
+
+
+def action_for(method: str, path: str) -> Action:
+    """The action a request performs; ``path`` is relative to the API prefix."""
+    if method in ("GET", "HEAD") or (method == "POST" and path.rstrip("/") in READ_ONLY_POSTS):
+        return "read"
+    if path.startswith("/auth/"):
+        return "read"  # the routes check ownership and the admin role themselves
+    if path.startswith("/settings"):
+        return "admin"
+    if path.startswith("/deployment"):
+        return "deploy"
+    return "write"
 
 
 def check_configuration() -> None:
     """Called at startup: fail on a malformed setting, warn when authentication is off."""
-    if token_hashes():
-        logger.info("API authentication is on (%d token(s))", len(token_hashes()))
+    if oidc.oidc_enabled() and not settings.OIDC_CLIENT_ID:
+        raise AuthConfigError("OIDC_ISSUER is set but OIDC_CLIENT_ID is empty")
+    if auth_enabled():
+        logger.info(
+            "API authentication is on (%d bootstrap token(s), OIDC %s)",
+            len(token_hashes()),
+            settings.OIDC_ISSUER or "off",
+        )
     else:
         logger.warning(
-            "API authentication is OFF (API_TOKENS is empty): anyone who can reach the API can use it. "
-            "Keep the port on localhost or set API_TOKENS (see SECURITY.md)."
+            "API authentication is OFF (API_TOKENS and OIDC_ISSUER are empty): anyone who can reach the API can "
+            "use it. Keep the port on localhost or set API_TOKENS (see SECURITY.md)."
+        )
+
+
+def current_principal(request: Request) -> Principal:
+    """Route dependency: the caller the middleware authenticated (ANONYMOUS outside the API prefix)."""
+    principal: Principal | None = getattr(request.state, "principal", None)
+    return principal or ANONYMOUS
+
+
+def require(principal: Principal, action: Action) -> None:
+    if not principal.can(action):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your role ({principal.role}) does not allow this ({action})",
         )
 
 
@@ -102,22 +205,35 @@ def _bearer(headers: list[tuple[bytes, bytes]]) -> str | None:
 
 
 class TokenAuthMiddleware:
-    """Rejects API requests without a valid bearer token. CORS preflight and the open paths pass."""
+    """Authenticates API requests and checks the role for their action. CORS preflight and open paths pass."""
 
     def __init__(self, app: ASGIApp, prefix: str) -> None:
         self.app = app
         self.prefix = prefix.rstrip("/")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not self._protected(scope) or verify(_bearer(scope.get("headers", []))):
+        if scope["type"] != "http" or not self._protected(scope):
             await self.app(scope, receive, send)
             return
-        response = JSONResponse(
-            {"detail": "Authentication required: send a valid API token (Authorization: Bearer <token>)"},
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-        await response(scope, receive, send)
+        principal = await authenticate(_bearer(scope.get("headers", [])))
+        if principal is None:
+            response = JSONResponse(
+                {"detail": "Authentication required: send a valid API token (Authorization: Bearer <token>)"},
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+        action = action_for(scope.get("method", "GET"), scope["path"][len(self.prefix) :])
+        if not principal.can(action):
+            response = JSONResponse(
+                {"detail": f"Your role ({principal.role}) does not allow this ({action})"},
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+            await response(scope, receive, send)
+            return
+        scope.setdefault("state", {})["principal"] = principal
+        await self.app(scope, receive, send)
 
     def _protected(self, scope: Scope) -> bool:
         path: str = scope.get("path", "")
@@ -140,7 +256,8 @@ async def require_websocket_token(websocket: WebSocket) -> None:
     """Router dependency for WebSockets: the token is the subprotocol offered after ``llm-platform.bearer``."""
     offered = _offered_protocols(websocket)
     token = offered[offered.index(WS_SUBPROTOCOL) + 1] if WS_SUBPROTOCOL in offered[:-1] else None
-    if not verify(token):
+    principal = await authenticate(token)
+    if principal is None or not principal.can("read"):
         raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Authentication required")
 
 
