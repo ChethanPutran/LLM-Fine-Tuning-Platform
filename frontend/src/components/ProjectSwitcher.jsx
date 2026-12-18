@@ -1,8 +1,15 @@
-// The sidebar's project list (ISS-0045, ISS-0057): like a list of chats, each project is a workspace the whole UI
-// works in. Opening one reloads the app so every page refetches in it.
+// The sidebar's project button (ISS-0045, ISS-0057): it names the open project and opens a menu of recent projects,
+// like switching chats. Each project is a workspace the whole UI works in; opening one reloads the app so every
+// page refetches in it.
 import { useEffect, useState } from 'react';
-import { Box, IconButton, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Tooltip } from '@mui/material';
-import { Add as AddIcon, Folder as FolderIcon, FolderOpen as FolderOpenIcon, ViewList as AllIcon } from '@mui/icons-material';
+import { Box, ButtonBase, Divider, ListItemIcon, ListItemText, Menu, MenuItem, Typography } from '@mui/material';
+import {
+  Add as AddIcon,
+  Folder as FolderIcon,
+  FolderOpen as FolderOpenIcon,
+  UnfoldMore as ChevronsIcon,
+  ViewList as AllIcon,
+} from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject, setProjectId } from '../services/project.js';
@@ -10,9 +17,12 @@ import ProjectDialog from './ProjectDialog.jsx';
 
 const SHOWN = 6; // the rest are on the projects page
 
+const displayName = (p) => (p.id === DEFAULT_PROJECT ? 'Default' : p.name);
+
 export default function ProjectSwitcher({ onNavigate }) {
   const [projects, setProjects] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [anchor, setAnchor] = useState(null);
   const navigate = useNavigate();
   const chosen = isProjectChosen();
   const current = getProjectId(); // before a first choice this is default, but nothing is shown as open
@@ -43,49 +53,57 @@ export default function ProjectSwitcher({ onNavigate }) {
     ...named.filter((p) => p.id !== current).slice(0, SHOWN - (current === DEFAULT_PROJECT ? 0 : 1)),
   ];
   if (defaultProject) shown.push(defaultProject);
+  const currentProject = (projects || []).find((p) => p.id === current);
+  const label = !chosen ? 'Choose a project' : currentProject ? displayName(currentProject) : current;
+
+  const close = () => setAnchor(null);
+  const go = (fn) => () => { close(); fn(); onNavigate?.(); };
 
   return (
-    <Box>
-      <List
-        dense
-        subheader={(
-          <ListSubheader sx={{ display: 'flex', alignItems: 'center', lineHeight: '36px', bgcolor: 'transparent' }}>
-            <Box sx={{ flexGrow: 1 }}>Projects</Box>
-            <Tooltip title="New project">
-              <IconButton size="small" edge="end" aria-label="New project" onClick={() => setCreating(true)}>
-                <AddIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </ListSubheader>
-        )}
+    <Box sx={{ mb: 0.5 }}>
+      <ButtonBase
+        onClick={(e) => setAnchor(e.currentTarget)}
+        aria-haspopup="menu"
+        aria-label={`Project: ${label}`}
+        sx={{
+          width: '100%', height: 34, px: 1.25, gap: 1, justifyContent: 'flex-start', borderRadius: '7px',
+          border: 1, borderColor: 'divider', bgcolor: 'background.paper',
+        }}
+      >
+        <FolderOpenIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1, textAlign: 'left' }}>{label}</Typography>
+        <ChevronsIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+      </ButtonBase>
+      <Menu
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={close}
+        slotProps={{ paper: { sx: { width: 240, mt: 0.5 } } }}
       >
         {shown.map((p) => {
           const active = chosen && p.id === current;
           return (
-            <ListItemButton
+            <MenuItem
               key={p.id}
               selected={active}
-              onClick={() => (active ? navigate('/dashboard') : openProject(p.id))}
-              sx={{ py: 0.25 }}
+              dense
+              onClick={go(() => (active ? navigate('/dashboard') : openProject(p.id)))}
             >
-              <ListItemIcon sx={{ minWidth: 32, color: active ? 'primary.main' : 'inherit' }}>
-                {active ? <FolderOpenIcon fontSize="small" /> : <FolderIcon fontSize="small" />}
-              </ListItemIcon>
-              <ListItemText
-                primary={p.id === DEFAULT_PROJECT ? 'Default' : p.name}
-                slotProps={{ primary: { noWrap: true, fontWeight: active ? 600 : 400 } }}
-              />
-            </ListItemButton>
+              <ListItemIcon>{active ? <FolderOpenIcon fontSize="small" /> : <FolderIcon fontSize="small" />}</ListItemIcon>
+              <ListItemText primary={displayName(p)} slotProps={{ primary: { noWrap: true } }} />
+            </MenuItem>
           );
         })}
-        <ListItemButton
-          onClick={() => { navigate('/projects'); onNavigate?.(); }}
-          sx={{ py: 0.25 }}
-        >
-          <ListItemIcon sx={{ minWidth: 32 }}><AllIcon fontSize="small" /></ListItemIcon>
+        {shown.length > 0 && <Divider />}
+        <MenuItem dense onClick={go(() => setCreating(true))}>
+          <ListItemIcon><AddIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="New project…" />
+        </MenuItem>
+        <MenuItem dense onClick={go(() => navigate('/projects'))}>
+          <ListItemIcon><AllIcon fontSize="small" /></ListItemIcon>
           <ListItemText primary="All projects" />
-        </ListItemButton>
-      </List>
+        </MenuItem>
+      </Menu>
       {creating && (
         <ProjectDialog open onClose={() => setCreating(false)} onDone={(saved) => openProject(saved.id)} />
       )}

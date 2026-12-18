@@ -48,6 +48,8 @@ import { usePipelineRuns } from '../../hooks/usePipelineRuns';
 import { apiService } from '../../services/api';
 import { STAGE_DEFINITIONS } from '../../constants/pipelineStages';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
+import { tabFromSearch, withTab } from '../../navigation/sections';
+import { useSearchParams } from 'react-router-dom';
 
 const TABS = [
   { label: 'Pipeline Builder', icon: <TimelineIcon /> },
@@ -69,9 +71,23 @@ const Dashboard = () => {
   const { isConnected: wsConnected, subscribe } = useWebSocketContext();
 
   // Builder state survives a page refresh.
-  const [currentTab, setCurrentTab] = usePersistentState(
+  // The tab is in the URL (?tab=runs) so each sidebar row opens its own tab; the last tab shown is remembered for a
+  // bare /dashboard.
+  const [storedTab, setStoredTab] = usePersistentState(
     'dashboard.tab', 0, (v) => Number.isInteger(v) && v >= 0 && v < TABS.length
   );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = tabFromSearch(searchParams);
+  const currentTab = urlTab >= 0 ? urlTab : storedTab;
+  const setCurrentTab = useCallback((index) => {
+    setStoredTab(index);
+    setSearchParams((prev) => withTab(prev, index), { replace: true });
+  }, [setStoredTab, setSearchParams]);
+  useEffect(() => {
+    if (urlTab < 0) {
+      setSearchParams((prev) => withTab(prev, storedTab), { replace: true });
+    }
+  }, [urlTab, storedTab, setSearchParams]);
   const [pipeline, setPipeline] = usePersistentState('builder.pipeline', [], isStageList);
   // Builder stages of each run, to reopen a run in the builder.
   const [runStages, setRunStages] = usePersistentState('runs.stages', {}, isPlainObject);

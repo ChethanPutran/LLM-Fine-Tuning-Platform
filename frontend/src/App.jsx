@@ -2,8 +2,7 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
-import { IconButton, Box, LinearProgress } from '@mui/material';
-import { Brightness4, Brightness7 } from '@mui/icons-material';
+import { LinearProgress } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 
 import Navigation from './components/Navigation.jsx';
@@ -21,10 +20,21 @@ const Datasets = lazy(() => import('./pages/Datasets'));
 const Access = lazy(() => import('./pages/Access'));
 const Projects = lazy(() => import('./pages/Projects'));
 
-function App() {
-  const [isDarkMode, setIsDarkMode] = useState(false);
+const APPEARANCE_KEY = 'modelwright.appearance';
 
-  const toggleTheme = () => setIsDarkMode((prev) => !prev);
+function App() {
+  // Light or dark appearance, remembered in this browser; the first visit follows the system setting.
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const saved = window.localStorage.getItem(APPEARANCE_KEY);
+    if (saved) return saved === 'dark';
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  });
+
+  const toggleTheme = () => {
+    const next = !isDarkMode;
+    window.localStorage.setItem(APPEARANCE_KEY, next ? 'dark' : 'light');
+    setIsDarkMode(next);
+  };
 
   // Inject global styles exactly once
   useEffect(() => {
@@ -47,7 +57,7 @@ function App() {
       <SettingsProvider>
         <WebSocketProvider>
           <BrowserRouter>
-            <Navigation>
+            <Navigation isDarkMode={isDarkMode} onToggleTheme={toggleTheme}>
               <Suspense fallback={<LinearProgress />}>
               {/* A browser that has not opened a project yet starts on the projects page (ISS-0057). */}
               {!isProjectChosen() ? (
@@ -71,32 +81,6 @@ function App() {
               )}
               </Suspense>
             </Navigation>
-
-            {/* Floating theme toggle — stays on top of every route */}
-            <Box
-              sx={{
-                position: 'fixed',
-                bottom: 16,
-                left: 16,
-                zIndex: 2000,
-                display: 'flex',
-                gap: 1,
-              }}
-            >
-              <IconButton
-                onClick={toggleTheme}
-                title="Toggle Theme"
-                sx={{
-                  background: isDarkMode
-                    ? 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)'
-                    : 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
-                  color: '#ffffff',
-                  '&:hover': { transform: 'scale(1.05)' },
-                }}
-              >
-                {isDarkMode ? <Brightness7 /> : <Brightness4 />}
-              </IconButton>
-            </Box>
           </BrowserRouter>
         </WebSocketProvider>
       </SettingsProvider>

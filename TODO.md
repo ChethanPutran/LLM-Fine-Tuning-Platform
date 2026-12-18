@@ -103,5 +103,14 @@ Rules:
   `feat/project-export`.
 
 ## Frontend
+- [x] UI redesign phase 1: macOS-style app shell (sidebar sections Data / Build / Train / Ship, project button, 52 px
+  toolbar, light and dark theme tokens, dashboard tabs addressable by URL). Branch `feat/macos-app-shell`. Built vs
+  proposed boards are on the "Modelwright UI redesign" canvas.
+- [ ] UI redesign phase 2: rebuild the pages on the shell from shared components (page toolbar, status dot with label,
+  list + detail layout): Projects home, Runs (live chart, step timeline), Datasets, Artifacts (fix the name column
+  overflow), Settings as a preferences window; drop the old dashboard header, stats cards and tab strip.
+- [ ] UI redesign phase 3: Pipeline Canvas and Model Studio in the new layout (actions in the toolbar, inspector panel).
+- [ ] UI redesign phase 4: screens that need new backend features (training recipe, checkpoints, sweeps, evaluation
+  report, lineage, compute, batch inference, export).
 - [x] Code-split the bundle (ISS-0010). Branch `chore/frontend-hygiene`.
 - [x] Fix the lint errors that predate the current work (ISS-0009). Branch `chore/frontend-hygiene`.
