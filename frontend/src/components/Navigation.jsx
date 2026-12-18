@@ -38,6 +38,7 @@ import {
   Label as LabelingIcon,
   Tune as RecipesIcon,
   ScatterPlot as SweepsIcon,
+  Timeline as LineageIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -60,6 +61,7 @@ const ICONS = {
   labeling: LabelingIcon,
   recipes: RecipesIcon,
   sweeps: SweepsIcon,
+  lineage: LineageIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,
