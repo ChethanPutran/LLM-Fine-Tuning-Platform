@@ -39,6 +39,7 @@ const Models = lazy(() => import('./pages/Models'));
 const Evaluation = lazy(() => import('./pages/Evaluation'));
 const Deployments = lazy(() => import('./pages/Deployments'));
 const Monitoring = lazy(() => import('./pages/Deployments/Monitoring'));
+const Rollout = lazy(() => import('./pages/Deployments/Rollout'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -105,6 +106,8 @@ function App() {
                 <Route path="/deployments" element={<Deployments />} />
                 <Route path="/deployments/:deploymentId" element={<Deployments />} />
                 <Route path="/deployments/:deploymentId/monitoring" element={<Monitoring />} />
+                <Route path="/deployments/:deploymentId/rollouts" element={<Rollout />} />
+                <Route path="/deployments/:deploymentId/rollouts/:rolloutId" element={<Rollout />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />
