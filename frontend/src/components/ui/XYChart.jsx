@@ -3,7 +3,6 @@
 // Used by the run, sweep, checkpoint, federated and recipe screens; no chart library.
 import { Box, Typography, useTheme } from '@mui/material';
 
-const W = 600;
 const PAD = { left: 44, right: 14, top: 14, bottom: 22 };
 const DEFAULT_COLORS = ['primary', 'warning', 'secondary', 'success', 'info'];
 
@@ -27,8 +26,9 @@ const fmtDefault = (v) => {
 
 export default function XYChart({
   series, height = 200, xLog = false, yDomain, xDomain, yFormat = fmtDefault, xTicks, refLines = [], markers = [],
-  ariaLabel, legend,
+  ariaLabel, legend, width = 600,
 }) {
+  const W = width;
   const theme = useTheme();
   const color = (c, i) => {
     const key = c || DEFAULT_COLORS[i % DEFAULT_COLORS.length];

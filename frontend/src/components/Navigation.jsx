@@ -36,6 +36,7 @@ import {
   DynamicFeed as BatchIcon,
   TravelExplore as SourcesIcon,
   Label as LabelingIcon,
+  Tune as RecipesIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -56,6 +57,7 @@ const ICONS = {
   dataPipelines: DataPipelinesIcon,
   sources: SourcesIcon,
   labeling: LabelingIcon,
+  recipes: RecipesIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,
