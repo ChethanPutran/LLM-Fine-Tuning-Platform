@@ -36,7 +36,10 @@ export const SECTIONS = [
   },
   {
     label: 'Ship',
-    items: [{ id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' }],
+    items: [
+      { id: 'models', label: 'Models', icon: 'models', path: '/models' },
+      { id: 'artifacts', label: 'Artifacts', icon: 'artifacts', path: '/dashboard', tab: 'artifacts' },
+    ],
   },
   {
     label: 'Admin',

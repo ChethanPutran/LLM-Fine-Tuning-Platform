@@ -35,6 +35,7 @@ const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx')
 const ImportModel = lazy(() => import('./pages/ImportModel'));
 const TaskWizard = lazy(() => import('./pages/TaskWizard'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
+const Models = lazy(() => import('./pages/Models'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -94,6 +95,8 @@ function App() {
                 <Route path="/new" element={<TaskWizard />} />
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/datasets" element={<Datasets />} />
+                <Route path="/models" element={<Models />} />
+                <Route path="/models/:modelName" element={<Models />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />

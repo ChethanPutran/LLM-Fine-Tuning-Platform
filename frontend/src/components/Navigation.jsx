@@ -30,6 +30,7 @@ import {
   ViewQuilt as TemplatesIcon,
   Bolt as AutomationsIcon,
   Transform as DataPipelinesIcon,
+  ModelTraining as ModelsIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -65,6 +66,7 @@ const ICONS = {
   sdk: SdkIcon,
   bundles: BundlesIcon,
   classroom: ClassroomIcon,
+  models: ModelsIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
