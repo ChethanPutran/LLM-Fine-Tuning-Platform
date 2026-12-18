@@ -35,6 +35,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
+import NotificationsButton from './notifications/NotificationsButton.jsx';
 import { isProjectChosen } from '../services/project.js';
 import { FOOTER_ITEMS, SECTIONS, activeItemId, itemHref, pageTitle } from '../navigation/sections.js';
 import { SourceListRow, ToolbarSlotContext } from './ui';
@@ -152,6 +153,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             {title}
           </Typography>
           <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} />
+          {chosen && <NotificationsButton />}
           {onToggleTheme && (
             <Tooltip title={isDarkMode ? 'Light appearance' : 'Dark appearance'}>
               <IconButton size="small" onClick={onToggleTheme} aria-label="Toggle appearance">
