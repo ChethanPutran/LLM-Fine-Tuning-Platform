@@ -32,6 +32,25 @@ FAILED = "failed"
 CANCELLED = "cancelled"
 FINISHED_STATES = {DONE, STOPPED, FAILED, CANCELLED}
 
+# Display names sent with each snapshot, so the monitor holds no copy of them.
+STATE_LABELS = {
+    QUEUED: "Queued",
+    SEARCHING: "Searching",
+    FETCHING: "Collecting",
+    WAITING: "Share filled",
+    PAUSED: "Paused",
+    DONE: "Done",
+    STOPPED: "Stopped",
+    FAILED: "Failed",
+    CANCELLED: "Cancelled",
+}
+RUN_STATE_LABELS = {"running": "Running", "completed": "Completed", "failed": "Failed", "cancelled": "Cancelled"}
+KIND_LABELS = {"web": "Web", "encyclopedia": "Encyclopedia", "academic": "Academic", "book": "Book", "dataset": "Dataset"}
+
+
+def _label(labels: dict[str, str], value: str) -> str:
+    return labels.get(value, value.replace("_", " ").capitalize())
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
@@ -63,8 +82,10 @@ class ScraperStatus:
             "id": self.id,
             "name": self.name,
             "kind": self.kind,
+            "kind_label": _label(KIND_LABELS, self.kind),
             "quota": self.quota,
             "state": self.state,
+            "state_label": _label(STATE_LABELS, self.state),
             "activity": self.activity,
             "current_url": self.current_url,
             "found": self.found,
@@ -192,6 +213,7 @@ class CollectionTracker:
             "topic": self.topic,
             "limit": self.limit,
             "state": self.state,
+            "state_label": _label(RUN_STATE_LABELS, self.state),
             "progress": self.progress_percent(),
             "total_collected": self.total_collected,
             "total_characters": sum(s.characters for s in self.scrapers.values()),
