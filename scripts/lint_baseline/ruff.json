@@ -361,183 +361,25 @@
   "UP045": 4
  },
  "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
-  "ANN001": 4,
   "BLE001": 1,
-  "S112": 1,
-  "UP006": 13,
-  "UP035": 3,
-  "UP045": 2
- },
- "backend/src/backend/core/pipeline_engine/base.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2
+  "S112": 1
  },
  "backend/src/backend/core/pipeline_engine/builder.py": {
-  "ANN001": 4,
-  "ANN201": 2,
-  "ANN204": 3,
-  "B007": 3,
-  "B905": 1,
   "BLE001": 1,
-  "D100": 1,
-  "F811": 1,
-  "I001": 1,
-  "PLR2004": 2,
-  "T201": 26,
-  "UP006": 34,
-  "UP007": 1,
-  "UP035": 4,
-  "UP045": 14
- },
- "backend/src/backend/core/pipeline_engine/code_generator.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "UP006": 8,
-  "UP035": 2
- },
- "backend/src/backend/core/pipeline_engine/config.py": {
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 1
+  "T201": 26
  },
  "backend/src/backend/core/pipeline_engine/control.py": {
-  "ANN001": 15,
   "BLE001": 1
  },
- "backend/src/backend/core/pipeline_engine/dag_validator.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "RUF005": 1,
-  "UP006": 15,
-  "UP035": 4
- },
- "backend/src/backend/core/pipeline_engine/executor.py": {
-  "ANN001": 15,
-  "ANN201": 7,
-  "ANN202": 2,
-  "ANN204": 2,
-  "B905": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 13,
-  "UP017": 5,
-  "UP035": 3,
-  "UP045": 5
- },
  "backend/src/backend/core/pipeline_engine/handlers/base_handler.py": {
-  "ANN202": 4,
-  "D100": 1,
-  "I001": 1,
-  "PLR2004": 2,
-  "UP006": 5,
-  "UP035": 2,
-  "UP045": 7,
   "UP046": 1
  },
- "backend/src/backend/core/pipeline_engine/handlers/data_collection_handler.py": {
-  "ANN001": 1,
-  "ANN202": 1,
-  "D100": 1,
-  "UP006": 2,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/deployment_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/evaluation_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/finetuning_handler.py": {
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/optimization_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/preprocessing_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/tokenization_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/handlers/training_handler.py": {
-  "UP006": 1,
-  "UP035": 1
- },
- "backend/src/backend/core/pipeline_engine/models.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 18,
-  "UP035": 2,
-  "UP045": 7
- },
- "backend/src/backend/core/pipeline_engine/optimizer.py": {
-  "D100": 1,
-  "RUF005": 1,
-  "UP006": 20,
-  "UP035": 4
- },
  "backend/src/backend/core/pipeline_engine/orchestrator.py": {
-  "ANN001": 7,
-  "ANN003": 1,
-  "ANN201": 2,
-  "ANN202": 15,
-  "ANN204": 2,
   "BLE001": 2,
-  "D100": 1,
-  "I001": 1,
-  "RUF006": 1,
-  "RUF059": 1,
-  "UP006": 48,
-  "UP017": 10,
-  "UP035": 2,
-  "UP045": 17
- },
- "backend/src/backend/core/pipeline_engine/retry_handler.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 7,
-  "UP035": 4,
-  "UP045": 2
- },
- "backend/src/backend/core/pipeline_engine/scheduler.py": {
-  "ANN204": 2,
-  "D100": 1,
-  "F401": 5,
-  "I001": 1,
-  "UP006": 11,
-  "UP035": 3,
-  "UP045": 2
+  "RUF006": 1
  },
  "backend/src/backend/core/pipeline_engine/state_manager.py": {
-  "ANN001": 2,
-  "ANN201": 1,
-  "ANN202": 2,
-  "ANN204": 2,
-  "BLE001": 11,
-  "D100": 1,
-  "I001": 3,
-  "PLR2004": 1,
-  "UP006": 5,
-  "UP017": 4,
-  "UP035": 1,
-  "UP045": 7
+  "BLE001": 11
  },
  "backend/src/backend/core/preprocessing/config.py": {
   "D100": 1,

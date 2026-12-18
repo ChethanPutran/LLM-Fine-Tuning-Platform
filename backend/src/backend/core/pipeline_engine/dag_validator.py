@@ -1,6 +1,10 @@
-from typing import Any, List, Set, Dict, Tuple
-from collections import deque, defaultdict
+"""Validation of a pipeline graph: cycle detection, edge checks and topological execution order."""
+
+from collections import defaultdict, deque
+from typing import Any
+
 from .models import Pipeline
+
 
 class DAGValidationError(Exception):
     pass
@@ -8,12 +12,12 @@ class DAGValidationError(Exception):
 class DAGValidator:
     """Validates DAG structure and detects cycles"""
     
-    def __init__(self, pipeline: Pipeline):
+    def __init__(self, pipeline: Pipeline) -> None:
         self.pipeline = pipeline
-        self._graph: Dict[str, List[str]] = defaultdict(list)
-        self._reverse_graph: Dict[str, List[str]] = defaultdict(list)
+        self._graph: dict[str, list[str]] = defaultdict(list)
+        self._reverse_graph: dict[str, list[str]] = defaultdict(list)
     
-    def validate(self) -> Tuple[bool, List[str]]:
+    def validate(self) -> tuple[bool, list[str]]:
         """
         Validate the pipeline DAG
         Returns: (is_valid, list_of_errors)
@@ -47,12 +51,12 @@ class DAGValidator:
                 self._graph[edge.source].append(edge.target)
                 self._reverse_graph[edge.target].append(edge.source)
     
-    def _detect_cycle(self) -> List[str]:
+    def _detect_cycle(self) -> list[str]:
         """Detect cycles using DFS"""
-        visited: Set[str] = set()
-        rec_stack: Set[str] = set()
+        visited: set[str] = set()
+        rec_stack: set[str] = set()
         
-        def dfs(node: str, path: List[str]) -> List[str]:
+        def dfs(node: str, path: list[str]) -> list[str]:
             visited.add(node)
             rec_stack.add(node)
             path.append(node)
@@ -64,7 +68,7 @@ class DAGValidator:
                 elif neighbor in rec_stack:
                     # Cycle detected, return the cycle path
                     cycle_start_index = path.index(neighbor)
-                    return path[cycle_start_index:] + [neighbor]
+                    return [*path[cycle_start_index:], neighbor]
             
             rec_stack.remove(node)
             return []
@@ -76,7 +80,7 @@ class DAGValidator:
         
         return []
     
-    def _find_orphaned_nodes(self) -> List[str]:
+    def _find_orphaned_nodes(self) -> list[str]:
         """Find nodes with no path from root"""
         all_nodes = set(self.pipeline.nodes.keys())
         
@@ -103,7 +107,7 @@ class DAGValidator:
         # Orphaned nodes are those not reachable from any root
         return list(all_nodes - reachable)
     
-    def _validate_node_references(self) -> List[str]:
+    def _validate_node_references(self) -> list[str]:
         """Validate that all edge references point to existing nodes"""
         invalid_edges = []
         
@@ -115,12 +119,12 @@ class DAGValidator:
         
         return invalid_edges
     
-    def get_execution_order(self) -> List[str]:
+    def get_execution_order(self) -> list[str]:
         """Get topological sort order for execution"""
         if not self.validate()[0]:
             raise DAGValidationError("Pipeline contains cycles or other validation errors")
         
-        in_degree = defaultdict(int)
+        in_degree: defaultdict[str, int] = defaultdict(int)
         for edge in self.pipeline.edges:
             in_degree[edge.target] += 1
         
@@ -138,7 +142,7 @@ class DAGValidator:
         
         return execution_order
     @staticmethod
-    async def from_dict(data: Dict[str, Any]) -> 'DAGValidator':
+    async def from_dict(data: dict[str, Any]) -> 'DAGValidator':
         """Create a DAGValidator from a dictionary representation of a pipeline"""
         pipeline = Pipeline.from_dict(data)
         return DAGValidator(pipeline)

@@ -17,14 +17,17 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any
 
 from backend.utils.artifact_refs import parse_artifact_ref
+
+if TYPE_CHECKING:
+    from .models import Pipeline, PipelineNode
 
 logger = logging.getLogger(__name__)
 
 # What each node type produces: kind -> key in the step's result.
-NODE_OUTPUTS: Dict[str, Dict[str, str]] = {
+NODE_OUTPUTS: dict[str, dict[str, str]] = {
     "data_ingestion": {"data": "output_path", "raw_data": "output_path"},
     "data_processing": {"data": "output_path", "clean_data": "output_path"},
     "tokenization": {"tokenizer": "output_path"},
@@ -42,7 +45,7 @@ KIND_ALIASES = {"raw_data": "data", "clean_data": "data", "finetuned_model": "mo
                 "optimized_model": "model"}
 
 # Input fields per job type: (attribute path on the job, kind, required)
-INPUT_FIELDS: Dict[str, List[Tuple[str, str, bool]]] = {
+INPUT_FIELDS: dict[str, list[tuple[str, str, bool]]] = {
     "data_processing": [("config.input_path", "data", True)],
     "tokenization": [("config.dataset_path", "data", True)],
     "training": [("dataset_config.dataset_path", "data", True),
@@ -146,11 +149,11 @@ def _set(obj: Any, path: str, value: Any) -> None:
     setattr(obj, last, value)
 
 
-def _node_type(node) -> str:
+def _node_type(node: PipelineNode) -> str:
     return getattr(node.type, "value", str(node.type))
 
 
-def _output_of(node, kind: str) -> Optional[str]:
+def _output_of(node: PipelineNode, kind: str) -> str | None:
     result = (node.metadata or {}).get("output") or {}
     if not isinstance(result, dict):
         return None
@@ -173,10 +176,12 @@ def _stored_uri(pipeline: Any, ref_id: str | None, ancestors: list[str], value: 
     return None
 
 
-def _ancestors_nearest_first(pipeline, node_id: str) -> List[str]:
-    seen, order, frontier = set(), [], [node_id]
+def _ancestors_nearest_first(pipeline: Pipeline, node_id: str) -> list[str]:
+    seen: set[str] = set()
+    order: list[str] = []
+    frontier = [node_id]
     while frontier:
-        nxt = []
+        nxt: list[str] = []
         for nid in frontier:
             for dep in pipeline.get_dependencies(nid):
                 if dep not in seen:
@@ -187,19 +192,19 @@ def _ancestors_nearest_first(pipeline, node_id: str) -> List[str]:
     return order
 
 
-def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
+def resolve_job_inputs(job: Any, pipeline: Pipeline, node_id: str) -> dict[str, str]:
     """Fill the job's input fields in place; returns {field: value} that were set."""
     job_type = getattr(getattr(job, "job_type", None), "value", getattr(job, "job_type", None))
     fields = INPUT_FIELDS.get(job_type or "", [])
     ancestors = _ancestors_nearest_first(pipeline, node_id)
-    resolved: Dict[str, str] = {}
+    resolved: dict[str, str] = {}
     for path, kind, required in fields:
         try:
             current = _get(job, path)
         except Exception:
             continue
         ref = parse_artifact_ref(current)
-        value: Optional[str] = None
+        value: str | None = None
         if ref:
             source = pipeline.nodes.get(ref.stage_id)
             if source is not None:
@@ -242,8 +247,8 @@ def resolve_job_inputs(job: Any, pipeline, node_id: str) -> Dict[str, str]:
     return resolved
 
 
-def resolve_artifact_refs(config: Dict[str, Any], stage_configs: Dict[str, Any],
-                          node_outputs: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+def resolve_artifact_refs(config: dict[str, Any], stage_configs: dict[str, Any],
+                          node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Resolve refs in a plain dict from {stage_id: outputs} (single-stage runs)."""
     out = {}
     for key, value in config.items():

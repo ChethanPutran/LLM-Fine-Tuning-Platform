@@ -1,7 +1,11 @@
+"""Retry strategies (fixed, exponential, linear) and the handler that re-runs a failing call."""
+
 import asyncio
 import inspect
 import logging
-from typing import Dict, Any, Callable, Optional, Tuple, TypeVar, List
+from collections.abc import Callable
+from typing import Any, TypeVar
+
 from .base import BaseRetryStrategy, RetryStrategy
 
 logger = logging.getLogger(__name__)
@@ -11,17 +15,17 @@ T = TypeVar('T')
 class FixedRetryStrategy(BaseRetryStrategy):
     """Fixed delay between retries"""
     
-    def calculate_delay(self, attempt: int, config: Dict[str, Any]) -> float:
-        delay = config.get("delay", 5.0)
+    def calculate_delay(self, attempt: int, config: dict[str, Any]) -> float:
+        delay: float = config.get("delay", 5.0)
         return delay
 
 class ExponentialRetryStrategy(BaseRetryStrategy):
     """Exponential backoff with optional jitter"""
     
-    def calculate_delay(self, attempt: int, config: Dict[str, Any]) -> float:
-        base_delay = config.get("base_delay", 1.0)
-        max_delay = config.get("max_delay", 60.0)
-        multiplier = config.get("multiplier", 2.0)
+    def calculate_delay(self, attempt: int, config: dict[str, Any]) -> float:
+        base_delay: float = config.get("base_delay", 1.0)
+        max_delay: float = config.get("max_delay", 60.0)
+        multiplier: float = config.get("multiplier", 2.0)
         jitter = config.get("jitter", True)
         
         delay = min(base_delay * (multiplier ** attempt), max_delay)
@@ -35,10 +39,10 @@ class ExponentialRetryStrategy(BaseRetryStrategy):
 class LinearRetryStrategy(BaseRetryStrategy):
     """Linear increase in delay"""
     
-    def calculate_delay(self, attempt: int, config: Dict[str, Any]) -> float:
-        base_delay = config.get("base_delay", 1.0)
-        increment = config.get("increment", 1.0)
-        max_delay = config.get("max_delay", 30.0)
+    def calculate_delay(self, attempt: int, config: dict[str, Any]) -> float:
+        base_delay: float = config.get("base_delay", 1.0)
+        increment: float = config.get("increment", 1.0)
+        max_delay: float = config.get("max_delay", 30.0)
         
         delay = base_delay + (increment * attempt)
         return min(delay, max_delay)
@@ -47,7 +51,7 @@ class LinearRetryStrategy(BaseRetryStrategy):
 class RetryHandler:
     """Handles retry logic with configurable strategies (Strategy pattern)"""
     
-    def __init__(self):
+    def __init__(self) -> None:
         self._strategies = {
             RetryStrategy.FIXED: FixedRetryStrategy(),
             RetryStrategy.EXPONENTIAL: ExponentialRetryStrategy(),
@@ -57,9 +61,9 @@ class RetryHandler:
     async def execute_with_retry(
         self,
         func: Callable[..., T],
-        args: Tuple,
-        kwargs: Optional[Dict[str, Any]] = None,
-        retry_config: Optional[Dict[str, Any]] = None
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any] | None = None,
+        retry_config: dict[str, Any] | None = None
     ) -> T:
         """Execute function with retry logic"""
         
@@ -107,7 +111,7 @@ class RetryHandler:
             raise last_exception
         
     
-    def _is_retryable_exception(self, exception: Exception, retryable_exceptions: List[type]) -> bool:
+    def _is_retryable_exception(self, exception: Exception, retryable_exceptions: list[type]) -> bool:
         """Check if exception is retryable"""
         for exc_type in retryable_exceptions:
             if isinstance(exception, exc_type):

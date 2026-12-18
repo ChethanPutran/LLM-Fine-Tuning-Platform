@@ -1,20 +1,29 @@
+"""Pipeline state persistence: Redis-backed state storage, checkpoints and run logs."""
+
 import json
-from typing import Dict, Any, Optional
-from uuid import UUID
-from datetime import datetime, timezone
-from abc import ABC, abstractmethod
 import logging
+from abc import ABC, abstractmethod
+from collections.abc import Awaitable
+from datetime import UTC, datetime
+from typing import Any, cast
+from uuid import UUID
+
 from redis.asyncio import Redis as AsyncRedis
-from backend.core.pipeline_engine.models import NodeStatus, Pipeline
+
+from backend.common.enums import NodeStatus
+from backend.core.pipeline_engine.models import Pipeline, PipelineNode
 
 logger = logging.getLogger(__name__)
+
+# Nesting depth after which `_json_safe` stops recursing (guards against cycles).
+_MAX_JSON_DEPTH = 20
 
 
 # ---------------------------------------------------------------------------
 # JSON-safe helpers
 # ---------------------------------------------------------------------------
 
-def _json_safe(value, _depth: int = 0):
+def _json_safe(value: Any, _depth: int = 0) -> Any:
     """
     Recursively coerce any value to something json.dumps can handle.
 
@@ -22,7 +31,7 @@ def _json_safe(value, _depth: int = 0):
     falling back to str(). This is the safety net that catches FieldInfo
     objects and any other runtime type that sneaks into state.
     """
-    if _depth > 20:                     # paranoia against cycles
+    if _depth > _MAX_JSON_DEPTH:        # paranoia against cycles
         return str(value)
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
@@ -42,7 +51,7 @@ def _json_safe(value, _depth: int = 0):
     return str(value)
 
 
-def _node_to_state(node) -> Dict[str, Any]:
+def _node_to_state(node: PipelineNode) -> dict[str, Any]:
     """
     Serialize a PipelineNode for state storage.
 
@@ -70,10 +79,10 @@ class StateStorage(ABC):
     """Strategy pattern for state storage backends"""
 
     @abstractmethod
-    async def save(self, key: str, state: Dict[str, Any]) -> None: ...
+    async def save(self, key: str, state: dict[str, Any] | list[Any]) -> None: ...
 
     @abstractmethod
-    async def load(self, key: str) -> Optional[Dict[str, Any] | Any]: ...
+    async def load(self, key: str) -> dict[str, Any] | Any | None: ...
 
     @abstractmethod
     async def delete(self, key: str) -> None: ...
@@ -82,14 +91,14 @@ class StateStorage(ABC):
     async def exists(self, key: str) -> bool: ...
 
     @abstractmethod
-    async def list_keys(self, pattern: str) -> list: ...
+    async def list_keys(self, pattern: str) -> list[str]: ...
 
 
 class RedisStateStorage(StateStorage):
     """Redis-based state storage with async support"""
 
     def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0,
-                 password: Optional[str] = None, ttl: int = 3600, url: str | None = None):
+                 password: str | None = None, ttl: int = 3600, url: str | None = None) -> None:
         if url:
             self.redis = AsyncRedis.from_url(url, decode_responses=True)
         else:
@@ -101,17 +110,17 @@ class RedisStateStorage(StateStorage):
         self.ttl = ttl
         self._connected = False
 
-    async def _ensure_connection(self):
+    async def _ensure_connection(self) -> None:
         if not self._connected:
             try:
-                await self.redis.ping()
+                await cast("Awaitable[bool]", self.redis.ping())
                 self._connected = True
                 logger.info("Redis connection established")
             except Exception as e:
                 logger.error(f"Failed to connect to Redis: {e}")
                 raise
 
-    async def save(self, key: str, state: Dict[str, Any]) -> None:
+    async def save(self, key: str, state: dict[str, Any] | list[Any]) -> None:
         try:
             await self._ensure_connection()
             full_key = f"{self.prefix}{key}"
@@ -125,12 +134,13 @@ class RedisStateStorage(StateStorage):
             logger.error(f"Failed to save state for key {key}: {e}")
             raise
 
-    async def load(self, key: str) -> Optional[Dict[str, Any]]:
+    async def load(self, key: str) -> dict[str, Any] | list[Any] | None:
         try:
             await self._ensure_connection()
             data = await self.redis.get(f"{self.prefix}{key}")
             if data:
-                return json.loads(data)
+                loaded: dict[str, Any] | list[Any] = json.loads(data)
+                return loaded
             return None
         except Exception as e:
             logger.error(f"Failed to load state for key {key}: {e}")
@@ -147,12 +157,13 @@ class RedisStateStorage(StateStorage):
     async def exists(self, key: str) -> bool:
         try:
             await self._ensure_connection()
-            return (await self.redis.exists(f"{self.prefix}{key}")) > 0
+            count: int = await self.redis.exists(f"{self.prefix}{key}")
+            return count > 0
         except Exception as e:
             logger.error(f"Failed to check existence for key {key}: {e}")
             return False
 
-    async def list_keys(self, pattern: str = "*") -> list:
+    async def list_keys(self, pattern: str = "*") -> list[str]:
         try:
             await self._ensure_connection()
             keys = await self.redis.keys(f"{self.prefix}{pattern}")
@@ -161,7 +172,7 @@ class RedisStateStorage(StateStorage):
             logger.error(f"Failed to list keys with pattern {pattern}: {e}")
             return []
 
-    async def close(self):
+    async def close(self) -> None:
         try:
             if self._connected:
                 await self.redis.close()
@@ -173,7 +184,7 @@ class RedisStateStorage(StateStorage):
 class PipelineStateManager:
     """Manages pipeline state persistence and checkpointing"""
 
-    def __init__(self, storage: StateStorage):
+    def __init__(self, storage: StateStorage) -> None:
         self.storage = storage
 
     # ------------------------------------------------------------------
@@ -204,7 +215,7 @@ class PipelineStateManager:
                     }
                     for e in pipeline.edges
                 ],
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "version": pipeline.version,
                 "tags": pipeline.tags,
             }
@@ -216,14 +227,18 @@ class PipelineStateManager:
             logger.error(f"Failed to save state for execution {execution_id}: {e}")
             raise
 
-    async def load_state(self, execution_id: UUID) -> Optional[Pipeline]:
+    async def load_state(self, execution_id: UUID) -> Pipeline | None:
         try:
             state = await self.storage.load(str(execution_id))
             if not state:
                 return None
 
+            from backend.common.enums import NodeType
             from backend.core.pipeline_engine.models import (
-                Pipeline, PipelineNode, PipelineEdge, NodeType, NodeConfig,
+                NodeConfig,
+                Pipeline,
+                PipelineEdge,
+                PipelineNode,
             )
 
             pipeline = Pipeline(
@@ -268,12 +283,12 @@ class PipelineStateManager:
 
     async def create_checkpoint(self, execution_id: UUID, pipeline: Pipeline) -> str:
         try:
-            checkpoint_id = f"{execution_id}:{datetime.now(timezone.utc).timestamp()}"
+            checkpoint_id = f"{execution_id}:{datetime.now(UTC).timestamp()}"
             serialized = await self._serialize_pipeline(pipeline)
             await self.storage.save(checkpoint_id, {
                 "execution_id": str(execution_id),
                 "pipeline": serialized,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "checkpoint_type": "auto",
             })
             return checkpoint_id
@@ -281,7 +296,7 @@ class PipelineStateManager:
             logger.error(f"Failed to create checkpoint for execution {execution_id}: {e}")
             raise
 
-    async def load_checkpoint(self, checkpoint_id: str) -> Optional[Pipeline]:
+    async def load_checkpoint(self, checkpoint_id: str) -> Pipeline | None:
         try:
             data = await self.storage.load(checkpoint_id)
             if not data:
@@ -301,7 +316,7 @@ class PipelineStateManager:
             logger.error(f"Failed to cleanup checkpoints for execution {execution_id}: {e}")
             return 0
 
-    async def get_latest_checkpoint(self, execution_id: UUID) -> Optional[str]:
+    async def get_latest_checkpoint(self, execution_id: UUID) -> str | None:
         try:
             keys = await self.storage.list_keys(f"{execution_id}:*")
             if not keys:
@@ -339,8 +354,12 @@ class PipelineStateManager:
         return json.dumps(_json_safe(pipeline_dict), default=str)
 
     async def _deserialize_pipeline(self, serialized: str) -> Pipeline:
+        from backend.common.enums import NodeType
         from backend.core.pipeline_engine.models import (
-            Pipeline, PipelineNode, PipelineEdge, NodeType, NodeConfig,
+            NodeConfig,
+            Pipeline,
+            PipelineEdge,
+            PipelineNode,
         )
 
         d = json.loads(serialized)
@@ -380,7 +399,7 @@ class PipelineStateManager:
     # Logs
     # ------------------------------------------------------------------
 
-    async def get_logs(self, execution_id: UUID, node_id: str = "*") -> Optional[list]:
+    async def get_logs(self, execution_id: UUID, node_id: str = "*") -> list[Any] | None:
         try:
             logs = await self.storage.load(f"logs:{execution_id}")
             if isinstance(logs, list):
@@ -398,7 +417,7 @@ class PipelineStateManager:
             # (e.g. if the key is empty). Normalize to a list.
             logs = raw if isinstance(raw, list) else []
 
-            logs.append(f"{datetime.now(timezone.utc).isoformat()} - {log_entry}")
+            logs.append(f"{datetime.now(UTC).isoformat()} - {log_entry}")
             await self.storage.save(key, logs)
         except Exception as e:
             logger.error(f"Failed to append log for execution {execution_id}: {e}")

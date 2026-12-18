@@ -18,6 +18,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    import redis
 
 logger = logging.getLogger(__name__)
 
@@ -27,22 +31,22 @@ ACTIONS = ("pause", "resume", "stop")
 REDIS_KEY = "pipeline:controls"
 
 
-def execution_key(execution_id) -> str:
+def execution_key(execution_id: object) -> str:
     return f"execution:{execution_id}"
 
 
-def node_key(execution_id, node_id) -> str:
+def node_key(execution_id: object, node_id: object) -> str:
     return f"node:{execution_id}:{node_id}"
 
 
-def step_scope(execution_id, node_id, job_id) -> tuple[str, str]:
+def step_scope(execution_id: object, node_id: object, job_id: object) -> tuple[str, str]:
     """(execution, node) ids naming a step; standalone jobs use the job id."""
     if execution_id and node_id:
         return str(execution_id), str(node_id)
     return "job", str(job_id)
 
 
-def scraper_key(execution_id, node_id, scraper_id) -> str:
+def scraper_key(execution_id: object, node_id: object, scraper_id: object) -> str:
     return f"{node_key(execution_id, node_id)}:scraper:{scraper_id}"
 
 
@@ -50,7 +54,7 @@ class RunControls:
     def __init__(self) -> None:
         self._local: dict[str, str] = {}
         self._lock = threading.Lock()
-        self._redis = None
+        self._redis: redis.Redis | None = None
         self._cache: tuple[float, dict[str, str]] = (0.0, {})
         self._cache_seconds = 1.0
 
@@ -97,7 +101,8 @@ class RunControls:
                 del self._local[key]
         if self._redis is not None:
             try:
-                keys = [k for k in self._redis.hkeys(REDIS_KEY) if k.startswith(prefix)]
+                # The sync client returns plain values; its stubs also allow the async (Awaitable) form.
+                keys = [k for k in cast("list[str]", self._redis.hkeys(REDIS_KEY)) if k.startswith(prefix)]
                 if keys:
                     self._redis.hdel(REDIS_KEY, *keys)
             except Exception:
@@ -112,7 +117,7 @@ class RunControls:
         if time.monotonic() - stamp < self._cache_seconds:
             return cached
         try:
-            merged = {**self._local, **self._redis.hgetall(REDIS_KEY)}
+            merged = {**self._local, **cast("dict[str, str]", self._redis.hgetall(REDIS_KEY))}
         except Exception:
             merged = dict(self._local)
         self._cache = (time.monotonic(), merged)
@@ -121,10 +126,10 @@ class RunControls:
     def get(self, key: str) -> str | None:
         return self._all().get(key)
 
-    def execution_paused(self, execution_id) -> bool:
+    def execution_paused(self, execution_id: object) -> bool:
         return self.get(execution_key(execution_id)) == PAUSED
 
-    def node_state(self, execution_id, node_id) -> str | None:
+    def node_state(self, execution_id: object, node_id: object) -> str | None:
         """STOPPED, PAUSED (the step or its pipeline is paused) or None."""
         state = self.get(node_key(execution_id, node_id))
         if state == STOPPED:
@@ -133,7 +138,7 @@ class RunControls:
             return PAUSED
         return None
 
-    def scraper_state(self, execution_id, node_id, scraper_id) -> str | None:
+    def scraper_state(self, execution_id: object, node_id: object, scraper_id: object) -> str | None:
         step = self.node_state(execution_id, node_id)
         own = self.get(scraper_key(execution_id, node_id, scraper_id))
         if STOPPED in (step, own):

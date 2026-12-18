@@ -4,7 +4,7 @@
 import logging
 import secrets
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import DeploymentJob
 from backend.core.config import settings
@@ -26,8 +26,8 @@ PLANNED_TARGETS = {
 }
 
 
-class DeploymentHandler(BaseHandler):
-    async def execute(self, job: DeploymentJob) -> Dict[str, Any]:
+class DeploymentHandler(BaseHandler[DeploymentJob]):
+    async def execute(self, job: DeploymentJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
@@ -50,7 +50,7 @@ class DeploymentHandler(BaseHandler):
             deployment_id = str(job.job_id)
             context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
             api_key, key_file = (_new_api_key(context_root, deployment_id) if c.require_api_key else ("", None))
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: deployer.deploy(
                     c.model_path, deployment_id, context_root,
                     report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped",

@@ -6,6 +6,8 @@ Used by the in-process orchestrator and by remote shared-memory pipeline
 workers, so both execute a node with exactly the same handler.
 """
 
+from typing import Any
+
 from backend.common.enums import NodeType
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
@@ -24,7 +26,7 @@ JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
 }
 
 
-def build_node_handlers() -> dict[str, BaseHandler]:
+def build_node_handlers() -> dict[str, BaseHandler[Any]]:
     """Create one handler instance per pipeline node type."""
     from backend.core.pipeline_engine.handlers.batch_inference_handler import BatchInferenceHandler
     from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler

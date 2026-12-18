@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from backend.common.job_models import OptimizationJob
 from backend.core.config import settings
@@ -15,8 +15,8 @@ from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 logger = logging.getLogger(__name__)
 
 
-class OptimizationHandler(BaseHandler):
-    async def execute(self, job: OptimizationJob) -> Dict[str, Any]:
+class OptimizationHandler(BaseHandler[OptimizationJob]):
+    async def execute(self, job: OptimizationJob) -> dict[str, Any]:
         await self._mark_started(job)
         c = job.config
         try:
@@ -26,7 +26,7 @@ class OptimizationHandler(BaseHandler):
                        else Path(settings.MODEL_STORAGE_PATH) / "optimized" / str(job.job_id)).resolve()
             graph = is_graph_model(c.input_model_path)
             optimize = optimize_graph_model if graph else optimize_model
-            result = await self._run_with_progress(
+            result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: optimize(
                     c.input_model_path, out_dir, c.optimization_type, c.target_sparsity,
                     dataset_path=c.dataset_path or None, report=lambda p, m: report(p, m)))

@@ -1,26 +1,27 @@
 # app/core/pipeline_engine/executor.py
+"""Pipeline executor: runs a pipeline's nodes in dependency order with scheduling, retries, pause and stop."""
 
 import asyncio
 import inspect
 import logging
-from typing import Dict, Any, Optional, Callable, List
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
-from datetime import datetime, timezone
 
-
-from .models import Pipeline, PipelineNode, NodeStatus, ResourceAvailability
-from backend.common.enums import ExecutionStatus, ExecutionEvent
-from .scheduler import PipelineScheduler, SchedulingContext, FIFOScheduler
-from .state_manager import PipelineStateManager
-from .retry_handler import RetryHandler
+from backend.common.enums import ExecutionEvent, ExecutionStatus, NodeStatus
 from backend.core.pipeline_engine.artifact_resolver import resolve_job_inputs
-from .control import PAUSED, STOPPED, controls, execution_key, node_key
 
+from .control import PAUSED, STOPPED, controls, execution_key, node_key
+from .models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
+from .retry_handler import RetryHandler
+from .scheduler import FIFOScheduler, PipelineScheduler
+from .state_manager import PipelineStateManager
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_resource_availability(raw) -> ResourceAvailability:
+def _normalize_resource_availability(raw: Any) -> ResourceAvailability:
     """
     Accept whatever the resource manager returns and produce a
     ResourceAvailability instance.
@@ -52,17 +53,17 @@ class NodeJobProxy:
 
     def __init__(
         self,
-        job_id,
-        execution_id,
-        pipeline_id,
-        node_id,
-        config=None,
-        metadata=None,
-        status=NodeStatus.PENDING,
+        job_id: Any,
+        execution_id: Any,
+        pipeline_id: Any,
+        node_id: Any,
+        config: Any = None,
+        metadata: Any = None,
+        status: Any = NodeStatus.PENDING,
         progress: float = 0,
-        result=None,
-        error=None,
-    ):
+        result: Any = None,
+        error: Any = None,
+    ) -> None:
         self.job_id = job_id
         self.execution_id = execution_id
         self.pipeline_id = pipeline_id
@@ -74,22 +75,22 @@ class NodeJobProxy:
         self.error = error
         self.metadata = metadata if metadata is not None else {}
 
-    def update_progress(self, progress: float):
+    def update_progress(self, progress: float) -> None:
         self.progress = progress
 
-    def mark_started(self):
+    def mark_started(self) -> None:
         self.status = NodeStatus.RUNNING
 
-    def mark_completed(self, result):
+    def mark_completed(self, result: Any) -> None:
         self.status = NodeStatus.COMPLETED
         self.result = result
         self.progress = 100
 
-    def mark_failed(self, error):
+    def mark_failed(self, error: Any) -> None:
         self.status = NodeStatus.FAILED
         self.error = error
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id,
             "execution_id": self.execution_id,
@@ -104,7 +105,7 @@ class NodeJobProxy:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "NodeJobProxy":
+    def from_dict(cls, data: dict[str, Any]) -> "NodeJobProxy":
         data = dict(data)
         status = data.pop("status", NodeStatus.PENDING.value)
         try:
@@ -122,47 +123,47 @@ class PipelineExecutor:
     def __init__(
         self,
         state_manager: PipelineStateManager,
-        scheduler: Optional[PipelineScheduler] = None,
-        retry_handler: Optional[RetryHandler] = None,
-        resource_provider: Optional[Callable[[], Any]] = None,
+        scheduler: PipelineScheduler | None = None,
+        retry_handler: RetryHandler | None = None,
+        resource_provider: Callable[[], Any] | None = None,
         resource_wait_seconds: float = 60.0,
-    ):
+    ) -> None:
         self.state_manager = state_manager
         # Re-reads free CPU/memory while a ready node is blocked on resources.
         self.resource_provider = resource_provider
         self.resource_wait_seconds = resource_wait_seconds
         self.scheduler = scheduler or PipelineScheduler(FIFOScheduler())
         self.retry_handler = retry_handler or RetryHandler()
-        self._event_handlers: Dict[ExecutionEvent, List[Callable]] = {
+        self._event_handlers: dict[ExecutionEvent, list[Callable[..., Any]]] = {
             event: [] for event in ExecutionEvent
         }
-        self._running_pipelines: Dict[UUID, asyncio.Task] = {}
-        self._node_tasks: Dict[tuple, asyncio.Task] = {}   # (execution_id, node_id) -> task
-        self._stopped_nodes: set = set()                   # (execution_id, node_id) stopped by user
-        self._node_handlers: Dict[str, Callable] = {}
+        self._running_pipelines: dict[UUID, asyncio.Task[Any]] = {}
+        self._node_tasks: dict[tuple[Any, ...], asyncio.Task[Any]] = {}   # (execution_id, node_id) -> task
+        self._stopped_nodes: set[tuple[Any, ...]] = set()                 # (execution_id, node_id) stopped by user
+        self._node_handlers: dict[str, Callable[..., Any]] = {}
         # Optional remote executor (e.g. shared-memory Redis workers). When
         # set, nodes are dispatched to it instead of running in-process.
-        self._node_dispatcher = None
+        self._node_dispatcher: Any = None
 
     # ------------------------------------------------------------------
     # Event registration (unchanged)
     # ------------------------------------------------------------------
 
-    def on(self, event: ExecutionEvent):
-        def decorator(handler: Callable) -> Callable:
+    def on(self, event: ExecutionEvent) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(handler: Callable[..., Any]) -> Callable[..., Any]:
             self._event_handlers[event].append(handler)
             logger.debug(f"Registered handler for event: {event.value}")
             return handler
         return decorator
 
-    def register_handler(self, event: ExecutionEvent, handler: Callable) -> "PipelineExecutor":
+    def register_handler(self, event: ExecutionEvent, handler: Callable[..., Any]) -> "PipelineExecutor":
         self._event_handlers[event].append(handler)
         logger.debug(f"Registered handler for event: {event.value}")
         return self
 
-    def once(self, event: ExecutionEvent):
-        def decorator(handler: Callable) -> Callable:
-            async def wrapper(data):
+    def once(self, event: ExecutionEvent) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(handler: Callable[..., Any]) -> Callable[..., Any]:
+            async def wrapper(data: Any) -> None:
                 if inspect.iscoroutinefunction(handler):
                     await handler(data)
                 else:
@@ -174,21 +175,21 @@ class PipelineExecutor:
             return handler
         return decorator
 
-    def remove_handler(self, event: ExecutionEvent, handler: Callable) -> bool:
+    def remove_handler(self, event: ExecutionEvent, handler: Callable[..., Any]) -> bool:
         if handler in self._event_handlers[event]:
             self._event_handlers[event].remove(handler)
             logger.debug(f"Removed handler for event: {event.value}")
             return True
         return False
 
-    def clear_handlers(self, event: Optional[ExecutionEvent] = None):
+    def clear_handlers(self, event: ExecutionEvent | None = None) -> None:
         if event:
             self._event_handlers[event].clear()
         else:
             for e in ExecutionEvent:
                 self._event_handlers[e].clear()
 
-    async def _emit_event(self, event: ExecutionEvent, data: Dict[str, Any]):
+    async def _emit_event(self, event: ExecutionEvent, data: dict[str, Any]) -> None:
         handlers = self._event_handlers.get(event, [])
         if not handlers:
             return
@@ -204,7 +205,7 @@ class PipelineExecutor:
                     exc_info=True,
                 )
 
-    def set_node_dispatcher(self, dispatcher) -> "PipelineExecutor":
+    def set_node_dispatcher(self, dispatcher: Any) -> "PipelineExecutor":
         """
         Route node execution through a remote dispatcher.
 
@@ -214,7 +215,7 @@ class PipelineExecutor:
         self._node_dispatcher = dispatcher
         return self
 
-    def register_node_handler(self, node_type: str, handler: Callable) -> "PipelineExecutor":
+    def register_node_handler(self, node_type: str, handler: Callable[..., Any]) -> "PipelineExecutor":
         self._node_handlers[node_type] = handler
         logger.info(f"Registered handler for node type: {node_type}")
         return self
@@ -227,8 +228,8 @@ class PipelineExecutor:
         self,
         pipeline: Pipeline,
         execution_id: UUID,
-        resource_availability,
-    ) -> Dict[str, Any]:
+        resource_availability: Any,
+    ) -> dict[str, Any]:
         """Execute pipeline asynchronously."""
 
         # Normalize to ResourceAvailability — accepts dict, object, None.
@@ -249,13 +250,13 @@ class PipelineExecutor:
 
             await self.state_manager.save_state(execution_id, pipeline)
 
-            completed_nodes: List[str] = []
-            failed_nodes: List[str] = []
-            running_nodes: List[str] = []
-            node_results: Dict[str, Any] = {}
+            completed_nodes: list[str] = []
+            failed_nodes: list[str] = []
+            running_nodes: list[str] = []
+            node_results: dict[str, Any] = {}
 
             total_nodes = len(pipeline.nodes)
-            blocked_since: Optional[float] = None
+            blocked_since: float | None = None
 
             pause_announced = False
             while len(completed_nodes) + len(failed_nodes) < total_nodes:
@@ -345,7 +346,7 @@ class PipelineExecutor:
                     for node_id in nodes_to_execute:
                         self._node_tasks.pop((execution_id, node_id), None)
 
-                for node_id, result in zip(nodes_to_execute, results):
+                for node_id, result in zip(nodes_to_execute, results, strict=False):
                     node = pipeline.nodes[node_id]
                     node_job_id = (node.metadata or {}).get("job_id") or (
                         getattr(node.job, "job_id", None) if node.job is not None else None
@@ -408,7 +409,7 @@ class PipelineExecutor:
             }
 
         except asyncio.CancelledError:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             for node in pipeline.nodes.values():
                 if node.status in (NodeStatus.RUNNING, NodeStatus.PENDING, NodeStatus.RETRYING):
                     node.status = NodeStatus.CANCELLED
@@ -441,7 +442,7 @@ class PipelineExecutor:
         node = pipeline.nodes[node_id]
         node.status = NodeStatus.CANCELLED
         node.error = f"Step '{node.name}' was stopped by the user"
-        node.end_time = datetime.now(timezone.utc)
+        node.end_time = datetime.now(UTC)
         job = node.job
         if job is not None and hasattr(job, "mark_cancelled"):
             try:
@@ -512,7 +513,7 @@ class PipelineExecutor:
         pipeline: Pipeline,
     ) -> Any:
         node.status = NodeStatus.RUNNING
-        node.start_time = datetime.now(timezone.utc)
+        node.start_time = datetime.now(UTC)
 
         job_id = (node.metadata or {}).get("job_id") or (
             getattr(node.job, "job_id", None) if node.job is not None else None
@@ -536,7 +537,7 @@ class PipelineExecutor:
             )
 
             node.status = NodeStatus.COMPLETED
-            node.end_time = datetime.now(timezone.utc)
+            node.end_time = datetime.now(UTC)
             node.metadata["output"] = result
             node.metadata["execution_time"] = (
                 node.end_time - node.start_time
@@ -547,7 +548,7 @@ class PipelineExecutor:
         except Exception as e:
             node.status = NodeStatus.FAILED
             node.error = str(e)
-            node.end_time = datetime.now(timezone.utc)
+            node.end_time = datetime.now(UTC)
             raise
 
     async def _run_node_task(
@@ -597,7 +598,7 @@ class PipelineExecutor:
         )
         return await self._invoke_handler(node_type, handler, job)
 
-    async def _invoke_handler(self, node_type: str, handler: Callable, job: Any) -> Any:
+    async def _invoke_handler(self, node_type: str, handler: Callable[..., Any], job: Any) -> Any:
         """Run a node's handler in-process, or hand it to the remote dispatcher."""
         if self._node_dispatcher is not None:
             return await self._node_dispatcher.dispatch(node_type, job)
