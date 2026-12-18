@@ -1,9 +1,9 @@
-// The frame of a Model Studio sub-screen: a large dialog (or a side panel next to the canvas) with a 52 px toolbar
+// The frame of a sub-screen opened from a page: a large dialog (or a side panel next to the canvas) with a 52 px toolbar
 // holding the title, the actions and the preview badge (contract example data, d21).
 import { Box, Dialog, Drawer, IconButton, Tooltip, Typography } from '@mui/material';
 import { Close } from '@mui/icons-material';
-import PreviewBadge from '../../../../components/ui/PreviewBadge';
-import ToolbarActions from '../../../../components/ui/ToolbarActions';
+import PreviewBadge from './PreviewBadge';
+import ToolbarActions from './ToolbarActions';
 
 const TOOLBAR = 52;
 
@@ -33,7 +33,7 @@ function Header({ title, subtitle, actions, preview, onClose }) {
 
 export default function ViewFrame({ open = true, onClose, title, subtitle, actions, preview, panel = false, width = 380, children }) {
   if (panel) {
-    // A side panel keeps the canvas usable ("Show node", fixes); the window toolbar stays visible above it.
+    // A side panel keeps the page behind it usable; the window toolbar stays visible above it.
     return (
       <Drawer
         anchor="right"

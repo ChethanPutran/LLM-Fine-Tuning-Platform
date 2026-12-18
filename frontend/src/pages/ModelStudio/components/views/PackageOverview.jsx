@@ -7,7 +7,8 @@ import { Alert, Box, Button, Link, MenuItem, Paper, TextField, ToggleButton, Tog
 import { ArrowForward, LockOutlined } from '@mui/icons-material';
 import StatusDot from '../../../../components/ui/StatusDot';
 import { formatBytes } from '../../../../utils/format';
-import ViewFrame from './ViewFrame.jsx';
+import ViewFrame from '../../../../components/ui/ViewFrame';
+import KeyValueList from '../../../../components/ui/KeyValueList';
 import { typeText } from './graphView.js';
 import { formatCount, plural, useLoad } from './viewUtils.js';
 import { getDatasets, getStages, validatePackage } from '../../api.js';
@@ -25,12 +26,7 @@ function Card({ title, tag, color, rows, children }) {
         <Typography variant="caption" color="text.secondary">{tag}</Typography>
       </Box>
       <Box sx={{ px: 1.75, py: 1.25, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        {rows.map(([k, v]) => (
-          <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1.25 }}>
-            <Typography variant="caption" color="text.secondary">{k}</Typography>
-            <Typography sx={{ fontFamily: 'monospace', fontSize: 11, textAlign: 'right', wordBreak: 'break-word' }}>{v}</Typography>
-          </Box>
-        ))}
+        <KeyValueList rows={rows} mono />
         {children}
       </Box>
     </Paper>

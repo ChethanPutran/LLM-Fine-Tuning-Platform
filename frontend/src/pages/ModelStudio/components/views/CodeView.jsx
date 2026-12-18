@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { isPreview } from '../../../../services/contractPreview';
 import StatusDot from '../../../../components/ui/StatusDot';
-import ViewFrame from './ViewFrame.jsx';
+import ViewFrame from '../../../../components/ui/ViewFrame';
 import GraphPreview from './GraphPreview.jsx';
-import CodeLines from './CodeLines.jsx';
+import CodeBlock from '../../../../components/ui/CodeBlock';
 import { definitionView } from './graphView.js';
 import { PLANNED_NOTICE, errorText, useLoad } from './viewUtils.js';
 import { generateCode, getGraph, syncCode } from '../../api.js';
@@ -36,9 +36,9 @@ export default function CodeView({ onClose, pkg, graphId, catalog, report, selec
   const where = code.data?.code_map?.[selected];
   const marks = {};
   (result?.custom_nodes || []).forEach((c) => {
-    for (let n = c.start_line; n <= c.end_line; n += 1) marks[n] = 'custom';
+    for (let n = c.start_line; n <= c.end_line; n += 1) marks[n] = 'warning';
   });
-  if (where) Object.values(where).forEach((n) => { marks[n] = 'selected'; });
+  if (where) Object.values(where).forEach((n) => { marks[n] = 'primary'; });
 
   const apply = () => {
     setSync({ running: true, result: null, error: null });
@@ -71,7 +71,7 @@ export default function CodeView({ onClose, pkg, graphId, catalog, report, selec
         {!report?.valid && <Alert severity="info" sx={{ m: 1.5 }}>Fix the errors in Problems to generate code.</Alert>}
         {code.loading && <Box sx={{ p: 2 }}><CircularProgress size={16} /></Box>}
         {code.error && <Alert severity="error" sx={{ m: 1.5 }}>{code.error}</Alert>}
-        {generated && edit === null && <CodeLines source={generated} marks={marks} focusLine={where && Math.min(...Object.values(where))} />}
+        {generated && edit === null && <CodeBlock source={generated} marks={marks} focusLine={where && Math.min(...Object.values(where))} />}
         {edit !== null && (
           <TextField
             multiline

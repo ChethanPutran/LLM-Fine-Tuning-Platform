@@ -2,7 +2,7 @@
 // fixes, "Fix All Safe" and "Show node". Data: the report of POST /model-studio/validate the studio already holds.
 import { Alert, Box, Button, Chip, CircularProgress, Link, Typography } from '@mui/material';
 import { ErrorOutline, InfoOutlined, WarningAmber } from '@mui/icons-material';
-import ViewFrame from './ViewFrame.jsx';
+import ViewFrame from '../../../../components/ui/ViewFrame';
 import { plural } from './viewUtils.js';
 
 const GROUPS = [
