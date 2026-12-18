@@ -3,44 +3,11 @@
 // Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  AppBar, Toolbar, Typography, Drawer, List, IconButton, Box,
+  AppBar, Toolbar, Typography, Drawer, List, IconButton, Box, Link,
   Tooltip, useTheme, useMediaQuery,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  SpaceDashboardOutlined as OverviewIcon,
-  SettingsOutlined as SettingsIcon,
-  HubOutlined as StudioIcon,
-  AccountTreeOutlined as CanvasIcon,
-  StorageOutlined as DatasetsIcon,
-  VpnKeyOutlined as AccessIcon,
-  PlayArrowOutlined as RunsIcon,
-  HistoryOutlined as HistoryIcon,
-  WorkOutlined as JobsIcon,
-  ArticleOutlined as LogsIcon,
-  Inventory2Outlined as ArtifactsIcon,
-  DnsOutlined as ComputeIcon,
-  GroupOutlined as TeamIcon,
-  KeyOutlined as SecretsIcon,
-  ExtensionOutlined as PluginsIcon,
-  ReceiptLongOutlined as AuditIcon,
-  CodeOutlined as SdkIcon,
-  ArchiveOutlined as BundlesIcon,
-  SchoolOutlined as ClassroomIcon,
-  ViewQuiltOutlined as TemplatesIcon,
-  BoltOutlined as AutomationsIcon,
-  TransformOutlined as DataPipelinesIcon,
-  ModelTrainingOutlined as ModelsIcon,
-  AssessmentOutlined as EvaluationIcon,
-  RocketLaunchOutlined as DeploymentsIcon,
-  DynamicFeedOutlined as BatchIcon,
-  TravelExploreOutlined as SourcesIcon,
-  LabelOutlined as LabelingIcon,
-  TuneOutlined as RecipesIcon,
-  ScatterPlotOutlined as SweepsIcon,
-  TimelineOutlined as LineageIcon,
-  CompareArrowsOutlined as CompareIcon,
-  HiveOutlined as FederatedIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -56,42 +23,6 @@ import { useApiData } from '../hooks/useApiData.js';
 
 export const SIDEBAR_WIDTH = 232;
 export const TOOLBAR_HEIGHT = 52;
-
-const ICONS = {
-  overview: OverviewIcon,
-  datasets: DatasetsIcon,
-  dataPipelines: DataPipelinesIcon,
-  sources: SourcesIcon,
-  labeling: LabelingIcon,
-  recipes: RecipesIcon,
-  sweeps: SweepsIcon,
-  lineage: LineageIcon,
-  compare: CompareIcon,
-  federated: FederatedIcon,
-  canvas: CanvasIcon,
-  studio: StudioIcon,
-  templates: TemplatesIcon,
-  automations: AutomationsIcon,
-  runs: RunsIcon,
-  history: HistoryIcon,
-  jobs: JobsIcon,
-  logs: LogsIcon,
-  artifacts: ArtifactsIcon,
-  compute: ComputeIcon,
-  team: TeamIcon,
-  secrets: SecretsIcon,
-  plugins: PluginsIcon,
-  audit: AuditIcon,
-  sdk: SdkIcon,
-  bundles: BundlesIcon,
-  classroom: ClassroomIcon,
-  models: ModelsIcon,
-  evaluation: EvaluationIcon,
-  deployments: DeploymentsIcon,
-  batch: BatchIcon,
-  access: AccessIcon,
-  settings: SettingsIcon,
-};
 
 // Colour of the workspace status dot, by tone.
 const TONE_DOT = { success: 'success.main', warning: 'warning.main', error: 'error.main', neutral: 'text.disabled' };
@@ -126,7 +57,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   };
 
   const sidebar = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, py: 1.5, boxSizing: 'border-box' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.25, py: '14px', boxSizing: 'border-box' }}>
       <ProjectSwitcher onNavigate={() => isMobile && setMobileOpen(false)} />
       {chosen ? (
         SECTIONS.map((section) => (
@@ -141,7 +72,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             {section.label && (
               <Typography
                 component="div"
-                sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: 1.25, pb: 0.5 }}
+                sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', px: 1.25, pt: '12px', pb: 0.5 }}
               >
                 {section.label}
               </Typography>
@@ -149,7 +80,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
             {section.items.map((item) => (
               <SourceListRow
                 key={item.id}
-                icon={ICONS[item.icon]}
+                icon={item.icon}
                 label={item.label}
                 count={counts[item.id]}
                 active={item.id === activeId}
@@ -164,21 +95,30 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
         </Typography>
       )}
       <Box sx={{ flexGrow: 1 }} />
-      {summary?.status && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, pb: 1 }}>
-          <Box
-            sx={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, bgcolor: TONE_DOT[summary.status.tone] || 'text.disabled' }}
-          />
-          <Typography noWrap sx={{ fontSize: 11, color: 'text.secondary' }}>
-            {summary.status.label}
-          </Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', p: '10px', fontSize: 12, color: 'text.secondary' }}>
+        {summary?.status && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: TONE_DOT[summary.status.tone] || 'text.disabled' }} />
+            <Typography noWrap sx={{ fontSize: 12, color: 'text.secondary' }}>
+              {summary.status.label}
+            </Typography>
+          </Box>
+        )}
+        <Box component="nav" aria-label="Workspace" sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          {FOOTER_ITEMS.map((item) => (
+            <Link
+              key={item.id}
+              component="button"
+              underline="hover"
+              onClick={() => open(item)}
+              aria-current={item.id === activeId ? 'page' : undefined}
+              sx={{ fontSize: 12, textAlign: 'left', color: item.id === activeId ? 'primary.main' : 'text.secondary' }}
+            >
+              {item.label}…
+            </Link>
+          ))}
         </Box>
-      )}
-      <List dense disablePadding aria-label="Workspace">
-        {FOOTER_ITEMS.map((item) => (
-          <SourceListRow key={item.id} icon={ICONS[item.icon]} label={item.label} active={item.id === activeId} onClick={() => open(item)} />
-        ))}
-      </List>
+      </Box>
     </Box>
   );
 

@@ -51,3 +51,4 @@ export { default as ComparisonTable } from './ComparisonTable';
 export { PageChromeContext } from './pageChrome';
 export { default as ListPane, LIST_PANE_WIDTH } from './ListPane';
 export { default as Pill } from './Pill';
+export { default as DesignIcon } from './DesignIcon';
