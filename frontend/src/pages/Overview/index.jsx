@@ -1,6 +1,8 @@
 // Project overview: the project's figures, recent runs and the next things to do (redesign screen 12).
 import { Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
-import { AccountTree as CanvasIcon, CloudUpload as UploadIcon, Hub as StudioIcon } from '@mui/icons-material';
+import {
+  AccountTree as CanvasIcon, AutoAwesome as WizardIcon, CloudUpload as UploadIcon, Hub as StudioIcon,
+} from '@mui/icons-material';
 import { Link as RouterLink } from 'react-router-dom';
 import { Panel, StatTile, StatusDot, ToolbarActions } from '../../components/ui';
 import { useStatistics } from '../../hooks/useStatistics';
@@ -78,6 +80,9 @@ export default function Overview() {
             </Button>
             <Button variant="outlined" startIcon={<StudioIcon />} component={RouterLink} to="/studio/models" sx={{ justifyContent: 'flex-start' }}>
               Design a model
+            </Button>
+            <Button variant="outlined" startIcon={<WizardIcon />} component={RouterLink} to="/new" sx={{ justifyContent: 'flex-start' }}>
+              New model wizard
             </Button>
           </Box>
         </Panel>

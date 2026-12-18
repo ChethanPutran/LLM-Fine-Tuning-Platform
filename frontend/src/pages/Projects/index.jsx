@@ -7,9 +7,10 @@ import {
   TableRow, Tooltip, Typography,
 } from '@mui/material';
 import {
-  AccountTree as CanvasIcon, Add as AddIcon, DeleteOutline as DeleteIcon, Edit as EditIcon,
+  AccountTree as CanvasIcon, Add as AddIcon, AutoAwesome as ModelIcon, DeleteOutline as DeleteIcon, Edit as EditIcon,
   ImageOutlined as ImageIcon, Notes as TextIcon, TableChartOutlined as TableIcon,
 } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject } from '../../services/project.js';
 import ProjectDialog from '../../components/ProjectDialog.jsx';
@@ -93,6 +94,7 @@ export default function Projects() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, maxWidth: 1200 }}>
       <ToolbarActions>
+        {current && <Button variant="outlined" startIcon={<ModelIcon />} component={RouterLink} to="/new">New model</Button>}
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog({})}>New project</Button>
       </ToolbarActions>
 

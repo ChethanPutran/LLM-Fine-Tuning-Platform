@@ -10,11 +10,9 @@ import { PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
 import Segmented from '../../components/ui/Segmented.jsx';
 import LegendItem from '../../components/ui/LegendItem.jsx';
 import { isPreview } from '../../services/contractPreview.js';
-import { formatBytes } from '../../utils/format';
+import { formatBytes, formatCount } from '../../utils/format';
 import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
 import { analyse, getGraph, listSources, startImport } from './api';
-
-const millions = (n) => (typeof n === 'number' ? `${(n / 1e6).toFixed(1)} M` : '—');
 
 function Analysis({ result }) {
   const total = result.visual_nodes + result.opaque_nodes || 1;
@@ -25,7 +23,7 @@ function Analysis({ result }) {
         <StatTile label="Pretrained weights" value={`${result.weights_bindable} / ${result.weights_total}`} hint="tensors can be bound" />
         <StatTile
           label="Parameters"
-          value={millions(result.parameters)}
+          value={formatCount(result.parameters)}
           hint={result.training_bytes_estimate ? `~${formatBytes(result.training_bytes_estimate)} to fine-tune` : undefined}
         />
       </Box>
