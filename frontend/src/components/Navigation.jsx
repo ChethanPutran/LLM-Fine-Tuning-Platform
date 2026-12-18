@@ -21,6 +21,7 @@ import {
   Inventory2 as ArtifactsIcon,
   Dns as ComputeIcon,
   Group as TeamIcon,
+  Key as SecretsIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -45,6 +46,7 @@ const ICONS = {
   artifacts: ArtifactsIcon,
   compute: ComputeIcon,
   team: TeamIcon,
+  secrets: SecretsIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
