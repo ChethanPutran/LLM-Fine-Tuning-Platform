@@ -1,6 +1,7 @@
 // A simple time-series chart in SVG: thin lines, a legend for two or more series, gridlines, and a <title> tooltip
 // on each line. `series` = [{ key, label, points: [{ t, value }] }]; values share one y scale from 0 to `yMax`.
 import { Box, Typography, useTheme } from '@mui/material';
+import { seriesColor } from './seriesColor';
 
 const W = 420;
 const H = 170;
@@ -9,15 +10,6 @@ const RIGHT = 410;
 const BOTTOM = 146;
 const TOP = 10;
 
-/** The theme colour of series number `i`, the same in the legend and the chart. `palette = 'design'` is the admin
- * designs' order (blue, orange, purple, ...). */
-export const seriesColor = (theme, i, palette = 'default') => {
-  const p = theme.palette;
-  const colors = palette === 'design'
-    ? [p.primary.main, p.orange.main, p.secondary.main, p.success.main, p.error.main, p.info.main]
-    : [p.primary.main, p.warning.main, p.secondary.main, p.success.main, p.error.main, p.info.main];
-  return colors[i % 6];
-};
 
 const timeLabel = (ms, spanMs) => {
   const d = new Date(ms);
