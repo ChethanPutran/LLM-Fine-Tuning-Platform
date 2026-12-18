@@ -9,14 +9,14 @@ import {
 import { useNavigate } from 'react-router-dom';
 import PreviewBadge from '../ui/PreviewBadge.jsx';
 import { isPreview } from '../../services/contractPreview.js';
-import { FOOTER_ITEMS, SECTIONS, itemHref } from '../../navigation/sections.js';
+import { PAGES, itemHref } from '../../navigation/sections.js';
+import { OPEN_PALETTE_EVENT } from './openPalette.js';
 import { objectPath } from '../../navigation/objectRoutes';
 import { errorText, PLANNED_ACTION_TEXT, runAction } from '../../utils/plannedAction';
 import { runPipeline, search } from './api';
 import { matchPages, parseQuery } from './paletteQuery';
 
 const DEBOUNCE_MS = 180;
-const PAGES = [...SECTIONS.flatMap((s) => s.items), ...FOOTER_ITEMS];
 // Icons per result kind (presentation only).
 const KIND_ICON = {
   action: ActionIcon, run: RunIcon, model_version: ModelIcon, model_graph: ModelIcon, dataset: DataIcon,
@@ -43,7 +43,7 @@ function Row({ item, active, onHover, onOpen }) {
   );
 }
 
-function Palette({ onClose }) {
+function Palette({ onClose, isDarkMode, onToggleTheme }) {
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [result, setResult] = useState({ key: '', groups: [], preview: false, error: null });
@@ -70,12 +70,18 @@ function Palette({ onClose }) {
     if (pages.length) {
       out.push({ kind: 'pages', label: 'Go to', items: pages.map((p) => ({ id: `page:${p.id}`, kind: 'page', label: p.label, href: itemHref(p) })) });
     }
+    // Appearance has no control on screen (the designs show none); it is switched from here.
+    const appearance = isDarkMode ? 'Use light appearance' : 'Use dark appearance';
+    if (onToggleTheme && scope === 'all' && matchPages([{ label: `${appearance} theme mode` }], q).length) {
+      out.push({ kind: 'appearance', label: 'Appearance', items: [{ id: 'appearance', kind: 'page', label: appearance, run: onToggleTheme }] });
+    }
     return out;
-  }, [searching, result, key, scope, q]);
+  }, [searching, result, key, scope, q, isDarkMode, onToggleTheme]);
   const flat = groups.flatMap((g) => g.items);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
   const perform = async (item) => {
+    if (item.run) { onClose(); item.run(); return; }
     if (item.href) { onClose(); navigate(item.href); return; }
     const path = objectPath(item.target);
     if (path) { onClose(); navigate(path); return; }
@@ -139,15 +145,20 @@ function Palette({ onClose }) {
 }
 
 /** Mount once in the app shell; opens on Cmd/Ctrl+K. */
-export default function CommandPalette() {
+export default function CommandPalette({ isDarkMode = false, onToggleTheme }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((v) => !v); }
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    };
   }, []);
 
   return (
@@ -159,7 +170,7 @@ export default function CommandPalette() {
       sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
       slotProps={{ paper: { sx: { width: 640, maxWidth: '90vw', mt: '110px', borderRadius: '14px' } } }}
     >
-      {open && <Palette onClose={() => setOpen(false)} />}
+      {open && <Palette onClose={() => setOpen(false)} isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}
     </Dialog>
   );
 }

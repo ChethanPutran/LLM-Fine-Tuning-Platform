@@ -66,7 +66,7 @@ export default function ProjectSwitcher({ onNavigate }) {
         aria-haspopup="menu"
         aria-label={`Project: ${label}`}
         sx={{
-          width: '100%', height: 34, px: 1.25, gap: 1, mb: 1, justifyContent: 'flex-start', borderRadius: '7px',
+          width: '100%', height: 36, px: 1.25, gap: 1, mb: 1, justifyContent: 'flex-start', borderRadius: '7px',
           border: 1, borderColor: 'divider', bgcolor: 'background.paper',
         }}
       >

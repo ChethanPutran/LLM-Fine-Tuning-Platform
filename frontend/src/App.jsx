@@ -33,6 +33,7 @@ const Automations = lazy(() => import('./pages/Automations'));
 const DataPipelines = lazy(() => import('./pages/DataPipelines'));
 const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx'));
 const ImportModel = lazy(() => import('./pages/ImportModel'));
+const ComponentLibrary = lazy(() => import('./pages/ModelStudio/components/views/ComponentLibrary.jsx'));
 const TaskWizard = lazy(() => import('./pages/TaskWizard'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const Models = lazy(() => import('./pages/Models'));
@@ -109,6 +110,7 @@ function App() {
                 <Route path="/studio/models" element={<ModelStudio />} />
                 <Route path="/studio/models/:graphId" element={<ModelStudio />} />
                 <Route path="/studio/import" element={<ImportModel />} />
+                <Route path="/studio/components" element={<ComponentLibrary />} />
                 <Route path="/new" element={<TaskWizard />} />
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/datasets" element={<Datasets />} />

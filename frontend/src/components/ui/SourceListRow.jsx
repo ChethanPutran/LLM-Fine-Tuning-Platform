@@ -12,20 +12,20 @@ export default function SourceListRow({ icon, label, active, onClick, current = 
       onClick={onClick}
       aria-current={active ? current : undefined}
       sx={{
-        height: 30,
+        height: 27,
         px: 1.25,
-        mb: '2px',
+        flex: '0 0 27px',
         '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
       }}
     >
       <ListItemIcon sx={{ minWidth: 23, color: active ? 'inherit' : 'primary.main' }}>
         {typeof icon === 'string' ? <DesignIcon name={icon} size={15} /> : <Icon sx={{ fontSize: 16 }} />}
       </ListItemIcon>
-      <ListItemText primary={label} slotProps={{ primary: { fontSize: 13, noWrap: true } }} />
+      <ListItemText primary={label} sx={{ my: 0 }} slotProps={{ primary: { fontSize: 13, lineHeight: 'normal', noWrap: true } }} />
       {count != null && (
         <Typography
           component="span"
-          sx={{ fontSize: 11, color: active ? 'inherit' : 'text.secondary', opacity: active ? 0.85 : 1, ml: 1 }}
+          sx={{ fontSize: 11, lineHeight: 'normal', color: active ? 'inherit' : 'text.secondary', ml: 1 }}
         >
           {count}
         </Typography>

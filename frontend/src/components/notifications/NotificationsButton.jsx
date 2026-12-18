@@ -1,8 +1,8 @@
 // The toolbar's bell: the unread count (GET /notifications/counts, refreshed every minute) and the notifications
 // popover.
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, IconButton, Popover, Tooltip } from '@mui/material';
-import { NotificationsNone as BellIcon } from '@mui/icons-material';
+import { Box, ButtonBase, Popover, Tooltip } from '@mui/material';
+import { DesignIcon } from '../ui';
 import { getCounts } from './api';
 import NotificationsPanel from './NotificationsPanel.jsx';
 
@@ -26,11 +26,26 @@ export default function NotificationsButton() {
   return (
     <>
       <Tooltip title="Notifications">
-        <IconButton size="small" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} onClick={(e) => setAnchor(e.currentTarget)}>
-          <Badge badgeContent={unread} color="error" max={99} sx={{ '& .MuiBadge-badge': { fontSize: 10, height: 16, minWidth: 16 } }}>
-            <BellIcon fontSize="small" />
-          </Badge>
-        </IconButton>
+        {/* As the Notifications design draws it: a 32 × 28 button, tinted while the panel is open, and a badge. */}
+        <ButtonBase
+          aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+          onClick={(e) => setAnchor(e.currentTarget)}
+          sx={{ position: 'relative', width: 32, height: 28, borderRadius: '6px', bgcolor: anchor ? 'background.accentTint' : 'transparent' }}
+        >
+          <DesignIcon name="bell" size={17} strokeWidth={1.9} color="primary.main" />
+          {unread > 0 && (
+            <Box
+              component="span"
+              sx={{
+                position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, px: '3px', boxSizing: 'border-box',
+                borderRadius: '8px', bgcolor: 'error.main', color: 'error.contrastText', fontSize: 10, fontWeight: 700,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', border: 2, borderColor: 'background.paper',
+              }}
+            >
+              {unread > 99 ? '99+' : unread}
+            </Box>
+          )}
+        </ButtonBase>
       </Tooltip>
       <Popover
         open={Boolean(anchor)}
@@ -38,7 +53,7 @@ export default function NotificationsButton() {
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{ paper: { sx: { mt: 1, borderRadius: '12px', border: 1, borderColor: 'divider', boxShadow: 8 } } }}
+        slotProps={{ paper: { sx: { mt: '12px', width: 380, borderRadius: '12px', border: 1, borderColor: 'line.frame', boxShadow: '0 24px 60px rgba(0,0,0,0.22)' } } }}
       >
         {anchor && <NotificationsPanel counts={counts} onClose={() => setAnchor(null)} onChanged={refresh} />}
       </Popover>
