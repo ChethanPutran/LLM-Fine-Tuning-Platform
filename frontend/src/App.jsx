@@ -43,6 +43,16 @@ const Deployments = lazy(() => import('./pages/Deployments'));
 const Monitoring = lazy(() => import('./pages/Deployments/Monitoring'));
 const Rollout = lazy(() => import('./pages/Deployments/Rollout'));
 const BatchInference = lazy(() => import('./pages/BatchInference'));
+const DatasetExplorer = lazy(() => import('./pages/Datasets/Explorer'));
+const DataSources = lazy(() => import('./pages/DataSources'));
+const Labeling = lazy(() => import('./pages/Labeling'));
+const Recipes = lazy(() => import('./pages/Recipes'));
+const Sweeps = lazy(() => import('./pages/Sweeps'));
+const Checkpoints = lazy(() => import('./pages/Runs/Checkpoints'));
+const FailedRun = lazy(() => import('./pages/Runs/FailedRun'));
+const Lineage = lazy(() => import('./pages/Runs/Lineage'));
+const Compare = lazy(() => import('./pages/Runs/Compare'));
+const Federated = lazy(() => import('./pages/Federated'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -114,6 +124,19 @@ function App() {
                 <Route path="/deployments/:deploymentId/rollouts" element={<Rollout />} />
                 <Route path="/deployments/:deploymentId/rollouts/:rolloutId" element={<Rollout />} />
                 <Route path="/batch-inference" element={<BatchInference />} />
+                <Route path="/datasets/:datasetId" element={<DatasetExplorer />} />
+                <Route path="/data-sources" element={<DataSources />} />
+                <Route path="/labeling" element={<Labeling />} />
+                <Route path="/labeling/:taskId" element={<Labeling />} />
+                <Route path="/recipes" element={<Recipes />} />
+                <Route path="/recipes/:recipeId" element={<Recipes />} />
+                <Route path="/sweeps" element={<Sweeps />} />
+                <Route path="/sweeps/:sweepId" element={<Sweeps />} />
+                <Route path="/runs/:executionId/checkpoints" element={<Checkpoints />} />
+                <Route path="/runs/:executionId/failure" element={<FailedRun />} />
+                <Route path="/lineage" element={<Lineage />} />
+                <Route path="/compare" element={<Compare />} />
+                <Route path="/federated" element={<Federated />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />

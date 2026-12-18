@@ -6,21 +6,18 @@ import {
   Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, Stack, Table, TableBody, TableCell,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
-import { CloudUpload, ContentCopy, DeleteOutline, PlayArrow } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
+import { CloudUpload, ContentCopy, DeleteOutline, PlayArrow, Search } from '@mui/icons-material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
 import { FileDetails, Panel, ToolbarActions } from '../../components/ui';
 import { formatBytes, formatTime } from '../../utils/format';
+import { builderTarget } from './builderTarget';
 
 const ACCEPT = '.csv,.parquet,.jsonl,.json,.txt,.zip';
 
 const errText = (err) => (typeof err?.detail === 'string' ? err.detail : err?.message || 'Request failed');
 
-// Text goes through preprocessing first; tables and image folders train a Model Studio graph.
-const builderTarget = (dataset) => (dataset.kind === 'text'
-  ? { stage: 'preprocessing', config: { input_path: dataset.path }, label: 'Preprocess' }
-  : { stage: 'training', config: { model_type: 'graph', dataset_path: dataset.path }, label: 'Train a graph' });
 
 const DatasetPreview = ({ dataset, onOpen, onDelete }) => {
   const [state, setState] = useState({ id: null, details: null, error: null });
@@ -60,6 +57,9 @@ const DatasetPreview = ({ dataset, onOpen, onDelete }) => {
           Uploaded {formatTime(dataset.created_at * 1000)}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
+        <Button size="small" startIcon={<Search />} component={RouterLink} to={`/datasets/${encodeURIComponent(dataset.id)}`}>
+          Explore
+        </Button>
         <Button size="small" variant="contained" startIcon={<PlayArrow />} onClick={() => onOpen(dataset)}>
           {target.label}
         </Button>

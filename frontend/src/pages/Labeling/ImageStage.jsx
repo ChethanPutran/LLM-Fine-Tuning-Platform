@@ -1,0 +1,39 @@
+// The item being labelled on a dark stage, with its file name, size and metadata and the boxes already drawn.
+import { Box } from '@mui/material';
+import { apiUrl } from '../../utils/apiUrl';
+
+const Tag = ({ children }) => (
+  <Box component="span" sx={{ px: 1, py: 0.4, borderRadius: '5px', bgcolor: 'rgba(255,255,255,0.14)', color: '#FFFFFF', fontSize: 11 }}>{children}</Box>
+);
+
+export default function ImageStage({ item }) {
+  const boxes = (item?.annotations || []).flatMap((a) => a.boxes.map((b) => ({ ...b, who: a.user_name })));
+  return (
+    <Box sx={{ position: 'relative', bgcolor: '#1C1C1E', minHeight: 470, flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '10px', overflow: 'hidden' }}>
+      {item && (
+        <Box sx={{ position: 'relative', maxWidth: '90%', maxHeight: 440, aspectRatio: `${item.width} / ${item.height}`, height: 440 }}>
+          <Box component="img" src={apiUrl(item.content_url)} alt={item.file_name}
+               onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
+               sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+          {boxes.map((b) => (
+            <Box
+              key={`${b.who}-${b.x}-${b.y}`}
+              title={[b.note, `marked by ${b.who}`].filter(Boolean).join(' · ')}
+              sx={{
+                position: 'absolute', border: '2px solid #FEBC2E', borderRadius: '6px',
+                left: `${(100 * b.x) / item.width}%`, top: `${(100 * b.y) / item.height}%`,
+                width: `${(100 * b.w) / item.width}%`, height: `${(100 * b.h) / item.height}%`,
+              }}
+            />
+          ))}
+        </Box>
+      )}
+      {item && (
+        <Box sx={{ position: 'absolute', top: 12, left: 14, display: 'flex', gap: 0.75 }}>
+          <Tag>{item.file_name}</Tag>
+          <Tag>{[`${item.width.toLocaleString()} × ${item.height.toLocaleString()}`, ...Object.values(item.metadata || {})].join(' · ')}</Tag>
+        </Box>
+      )}
+    </Box>
+  );
+}

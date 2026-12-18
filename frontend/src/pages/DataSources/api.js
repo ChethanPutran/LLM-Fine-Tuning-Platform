@@ -1,0 +1,15 @@
+// Calls of the Data sources screen (d21 "DataSources"). Planned endpoints answer with their contract example.
+import { apiService } from '../../services/api';
+
+const src = (id) => `/data-sources/${encodeURIComponent(id)}`;
+
+export const getProviders = () => apiService.request('/data-sources/providers');
+export const getConnections = () => apiService.request('/data-sources/connections');
+export const getFilters = (providerId, { q, type }) => apiService.request(`${src(providerId)}/filters`, { params: { q: q || undefined, type } });
+export const searchHub = (providerId, { q, type, sort, filters, cursor }) => apiService.request(`${src(providerId)}/search`, {
+  params: { q: q || undefined, type, sort, filters: filters.length ? filters.join(',') : undefined, cursor, limit: 20 },
+});
+export const getHubDetails = (providerId, ref) => apiService.request(`${src(providerId)}/details`, { params: { ref } });
+/** Start an import (202 with a job id). */
+export const startImport = (providerId, body) => apiService.request(`${src(providerId)}/imports`, { method: 'POST', data: body });
+export const listDatasets = () => apiService.request('/datasets');

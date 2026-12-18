@@ -46,3 +46,10 @@ test('setting the tab keeps the other query parameters', () => {
   assert.equal(withTab('?tab=logs', 5).get('tab'), 'artifacts');
   assert.equal(withTab('', 99).get('tab'), 'builder');
 });
+
+test('a run detail screen has its own title and keeps the Runs row active', () => {
+  assert.equal(pageTitle('/runs/abc/checkpoints', ''), 'Checkpoints');
+  assert.equal(pageTitle('/runs/abc/failure', '?step=train'), 'Failed run');
+  assert.equal(activeItemId('/runs/abc/checkpoints', ''), 'runs');
+  assert.equal(activeItemId('/recipes/rc_1', ''), 'recipes');
+});

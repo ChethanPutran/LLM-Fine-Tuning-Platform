@@ -1,0 +1,73 @@
+// Calls of the run screens (Logs, Checkpoints, Failed run, Lineage, Compare). Contracts: docs/design/d21 "Data and
+// training"; planned endpoints answer with their contract example (isPreview).
+import { apiService } from '../../services/api';
+import { isPreview } from '../../services/contractPreview';
+import { saveBlob } from '../../utils/download';
+
+const run = (id) => `/pipelines/executions/${encodeURIComponent(id)}`;
+
+/** Recent runs with their steps (existing endpoint). */
+export const listRuns = (limit = 50) =>
+  apiService.request('/pipelines/executions', { params: { limit } }).then((d) => d?.executions || []);
+
+/** Per step: lines, warnings and errors. */
+export const getLogSummary = (id) => apiService.request(`${run(id)}/log-summary`);
+
+/** One page of structured log lines; `cursor` a<line> / b<line>, or `around` a line. */
+export const getLogEntries = (id, { nodeId, levels, cursor, around, limit = 500 } = {}) =>
+  apiService.request(`${run(id)}/log-entries`, {
+    params: { node_id: nodeId || undefined, levels: levels || undefined, cursor, around, limit },
+  });
+
+/** Line numbers whose message contains `q`. */
+export const searchLogs = (id, q, { nodeId, levels } = {}) =>
+  apiService.request(`${run(id)}/log-search`, { params: { q, node_id: nodeId || undefined, levels: levels || undefined } });
+
+/** The run's log (or one step's) as a text file, saved by the browser. */
+export async function downloadLogs(id, nodeId) {
+  const blob = await apiService.request(`${run(id)}/logs/download`, {
+    params: { node_id: nodeId || undefined }, responseType: 'blob',
+  });
+  saveBlob(blob, `run-${String(id).slice(0, 8)}${nodeId ? `-${nodeId}` : ''}.log`);
+}
+
+/** One run's snapshot with its number, starter and previous run (planned RunDetail). */
+export const getRun = (id) => apiService.request(run(id));
+/** Chart points: { metrics: { node_id: { metric: [[step, value], ...] } } }. */
+export const getMetrics = (id, nodeId) => apiService.request(`${run(id)}/metrics`, { params: { node_id: nodeId || undefined } });
+
+/** Every checkpoint of the run's training step, kept and pruned, with the retention summary. */
+export const getCheckpoints = (id, nodeId) => apiService.request(`${run(id)}/checkpoints`, { params: { node_id: nodeId || undefined } });
+export const getRetention = () => apiService.request('/checkpoints/retention');
+export const saveRetention = (policy) => apiService.request('/checkpoints/retention', { method: 'PUT', data: policy });
+export const promoteCheckpoint = (id, checkpointId, body) =>
+  apiService.request(`${run(id)}/checkpoints/${encodeURIComponent(checkpointId)}/promote`, { method: 'POST', data: body });
+/** Re-run the pipeline with settings overrides, from a checkpoint, or deterministically (RerunRequest). */
+export const rerun = (id, body) => apiService.request(`${run(id)}/rerun`, { method: 'POST', data: body });
+
+/** Download a stored artifact (a file, or a folder as a zip); a planned answer is returned as it is. */
+export async function downloadArtifact(uri, name) {
+  const blob = await apiService.request('/pipelines/artifacts/download', { params: { uri }, responseType: 'blob' });
+  if (!isPreview(blob)) saveBlob(blob, name);
+  return blob;
+}
+
+/** Why a step failed, with a log excerpt, the machine at failure and suggested fixes. */
+export const getFailure = (id, nodeId) => apiService.request(`${run(id)}/nodes/${encodeURIComponent(nodeId)}/failure`);
+/** Resource samples of a step over time (GPU memory, utilisation, RAM). */
+export const getResources = (id, nodeId) => apiService.request(`${run(id)}/nodes/${encodeURIComponent(nodeId)}/resources`);
+
+/** What a run was made from (pinned inputs, seeds, hardware) with reproducibility checks and re-runs. */
+export const getRecord = (id) => apiService.request(`${run(id)}/record`);
+/** Final metrics of this run against another. */
+export const compareRuns = (id, other) => apiService.request(`${run(id)}/compare`, { params: { other } });
+/** The audit bundle (run record, lineage, logs, metrics, hashes) as a zip. */
+export async function downloadAuditBundle(id) {
+  const blob = await apiService.request(`${run(id)}/audit-bundle`, { responseType: 'blob' });
+  if (!isPreview(blob)) saveBlob(blob, `audit-${String(id).slice(0, 8)}.zip`);
+  return blob;
+}
+/** Lineage graph around an artifact uri (direction: both | up | down). */
+export const getLineage = (uri, direction = 'both') => apiService.request('/pipelines/lineage', { params: { uri, direction } });
+/** Stored run artifacts, optionally of one kind (model_path, checkpoint, ...). */
+export const listArtifacts = (kind) => apiService.request('/pipelines/artifacts', { params: { kind } });

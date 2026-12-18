@@ -14,6 +14,8 @@ export const SECTIONS = [
     items: [
       { id: 'datasets', label: 'Datasets', icon: 'datasets', path: '/datasets' },
       { id: 'data-pipelines', label: 'Data pipelines', icon: 'dataPipelines', path: '/data-pipelines' },
+      { id: 'data-sources', label: 'Data sources', icon: 'sources', path: '/data-sources' },
+      { id: 'labeling', label: 'Labeling', icon: 'labeling', path: '/labeling' },
     ],
   },
   {
@@ -28,10 +30,15 @@ export const SECTIONS = [
   {
     label: 'Train',
     items: [
+      { id: 'recipes', label: 'Recipes', icon: 'recipes', path: '/recipes' },
+      { id: 'sweeps', label: 'Sweeps', icon: 'sweeps', path: '/sweeps' },
       { id: 'runs', label: 'Runs', icon: 'runs', path: '/dashboard', tab: 'runs' },
       { id: 'history', label: 'History', icon: 'history', path: '/dashboard', tab: 'history' },
       { id: 'jobs', label: 'Active Jobs', icon: 'jobs', path: '/dashboard', tab: 'jobs' },
       { id: 'logs', label: 'Logs', icon: 'logs', path: '/dashboard', tab: 'logs' },
+      { id: 'lineage', label: 'Lineage', icon: 'lineage', path: '/lineage' },
+      { id: 'compare', label: 'Compare', icon: 'compare', path: '/compare' },
+      { id: 'federated', label: 'Federated', icon: 'federated', path: '/federated' },
     ],
   },
   {
@@ -88,9 +95,19 @@ export function activeItemId(pathname, search, storedTab = 0) {
     const index = tabFromSearch(search);
     return DASHBOARD_TABS[index >= 0 ? index : storedTab] || 'builder';
   }
+  const detail = detailScreen(pathname);
+  if (detail) return detail.item;
   const hit = ALL_ITEMS.find((item) => !item.tab && (pathname === item.path || pathname.startsWith(`${item.path}/`)));
   return hit ? hit.id : null;
 }
+
+// Screens reached from another screen rather than the sidebar: their toolbar title and the sidebar row they belong to.
+const DETAIL_SCREENS = [
+  { pattern: /^\/runs\/[^/]+\/checkpoints\/?$/, title: 'Checkpoints', item: 'runs' },
+  { pattern: /^\/runs\/[^/]+\/failure\/?$/, title: 'Failed run', item: 'runs' },
+];
+
+const detailScreen = (pathname) => DETAIL_SCREENS.find((d) => d.pattern.test(pathname));
 
 /** The toolbar title for a location: the active item's label, else the app name. */
 // Titles of screens that have no sidebar row.
@@ -98,6 +115,9 @@ const OTHER_TITLES = { '/projects': 'Projects', '/studio/import': 'Import model'
 
 export function pageTitle(pathname, search, storedTab = 0) {
   if (OTHER_TITLES[pathname]) return OTHER_TITLES[pathname];
+  if (pathname === '/projects') return 'Projects';
+  const detail = detailScreen(pathname);
+  if (detail) return detail.title;
   const id = activeItemId(pathname, search, storedTab);
   return ALL_ITEMS.find((item) => item.id === id)?.label || 'Modelwright';
 }
