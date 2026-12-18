@@ -28,14 +28,18 @@ def load_trained_tokenizer(tokenizer_path: str) -> tuple[Any, str]:
 
     # Always confined to the readable roots, whatever INPUT_PATH_CHECK says: this route reads files a request names.
     folder = os.path.realpath(os.path.expanduser(tokenizer_path))
-    roots = [str(root) for root in allowed_input_roots()]
-    if not any(folder == root or folder.startswith(root.rstrip(os.sep) + os.sep) for root in roots):
+    roots = [str(root).rstrip(os.sep) for root in allowed_input_roots()]
+    tokenizer = None
+    for root in roots:
+        if folder.startswith(root + os.sep):
+            if not os.path.isfile(os.path.join(folder, "tokenizer.json")):
+                raise ValueError(f"{tokenizer_path} is not a trained tokenizer folder (no tokenizer.json)")
+            tokenizer = PreTrainedTokenizerFast.from_pretrained(folder, local_files_only=True)
+            break
+    if tokenizer is None:
         raise ValueError(
             f"'tokenizer_path' points to {tokenizer_path}, outside the folders steps may read ({', '.join(roots)})"
         )
-    if not os.path.isfile(os.path.join(folder, "tokenizer.json")):
-        raise ValueError(f"{tokenizer_path} is not a trained tokenizer folder (no tokenizer.json)")
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(folder, local_files_only=True)
     model_type = type(tokenizer.backend_tokenizer.model).__name__.lower()
     return tokenizer, {"unigram": "sentencepiece"}.get(model_type, model_type)
 
