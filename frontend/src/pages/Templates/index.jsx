@@ -1,10 +1,11 @@
 // Pipeline template gallery (redesign screen "Templates"): cards filtered by search, and a detail pane for the
 // selected template with Use Template. Everything shown comes from GET /pipelines/templates.
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, ButtonBase, Chip, InputAdornment, LinearProgress, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, InputAdornment, LinearProgress, TextField, Typography } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import MediaCard from '../../components/ui/MediaCard.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { errorText, outcomeNotice, runAction } from '../../utils/plannedActions';
 import { listTemplates, instantiateTemplate } from './api';
@@ -15,32 +16,22 @@ const TINTS = ['#5E9BF0', '#6FBF8E', '#B08AD9', '#9C7BD0', '#F0A85E', '#7FB7C9']
 const matches = (t, q) => !q || [t.name, t.description, ...(t.tags || [])].some((s) => String(s || '').toLowerCase().includes(q));
 
 function TemplateCard({ template, index, selected, onSelect }) {
-  const tint = TINTS[index % TINTS.length];
   return (
-    <ButtonBase
+    <MediaCard
+      tint={TINTS[index % TINTS.length]}
+      title={template.name || template.id}
+      description={template.description}
+      meta={typeof template.nodes === 'number' ? `${template.nodes} steps` : null}
+      disabled={template.disabled}
+      selected={selected}
       onClick={onSelect}
-      aria-pressed={selected}
-      sx={{
-        display: 'flex', flexDirection: 'column', alignItems: 'stretch', textAlign: 'left', borderRadius: '12px',
-        overflow: 'hidden', border: selected ? 2 : 1, borderColor: selected ? 'primary.main' : 'divider',
-        bgcolor: 'background.paper', opacity: template.disabled ? 0.6 : 1,
-      }}
     >
-      <Box sx={{ height: 84, background: `linear-gradient(135deg, ${tint}, ${tint}CC)`, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, flexWrap: 'wrap', px: 1 }}>
-        {(template.tags || []).slice(0, 4).map((tag) => (
-          <Box key={tag} component="span" sx={{ px: 0.9, py: 0.4, borderRadius: '5px', bgcolor: 'rgba(255,255,255,0.92)', fontSize: 10, fontWeight: 600, color: '#1D1D1F' }}>
-            {tag}
-          </Box>
-        ))}
-      </Box>
-      <Box sx={{ p: 1.5, pt: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }} noWrap>{template.name || template.id}</Typography>
-          {typeof template.nodes === 'number' && <Chip size="small" label={`${template.nodes} steps`} />}
+      {(template.tags || []).slice(0, 4).map((tag) => (
+        <Box key={tag} component="span" sx={{ px: 0.9, py: 0.4, borderRadius: '5px', bgcolor: 'rgba(255,255,255,0.92)', fontSize: 10, fontWeight: 600, color: '#1D1D1F' }}>
+          {tag}
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.4 }}>{template.description}</Typography>
-      </Box>
-    </ButtonBase>
+      ))}
+    </MediaCard>
   );
 }
 
