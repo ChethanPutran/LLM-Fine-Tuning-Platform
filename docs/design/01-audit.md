@@ -150,7 +150,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls; no checkpoints or lineage) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
-| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform-wide roles; no sandbox, no per-project roles |
+| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; no sandbox |
 
 ## Known technical debt
 

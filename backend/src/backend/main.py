@@ -19,6 +19,7 @@ from backend.api.routes import tokenization
 from backend.api.routes import model_studio as model_studio_routes
 from backend.api.routes import datasets as datasets_routes
 from backend.api.routes import auth as auth_routes
+from backend.api.routes import projects as projects_routes
 from backend.core import auth
 from backend.core.auth import TokenAuthMiddleware
 from backend.core.identity import reset_identity_store
@@ -114,6 +115,7 @@ app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(projects_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Live updates for the UI: /ws/client/{id}, /ws/executions/{id}, /ws/jobs/{id}

@@ -1,0 +1,199 @@
+"""ISS-0045: projects, project roles, and runs, graphs and datasets scoped to a project."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.api.routes import auth as auth_routes
+from backend.api.routes import datasets as dataset_routes
+from backend.api.routes import model_studio as studio_routes
+from backend.api.routes import pipeline as pipeline_routes
+from backend.api.routes import projects as project_routes
+from backend.controllers.dataset_controller import DatasetController
+from backend.core import auth, identity
+from backend.core.config import settings
+from backend.core.datasets.store import DatasetStore
+from backend.core.model_studio.store import ModelGraphStore
+from backend.core.model_studio.templates import get_template
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.dependencies import controller as controller_deps
+
+GRAPH = (get_template("mlp_regressor") or {})["package"]
+
+
+class FakeOrchestrator:
+    """Two runs in two projects; what the pipeline routes need."""
+
+    runs = {
+        "00000000-0000-0000-0000-00000000000a": "default",
+        "00000000-0000-0000-0000-00000000000b": "p_other",
+    }
+
+    async def execution_project(self, execution_id: Any) -> str | None:
+        return self.runs.get(str(execution_id))
+
+    async def list_executions_with_history(
+        self, limit: int = 20, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        return [{"execution_id": k, "project_id": v} for k, v in self.runs.items() if v == project_id]
+
+    async def get_execution_metrics(self, execution_id: Any, node_id: str | None = None) -> dict[str, Any]:
+        return {}
+
+
+class FakeController:
+    orchestrator = FakeOrchestrator()
+
+
+def _app() -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(auth.TokenAuthMiddleware, prefix="/api/v1")
+    for router in (
+        auth_routes.router,
+        project_routes.router,
+        studio_routes.graphs_router,
+        dataset_routes.router,
+        pipeline_routes.router,
+    ):
+        app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[pipeline_routes.get_pipeline_controller] = FakeController
+    return app
+
+
+@pytest.fixture
+def admin_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    asyncio.run(identity.reset_identity_store())
+    monkeypatch.setattr(settings, "RUN_STORE_URL", f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
+    monkeypatch.setattr(settings, "OIDC_ISSUER", "")
+    value = auth.new_token()
+    monkeypatch.setattr(settings, "API_TOKENS", auth.hash_token(value))
+    monkeypatch.setattr(studio_routes._controller, "store", ModelGraphStore(tmp_path / "graphs"))
+    monkeypatch.setattr(dataset_routes, "_controller", DatasetController(DatasetStore(tmp_path / "uploads", 2**20)))
+    monkeypatch.setattr(controller_deps, "get_orchestrator", FakeOrchestrator)
+    yield value
+    asyncio.run(identity.reset_identity_store())
+
+
+def _h(token: str, project: str | None = None) -> dict[str, str]:
+    headers = {"Authorization": f"Bearer {token}"}
+    if project:
+        headers["X-Project-Id"] = project
+    return headers
+
+
+def _user_token(client: TestClient, admin: dict[str, str], name: str, role: str) -> tuple[str, str]:
+    user = client.post("/api/v1/auth/users", json={"name": name, "role": role}, headers=admin).json()
+    token = client.post("/api/v1/auth/tokens", json={"name": "t", "user_id": user["id"]}, headers=admin).json()
+    return user["id"], token["token"]
+
+
+def test_project_roles_scope_graphs_and_datasets(admin_token: str) -> None:
+    with TestClient(_app()) as client:
+        admin = _h(admin_token)
+        dana_id, dana = _user_token(client, admin, "dana", "developer")
+        _, vic = _user_token(client, admin, "vic", "viewer")
+        vic_id = client.get("/api/v1/auth/me", headers=_h(vic)).json()["user_id"]
+
+        # A developer creates a project and becomes its admin; viewers may not create projects.
+        assert client.post("/api/v1/projects", json={"name": "Vision"}, headers=_h(vic)).status_code == 403
+        project = client.post("/api/v1/projects", json={"name": "Vision"}, headers=_h(dana)).json()
+        pid = project["id"]
+        assert project["role"] == "admin"
+        assert client.post("/api/v1/projects", json={"name": "Vision"}, headers=_h(dana)).status_code == 400
+        assert [p["id"] for p in client.get("/api/v1/projects", headers=_h(vic)).json()] == ["default"]
+        assert {p["id"] for p in client.get("/api/v1/projects", headers=admin).json()} == {"default", pid}
+
+        # Outsiders cannot act in the project; members act with their project role.
+        assert client.get("/api/v1/model-graphs", headers=_h(vic, pid)).status_code == 403
+        assert client.get("/api/v1/model-graphs", headers=_h(dana, "p_000000000000")).status_code == 403
+        candidates = client.get(f"/api/v1/projects/{pid}/candidates", headers=_h(dana)).json()
+        assert vic_id in {c["id"] for c in candidates}
+        client.put(f"/api/v1/projects/{pid}/members/{vic_id}", json={"role": "developer"}, headers=_h(dana))
+        assert (
+            client.put(
+                f"/api/v1/projects/{pid}/members/{dana_id}", json={"role": "viewer"}, headers=_h(vic)
+            ).status_code
+            == 403
+        )
+
+        # vic is a platform viewer but a developer in the project: they can create graphs there, not in default.
+        made = client.post("/api/v1/model-graphs", json={"package": GRAPH}, headers=_h(vic, pid))
+        assert made.status_code == 201, made.text
+        graph_id = made.json()["id"]
+        assert client.post("/api/v1/model-graphs", json={"package": GRAPH}, headers=_h(vic)).status_code == 403
+
+        # Graphs are listed and opened only in their project.
+        assert [g["id"] for g in client.get("/api/v1/model-graphs", headers=_h(vic, pid)).json()] == [graph_id]
+        assert client.get("/api/v1/model-graphs", headers=admin).json() == []
+        assert client.get(f"/api/v1/model-graphs/{graph_id}", headers=admin).status_code == 404
+        assert client.get(f"/api/v1/model-graphs/{graph_id}", headers=_h(admin_token, pid)).status_code == 200
+        assert client.delete(f"/api/v1/model-graphs/{graph_id}", headers=_h(dana)).status_code == 404
+        pipeline = {
+            "nodes": [{"id": "t", "type": "training", "config": {"model_type": "graph", "model_graph": graph_id}}]
+        }
+        crossing = client.post("/api/v1/pipelines/execute", json={"config": {"pipeline_json": pipeline}}, headers=admin)
+        assert crossing.status_code == 400 and "not in this project" in crossing.text
+
+        # Datasets likewise.
+        files = {"file": ("rows.csv", io.BytesIO(b"a,b\n1,2\n"), "text/csv")}
+        uploaded = client.post("/api/v1/datasets/upload", files=files, headers=_h(vic, pid)).json()
+        assert uploaded["project_id"] == pid
+        assert client.get("/api/v1/datasets", headers=admin).json() == []
+        assert [d["id"] for d in client.get("/api/v1/datasets", headers=_h(dana, pid)).json()] == [uploaded["id"]]
+        assert client.delete(f"/api/v1/datasets/{uploaded['id']}", headers=admin).status_code == 404
+
+        # A project keeps an admin; the default project's roles are the platform roles.
+        assert client.delete(f"/api/v1/projects/{pid}/members/{dana_id}", headers=_h(dana)).status_code == 400
+        assert (
+            client.put(f"/api/v1/projects/default/members/{vic_id}", json={"role": "admin"}, headers=admin).status_code
+            == 400
+        )
+        assert client.delete(f"/api/v1/projects/{pid}/members/{vic_id}", headers=_h(dana)).status_code == 204
+        assert client.get("/api/v1/model-graphs", headers=_h(vic, pid)).status_code == 403
+
+
+def test_token_role_caps_project_roles(admin_token: str) -> None:
+    with TestClient(_app()) as client:
+        admin = _h(admin_token)
+        _, dana = _user_token(client, admin, "dana", "developer")
+        pid = client.post("/api/v1/projects", json={"name": "P"}, headers=_h(dana)).json()["id"]
+        read_only = client.post("/api/v1/auth/tokens", json={"name": "ci", "role": "viewer"}, headers=_h(dana)).json()
+        assert client.get("/api/v1/model-graphs", headers=_h(read_only["token"], pid)).status_code == 200
+        created = client.post("/api/v1/model-graphs", json={"package": GRAPH}, headers=_h(read_only["token"], pid))
+        assert created.status_code == 403
+
+
+def test_runs_are_listed_and_opened_in_their_project(admin_token: str) -> None:
+    with TestClient(_app()) as client:
+        admin = _h(admin_token)
+        in_default, in_other = FakeOrchestrator.runs
+        listed = client.get("/api/v1/pipelines/executions", headers=admin).json()["executions"]
+        assert [r["execution_id"] for r in listed] == [in_default]
+        assert client.get(f"/api/v1/pipelines/executions/{in_default}/metrics", headers=admin).status_code == 200
+        assert client.get(f"/api/v1/pipelines/executions/{in_other}/metrics", headers=admin).status_code == 404
+
+
+def test_the_run_store_keeps_each_runs_project(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        store = RunStore(f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
+        await store.start()
+        await store.save({"execution_id": "r1", "pipeline_name": "a", "status": "completed", "steps": []})
+        await store.save(
+            {"execution_id": "r2", "pipeline_name": "b", "status": "completed", "steps": [], "project_id": "p_x"}
+        )
+        assert [r["execution_id"] for r in await store.list(10, project_id="default")] == ["r1"]
+        assert [r["execution_id"] for r in await store.list(10, project_id="p_x")] == ["r2"]
+        assert len(await store.list(10)) == 2
+        stored = await store.get("r2")
+        assert stored is not None and stored["project_id"] == "p_x"
+        await store.close()
+
+    asyncio.run(scenario())

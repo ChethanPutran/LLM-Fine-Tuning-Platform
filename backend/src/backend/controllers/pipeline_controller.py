@@ -10,6 +10,7 @@ from backend.controllers.base_controller import BaseController
 from backend.core.pipeline_engine.builder import PipelineBuilder
 from backend.core.pipeline_engine.config import PipelineConfig
 from backend.core.pipeline_engine.models import NodeType, Pipeline
+from backend.core.projects import DEFAULT_PROJECT
 from backend.api.websocket import manager
 
 logger = logging.getLogger(__name__)
@@ -90,14 +91,17 @@ class PipelineController(BaseController):
         self,
         pipeline_json: Dict[str, Any],
         user_id: Optional[str],
-        priority: JobPriority
+        priority: JobPriority,
+        project_id: str = DEFAULT_PROJECT,
     ) -> Dict[str, Any]:
         """Execute a pipeline definition supplied by the API client."""
         if not pipeline_json:
             return await self.execute_pipeline(user_id=user_id or "system", priority=priority)
 
         pipeline = self._pipeline_from_definition(pipeline_json)
-        result = await self.orchestrator._execute_pipeline(pipeline, user_id=user_id, priority=priority)
+        result = await self.orchestrator._execute_pipeline(
+            pipeline, user_id=user_id, priority=priority, project_id=project_id
+        )
         return {
             "execution_id": str(result.get("execution_id")),
             "job_id": str(result.get("pipeline_id") or pipeline.id),

@@ -20,6 +20,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from backend.core.projects import DEFAULT_PROJECT, project_of
+
 ALLOWED_SUFFIXES = {".jsonl", ".json", ".csv", ".parquet", ".txt", ".zip"}
 TABLE_SUFFIXES = {".csv", ".parquet"}
 TEXT_SUFFIXES = {".jsonl", ".json", ".txt"}
@@ -98,8 +100,9 @@ def _extract(archive: Path, target: Path, max_bytes: int) -> None:
 class DatasetWriter:
     """Receives one upload in chunks; ``finish()`` stores it and returns the dataset's metadata."""
 
-    def __init__(self, store: DatasetStore, filename: str) -> None:
+    def __init__(self, store: DatasetStore, filename: str, project_id: str = DEFAULT_PROJECT) -> None:
         self.store = store
+        self.project_id = project_id
         self.name = safe_filename(filename)
         suffix = Path(self.name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
@@ -154,6 +157,7 @@ class DatasetWriter:
                 "size_bytes": size,
                 "files": files,
                 "created_at": time.time(),
+                "project_id": self.project_id,
             }
             (self.dir / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
             return meta
@@ -168,8 +172,8 @@ class DatasetStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.max_bytes = max_bytes
 
-    def writer(self, filename: str) -> DatasetWriter:
-        return DatasetWriter(self, filename)
+    def writer(self, filename: str, project_id: str = DEFAULT_PROJECT) -> DatasetWriter:
+        return DatasetWriter(self, filename, project_id)
 
     def _dir(self, dataset_id: str) -> Path:
         if not ID_RE.match(dataset_id) or not (self.root / dataset_id / META_FILE).is_file():
@@ -180,13 +184,17 @@ class DatasetStore:
         meta: dict[str, Any] = json.loads((self._dir(dataset_id) / META_FILE).read_text(encoding="utf-8"))
         return meta
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        """Dataset metadata, newest first; ``project_id`` keeps one project's."""
         out = []
         for meta_file in self.root.glob(f"*/{META_FILE}"):
             try:
-                out.append(json.loads(meta_file.read_text(encoding="utf-8")))
+                meta = json.loads(meta_file.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue  # a half-written or damaged entry is skipped, not fatal
+            meta["project_id"] = project_of(meta)
+            if project_id is None or meta["project_id"] == project_id:
+                out.append(meta)
         return sorted(out, key=lambda m: m.get("created_at", 0), reverse=True)
 
     def delete(self, dataset_id: str) -> None:

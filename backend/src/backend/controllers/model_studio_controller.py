@@ -17,6 +17,7 @@ from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
 from backend.core.model_studio.templates import TEMPLATES, get_template
 from backend.core.model_studio.validator import analyze, report
+from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 
@@ -98,11 +99,14 @@ class ModelStudioController:
 
     # ---- storage ---------------------------------------------------------------------------------------------
 
-    async def list_graphs(self) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(self.store.list)
+    async def list_graphs(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self.store.list, project_id)
 
-    async def create_graph(self, package: ModelPackage) -> dict[str, Any]:
-        return await asyncio.to_thread(self.store.create, package)
+    async def create_graph(self, package: ModelPackage, project_id: str = DEFAULT_PROJECT) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.create, package, project_id)
+
+    async def graph_project(self, graph_id: str) -> str:
+        return await asyncio.to_thread(self.store.project, graph_id)
 
     async def get_graph(self, graph_id: str) -> dict[str, Any]:
         return await asyncio.to_thread(self.store.get, graph_id)

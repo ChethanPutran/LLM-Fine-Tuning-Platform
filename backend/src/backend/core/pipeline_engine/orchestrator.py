@@ -20,6 +20,7 @@ from backend.core.pipeline_engine.state_manager import PipelineStateManager, Red
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.pipeline_engine.run_store import RunStore, default_url as run_store_url
+from backend.core.projects import DEFAULT_PROJECT
 from backend.core.execution.resource_manager import ResourceManager
 from backend.core.execution.async_executor import AsyncExecutor
 from backend.common.job_models import JobPriority, BaseJob
@@ -74,6 +75,7 @@ class ExecutionContext:
         self.errors: Dict[str, str] = {}
         self.retry_counts: Dict[str, int] = {}
         self.result: Optional[Dict] = None
+        self.project_id: str = DEFAULT_PROJECT  # the project the run belongs to (ISS-0045)
 
 
 class PipelineOrchestrator:
@@ -527,17 +529,23 @@ class PipelineOrchestrator:
             return True
         return False
 
-    def list_executions(self, limit: int = 20) -> List[Dict[str, Any]]:
-        """Most recent pipeline executions of this process, newest first."""
-        contexts = sorted(self.active_executions.values(), key=lambda c: c.start_time, reverse=True)
+    def list_executions(self, limit: int = 20, project_id: str | None = None) -> List[Dict[str, Any]]:
+        """Most recent pipeline executions of this process, newest first; ``project_id`` keeps one project's."""
+        contexts = sorted(
+            (c for c in self.active_executions.values() if project_id is None or c.project_id == project_id),
+            key=lambda c: c.start_time,
+            reverse=True,
+        )
         return [self._execution_entry(ctx) for ctx in contexts[:limit]]
 
-    async def list_executions_with_history(self, limit: int = 20) -> list[dict[str, Any]]:
+    async def list_executions_with_history(self, limit: int = 20, project_id: str | None = None) -> list[dict[str, Any]]:
         """Runs in memory plus earlier ones from the run store, newest first."""
-        current = self.list_executions(limit)
+        current = self.list_executions(limit, project_id)
         if self.run_store is None:
             return current
-        stored = await self.run_store.list(limit, exclude={r["execution_id"] for r in current})
+        stored = await self.run_store.list(
+            limit, exclude={r["execution_id"] for r in current}, project_id=project_id
+        )
         merged = current + stored
         merged.sort(key=lambda r: r.get("started_at") or "", reverse=True)
         return merged[:limit]
@@ -563,6 +571,7 @@ class PipelineOrchestrator:
         return {
             "execution_id": str(ctx.execution_id),
             "pipeline_name": ctx.pipeline.name,
+            "project_id": ctx.project_id,
             "status": ctx.status,
             "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
             "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
@@ -716,6 +725,7 @@ class PipelineOrchestrator:
         pipeline: Pipeline,
         user_id: Optional[str] = None,
         priority: JobPriority = JobPriority.NORMAL,
+        project_id: str = DEFAULT_PROJECT,
     ) -> Dict[str, Any]:
         optimization_result = self.pipeline_optimizer.optimize(pipeline)
         pipeline = optimization_result.pipeline
@@ -740,6 +750,7 @@ class PipelineOrchestrator:
         execution_context.optimization_summary = optimization_result.summary
         execution_context.execution_plan = optimization_result.execution_plan
         execution_context.generated_code_path = generated_code["path"]
+        execution_context.project_id = project_id
         self.active_executions[execution_id] = execution_context
         await self._persist_run(execution_id, force=True)
 
@@ -1001,13 +1012,28 @@ class PipelineOrchestrator:
         await self._persist_run(execution_id, force=True)
         return await self.run_store.metrics(str(execution_id), node_id)
 
-    async def list_artifacts(self, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    async def list_artifacts(
+        self, kind: str | None = None, limit: int = 100, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
         """Outputs of stored runs (models, datasets, reports, endpoints), newest first."""
         if self.run_store is None:
             return []
         for execution_id in list(self.active_executions):
             await self._persist_run(execution_id, force=True)
-        return await self.run_store.artifacts(kind, limit)
+        return await self.run_store.artifacts(kind, limit, project_id)
+
+    async def execution_project(self, execution_id: Any) -> str | None:
+        """The project a run belongs to, from memory or the run store; None for an unknown run."""
+        try:
+            ctx = self.active_executions.get(_to_uuid(execution_id))
+        except ValueError:
+            return None
+        if ctx is not None:
+            return ctx.project_id
+        if self.run_store is None:
+            return None
+        stored = await self.run_store.get(str(execution_id))
+        return str(stored.get("project_id") or DEFAULT_PROJECT) if stored else None
 
     # ==================== Notifications ====================
 

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.controllers.dataset_controller import DatasetController
+from backend.core.auth import current_project
 from backend.core.datasets.store import DatasetError, DatasetTooLargeError
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -29,15 +30,17 @@ class Dataset(BaseModel):
     size_bytes: int
     files: int
     created_at: float
+    project_id: str = Field("default", description="The project the dataset belongs to")
 
 
 @router.post("/upload", response_model=Dataset, status_code=201)
 async def upload_dataset(
+    request: Request,
     file: UploadFile = File(..., description="CSV, Parquet, JSONL, JSON, TXT, or a ZIP (e.g. an image folder)"),
     controller: DatasetController = Depends(get_dataset_controller),
 ) -> Dataset:
     try:
-        return Dataset(**await controller.upload(file))
+        return Dataset(**await controller.upload(file, current_project(request)))
     except DatasetTooLargeError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except DatasetError as exc:
@@ -45,14 +48,19 @@ async def upload_dataset(
 
 
 @router.get("", response_model=list[Dataset])
-async def list_datasets(controller: DatasetController = Depends(get_dataset_controller)) -> list[Dataset]:
-    return [Dataset(**m) for m in await controller.list()]
+async def list_datasets(
+    request: Request, controller: DatasetController = Depends(get_dataset_controller)
+) -> list[Dataset]:
+    """The current project's datasets (``X-Project-Id``), newest first."""
+    return [Dataset(**m) for m in await controller.list(current_project(request))]
 
 
 @router.delete("/{dataset_id}", status_code=204)
-async def delete_dataset(dataset_id: str, controller: DatasetController = Depends(get_dataset_controller)) -> Response:
+async def delete_dataset(
+    dataset_id: str, request: Request, controller: DatasetController = Depends(get_dataset_controller)
+) -> Response:
     try:
-        await controller.delete(dataset_id)
+        await controller.delete(dataset_id, current_project(request))
     except DatasetError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return Response(status_code=204)

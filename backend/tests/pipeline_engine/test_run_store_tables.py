@@ -66,14 +66,15 @@ async def test_a_store_made_before_migrations_is_stamped_and_upgraded(tmp_path: 
         )
     store = RunStore(_url(db))
     await store.start()
-    assert {"alembic_version", "pipeline_steps", "step_metrics", "step_logs", "run_artifacts", "users", "api_tokens"} <= _tables(db)
+    assert {"alembic_version", "pipeline_steps", "step_metrics", "step_logs", "run_artifacts", "users", "api_tokens", "projects", "project_members"} <= _tables(db)
     with sqlite3.connect(db) as conn:
-        assert conn.execute("select version_num from alembic_version").fetchone()[0] == "0003"
+        assert conn.execute("select version_num from alembic_version").fetchone()[0] == "0004"
     assert [r["execution_id"] for r in await store.list(5)] == ["old"]
     await store.close()
     with sqlite3.connect(db) as conn:  # a run saved by the old code: snapshot only
         conn.execute(
-            "insert into pipeline_runs values ('older', 'p', 'completed', '2026-12-16 10:00:00', null, null, ?, "
+            "insert into pipeline_runs (execution_id, pipeline_name, status, started_at, ended_at, error, snapshot, "
+            "updated_at) values ('older', 'p', 'completed', '2026-12-16 10:00:00', null, null, ?, "
             "'2026-12-16 10:00:00')",
             (
                 '{"execution_id": "older", "steps": [{"node_id": "t", "name": "Training", "type": "model_training", '

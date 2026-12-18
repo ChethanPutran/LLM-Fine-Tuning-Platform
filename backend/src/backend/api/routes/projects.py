@@ -1,0 +1,98 @@
+"""Projects and their members (ISS-0045, d16 §3, d17 §9.2).
+
+The UI sends the chosen project as ``X-Project-Id``; runs, graphs and datasets are listed and opened within it.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+
+from backend.core import auth
+from backend.core.identity import IdentityError, Principal, Role, get_identity_store
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+class CreateProjectRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    description: str | None = Field(None, max_length=2000)
+
+
+class MemberRequest(BaseModel):
+    role: Role
+
+
+async def _require_project_role(principal: Principal, project_id: str, needed: Role) -> None:
+    role = await get_identity_store().project_role(principal, project_id)
+    if role is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such project")
+    if not principal.acting_as(role).can("admin" if needed == "admin" else "read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Needs the {needed} role in this project")
+
+
+@router.get("")
+async def list_projects(principal: Principal = Depends(auth.current_principal)) -> list[dict[str, Any]]:
+    """The projects the caller can open, each with the role they have there."""
+    return await get_identity_store().projects_for(principal)
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_project(
+    body: CreateProjectRequest, principal: Principal = Depends(auth.current_principal)
+) -> dict[str, Any]:
+    """Developers and above may create projects; the creator becomes the project's admin."""
+    auth.require(principal, "write")
+    try:
+        project = await get_identity_store().create_project(
+            body.name, body.description, await get_identity_store().user_id_for(principal)
+        )
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    logger.info("Project %s (%s) created by %s", project["id"], project["name"], principal.subject)
+    return {**project, "role": "admin"}
+
+
+@router.get("/{project_id}/members")
+async def list_members(project_id: str, principal: Principal = Depends(auth.current_principal)) -> list[dict[str, Any]]:
+    await _require_project_role(principal, project_id, "viewer")
+    return await get_identity_store().members(project_id)
+
+
+@router.get("/{project_id}/candidates")
+async def list_candidates(
+    project_id: str, principal: Principal = Depends(auth.current_principal)
+) -> list[dict[str, Any]]:
+    """Enabled users a project admin can add (names and emails only)."""
+    await _require_project_role(principal, project_id, "admin")
+    users = await get_identity_store().list_users()
+    return [{"id": u["id"], "name": u["name"], "email": u["email"]} for u in users if not u["disabled"]]
+
+
+@router.put("/{project_id}/members/{user_id}")
+async def set_member(
+    project_id: str, user_id: str, body: MemberRequest, principal: Principal = Depends(auth.current_principal)
+) -> dict[str, Any]:
+    """Add a user to the project or change their role there (project admins)."""
+    await _require_project_role(principal, project_id, "admin")
+    try:
+        member = await get_identity_store().set_member(project_id, user_id, body.role)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    logger.info("Project %s: %s is now %s (by %s)", project_id, user_id, body.role, principal.subject)
+    return member
+
+
+@router.delete("/{project_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member(project_id: str, user_id: str, principal: Principal = Depends(auth.current_principal)) -> None:
+    await _require_project_role(principal, project_id, "admin")
+    try:
+        await get_identity_store().remove_member(project_id, user_id)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    logger.info("Project %s: %s removed (by %s)", project_id, user_id, principal.subject)

@@ -1,7 +1,11 @@
 """Users, roles and personal API tokens (ISS-0001, d17 §9).
 
 Roles are platform-wide and ordered: ``viewer`` reads, ``developer`` creates and runs, ``maintainer`` also deploys,
-``admin`` also manages users, tokens of others and settings. Per-project roles wait for a project model (ISS-0045).
+``admin`` also manages users, tokens of others and settings.
+
+Projects (ISS-0045, migration 0004) group runs, graphs and datasets. In the shared ``default`` project everyone has
+their platform role; in other projects a user has the role of their membership, and platform admins are admins
+everywhere. A token's own role caps the role it acts with in every project.
 
 Tokens are random ``lft_`` strings shown once; the store keeps their sha256 hash. A token carries a role no higher
 than its owner's, and the effective role is the lower of the two when it is used, so demoting or disabling a user
@@ -12,14 +16,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +48,8 @@ ROLE_DESCRIPTIONS: dict[Role, str] = {
 }
 ROLE_PREFIX = "llm-platform:"
 MAX_TOKEN_DAYS = 3650
-LAST_USED_EVERY = timedelta(minutes=1)  # how often a token's last_used_at is written
+LAST_USED_EVERY = timedelta(minutes=1)
+PROJECT_ID = re.compile(r"^(default|p_[0-9a-f]{12})$")  # how often a token's last_used_at is written
 
 
 class IdentityError(ValueError):
@@ -72,9 +80,14 @@ class Principal:
     user_id: str | None = None
     token_id: str | None = None
     email: str | None = None
+    cap: Role = "admin"  # a restricted token's role: the most it may act with in any project
 
     def can(self, action: Action) -> bool:
         return rank(self.role) >= rank(ACTION_ROLE[action])
+
+    def acting_as(self, role: Role) -> Principal:
+        """The same caller with the role they hold in one project."""
+        return replace(self, role=role)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +120,25 @@ class User(Base):
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+
+    project_id: Mapped[str] = mapped_column(String(64), ForeignKey("projects.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(32))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ApiToken(Base):
@@ -228,6 +260,14 @@ class IdentityStore:
             user = await session.get(User, user_id)
         return user_dict(user) if user else None
 
+    async def user_id_for(self, principal: Principal) -> str:
+        """The user record behind a caller. The bootstrap admin (API_TOKENS) and the anonymous user get one on demand."""
+        if principal.user_id:
+            return principal.user_id
+        subject = ENV_ADMIN_SUBJECT if principal.via in ("env-token", "anonymous") else principal.subject
+        user = await self.user_by_subject(subject) or await self.upsert_user(subject, "admin", "admin")
+        return str(user["id"])
+
     async def list_users(self) -> list[dict[str, Any]]:
         await self.ready()
         async with self._session() as session:
@@ -338,11 +378,147 @@ class IdentityStore:
             subject=user.subject,
             name=user.name,
             role=lower_role(owner_role, token_role),
+            # A token made at its owner's role acts as the owner, project roles included; one limited below the
+            # owner's role keeps that limit in every project.
+            cap="admin" if rank(token_role) >= rank(owner_role) else token_role,
             via="token",
             user_id=user.id,
             token_id=token.id,
             email=user.email,
         )
+
+    # --- projects --------------------------------------------------------------------------------------------------
+
+    async def project_role(self, principal: Principal, project_id: str) -> Role | None:
+        """The role the caller acts with in a project; None when the project is unknown or they are not a member."""
+        if project_id == DEFAULT_PROJECT:
+            return principal.role
+        if principal.role == "admin":
+            return "admin" if await self.project(project_id) is not None else None
+        if not principal.user_id:
+            return None
+        await self.ready()
+        async with self._session() as session:
+            member = await session.get(ProjectMember, (project_id, principal.user_id))
+        role = parse_role(member.role) if member else None
+        return lower_role(role, principal.cap) if role else None
+
+    async def project(self, project_id: str) -> dict[str, Any] | None:
+        if not PROJECT_ID.match(project_id):
+            return None
+        await self.ready()
+        async with self._session() as session:
+            project = await session.get(Project, project_id)
+        return _project_dict(project) if project else None
+
+    async def projects_for(self, principal: Principal) -> list[dict[str, Any]]:
+        """Projects the caller can open, each with ``role``: all of them for admins, else default plus memberships."""
+        await self.ready()
+        async with self._session() as session:
+            projects = (await session.execute(select(Project).order_by(Project.created_at))).scalars().all()
+            memberships: dict[str, str] = {}
+            if principal.user_id:
+                rows = await session.execute(select(ProjectMember).where(ProjectMember.user_id == principal.user_id))
+                memberships = {m.project_id: m.role for m in rows.scalars()}
+        out = []
+        for project in projects:
+            if principal.role == "admin":
+                role: Role | None = "admin"
+            elif project.id == DEFAULT_PROJECT:
+                role = principal.role
+            else:
+                member = parse_role(memberships.get(project.id, ""))
+                role = lower_role(member, principal.cap) if member else None
+            if role is not None:
+                out.append({**_project_dict(project), "role": role})
+        return out
+
+    async def create_project(self, name: str, description: str | None, creator: str) -> dict[str, Any]:
+        """A new project; the creating user (by id) becomes its admin."""
+        name = name.strip()
+        if not name:
+            raise IdentityError("A project needs a name")
+        await self.ready()
+        async with self._session() as session, session.begin():
+            taken = (await session.execute(select(Project).where(Project.name == name))).scalar_one_or_none()
+            if taken is not None:
+                raise IdentityError(f"A project named {name!r} already exists")
+            if await session.get(User, creator) is None:
+                raise IdentityError("Unknown user")
+            now = datetime.now(UTC)
+            project = Project(
+                id=f"p_{uuid.uuid4().hex[:12]}", name=name, description=description, created_at=now, created_by=creator
+            )
+            session.add(project)
+            await session.flush()
+            session.add(ProjectMember(project_id=project.id, user_id=creator, role="admin", added_at=now))
+        return _project_dict(project)
+
+    async def members(self, project_id: str) -> list[dict[str, Any]]:
+        await self.ready()
+        async with self._session() as session:
+            rows = await session.execute(
+                select(ProjectMember, User)
+                .join(User, User.id == ProjectMember.user_id)
+                .where(ProjectMember.project_id == project_id)
+                .order_by(ProjectMember.added_at)
+            )
+            return [
+                {"user_id": u.id, "name": u.name, "email": u.email, "role": m.role, "added_at": _iso(m.added_at)}
+                for m, u in rows.all()
+            ]
+
+    async def set_member(self, project_id: str, user_id: str, role: Role) -> dict[str, Any]:
+        if project_id == DEFAULT_PROJECT:
+            raise IdentityError("Everyone is in the default project with their platform role")
+        if parse_role(role) is None:
+            raise IdentityError(f"Unknown role {role!r}; choose one of {', '.join(ROLES)}")
+        await self.ready()
+        async with self._session() as session, session.begin():
+            if await session.get(Project, project_id) is None:
+                raise IdentityError(f"No project {project_id}")
+            if await session.get(User, user_id) is None:
+                raise IdentityError(f"No user {user_id}")
+            member = await session.get(ProjectMember, (project_id, user_id))
+            if member is None:
+                member = ProjectMember(project_id=project_id, user_id=user_id, added_at=datetime.now(UTC))
+                session.add(member)
+            elif member.role == "admin" and role != "admin":
+                await _keep_an_admin(session, project_id, user_id)
+            member.role = role
+        return {"project_id": project_id, "user_id": user_id, "role": role}
+
+    async def remove_member(self, project_id: str, user_id: str) -> None:
+        await self.ready()
+        async with self._session() as session, session.begin():
+            member = await session.get(ProjectMember, (project_id, user_id))
+            if member is None:
+                raise IdentityError("Not a member")
+            if member.role == "admin":
+                await _keep_an_admin(session, project_id, user_id)
+            await session.execute(
+                delete(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
+            )
+
+
+async def _keep_an_admin(session: Any, project_id: str, leaving: str) -> None:
+    """A project must keep at least one admin member."""
+    others = await session.execute(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id, ProjectMember.role == "admin", ProjectMember.user_id != leaving
+        )
+    )
+    if others.first() is None:
+        raise IdentityError("A project needs at least one admin")
+
+
+def _project_dict(project: Project) -> dict[str, Any]:
+    return {
+        "id": project.id,
+        "name": project.name,
+        "description": project.description,
+        "created_at": _iso(project.created_at),
+    }
 
 
 _store: IdentityStore | None = None

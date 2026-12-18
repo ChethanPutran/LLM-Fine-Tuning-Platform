@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.model_studio.mgir import ModelPackage, content_hash
+from backend.core.projects import DEFAULT_PROJECT, project_of
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class ModelGraphStore:
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True))
         tmp.replace(path)
 
-    def create(self, package: ModelPackage) -> dict[str, Any]:
+    def create(self, package: ModelPackage, project_id: str = DEFAULT_PROJECT) -> dict[str, Any]:
         graph_id = f"mg_{uuid.uuid4().hex[:12]}"
         path = self.root / graph_id
         (path / "revisions").mkdir(parents=True)
@@ -62,6 +63,7 @@ class ModelGraphStore:
         meta: dict[str, Any] = {
             "id": graph_id,
             "name": package.name,
+            "project_id": project_id,
             "created_at": _now(),
             "updated_at": _now(),
             "revision": None,
@@ -110,7 +112,12 @@ class ModelGraphStore:
         meta = json.loads((self._dir(graph_id) / "meta.json").read_text())
         return list(reversed(meta["revisions"]))
 
-    def list(self) -> list[dict[str, Any]]:
+    def project(self, graph_id: str) -> str:
+        """The project a graph belongs to (raises GraphNotFoundError for an unknown graph)."""
+        return project_of(json.loads((self._dir(graph_id) / "meta.json").read_text()))
+
+    def list(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        """Graph summaries, newest first; ``project_id`` keeps one project's."""
         if not self.root.exists():
             return []
         items = []
@@ -119,6 +126,8 @@ class ModelGraphStore:
                 items.append(self._summary(json.loads(meta_file.read_text())))
             except (OSError, json.JSONDecodeError, KeyError) as exc:
                 logger.warning("Skipping unreadable model graph %s: %s", meta_file.parent.name, exc)
+        if project_id is not None:
+            items = [i for i in items if i["project_id"] == project_id]
         return sorted(items, key=lambda m: m["updated_at"], reverse=True)
 
     def delete(self, graph_id: str) -> None:
@@ -129,6 +138,7 @@ class ModelGraphStore:
         return {
             "id": meta["id"],
             "name": meta["name"],
+            "project_id": project_of(meta),
             "created_at": meta["created_at"],
             "updated_at": meta["updated_at"],
             "revision": meta["revision"],
