@@ -2,9 +2,10 @@
 """Tokenization routes: tokenizer jobs, encoding and decoding."""
 
 import logging
+import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.models import (
     DecodeRequest,
@@ -18,6 +19,7 @@ from backend.api.models import (
     TrainTokenizerRequest,
 )
 from backend.controllers.tokenization_controller import TokenizationController
+from backend.core.auth import current_project
 from backend.dependencies.controller import get_tokenization_controller
 
 logger = logging.getLogger(__name__)
@@ -70,12 +72,23 @@ async def execute_tokenizer_job(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
+async def _require_tokenizer_in_project(tokenizer_path: str, http_request: Request) -> None:
+    """A tokenizer another project's run produced may not be read from this one (ISS-0046)."""
+    from backend.dependencies.controller import get_orchestrator
+
+    owners = await get_orchestrator().path_projects(os.path.normpath(os.path.abspath(tokenizer_path)))
+    if owners and current_project(http_request) not in owners:
+        raise HTTPException(status_code=400, detail=f"{tokenizer_path} is an output of another project's run")
+
+
 @router.post("/encode", response_model=dict[str, Any])
 async def encode_text(
     request: EncodeRequest,
+    http_request: Request,
     controller: TokenizationController = Depends(get_tokenization_controller)
 ) -> dict[str, Any]:
     """Encode text using a trained tokenizer"""
+    await _require_tokenizer_in_project(request.tokenizer_path, http_request)
     try:
         result = await controller.encode_text(
             tokenizer_path=request.tokenizer_path,
@@ -93,9 +106,11 @@ async def encode_text(
 @router.post("/decode", response_model=dict[str, Any])
 async def decode_tokens(
     request: DecodeRequest,
+    http_request: Request,
     controller: TokenizationController = Depends(get_tokenization_controller)
 ) -> dict[str, Any]:
     """Decode token IDs to text"""
+    await _require_tokenizer_in_project(request.tokenizer_path, http_request)
     try:
         result = await controller.decode_tokens(
             tokenizer_path=request.tokenizer_path,

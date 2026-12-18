@@ -33,7 +33,6 @@
   "override": 1
  },
  "backend/src/backend/controllers/tokenization_controller.py": {
-  "arg-type": 2,
   "override": 1
  },
  "backend/src/backend/controllers/training_controller.py": {

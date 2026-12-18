@@ -8,13 +8,34 @@ from backend.common.job_models import JobFactory
 from backend.config.config_provider import TokenizationConfig
 from backend.controllers.base_controller import BaseController
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
-from backend.core.tokenization.tokenizer_factory import TokenizerFactory
 
 logger = logging.getLogger(__name__)
 
 # How much of the input/output the encode and decode responses echo back.
 _TEXT_PREVIEW_CHARS = 100
 _TOKEN_PREVIEW_COUNT = 50
+
+
+def load_trained_tokenizer(tokenizer_path: str) -> tuple[Any, str]:
+    """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/lm/tokenizer.py``) and its model type.
+
+    Only a local folder under the readable roots is accepted (ISS-0027): never a Hub name, which would download."""
+    from pathlib import Path
+
+    from transformers import PreTrainedTokenizerFast
+
+    from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+
+    try:
+        check_input_path(tokenizer_path, "tokenizer_path")
+    except ArtifactResolutionError as exc:
+        raise ValueError(str(exc)) from exc
+    folder = Path(tokenizer_path)
+    if not (folder / "tokenizer.json").is_file():
+        raise ValueError(f"{tokenizer_path} is not a trained tokenizer folder (no tokenizer.json)")
+    tokenizer = PreTrainedTokenizerFast.from_pretrained(str(folder), local_files_only=True)
+    model_type = type(tokenizer.backend_tokenizer.model).__name__.lower()
+    return tokenizer, {"unigram": "sentencepiece"}.get(model_type, model_type)
 
 
 class TokenizationController(BaseController):
@@ -88,15 +109,8 @@ class TokenizationController(BaseController):
             Encoded tokens
         """
         try:
-            # Determine tokenizer type from path
-            tokenizer_type = self._detect_tokenizer_type(tokenizer_path)
-            
-            # Load tokenizer
-            tokenizer = TokenizerFactory.get_tokenizer(tokenizer_type, {})
-            tokenizer.load(tokenizer_path)
-            
-            # Encode
-            tokens = tokenizer.encode(text, max_length=max_length)
+            tokenizer, tokenizer_type = load_trained_tokenizer(tokenizer_path)
+            tokens = tokenizer.encode(text, truncation=bool(max_length), max_length=max_length or None)
             
             return {
                 "tokens": tokens,
@@ -124,14 +138,7 @@ class TokenizationController(BaseController):
             Decoded text
         """
         try:
-            # Determine tokenizer type from path
-            tokenizer_type = self._detect_tokenizer_type(tokenizer_path)
-            
-            # Load tokenizer
-            tokenizer = TokenizerFactory.get_tokenizer(tokenizer_type, {})
-            tokenizer.load(tokenizer_path)
-            
-            # Decode
+            tokenizer, tokenizer_type = load_trained_tokenizer(tokenizer_path)
             text = tokenizer.decode(token_ids)
             
             return {
@@ -143,14 +150,3 @@ class TokenizationController(BaseController):
         except Exception as e:
             logger.error(f"Decoding failed: {e}")
             raise ValueError(f"Failed to decode tokens: {e}") from e
-    
-    def _detect_tokenizer_type(self, path: str) -> str:
-        """Detect tokenizer type from path or files"""
-        if "bpe" in path.lower():
-            return "bpe"
-        elif "wordpiece" in path.lower() or "word_piece" in path.lower():
-            return "wordpiece"
-        elif "sentencepiece" in path.lower() or "sp" in path.lower():
-            return "sentencepiece"
-        else:
-            return "bpe"  # Default
