@@ -5,7 +5,7 @@ import {
   MenuItem, TextField, Typography,
 } from '@mui/material';
 import ActionNotice from '../../components/ui/ActionNotice';
-import KeyValueGrid from '../../components/ui/KeyValueGrid';
+import KeyValueList from '../../components/ui/KeyValueList';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
 import { formatBytes } from '../../utils/format';
@@ -40,12 +40,12 @@ export default function ImportDialog({ providerId, item, onClose }) {
         {details.error && <Alert severity="error">{details.error}</Alert>}
         {d && (
           <>
-            <KeyValueGrid rows={[
-              { label: 'Size', value: formatBytes(d.size_bytes) },
-              { label: 'Licence', value: d.license || 'not stated' },
-              { label: 'Columns', value: d.columns.map((c) => `${c.name} (${c.type})`).join(', ') },
-              { label: 'Access', value: d.gated ? 'gated: accept the terms on the hub first' : 'open' },
-              { label: 'Remote code', value: d.has_remote_code ? 'present; it is never run' : 'none' },
+            <KeyValueList rows={[
+              ['Size', formatBytes(d.size_bytes)],
+              ['Licence', d.license || 'not stated'],
+              ['Columns', d.columns.map((c) => `${c.name} (${c.type})`).join(', ')],
+              ['Access', d.gated ? 'gated: accept the terms on the hub first' : 'open'],
+              ['Remote code', d.has_remote_code ? 'present; it is never run' : 'none'],
             ]} />
             <TextField select size="small" label="Configuration" value={config} onChange={(e) => setForm({ ...form, config: e.target.value, splits: null })}>
               {d.configs.map((c) => <MenuItem key={c.name} value={c.name}>{c.name}</MenuItem>)}

@@ -1,8 +1,8 @@
 // Sample thumbnails (or file names when there is no picture) with their label and note.
 import { Box, Typography } from '@mui/material';
-import { apiUrl } from '../api';
+import { apiUrl } from '../../../utils/apiUrl';
 
-const thumb = (url, size) => apiUrl(`${url}${url.includes('?') ? '&' : '?'}thumb=${size}`);
+const thumb = (url, size) => apiUrl(url, { thumb: size });
 
 export default function SampleGrid({ items, size = 160 }) {
   return (

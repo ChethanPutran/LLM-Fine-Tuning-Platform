@@ -35,6 +35,7 @@ import {
   RocketLaunch as DeploymentsIcon,
   DynamicFeed as BatchIcon,
   TravelExplore as SourcesIcon,
+  Label as LabelingIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -54,6 +55,7 @@ const ICONS = {
   datasets: DatasetsIcon,
   dataPipelines: DataPipelinesIcon,
   sources: SourcesIcon,
+  labeling: LabelingIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,

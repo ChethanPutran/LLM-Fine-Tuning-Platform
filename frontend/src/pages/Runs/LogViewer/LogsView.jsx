@@ -17,10 +17,10 @@ import useLogEntries from './useLogEntries';
 
 // Values of the API's `levels` parameter (api/run_logs.py LogLevel); the labels are the screen's.
 const LEVELS = [
-  { value: '', label: 'All' },
-  { value: 'info', label: 'Info' },
-  { value: 'warning', label: 'Warning' },
-  { value: 'error', label: 'Error' },
+  { id: '', label: 'All' },
+  { id: 'info', label: 'Info' },
+  { id: 'warning', label: 'Warning' },
+  { id: 'error', label: 'Error' },
 ];
 const REFRESH_MS = 5000;
 

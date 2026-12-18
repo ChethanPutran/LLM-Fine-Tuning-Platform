@@ -61,10 +61,10 @@ export default function DataSources() {
         <PreviewBadge show={preview} />
         {provider?.result_types?.length > 1 && (
           <SegmentedControl ariaLabel="Result type" value={type} onChange={setType}
-                            options={provider.result_types.map((t) => ({ value: t, label: TYPE_LABEL[t] || t }))} />
+                            options={provider.result_types.map((t) => ({ id: t, label: TYPE_LABEL[t] || t }))} />
         )}
         {provider && (
-          <ToolbarSelect ariaLabel="Sort" value={sort} onChange={setSort} minWidth={170} options={provider.sort_options} />
+          <ToolbarSelect ariaLabel="Sort" value={sort} onChange={setSort} minWidth={170} options={provider.sort_options.map((o) => ({ id: o.value, label: o.label }))} />
         )}
       </ToolbarActions>
 

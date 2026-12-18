@@ -19,10 +19,10 @@ import StatisticsTab from './StatisticsTab';
 import VersionsTab from './VersionsTab';
 
 const TABS = [
-  { value: 'samples', label: 'Samples' },
-  { value: 'statistics', label: 'Statistics' },
-  { value: 'quality', label: 'Quality' },
-  { value: 'versions', label: 'Versions' },
+  { id: 'samples', label: 'Samples' },
+  { id: 'statistics', label: 'Statistics' },
+  { id: 'quality', label: 'Quality' },
+  { id: 'versions', label: 'Versions' },
 ];
 const UNIT = { image: 'images', text: 'records', table: 'rows' };
 const day = (iso) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -31,7 +31,7 @@ export default function DatasetExplorer() {
   const { datasetId } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'statistics';
+  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'statistics';
   const [picked, setPicked] = useState(null);
 
   const list = useApiData(listDatasets);
@@ -84,7 +84,7 @@ export default function DatasetExplorer() {
         <PreviewBadge show={preview} />
         <ToolbarSelect
           ariaLabel="Version" value={version} onChange={setPicked} minWidth={150}
-          options={versionList.map((v) => ({ value: v.version, label: `${v.version} · ${day(v.created_at)}${v.is_current ? ' (current)' : ''}` }))}
+          options={versionList.map((v) => ({ id: v.version, label: `${v.version} · ${day(v.created_at)}${v.is_current ? ' (current)' : ''}` }))}
         />
         <SegmentedControl ariaLabel="View" value={tab} onChange={setTab} options={TABS} />
         <Button variant="contained" size="small" startIcon={<PlayArrow />} disabled={!dataset.path} onClick={useInPipeline}>

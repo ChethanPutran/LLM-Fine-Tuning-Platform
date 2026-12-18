@@ -26,8 +26,3 @@ export const getSamples = (id, { version, label, cursor } = {}) =>
 /** Files and first records (existing endpoint). */
 export const getDetails = (id) => apiService.request(`${ds(id)}/details`);
 
-/** The browser URL of an API path such as a sample's content_url ('/api/v1/...'). */
-export const apiUrl = (path) => {
-  const base = String(apiService.client?.defaults?.baseURL || '/api/v1');
-  return path.startsWith('/api/') ? base.replace(/\/api\/v\d+\/?$/, '') + path : path;
-};

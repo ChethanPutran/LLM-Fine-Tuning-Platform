@@ -10,7 +10,8 @@ export default function usePlannedAction() {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  /** Calls `action()`; on a real answer shows `done` (text, or a function of the result) and returns the result. */
+  /** Calls `action()`; on a real answer shows `done` (text, or a function of the result) and returns the result (true
+   * for an empty one); null when it did not happen. */
   const run = useCallback(async (action, done) => {
     setBusy(true);
     try {
@@ -21,7 +22,8 @@ export default function usePlannedAction() {
       }
       const text = typeof done === 'function' ? done(result) : done;
       if (text) setNotice({ severity: 'success', text });
-      return result;
+      // An empty answer (204) still means it worked.
+      return result === undefined || result === null || result === '' ? true : result;
     } catch (err) {
       setNotice({ severity: 'error', text: errorText(err) });
       return null;
