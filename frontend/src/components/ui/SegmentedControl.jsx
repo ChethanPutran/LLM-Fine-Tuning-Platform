@@ -1,4 +1,5 @@
-// A macOS segmented control: a small exclusive choice between a few options ({ id, label, disabled? }).
+// A macOS segmented control: a small exclusive choice between a few options ({ id, label, disabled?, ariaLabel? };
+// `ariaLabel` names an option whose label is an icon).
 // `variant="pill"` is the designs' .seg: a grey track with the chosen segment raised in white.
 // `variant="track"` is the same control as the studio toolbar's switcher draws it, with taller segments.
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
@@ -30,7 +31,12 @@ export default function SegmentedControl({ options, value, onChange, ariaLabel, 
       sx={{ ...base, ...sx }}
     >
       {options.map((o) => (
-        <ToggleButton key={String(o.id)} value={o.id} disabled={o.disabled} sx={variant === 'pill' ? { textTransform: 'none' } : undefined}>{o.label}</ToggleButton>
+        <ToggleButton
+          key={String(o.id)} value={o.id} disabled={o.disabled} aria-label={o.ariaLabel}
+          sx={variant === 'pill' ? { textTransform: 'none' } : undefined}
+        >
+          {o.label}
+        </ToggleButton>
       ))}
     </ToggleButtonGroup>
   );

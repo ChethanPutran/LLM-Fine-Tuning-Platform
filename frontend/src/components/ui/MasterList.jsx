@@ -1,10 +1,11 @@
 // The list of a list-and-detail screen (models, deployments, batch jobs), shown in the window's list pane: a title
 // with actions, then one row per item with a primary line and a secondary line (often a status). Selection is the
-// caller's.
+// caller's. `note` is a small grey paragraph right after the rows (e.g. targets coming soon). `wrapPrimary` lets a long
+// primary line wrap (as the batch jobs list does) instead of ending in an ellipsis.
 import { List, ListItemButton, Typography } from '@mui/material';
 import ListPane from './ListPane';
 
-export default function MasterList({ title, actions, items, selectedId, onSelect, empty, footer, loading }) {
+export default function MasterList({ title, actions, items, selectedId, onSelect, empty, footer, loading, note, wrapPrimary = false }) {
   return (
     <ListPane title={title} actions={actions} footer={footer && <Typography component="div" variant="caption">{footer}</Typography>}>
       <List dense disablePadding aria-label={title}>
@@ -22,13 +23,16 @@ export default function MasterList({ title, actions, items, selectedId, onSelect
               '&.Mui-selected .MuiTypography-root, &.Mui-selected [role=status]': { color: 'inherit' },
             }}
           >
-            <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal' }} noWrap>{item.primary}</Typography>
+            <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 'normal' }} noWrap={!wrapPrimary}>{item.primary}</Typography>
             {item.secondary && (
               <Typography component="div" sx={{ fontSize: 12, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{item.secondary}</Typography>
             )}
           </ListItemButton>
         ))}
       </List>
+      {note && (
+        <Typography component="div" sx={{ px: 1.5, py: 1, fontSize: 11, lineHeight: 1.5, color: 'text.secondary' }}>{note}</Typography>
+      )}
     </ListPane>
   );
 }

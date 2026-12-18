@@ -27,3 +27,9 @@ export const designPageSx = (top = 14, x = 18) => ({
 
 // The designs' 24 px .btn (height: 24px; font-size: 12px), which the theme's 28 px button size does not cover.
 export const smallButtonSx = { height: 24, minHeight: 24, fontSize: 12 };
+
+// StatTile as the designs' .tile with flex sizing (10 px 12 px, 8 px corners, 2 px gaps, line-height normal).
+export const designTileSx = {
+  flex: '1 1 140px', p: '10px 12px', borderRadius: '8px', gap: '2px',
+  '& .MuiTypography-root': { lineHeight: 'normal' },
+};

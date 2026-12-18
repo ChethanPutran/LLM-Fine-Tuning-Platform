@@ -1,14 +1,13 @@
 // Model registry (d21 "Models"): registered models, a model's versions with stage and headline metrics, and the
 // selected version's confusion matrix, lineage and reproducibility record; promote, download, deploy, export.
 import { useCallback, useState } from 'react';
-import { Alert, Box, Button, Divider, IconButton, Menu, MenuItem, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, Menu, MenuItem, Typography } from '@mui/material';
+import { MONO_STACK } from '../../components/Theme';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MoreHoriz } from '@mui/icons-material';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
-import KeyValueList from '../../components/ui/KeyValueList';
 import { useApiData } from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
 import { runAction, errorText } from '../../utils/plannedAction';
@@ -31,24 +30,39 @@ const modelLine = (m) => {
   return `${versions} · ${(m.task_label || keyLabel(m.task)).toLowerCase()}`;
 };
 
+// "sha256:9c41d27a…e07b" -> "sha256 9c41…e07b".
+const shortHash = (hash) => {
+  const [algo, value] = String(hash).includes(':') ? String(hash).split(':') : ['', String(hash)];
+  const short = value.length > 12 ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
+  return algo ? `${algo} ${short}` : short;
+};
+
 const Reproducibility = ({ record }) => (record ? (
-  <KeyValueList sx={{ mt: 2 }} labelWidth={200} rows={[
-    ['Code version', record.code_version && `commit ${record.code_version}`],
-    ['Environment', record.environment],
-    ['Data hash', record.data_hash],
-    ['Seed', record.seed],
-  ]} />
+  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', fontSize: 12, mt: '4px', lineHeight: 'normal' }}>
+    {[
+      ['Code version', record.code_version && `commit ${record.code_version}`],
+      ['Environment', record.environment],
+      ['Data hash', record.data_hash && shortHash(record.data_hash), true],
+      ['Seed', record.seed],
+    ].filter(([, v]) => v !== null && v !== undefined && v !== '').flatMap(([k, v, mono]) => [
+      <Box key={`${k}-k`} component="span" sx={{ color: 'text.secondary' }}>{k}</Box>,
+      <Box key={`${k}-v`} component="span" sx={mono ? { fontFamily: MONO_STACK, fontSize: 11 } : null}>{v}</Box>,
+    ])}
+  </Box>
 ) : null);
+
 
 function ModelDetail({ name, listPreview }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [menu, setMenu] = useState(null);
-  const [more, setMore] = useState(null);
   const [notice, setNotice] = useState(null);
   const modelLoader = useCallback(() => getModel(name), [name]);
   const model = useApiData(modelLoader);
   const versions = model.data?.versions || [];
+  // Promote… acts on the newest version (the candidate), whichever one is selected.
+  const newest = Math.max(0, ...versions.map((v) => v.version));
+  const latestStage = versions.find((v) => v.version === newest)?.stage;
   const chosen = Number(params.get('version'));
   const selected = versions.find((v) => v.version === chosen)
     || versions.find((v) => v.stage === 'production') || versions[0] || null;
@@ -63,7 +77,7 @@ function ModelDetail({ name, listPreview }) {
 
   const setStage = async (stage) => {
     setMenu(null);
-    setNotice(await runAction(() => updateModelVersion(name, version.version, { stage }), `v${version.version} is now ${stage}.`));
+    setNotice(await runAction(() => updateModelVersion(name, newest, { stage }), `v${newest} is now ${stage}.`));
     model.reload();
   };
 
@@ -97,30 +111,26 @@ function ModelDetail({ name, listPreview }) {
   const versionPath = version ? `/models/${encodeURIComponent(name)}/versions/${version.version}` : '';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, lineHeight: 'normal' }}>
       <ToolbarActions>
         <PreviewBadge show={listPreview || isPreview(model.data) || isPreview(detail.data)} />
-        <Button size="small" variant="outlined" disabled={!uri} onClick={download}>Download</Button>
-        <Button size="small" variant="outlined" disabled={!version} onClick={(e) => setMenu(e.currentTarget)}>
-          {version ? `Promote v${version.version}…` : 'Promote…'}
+        <Button variant="outlined" disabled={!uri} onClick={download}>Download</Button>
+        <Button variant="outlined" disabled={!newest} onClick={(e) => setMenu(e.currentTarget)}>
+          {newest ? `Promote v${newest}…` : 'Promote…'}
         </Button>
-        <Button size="small" variant="contained" disabled={!uri} onClick={deploy}>Deploy…</Button>
-        <IconButton size="small" aria-label="More actions" disabled={!version} onClick={(e) => setMore(e.currentTarget)}>
-          <MoreHoriz fontSize="small" />
-        </IconButton>
+        <Button variant="contained" sx={{ px: '14px' }} disabled={!uri} onClick={deploy}>Deploy…</Button>
       </ToolbarActions>
-      <Menu anchorEl={more} open={Boolean(more)} onClose={() => setMore(null)}>
+      {/* Promote…: the stage of the newest version, then the version's other pages (export, card, report). */}
+      <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        {STAGE_ACTIONS.map((a) => (
+          <MenuItem key={a.stage} disabled={latestStage === a.stage} onClick={() => setStage(a.stage)}>{a.label}</MenuItem>
+        ))}
+        <Divider />
         <MenuItem onClick={() => navigate(`${versionPath}/export`)}>Export…</MenuItem>
         <MenuItem onClick={() => navigate(`${versionPath}/card`)}>Model card</MenuItem>
-        {detail.data?.evaluation_report_id && <Divider />}
         {detail.data?.evaluation_report_id && (
           <MenuItem onClick={() => navigate(`/evaluation/${detail.data.evaluation_report_id}`)}>Evaluation report</MenuItem>
         )}
-      </Menu>
-      <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
-        {STAGE_ACTIONS.map((a) => (
-          <MenuItem key={a.stage} disabled={version?.stage === a.stage} onClick={() => setStage(a.stage)}>{a.label}</MenuItem>
-        ))}
       </Menu>
 
       <PageHeading title={m.name} subtitle={facts} />
@@ -136,14 +146,16 @@ function ModelDetail({ name, listPreview }) {
 
       {version && (
         <Box sx={{ display: 'grid', gap: '14px', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-          <Panel title={`v${version.version} · confusion matrix${detail.data?.evaluation_split
+          <Panel variant="card" title={`v${version.version} · confusion matrix${detail.data?.evaluation_split
             ? ` (${detail.data.evaluation_split}${detail.data.evaluation_samples
               ? `, ${detail.data.evaluation_samples.toLocaleString()} ${detail.data.evaluation_unit || 'samples'}` : ''})` : ''}`}>
             {detail.data?.confusion_matrix
-              ? <ConfusionMatrix {...detail.data.confusion_matrix} showToggle={false} />
+              ? <ConfusionMatrix labels={detail.data.confusion_matrix.labels} matrix={detail.data.confusion_matrix.matrix}
+                                 shortLabels={detail.data.confusion_matrix.short_labels} columnLabels={detail.data.confusion_matrix.column_labels}
+                                 showToggle={false} scale="bands" headAlign="left" cellRadius="3px" labelWidth={90} />
               : <Typography variant="body2" color="text.secondary">No evaluation of this version yet.</Typography>}
           </Panel>
-          <Panel title={`v${version.version} · lineage`}>
+          <Panel variant="card" title={`v${version.version} · lineage`}>
             <LineageChain uri={uri} label={`model v${version.version}`} steps={detail.data?.lineage} />
             <Reproducibility record={detail.data?.reproducibility} />
           </Panel>

@@ -1,12 +1,13 @@
 // "Try it": send one request to the deployment's model server through the API (which holds the API key) and show
-// the response. Images are sent base64-encoded in `images`; tables and text as JSON.
+// the response next to it. Images are sent base64-encoded in `images`; tables and text as JSON. Before the first
+// request the response card shows the server's last one (`lastTry`). `children` go under the response (the snippet).
 import { useState } from 'react';
 import { Alert, Box, Button, MenuItem, TextField, Typography } from '@mui/material';
 import { Panel } from '../../components/ui';
-import CodeBlock from '../../components/ui/CodeBlock';
 import { isPreview } from '../../services/contractPreview';
 import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { tryDeployment } from './api';
+import { codeSx } from './codeSx';
 
 const toBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -15,21 +16,30 @@ const toBase64 = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-export default function TryIt({ deploymentId, routes, inputKind }) {
+const fieldBorder = { borderColor: 'line.frame' };
+
+const bodyText = (body) => (typeof body === 'string' ? body : JSON.stringify(body, null, 2));
+
+export default function TryIt({ deploymentId, routes, inputKind, lastTry, children }) {
   const [route, setRoute] = useState(routes[0] || '');
   const [file, setFile] = useState(null);
   const [json, setJson] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const images = inputKind === 'image_folder';
+  const response = result?.response || (result ? null : lastTry);
 
   const send = async () => {
+    if (images && !file) {
+      setResult({ error: 'Choose an image first.' });
+      return;
+    }
     setBusy(true);
     try {
       const body = images ? { images: [await toBase64(file)] } : JSON.parse(json || '{}');
       const path = route.split(' ').pop();
-      const response = await tryDeployment(deploymentId, { route: path, body });
-      setResult(isPreview(response) ? { notice: PLANNED_ACTION_TEXT } : { response });
+      const reply = await tryDeployment(deploymentId, { route: path, body });
+      setResult(isPreview(reply) ? { notice: PLANNED_ACTION_TEXT } : { response: reply });
     } catch (err) {
       setResult({ error: err instanceof SyntaxError ? `The JSON is not valid: ${err.message}` : errorText(err) });
     } finally {
@@ -38,22 +48,24 @@ export default function TryIt({ deploymentId, routes, inputKind }) {
   };
 
   return (
-    <Panel
-      title="Try it"
-      actions={(
-        <TextField select size="small" value={route} onChange={(e) => setRoute(e.target.value)} aria-label="Route"
-                   sx={{ minWidth: 150, '& .MuiInputBase-input': { py: 0.5, fontSize: 12 } }}>
-          {routes.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
-        </TextField>
-      )}
-    >
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <>
+      <Panel variant="card"
+        title="Try it"
+        actions={(
+          <TextField select size="small" value={route} onChange={(e) => setRoute(e.target.value)} aria-label="Route"
+                     sx={{ '& .MuiOutlinedInput-notchedOutline': fieldBorder, '& .MuiInputBase-root': { borderRadius: '5px' },
+                       '& .MuiInputBase-input': { py: 0, height: 24, lineHeight: '24px', fontSize: 12, pl: 1 } }}>
+            {routes.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
+          </TextField>
+        )}
+      >
         {images ? (
-          <Box sx={{ border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: '8px', p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }} noWrap>
-              {file ? file.name : 'Choose an image to send'}
-            </Typography>
-            <Button size="small" variant="outlined" component="label">
+          <Box sx={{
+            height: 120, boxSizing: 'content-box', border: '1px dashed', ...fieldBorder, borderRadius: '8px', display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: 12, color: 'text.secondary',
+          }}>
+            <span>{file ? file.name : 'Drop an image, or paste JSON'}</span>
+            <Button variant="outlined" component="label" sx={{ minHeight: 26, height: 26, px: '12px', fontSize: 12 }}>
               Choose File…
               <input hidden type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </Button>
@@ -62,18 +74,30 @@ export default function TryIt({ deploymentId, routes, inputKind }) {
           <TextField multiline minRows={4} size="small" placeholder='{"rows": [...]}' value={json}
                      onChange={(e) => setJson(e.target.value)} slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: 12 } } }} />
         )}
-        <Button variant="contained" size="small" sx={{ alignSelf: 'flex-start' }} disabled={busy || (images && !file)} onClick={send}>
+        <Button variant="contained" sx={{ height: 28, fontSize: 13 }} disabled={busy} onClick={send}>
           Send Request
         </Button>
         {result?.notice && <Alert severity="info">{result.notice}</Alert>}
         {result?.error && <Alert severity="error">{result.error}</Alert>}
-        {result?.response && (
-          <>
-            <CodeBlock title="Response" aside={`${result.response.status_code} · ${Math.round(result.response.elapsed_ms)} ms`}
-                       code={typeof result.response.body === 'string' ? result.response.body : JSON.stringify(result.response.body, null, 2)} />
-          </>
+      </Panel>
+      <Panel variant="card"
+        sx={{ gap: '8px' }}
+        title={(
+          <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            Response
+            {response && (
+              <Box component="span" sx={{ fontSize: 11, fontWeight: 400, color: response.status_code < 400 ? 'success.main' : 'error.main' }}>
+                {`${response.status_code} · ${Math.round(response.elapsed_ms)} ms`}
+              </Box>
+            )}
+          </Box>
         )}
-      </Box>
-    </Panel>
+      >
+        {response
+          ? <Box component="pre" sx={codeSx}>{bodyText(response.body)}</Box>
+          : <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>Send a request to see the response.</Typography>}
+        {children}
+      </Panel>
+    </>
   );
 }
