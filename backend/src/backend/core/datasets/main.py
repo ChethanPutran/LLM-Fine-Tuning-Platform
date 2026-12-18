@@ -1,27 +1,30 @@
-from abc import abstractmethod
+"""Text dataset for classification and the listing of stored datasets."""
+
+from datetime import datetime
+from typing import Any
+
+import pandas as pd
+import torch
 
 from backend.core.config import settings
-from datetime import datetime
-import pandas as pd
-import os
-import torch
-from torch.utils.data import Dataset, DataLoader
+
 from .base import BaseDataset
+
 
 class TextDataset(BaseDataset):
     """Simple text dataset for training"""
     
-    def __init__(self, texts, labels, tokenizer, max_length=512):
+    def __init__(self, texts: list[str], labels: list[Any], tokenizer: Any, max_length: int = 512) -> None:
         super().__init__(config=None)
         self.texts = texts
         self.labels = labels
         self.tokenizer = tokenizer
         self.max_length = max_length
     
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.texts)
     
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: int) -> dict[str, Any]:
         text = self.texts[idx]
         label = self.labels[idx]
         
@@ -43,9 +46,8 @@ class TextDataset(BaseDataset):
 
 class Datasets:
     @staticmethod
-    def get_datasets():
+    def get_datasets() -> list[dict[str, Any]]:
         """Get all available datasets"""
-        import os
         from pathlib import Path
         
         data_path = Path(settings.DATA_STORAGE_PATH)
@@ -108,7 +110,7 @@ class Datasets:
         return datasets
     
     @staticmethod
-    def get_finetuning_datasets(dataset_config):
+    def get_finetuning_datasets(dataset_config: Any) -> list[dict[str, Any]]:
         """Get datasets suitable for fine-tuning"""
         # For simplicity, we return the same datasets. In a real implementation,
         # you might want to filter or categorize datasets based on their suitability for fine-tuning.

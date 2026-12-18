@@ -161,105 +161,26 @@
   "UP035": 1,
   "UP042": 1
  },
- "backend/src/backend/core/data_collection/__init__.py": {
-  "F401": 3,
-  "I001": 1
- },
- "backend/src/backend/core/data_collection/base.py": {
-  "ANN204": 2,
-  "D100": 1,
-  "F401": 4,
-  "I001": 1,
-  "UP006": 6,
-  "UP035": 2
- },
  "backend/src/backend/core/data_collection/book_scraper.py": {
-  "ANN204": 1,
   "BLE001": 2,
-  "D100": 1,
-  "F401": 4,
-  "I001": 1,
-  "PLR2004": 5,
-  "T201": 2,
-  "UP006": 5,
-  "UP035": 2
+  "T201": 2
  },
  "backend/src/backend/core/data_collection/collector.py": {
-  "ANN204": 1,
   "BLE001": 1
  },
- "backend/src/backend/core/data_collection/config.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 5,
-  "UP035": 2,
-  "UP045": 8
- },
- "backend/src/backend/core/data_collection/progress.py": {
-  "ANN204": 1
- },
- "backend/src/backend/core/data_collection/scraper_factory.py": {
-  "ANN001": 1,
-  "ANN206": 1,
-  "D100": 1,
-  "F401": 5,
-  "I001": 1,
-  "RUF012": 1,
-  "UP035": 1
- },
  "backend/src/backend/core/data_collection/sources.py": {
-  "ANN001": 3,
-  "ANN002": 1,
-  "ANN202": 6,
-  "ANN204": 5,
   "BLE001": 4,
-  "PLR2004": 10,
-  "RUF012": 1,
-  "RUF059": 1
+  "PLR2004": 2
  },
  "backend/src/backend/core/data_collection/web_scraper.py": {
-  "ANN001": 5,
-  "ANN002": 6,
-  "ANN003": 5,
-  "ANN201": 3,
-  "ANN204": 2,
-  "ANN205": 1,
+  "ANN201": 2,
   "BLE001": 9,
-  "D100": 1,
-  "F401": 7,
-  "F541": 1,
-  "I001": 1,
-  "PLR2004": 10,
   "S110": 1,
-  "T201": 18,
-  "UP006": 21,
-  "UP035": 2
- },
- "backend/src/backend/core/datasets/base.py": {
-  "ANN201": 3,
-  "D100": 1,
-  "F401": 6,
-  "I001": 1
- },
- "backend/src/backend/core/datasets/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1
+  "T201": 18
  },
  "backend/src/backend/core/datasets/main.py": {
-  "ANN001": 6,
-  "ANN204": 3,
-  "ANN205": 2,
-  "D100": 1,
-  "F401": 5,
-  "F811": 1,
   "F821": 8,
-  "F841": 3,
-  "I001": 1
+  "F841": 3
  },
  "backend/src/backend/core/deployment/config.py": {
   "D100": 1,
@@ -279,52 +200,11 @@
   "ANN204": 6,
   "D100": 1
  },
- "backend/src/backend/core/execution/async_executor.py": {
-  "ANN001": 3,
-  "ANN201": 2,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 3,
-  "I001": 1,
-  "UP006": 8,
-  "UP035": 2,
-  "UP045": 2
- },
  "backend/src/backend/core/execution/job_queue.py": {
-  "ANN202": 1,
-  "ANN204": 1,
-  "D100": 1,
-  "E722": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 2,
-  "UP045": 3
- },
- "backend/src/backend/core/execution/resource_manager.py": {
-  "ANN202": 2,
-  "ANN204": 1,
-  "D100": 1,
-  "F401": 2,
-  "I001": 1,
-  "UP006": 10,
-  "UP035": 3,
-  "UP045": 1
+  "E722": 1
  },
  "backend/src/backend/core/execution/worker.py": {
-  "ANN201": 3,
-  "ANN202": 4,
-  "ANN204": 1,
-  "B904": 1,
-  "BLE001": 3,
-  "D100": 1,
-  "F401": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP017": 6,
-  "UP035": 2,
-  "UP041": 2,
-  "UP045": 3
+  "BLE001": 3
  },
  "backend/src/backend/core/finetuning/config.py": {
   "ANN204": 1,
@@ -394,50 +274,18 @@
   "UP035": 1,
   "UP045": 1
  },
- "backend/src/backend/core/shared_memory_orchestration/coordinator.py": {
-  "ANN204": 1,
-  "UP006": 3,
-  "UP017": 2,
-  "UP035": 2,
-  "UP045": 6
- },
  "backend/src/backend/core/shared_memory_orchestration/models.py": {
-  "UP006": 7,
-  "UP017": 10,
-  "UP035": 2,
-  "UP042": 2,
-  "UP045": 8
+  "UP042": 2
  },
  "backend/src/backend/core/shared_memory_orchestration/pipeline_bridge.py": {
-  "ANN001": 1,
-  "ANN201": 1,
-  "ANN202": 1,
-  "ANN204": 2,
   "BLE001": 2,
   "S110": 2
  },
  "backend/src/backend/core/shared_memory_orchestration/runner.py": {
-  "I001": 1,
-  "T201": 1,
-  "UP006": 3,
-  "UP035": 1
- },
- "backend/src/backend/core/shared_memory_orchestration/shared_memory.py": {
-  "ANN204": 1,
-  "PLR2004": 1,
-  "UP006": 20,
-  "UP017": 4,
-  "UP035": 4,
-  "UP045": 4
+  "T201": 1
  },
  "backend/src/backend/core/shared_memory_orchestration/worker.py": {
-  "ANN001": 1,
-  "ANN204": 1,
-  "BLE001": 1,
-  "UP006": 4,
-  "UP017": 1,
-  "UP035": 2,
-  "UP045": 5
+  "BLE001": 1
  },
  "backend/src/backend/core/tasks/__init__.py": {
   "I001": 1,

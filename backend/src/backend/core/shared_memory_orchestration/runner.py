@@ -6,13 +6,12 @@ import argparse
 import asyncio
 import logging
 import socket
-from typing import Any, Dict
+from typing import Any
 
 from .coordinator import DistributedOrchestrationCoordinator
 from .models import OrchestrationTask, TaskPriority
 from .shared_memory import SharedMemoryStore
 from .worker import SharedMemoryWorker
-
 
 logging.basicConfig(level=logging.INFO)
 
@@ -20,7 +19,7 @@ logging.basicConfig(level=logging.INFO)
 def build_demo_worker(store: SharedMemoryStore, worker_id: str) -> SharedMemoryWorker:
     worker = SharedMemoryWorker(store=store, worker_id=worker_id)
 
-    async def memory_write(task: OrchestrationTask) -> Dict[str, Any]:
+    async def memory_write(task: OrchestrationTask) -> dict[str, Any]:
         namespace = task.payload["namespace"]
         key = task.payload["key"]
         value = task.payload["value"]
@@ -28,13 +27,13 @@ def build_demo_worker(store: SharedMemoryStore, worker_id: str) -> SharedMemoryW
         await store.set_shared_value(namespace, key, value, ttl_seconds=ttl_seconds)
         return {"namespace": namespace, "key": key, "written": True}
 
-    async def memory_read(task: OrchestrationTask) -> Dict[str, Any]:
+    async def memory_read(task: OrchestrationTask) -> dict[str, Any]:
         namespace = task.payload["namespace"]
         key = task.payload["key"]
         value = await store.get_shared_value(namespace, key)
         return {"namespace": namespace, "key": key, "value": value}
 
-    async def echo(task: OrchestrationTask) -> Dict[str, Any]:
+    async def echo(task: OrchestrationTask) -> dict[str, Any]:
         return {"payload": task.payload, "worker_id": worker.worker_id}
 
     worker.register_handler("memory.write", memory_write)

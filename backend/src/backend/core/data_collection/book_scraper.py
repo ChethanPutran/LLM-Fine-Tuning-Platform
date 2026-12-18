@@ -1,24 +1,30 @@
+"""Legacy book scraper (Project Gutenberg and Open Library search pages)."""
+
+import asyncio
+import hashlib
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import urljoin
+
 import aiohttp
 from bs4 import BeautifulSoup
-from typing import List, Dict, Any, Optional
-import hashlib
-import asyncio
-from urllib.parse import urljoin
-from pydantic import BaseModel, Field
 
-from .base import BaseCrawler, Document,BaseScraper
+from .base import BaseScraper, Document
 
+# validate(): a book needs at least this many characters and lines.
+MIN_BOOK_CHARS = 200
+MIN_BOOK_LINES = 3
 
 
 class BookScraper(BaseScraper):
     """Scraper for extracting data from books"""
     
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]) -> None:
         super().__init__(config)
         self.sources = config.get('sources', ['gutenberg', 'openlibrary'])
         self.max_books = config.get('max_books', 50)
         
-    async def scrape(self, topic: str, limit: int = 100) -> List[Document]:
+    async def scrape(self, topic: str, limit: int = 100) -> list[Document]:
         """Scrape books based on topic"""
         tasks = []
         
@@ -34,7 +40,7 @@ class BookScraper(BaseScraper):
             
         return self.documents[:limit]
     
-    async def _scrape_gutenberg(self, topic: str, limit: int) -> List[Document]:
+    async def _scrape_gutenberg(self, topic: str, limit: int) -> list[Document]:
         """Scrape from Project Gutenberg"""
         documents = []
         search_url = f"https://www.gutenberg.org/ebooks/search/?query={topic.replace(' ', '+')}"
@@ -42,7 +48,7 @@ class BookScraper(BaseScraper):
         async with aiohttp.ClientSession() as session:
             try:
                 async with session.get(search_url) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         html = await response.text()
                         soup = BeautifulSoup(html, 'html.parser')
                         
@@ -59,7 +65,7 @@ class BookScraper(BaseScraper):
                 
         return documents
     
-    async def _scrape_openlibrary(self, topic: str, limit: int) -> List[Document]:
+    async def _scrape_openlibrary(self, topic: str, limit: int) -> list[Document]:
         """Scrape from Open Library"""
         documents = []
         api_url = f"https://openlibrary.org/search.json?q={topic.replace(' ', '+')}&limit={limit}"
@@ -67,7 +73,7 @@ class BookScraper(BaseScraper):
         async with aiohttp.ClientSession() as session:
             try:
                 async with session.get(api_url) as response:
-                    if response.status == 200:
+                    if response.status == HTTPStatus.OK:
                         data = await response.json()
                         
                         for book in data.get('docs', []):
@@ -79,10 +85,10 @@ class BookScraper(BaseScraper):
                 
         return documents
     
-    async def _extract_book(self, session: aiohttp.ClientSession, url: str) -> Document:
+    async def _extract_book(self, session: aiohttp.ClientSession, url: str) -> Document | None:
         """Extract book content from URL"""
         async with session.get(url) as response:
-            if response.status != 200:
+            if response.status != HTTPStatus.OK:
                 return None
                 
             html = await response.text()
@@ -112,7 +118,7 @@ class BookScraper(BaseScraper):
                 source='book'
             )
     
-    async def _process_book_data(self, book: Dict[str, Any]) -> Document:
+    async def _process_book_data(self, book: dict[str, Any]) -> Document:
         """Process Open Library book data"""
         title = book.get('title', '')
         authors = book.get('author_name', [])
@@ -136,11 +142,11 @@ class BookScraper(BaseScraper):
     
     async def validate(self, document: Document) -> bool:
         """Validate book document"""
-        if len(document.content) < 200:
+        if len(document.content) < MIN_BOOK_CHARS:
             return False
         
         # Check for valid content
-        if document.content.count('\n') < 3:
+        if document.content.count('\n') < MIN_BOOK_LINES:
             return False
             
         return True

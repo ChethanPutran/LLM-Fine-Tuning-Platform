@@ -35,7 +35,7 @@ class MultiSourceCollector:
         config: DataCollectionConfig,
         on_snapshot: SnapshotCallback | None = None,
         control: Callable[[str | None], str | None] | None = None,
-    ):
+    ) -> None:
         """
         `control(scraper_id)` returns "paused", "stopped" or None for one
         scraper; `control(None)` gives the state of the whole step.

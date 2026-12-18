@@ -1,8 +1,13 @@
+"""In-process priority queue of jobs, shared by the execution workers."""
+
 import asyncio
-from typing import Optional, List, Dict, Any
-from uuid import UUID
 from queue import PriorityQueue
-from ...common.job_models import BaseJob, JobStatus
+from typing import Self
+from uuid import UUID
+
+from ...common.enums import JobStatus
+from ...common.job_models import BaseJob
+
 
 class JobQueue:
     """
@@ -11,15 +16,15 @@ class JobQueue:
     """
     _instance = None
     
-    def __new__(cls):
+    def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialize()
         return cls._instance
     
-    def _initialize(self):
-        self._queue = PriorityQueue()
-        self._job_status: Dict[UUID, BaseJob] = {}
+    def _initialize(self) -> None:
+        self._queue: PriorityQueue[tuple[int, UUID]] = PriorityQueue()
+        self._job_status: dict[UUID, BaseJob] = {}
         self._lock = asyncio.Lock()
     
     async def enqueue(self, job: BaseJob) -> None:
@@ -30,7 +35,7 @@ class JobQueue:
             # PriorityQueue uses tuple (priority, job) where lower priority number = higher priority
             self._queue.put((job.priority.value, job.job_id))
     
-    async def dequeue(self) -> Optional[BaseJob]:
+    async def dequeue(self) -> BaseJob | None:
         """Get next job from queue"""
         try:
             _, job_id = self._queue.get_nowait()
@@ -42,7 +47,7 @@ class JobQueue:
         except:
             return None
     
-    async def get_job_status(self, job_id: UUID) -> Optional[BaseJob]:
+    async def get_job_status(self, job_id: UUID) -> BaseJob | None:
         """Get status of a specific job"""
         async with self._lock:
             return self._job_status.get(job_id)
@@ -69,7 +74,7 @@ class JobQueue:
                     return True
         return False
     
-    async def list_jobs(self, status: Optional[JobStatus] = None) -> List[BaseJob]:
+    async def list_jobs(self, status: JobStatus | None = None) -> list[BaseJob]:
         """List all jobs, optionally filtered by status"""
         async with self._lock:
             jobs = list(self._job_status.values())
