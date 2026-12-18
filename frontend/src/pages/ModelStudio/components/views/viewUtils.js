@@ -2,14 +2,9 @@
 import { useEffect, useState } from 'react';
 import { isPreview } from '../../../../services/contractPreview';
 
-/** Shown when an action reached a planned endpoint: never pretend it worked (UI brief, rule 5). */
-export const PLANNED_NOTICE = 'Not available yet: the backend for this action is planned.';
-
-export const errorText = (err) => {
-  const detail = err?.detail;
-  if (Array.isArray(detail) && detail.length) return detail[0].msg || JSON.stringify(detail[0]);
-  return detail || err?.message || String(err);
-};
+// Planned-action text and error messages come from the shared helper (utils/plannedAction.js).
+export { errorText, PLANNED_ACTION_TEXT as PLANNED_NOTICE } from '../../../../utils/plannedAction';
+import { errorText } from '../../../../utils/plannedAction';
 
 /**
  * Load data with `fn` whenever `key` changes: `{data, error, loading, preview}`. A null `key` loads nothing.
