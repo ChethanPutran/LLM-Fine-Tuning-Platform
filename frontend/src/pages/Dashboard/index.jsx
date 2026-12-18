@@ -15,7 +15,7 @@ import { BuilderTab } from './components/BuilderTab';
 import { HistoryTab } from './components/HistoryTab';
 import { ActiveJobsTab } from './components/ActiveJobsTab';
 import LogsView from '../Runs/LogViewer/LogsView';
-import { PipelineRunsTab } from './components/PipelineRunsTab';
+import RunsView from '../Runs/RunsView';
 import { ArtifactsTab } from './components/ArtifactsTab';
 import { NODE_TO_STAGE } from '../../constants/nodeTypes';
 import { SectionBoundary } from '../../components/SectionBoundary';
@@ -33,7 +33,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePipelineRuns } from '../../hooks/usePipelineRuns';
 import { apiService } from '../../services/api';
 import { STAGE_DEFINITIONS } from '../../constants/pipelineStages';
-import { setBuilderPrefill } from '../../utils/builderPrefill';
 import { DASHBOARD_TABS, tabFromSearch, withTab } from '../../navigation/sections';
 import { StatusDot, ToolbarActions } from '../../components/ui';
 import { useSearchParams } from 'react-router-dom';
@@ -264,17 +263,6 @@ const Dashboard = () => {
     [runStages, notify, setPipeline, setCurrentTab]
   );
 
-  // A stopped training step left a checkpoint: start a training step from it in the builder.
-  const handleResumeStep = useCallback(
-    (step) => {
-      const type = NODE_TO_STAGE[step.type] || step.type;
-      setBuilderPrefill(type, { ...(step.settings || {}), resume_from: step.outputs.model_path, output_model_path: '' });
-      setCurrentTab(0);
-      notify('Resume settings are in the builder: add the step and run it', 'info');
-    },
-    [notify, setCurrentTab]
-  );
-
   // Run a saved pipeline: copy its steps into the builder (registering their jobs) and leave the saved view.
   const handleCopyDefinition = useCallback(
     async (definition) => {
@@ -327,8 +315,8 @@ const Dashboard = () => {
   // -------------------- Render --------------------
   return (
     <Container maxWidth="xl" disableGutters sx={{ position: 'relative' }}>
-      {/* Neither the builder nor the artifacts design has a live-updates indicator. */}
-      {!['builder', 'artifacts'].includes(DASHBOARD_TABS[currentTab]) && (
+      {/* The builder, artifacts, runs and logs designs have no live-updates indicator in the toolbar. */}
+      {!['builder', 'artifacts', 'runs', 'logs'].includes(DASHBOARD_TABS[currentTab]) && (
         <ToolbarActions>
           <StatusDot status={wsConnected ? 'healthy' : 'failed'} label={wsConnected ? 'Live updates on' : 'Live updates off'} />
         </ToolbarActions>
@@ -355,16 +343,7 @@ const Dashboard = () => {
 
       <TabPanel value={currentTab} index={1}>
         <SectionBoundary name="Pipeline runs">
-          <PipelineRunsTab
-            runs={runs.runs}
-            error={runs.error}
-            refresh={runs.refresh}
-            onOpenInBuilder={handleOpenRunInBuilder}
-            onResumeStep={handleResumeStep}
-            notify={notify}
-            collectionByJob={collection.byJob}
-            onScraperControl={handleScraperControl}
-          />
+          <RunsView onOpenInBuilder={handleOpenRunInBuilder} />
         </SectionBoundary>
       </TabPanel>
 

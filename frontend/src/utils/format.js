@@ -42,7 +42,8 @@ export function formatStamp(iso) {
  * Bars for a run's step timeline: each step's offset and width as percentages of the run's span, and its duration in
  * seconds. A step still running ends at `now`; a step that has not started has no bar (left and width null).
  */
-export function timelineBars(steps, now = Date.now()) {
+export function timelineBars(steps, now = Date.now(), { until } = {}) {
+  // until (ms): where the span ends when that is later than the last step (now plus the time a running step has left).
   const ms = (iso) => {
     const t = iso ? new Date(iso).getTime() : NaN;
     return Number.isNaN(t) ? null : t;
@@ -55,7 +56,7 @@ export function timelineBars(steps, now = Date.now()) {
   const timed = spans.filter((s) => s.start !== null);
   if (!timed.length) return spans.map(({ step }) => ({ step, left: null, width: null, seconds: null }));
   const first = Math.min(...timed.map((s) => s.start));
-  const total = Math.max(Math.max(...timed.map((s) => s.end)) - first, 1);
+  const total = Math.max(Math.max(...timed.map((s) => s.end), until ?? 0) - first, 1);
   return spans.map(({ step, start, end }) => (start === null
     ? { step, left: null, width: null, seconds: null }
     : {

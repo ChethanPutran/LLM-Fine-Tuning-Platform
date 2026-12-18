@@ -53,6 +53,14 @@ export const tokens = {
     skippedMark: '#C7C7CC',
     secondaryTint: '#F4ECF8',
     avatars: ['#E07A00', '#8E44AD', '#0058B8', '#1E7B34'],
+    // Run screens: a finished step's dot and bar; the log view's paper, search hits (the current one stronger), the
+    // current hit's row and a warning's row.
+    doneMark: '#28A745',
+    logPaper: '#FBFBFC',
+    logHit: '#FFF3B0',
+    logHitCurrent: '#FFD60A',
+    logCurrentRow: '#FFFBE6',
+    logWarnRow: '#FFF9F0',
     selectedRow: '#007AFF',
     // Graph canvases (Model Studio): dotted background, edges, I/O nodes, form fields, soft row lines.
     canvas: '#F7F7F9',
@@ -137,6 +145,12 @@ export const tokens = {
     skippedMark: '#48484A',
     secondaryTint: 'rgba(191, 90, 242, 0.18)',
     avatars: ['#FF9F0A', '#BF5AF2', '#64B5FF', '#30D158'],
+    doneMark: '#30D158',
+    logPaper: '#1A1A1C',
+    logHit: 'rgba(255, 214, 10, 0.28)',
+    logHitCurrent: 'rgba(255, 214, 10, 0.6)',
+    logCurrentRow: 'rgba(255, 214, 10, 0.1)',
+    logWarnRow: 'rgba(255, 159, 10, 0.08)',
     selectedRow: '#0A84FF',
     canvas: '#1A1A1C',
     canvasDot: '#3A3A3C',
@@ -210,6 +224,8 @@ const build = (mode) => {
       switchOn: t.switchOn,
       // Avatar fills of people in a list, in order; a log excerpt on a dark panel, in both appearances.
       avatars: t.avatars,
+      run: { done: t.doneMark },
+      log: { paper: t.logPaper, hit: t.logHit, hitCurrent: t.logHitCurrent, currentRow: t.logCurrentRow, warnRow: t.logWarnRow },
       terminal: { bg: '#1D1D1F', text: '#E5E5EA', lineNumber: '#8E8E93', warning: '#FFD60A', error: '#FFD5D2', errorRow: 'rgba(255,69,58,0.28)' },
       graph: {
         dot: t.canvasDot, edge: t.edge, ioNode: t.ioNode, field: t.field, softLine: t.softLine, control: t.control,

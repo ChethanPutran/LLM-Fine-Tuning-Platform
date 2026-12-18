@@ -28,9 +28,12 @@ const fmtDefault = (v) => {
 
 export default function XYChart({
   series, height = 200, xLog = false, yDomain, xDomain, yFormat = fmtDefault, xTicks, refLines = [], markers = [],
-  ariaLabel, legend, width, look, yTicks, pad: padOverride, xLabelOffset,
+  ariaLabel, legend, width, look, yTicks, pad: padOverride, xLabelOffset, yLabelAt, gridColor: gridOverride,
 }) {
   // xLabelOffset: x tick labels' baseline distance from the bottom edge (default 8 in the card look, else 6).
+  // yLabelAt { x, dy, anchor }: y labels at x (left-aligned unless `anchor`), dy below their gridline.
+  // gridColor: a palette path or colour for the gridlines. A marker may have its own `color`, `dash` and `notes`
+  // ([{ text, y }]: short labels right of the marker, e.g. the latest values).
   const card = look === 'card';
   const pad = { ...(card ? CARD_PAD : PAD), ...padOverride };
   const W = width ?? (card ? 420 : 600);
@@ -56,7 +59,9 @@ export default function XYChart({
   const sx = (x) => pad.left + ((tx(x) - x0) / ((x1 - x0) || 1)) * (W - pad.left - pad.right);
   const sy = (y) => H - pad.bottom - ((y - y0) / ((y1 - y0) || 1)) * (H - pad.top - pad.bottom);
   const grid = (yTicks || niceTicks(y0, y1, 4)).filter((v) => v >= y0 && v <= y1);
-  const gridColor = card ? theme.palette.gridline : theme.palette.divider;
+  const gridColor = gridOverride
+    ? (gridOverride.startsWith('#') ? gridOverride : gridOverride.split('.').reduce((o, k) => o?.[k], theme.palette))
+    : card ? theme.palette.gridline : theme.palette.divider;
   const bottomTicks = xTicks || (all.length ? [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x))].map((v) => ({ value: v, label: fmtDefault(v) })) : []);
   const showLegend = legend ?? series.length > 1;
   const text = theme.palette.text.secondary;
@@ -82,7 +87,8 @@ export default function XYChart({
           {grid.map((g) => (
             <g key={g}>
               <line x1={pad.left} x2={W - pad.right} y1={sy(g)} y2={sy(g)} stroke={gridColor} strokeWidth="1" />
-              <text x={pad.left - 6} y={sy(g) + 3} textAnchor="end" fontSize="10" fill={text}>{yFormat(g)}</text>
+              <text x={yLabelAt ? yLabelAt.x : pad.left - 6} y={sy(g) + (yLabelAt?.dy ?? 3)} textAnchor={yLabelAt?.anchor || (yLabelAt ? 'start' : 'end')}
+                    fontSize="10" fill={text}>{yFormat(g)}</text>
             </g>
           ))}
           {card && <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke={theme.palette.line.control} />}
@@ -94,8 +100,12 @@ export default function XYChart({
           ))}
           {markers.map((m) => (
             <g key={`${m.x}-${m.label}`}>
-              <line x1={sx(m.x)} x2={sx(m.x)} y1={pad.top} y2={H - pad.bottom} stroke={theme.palette.divider} strokeDasharray="2 3" />
+              <line x1={sx(m.x)} x2={sx(m.x)} y1={pad.top} y2={H - pad.bottom} stroke={m.color ? color(m.color, 0) : theme.palette.divider}
+                    strokeDasharray={m.dash || '2 3'} />
               <title>{m.label}</title>
+              {(m.notes || []).map((n) => (
+                <text key={n.text} x={sx(m.x) + 7} y={n.y} fontSize="10" fill={theme.palette.text.primary}>{n.text}</text>
+              ))}
             </g>
           ))}
           {refLines.map((r) => (

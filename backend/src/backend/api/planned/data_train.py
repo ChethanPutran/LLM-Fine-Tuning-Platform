@@ -410,7 +410,7 @@ class DatasetSummary(Contract):
     id: str
     name: str
     path: str = Field(description="server path a stage reads")
-    kind: Literal["table", "text", "image_folder", "folder", "file"]
+    kind: Literal["table", "time_series", "text", "image_folder", "folder", "file"]
     size_bytes: int
     files: int
     created_at: float = Field(description="epoch seconds (existing field)")
@@ -1763,9 +1763,9 @@ class RunDetail(Contract):
         "pipeline_name": "retina-classifier",
         "project_id": "retina",
         "status": "running",
-        "started_at": "2026-12-18T10:06:00Z",
+        "started_at": "2026-12-18T04:36:00Z",
         "ended_at": None,
-        "started_by": {"user_id": "u_chethan", "name": "Chethan"},
+        "started_by": {"user_id": "u_chethan04", "name": "Chethan"},
         "error": None,
         "control": None,
         "seed": 42,

@@ -1,6 +1,8 @@
 // A macOS segmented control: a small exclusive choice between a few options ({ id, label, disabled?, ariaLabel? };
 // `ariaLabel` names an option whose label is an icon).
 // `variant="pill"` is the designs' .seg: a grey track with the chosen segment raised in white.
+// `small` is the designs' smaller .seg (11 px labels, 2 px padding, no gap, the chosen label not bolded).
+// `sx` is applied after the variant's styles, so it can change single properties of the segments.
 // `variant="track"` is the same control as the studio toolbar's switcher draws it, with taller segments.
 // `variant="plain"` is the pipeline canvas's switcher: segments side by side (no gap), 12 px apart from their text,
 // the chosen one raised but not bold. `fill` stretches the segments to share the control's width (the inspector's).
@@ -28,7 +30,12 @@ const PLAIN = {
   },
 };
 
-export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default', fill = false }) {
+const SMALL = {
+  gap: 0,
+  '& .MuiToggleButton-root': { py: '2px', fontSize: 11, '&.Mui-selected, &.Mui-selected:hover': { fontWeight: 400 } },
+};
+
+export default function SegmentedControl({ options, value, onChange, ariaLabel, sx, variant = 'default', fill = false, small = false }) {
   let base = { pill: PILL, track: TRACK, plain: PLAIN }[variant]
     ?? { '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none', lineHeight: 1.6 } };
   if (fill) base = { ...base, display: 'flex', '& .MuiToggleButton-root': { ...base['& .MuiToggleButton-root'], flex: 1, px: 0 } };
@@ -39,7 +46,7 @@ export default function SegmentedControl({ options, value, onChange, ariaLabel, 
       value={value}
       aria-label={ariaLabel}
       onChange={(_, next) => { if (next !== null) onChange(next); }}
-      sx={{ ...base, ...sx }}
+      sx={[base, small && SMALL, ...(Array.isArray(sx) ? sx : [sx])]}
     >
       {options.map((o) => (
         <ToggleButton
