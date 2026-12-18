@@ -1040,18 +1040,121 @@ class PipelineDefinition(Contract):
         "document": {
             "nodes": [
                 {
+                    "id": "data",
+                    "type": "dataset",
+                    "name": "Image folder",
+                    "summary": "35,126 images",
+                    "settings": {"dataset_id": "ds_fundus2025"},
+                    "position": {"x": 16, "y": 40},
+                },
+                {
+                    "id": "preprocess",
+                    "type": "preprocessing",
+                    "name": "Preprocess",
+                    "summary": "224 px · 80/10/10",
+                    "settings": {"image_size": 224, "validation_split": 0.1, "test_split": 0.1},
+                    "position": {"x": 186, "y": 40},
+                },
+                {
+                    "id": "graph",
+                    "type": "model_graph",
+                    "name": "Model graph",
+                    "summary": "retina-cnn · rev 7",
+                    "settings": {"model_graph": "mg_retina_cnn", "graph_revision": "7"},
+                    "position": {"x": 16, "y": 190},
+                },
+                {
                     "id": "train",
                     "type": "training",
                     "name": "Train",
-                    "settings": {"epochs": 30, "batch_size": 64, "learning_rate": 0.0003},
-                    "position": {"x": 620, "y": 140},
-                }
+                    "summary": "30 epochs · AdamW",
+                    "settings": {
+                        "model_type": "graph",
+                        "num_epochs": 30,
+                        "batch_size": "64",
+                        "learning_rate": 0.0003,
+                        "optimizer": "adamw",
+                        "scheduler": "cosine",
+                        "early_stopping_patience": 5,
+                    },
+                    "position": {"x": 186, "y": 190},
+                },
+                {
+                    "id": "evaluate",
+                    "type": "evaluation",
+                    "name": "Evaluate",
+                    "summary": "accuracy · F1",
+                    "settings": {},
+                    "position": {"x": 356, "y": 190},
+                },
+                {
+                    "id": "optimize",
+                    "type": "optimization",
+                    "name": "Optimize",
+                    "summary": "int8 · ONNX",
+                    "settings": {"optimization_type": "quantization"},
+                    "position": {"x": 526, "y": 190},
+                },
+                {
+                    "id": "batch",
+                    "type": "batch_inference",
+                    "name": "Batch inference",
+                    "summary": "on holdout images",
+                    "settings": {},
+                    "position": {"x": 356, "y": 340},
+                    "draft": True,
+                },
+                {
+                    "id": "deploy",
+                    "type": "deployment",
+                    "name": "Deploy",
+                    "summary": "Docker · /predict",
+                    "settings": {"deployment_target": "local"},
+                    "position": {"x": 526, "y": 340},
+                },
             ],
-            "edges": [{"source": "preprocess", "target": "train"}],
+            "edges": [
+                {"source": "data", "target": "preprocess"},
+                {"source": "graph", "target": "train", "input": "model"},
+                {"source": "preprocess", "target": "train", "input": "dataset"},
+                {"source": "train", "target": "evaluate"},
+                {"source": "evaluate", "target": "optimize"},
+                {"source": "optimize", "target": "deploy"},
+                {"source": "train", "target": "batch"},
+            ],
         },
-        "updated_at": "2026-12-18T10:10:00Z",
+        "updated_at": "2026-12-18T06:10:00Z",
         "updated_by": None,
         "latest_execution_id": "6c1e...",
+        "latest_run": {
+            "execution_id": "6c1e...",
+            "status": "running",
+            "started_at": "2026-12-18T06:05:48Z",
+            "step": 4,
+            "steps": 8,
+            "nodes": {
+                "data": {"status": "completed"},
+                "preprocess": {"status": "completed"},
+                "graph": {"status": "completed", "label": "Pinned"},
+                "train": {
+                    "status": "running",
+                    "progress": 0.64,
+                    "epoch": 19,
+                    "epochs": 30,
+                    "resources": {"cpus": 8, "ram_gb": 12, "gpus": 0},
+                },
+                "evaluate": {"status": "queued"},
+                "optimize": {"status": "waiting"},
+                "batch": {"status": "waiting"},
+                "deploy": {"status": "waiting"},
+            },
+            "log_tail": [
+                "10:12:04  epoch 18  train_loss 0.412  val_loss 0.468  val_acc 0.861",
+                "10:12:41  epoch 19  train_loss 0.398  val_loss 0.462  val_acc 0.866",
+                "10:12:41  checkpoint saved · checkpoints/epoch-19",
+                "10:12:42  epoch 20  step 212 / 549  lr 2.1e-4",
+            ],
+        },
     }
     id: str
     project_id: str
@@ -1061,6 +1164,9 @@ class PipelineDefinition(Contract):
     updated_at: datetime
     updated_by: ActorRef | None = Field(None)
     latest_execution_id: str | None = Field(None)
+    latest_run: PipelineRunState | None = Field(
+        None, description="the latest run of this pipeline, drawn over the canvas (null before the first run)"
+    )
 
 
 class PipelineDefinitionSummary(Contract):
@@ -1129,16 +1235,66 @@ class PipelineDocNode(Contract):
         "position": {"x": 420, "y": 40},
     }
     id: str
-    type_: str = Field(description="stage id from GET /pipelines/stages", alias="type")
+    type_: str = Field(
+        description="stage id from GET /pipelines/stages ('dataset': an uploaded dataset as the source, planned)",
+        alias="type",
+    )
     name: str
+    summary: str | None = Field(None, description="one line under the name on the canvas, from the settings")
     settings: dict[str, Any] = Field(description="stage config values")
     position: dict[str, float] = Field(description="{x, y}")
+    draft: bool = Field(False, description="added from an assistant proposal and not applied yet (drawn dashed)")
 
 
 class PipelineDocument(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {"nodes": [], "edges": []}
     nodes: list[PipelineDocNode]
     edges: list[PipelineDocEdge]
+
+
+class PipelineNodeRunState(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "status": "running",
+        "label": None,
+        "progress": 0.64,
+        "epoch": 19,
+        "epochs": 30,
+        "resources": {"cpus": 8, "ram_gb": 12, "gpus": 0},
+    }
+    status: Literal["waiting", "queued", "running", "paused", "completed", "failed", "stopped", "skipped"] = Field(
+        description="'queued': the next step to start, its inputs are on their way (its incoming edge is drawn active)"
+    )
+    label: str | None = Field(None, description="status text when it differs from the status ('Pinned')")
+    progress: float | None = Field(None, description="0..1 while running")
+    epoch: int | None = Field(None)
+    epochs: int | None = Field(None)
+    resources: StepResources | None = Field(None, description="what the scheduler reserved for the step")
+
+
+class PipelineRunState(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "execution_id": "6c1e...",
+        "status": "running",
+        "started_at": "2026-12-18T06:05:48Z",
+        "step": 4,
+        "steps": 8,
+        "nodes": {"train": PipelineNodeRunState.EXAMPLE},
+        "log_tail": ["10:12:41  epoch 19  train_loss 0.398  val_loss 0.462  val_acc 0.866"],
+    }
+    execution_id: str
+    status: Literal["running", "paused", "completed", "failed", "stopped"]
+    started_at: datetime
+    step: int = Field(description="1-based number of the step running now (or the last one)")
+    steps: int
+    nodes: dict[str, PipelineNodeRunState] = Field(description="by document node id")
+    log_tail: list[str] = Field(description="last lines of the running step's log, oldest first")
+
+
+class StepResources(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"cpus": 8, "ram_gb": 12, "gpus": 0}
+    cpus: int
+    ram_gb: float
+    gpus: int
 
 
 class ProductionModelCard(Contract):
@@ -1554,6 +1710,9 @@ PipelineDiagnostic.model_rebuild()
 PipelineDocEdge.model_rebuild()
 PipelineDocNode.model_rebuild()
 PipelineDocument.model_rebuild()
+PipelineNodeRunState.model_rebuild()
+PipelineRunState.model_rebuild()
+StepResources.model_rebuild()
 ProductionModelCard.model_rebuild()
 ProjectCandidate.model_rebuild()
 ProjectDetail.model_rebuild()

@@ -49,6 +49,17 @@ def _field(key: str, label: str, type_: str, **extra: Any) -> dict[str, Any]:
 # ----------------------------------------------------------------- stages
 
 
+def _inspector(title: str, *fields: tuple[str, str] | tuple[str, str, str]) -> dict[str, Any]:
+    """The pipeline inspector's compact form of a stage: settings (of ``fields`` or ``advancedFields``) shown as a
+    label / control grid under ``title``, each ``(key, short label[, "toggle" | "input"])``. A toggle is a checkbox
+    that is on while the number is above 0 (``{value}`` in its label is the number); "input" types the value of a
+    select in a text box."""
+    return {
+        "title": title,
+        "fields": [{"key": key, "label": label, **({"as": rest[0]} if rest else {})} for key, label, *rest in fields],
+    }
+
+
 def _data_collection() -> dict[str, Any]:
     from backend.core.data_collection.config import DataCollectionConfig
     from backend.core.data_collection.sources import SCRAPER_CLASSES
@@ -269,6 +280,16 @@ def _training() -> dict[str, Any]:
         "color": "#ea580c",
         "produces": [{"kind": "model", "key": "model_path", "label": "Trained Model"}],
         "requires": ["clean_data"],
+        "inspector": _inspector(
+            "Hyperparameters",
+            ("num_epochs", "Epochs"),
+            ("batch_size", "Batch size", "input"),
+            ("learning_rate", "Learning rate"),
+            ("optimizer", "Optimizer"),
+            ("scheduler", "Schedule"),
+            ("mixed_precision", "Precision"),
+            ("early_stopping_patience", "Early stopping (patience {value})", "toggle"),
+        ),
         "fields": [
             _field(
                 "model_type",
@@ -382,7 +403,7 @@ def _training() -> dict[str, Any]:
                 "LR schedule",
                 "select",
                 default=_default(C, "scheduler"),
-                options=[_opt("cosine", "Cosine decay"), _opt("linear", "Linear decay"), _opt("constant", "Constant")],
+                options=[_opt("cosine", "Cosine"), _opt("linear", "Linear"), _opt("constant", "Constant")],
             ),
             _field(
                 "warmup_ratio", "Warmup share of steps", "number", min=0, max=0.5, step=0.01,
@@ -724,3 +745,42 @@ BUILDERS = [
 
 def stage_catalog() -> list[dict[str, Any]]:
     return [build() for build in BUILDERS]
+
+
+# The builder's stage palette: groups of rows, each a stage of the catalog or a planned one (shown, not addable).
+PALETTE: list[dict[str, Any]] = [
+    {
+        "id": "data",
+        "label": "Data",
+        "items": [
+            {"label": "Dataset", "stage": None, "note": COMING_SOON},
+            {"label": "Collect from web", "stage": "data_collection"},
+            {"label": "Preprocess", "stage": "preprocessing"},
+            {"label": "Augment", "stage": None, "note": COMING_SOON},
+        ],
+    },
+    {
+        "id": "model",
+        "label": "Model",
+        "items": [
+            {"label": "Model graph", "stage": "model_graph"},
+            {"label": "Tokenizer", "stage": "tokenization"},
+            {"label": "Train", "stage": "training"},
+            {"label": "Fine-tune", "stage": "finetuning"},
+        ],
+    },
+    {
+        "id": "ship",
+        "label": "Evaluate & ship",
+        "items": [
+            {"label": "Evaluate", "stage": "evaluation"},
+            {"label": "Optimize", "stage": "optimization"},
+            {"label": "Batch inference", "stage": "batch_inference"},
+            {"label": "Deploy", "stage": "deployment"},
+        ],
+    },
+]
+
+
+def stage_palette() -> list[dict[str, Any]]:
+    return [{**group, "items": [dict(item) for item in group["items"]]} for group in PALETTE]
