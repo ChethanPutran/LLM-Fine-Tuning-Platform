@@ -74,7 +74,7 @@ Projects home: sidebar of projects, start cards for a new project, and a recent-
 |---|---|
 | `GET /projects` | Sidebar list and table rows: id, name, description, created_at, role (identity.projects_for). Search box filters this small list client-side. |
 | `GET /projects/templates` | 'Start a project' cards: id, label, description, icon, path, prefill (core/project_templates.PROJECT_TEMPLATES). Rendered as served. |
-| `GET /system/info` | Footer 'Local · 2 workers': workers (PIPELINE_WORKERS). Busy/idle count and backend name need the extension below. |
+| `GET /system/info` | Footer 'Local · 2 workers': workers (PIPELINE_WORKERS). Busy/idle count and backend name need the extension below. The built sidebar reads the line from `executor` in the planned `GET /workspace/sidebar` contract. |
 
 **Extends**
 
@@ -185,7 +185,7 @@ Model Studio wizard: pick modality, task and dataset, choose a ranked starting a
 | Endpoint | Change | Backend notes |
 |---|---|---|
 | `GET /datasets/{dataset_id}/details` | add record count and a typed schema (input/label tensors) for wizard step 3 | DatasetController.details: add num_records and schema from the trainer's data loaders (image folder: image uint8 [3,H,W] after the default resize + label int64 with class names; table: columns with dtypes). Existing fields unchanged. |
-| `GET /model-studio/templates` | filter and rank templates for a modality, task and dataset, with size estimates | core/model_studio/templates.py: add modality, task_id, description, rank_label, pretrained flag; when filters are given, return only matching templates ranked (rule-based on dataset size and modality), with parameters/training_bytes from analyze() at the dataset's shapes. Without query params the response keeps today's fields (package included) for the palette. |
+| `GET /model-studio/templates` | filter and rank templates for a modality, task and dataset, with size estimates | core/model_studio/templates.py: add modality, task_id, description, rank_label, pretrained flag; when filters are given, return only matching templates ranked (rule-based on dataset size and modality), with parameters/training_bytes from analyze() at the dataset's shapes. Without query params the response keeps today's fields (package included) for the palette. Done (ISS-0067): `TemplateChoice` in core/model_studio/templates.py; `dataset_id` is accepted but not used yet; `package` is left out of ranked lists. |
 
 **New (planned)**
 
