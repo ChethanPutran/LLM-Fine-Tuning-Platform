@@ -720,6 +720,7 @@ function Studio() {
   const viewCtx = {
     pkg, graphId: doc.graphId, catalog: studioCatalog, report, validating, definition, defName, selection,
     onSelect: focusNode, onFix, onLoad: loadPackage, onExport: exportProject, onReplace: (next) => commit(() => next), onOpenDefinition: showDefinition,
+    onTrain: isMain && report?.valid ? train : null,
   };
   const menuItem = (label, action, disabled = false) => (
     <MenuItem key={label} dense disabled={disabled} onClick={() => { setMenu(null); action(); }} sx={{ fontSize: 13 }}>{label}</MenuItem>
@@ -784,6 +785,10 @@ function Studio() {
     </Box>
   );
 
+  if (FullView) {
+    return <FullView {...viewCtx} onClose={() => setFullView(null)} onOpenDefinition={(name) => { setFullView(null); showDefinition(name); }} />;
+  }
+
   return (
     <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', minHeight: 480, bgcolor: 'background.paper' }}>
       <PageHeading
@@ -836,7 +841,7 @@ function Studio() {
             </span>
           </Tooltip>
         )}
-        <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu">More…</Button>
+        <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu" sx={{ order: 10 }}>More…</Button>
       </PageHeading>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {menuItem('New from template…', () => openDialog('templates'))}
@@ -945,7 +950,6 @@ function Studio() {
         </Box>
       )}
 
-      {FullView && <FullView {...viewCtx} onClose={() => setFullView(null)} onOpenDefinition={(name) => { setFullView(null); showDefinition(name); }} />}
 
       {dialog && (
         <GraphDialog
