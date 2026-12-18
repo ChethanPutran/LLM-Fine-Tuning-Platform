@@ -1,5 +1,6 @@
 // Model registry (d21 "Models"): registered models, a model's versions with stage and headline metrics, and the
-// selected version's confusion matrix, lineage and reproducibility record; promote, download, deploy, export.
+// selected version's confusion matrix, lineage and reproducibility record; promote, download, deploy, export. Without
+// models the screen is the Models empty state.
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Divider, Menu, MenuItem, Typography } from '@mui/material';
 import { MONO_STACK } from '../../components/Theme';
@@ -7,6 +8,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
+import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import { useApiData } from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
@@ -171,6 +173,8 @@ export default function Models() {
   const list = useApiData(listModels);
   const models = list.data || [];
   const selected = modelName || models[0]?.name || null;
+
+  if (list.data && models.length === 0 && !modelName) return <ProjectEmptyScreen area="models" title="Models" />;
 
   return (
     <Box sx={{ minWidth: 0 }}>

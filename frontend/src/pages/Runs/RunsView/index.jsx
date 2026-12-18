@@ -1,10 +1,12 @@
 // The Runs screen (?tab=runs): recent model runs in the list pane (All, Active, Failed), and the chosen run on the
 // right: its headline figures, a metric chart by epoch and the step timeline. The list and the timeline are the real
 // GET /pipelines/executions; the header facts (seed, commit, who started it) and the epoch and memory figures come
-// from GET /pipelines/executions/{id} (RunDetail, d21), the chart from the run's stored metrics.
+// from GET /pipelines/executions/{id} (RunDetail, d21), the chart from the run's stored metrics. A project without runs
+// shows the Runs empty state (EmptyStates design) instead.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import ProjectEmptyScreen from '../../../components/ProjectEmptyScreen';
 import { MasterList, PreviewBadge, SegmentedControl, StatTile, designTileSx } from '../../../components/ui';
 import PageHeading from '../../../components/ui/PageHeading';
 import useApiData from '../../../hooks/useApiData';
@@ -15,10 +17,17 @@ import { utcDate } from '../time';
 import RunChart from './RunChart';
 import StepTable from './StepTable';
 import { runLine, trainingStep } from './runText';
+import EmptyRunsArt from './EmptyRunsArt';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'active', label: 'Active' },
+  { id: 'failed', label: 'Failed' },
+];
+// The empty screen's toolbar filter, as the EmptyStates design labels it (nothing to filter yet).
+const EMPTY_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Running' },
   { id: 'failed', label: 'Failed' },
 ];
 const ACTIVE = new Set(['running', 'paused', 'pending']);
@@ -56,6 +65,22 @@ export default function RunsView({ onOpenInBuilder }) {
     setBusy(true);
     apiService.controlExecution(chosenId, action).finally(() => { setBusy(false); runs.reload(); });
   };
+
+  if (runs.data && runs.data.length === 0) {
+    return (
+      <ProjectEmptyScreen
+        area="runs"
+        title="Runs"
+        art={<EmptyRunsArt />}
+        toolbar={(
+          <>
+            <SegmentedControl variant="pill" ariaLabel="Filter" value={filter} onChange={setFilter} options={EMPTY_FILTERS} />
+            <Button variant="outlined" disabled sx={{ '&.Mui-disabled': { color: 'home.faint', borderColor: 'line.control' } }}>Compare</Button>
+          </>
+        )}
+      />
+    );
+  }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '18px', lineHeight: 'normal' }}>

@@ -28,3 +28,18 @@ const PAGE_KEYS = {
 
 /** The app path for a backend page key (e.g. an onboarding step's target), or null. */
 export const pagePath = (key) => PAGE_KEYS[key] || null;
+
+// The screens an empty state's buttons open (EmptyStateAction.target, d21 "EmptyStates").
+const EMPTY_STATE_TARGETS = {
+  pipeline_canvas: '/dashboard?tab=builder',
+  templates: '/templates',
+  dataset_upload: '/datasets?upload=1',
+  data_sources: '/data-sources',
+  model_import: '/studio/import',
+  training_recipes: '/recipes',
+  deployments: '/deployments',
+  batch_inference: '/batch-inference',
+};
+
+/** The app path an empty state's button opens, or null for a target this frontend does not know yet. */
+export const emptyStatePath = (target) => EMPTY_STATE_TARGETS[target] || null;

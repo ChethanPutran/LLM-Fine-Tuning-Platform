@@ -1,11 +1,13 @@
 // Deployments (d21 "Deployments"): the project's model servers with status and target; one deployment's endpoint,
 // health, 24 h traffic, latency and replicas, a test request, a code snippet; restart, remove, monitor, roll out.
+// Without deployments the screen is the Deployments empty state; its Deploy a Model opens Models, where Deploy… is.
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
+import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import { statusLabel } from '../../components/ui/status';
 import { MONO_STACK } from '../../components/Theme';
 import { useApiData } from '../../hooks/useApiData';
@@ -155,6 +157,10 @@ export default function Deployments() {
   const deployments = list.data || [];
   const selected = deploymentId || deployments[0]?.deployment_id || null;
   const soon = comingSoon(catalog.data);
+
+  if (list.data && deployments.length === 0 && !deploymentId) {
+    return <ProjectEmptyScreen area="deployments" title="Deployments" onAction={{ deployments: () => navigate('/models') }} />;
+  }
 
   return (
     <Box sx={{ minWidth: 0 }}>
