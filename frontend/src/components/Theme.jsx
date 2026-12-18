@@ -18,6 +18,7 @@ export const tokens = {
     track: '#EEEEF0',
     note: '#F2F2F4',
     gridline: '#F0F0F2',
+    switchOn: '#34C759',
     orange: '#E07A00',
     tableHead: '#F7F7F9',
     rowLine: '#F3F3F5',
@@ -48,6 +49,7 @@ export const tokens = {
     track: '#3A3A3C',
     note: '#2C2C2E',
     gridline: '#2E2E30',
+    switchOn: '#30D158',
     orange: '#FF9F0A',
     tableHead: '#2A2A2C',
     rowLine: '#2E2E30',
@@ -87,6 +89,7 @@ const build = (mode) => {
       divider: t.hairline,
       control: t.control,
       gridline: t.gridline,
+      switchOn: t.switchOn,
     },
     typography: {
       fontFamily: FONT_STACK,

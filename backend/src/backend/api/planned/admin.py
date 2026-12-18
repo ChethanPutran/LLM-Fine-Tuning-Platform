@@ -641,7 +641,7 @@ class Plugin(Contract):
         "kinds": ["deployment_target"],
         "source": {"type": "pip", "ref": "mw-triton"},
         "compatible": False,
-        "compatibility_message": "Needs plugin API ≥ 2",
+        "compatibility_message": "needs plugin API ≥ 2",
         "enabled": False,
         "permissions": [{"id": "network", "detail": "Egress to the Triton server URL", "approved": False}],
         "installed_at": "2026-12-10T14:00:00Z",
@@ -993,6 +993,65 @@ SecretUseEvent.model_rebuild()
 StudentProgress.model_rebuild()
 StudentProgressPage.model_rebuild()
 UtilizationPoint.model_rebuild()
+
+PLUGINS_EXAMPLE: dict[str, Any] = {
+    **PluginCatalog.EXAMPLE,
+    "items": [
+        {
+            **Plugin.EXAMPLE,
+            "id": "pl_acme00",
+            "name": "acme-layers",
+            "version": "0.3.1",
+            "description": "Gated MLP, RMSNorm v2 and rotary embedding blocks for Model Studio.",
+            "kinds": ["component"],
+            "source": {"type": "pip", "ref": "acme-layers"},
+            "compatible": True,
+            "compatibility_message": None,
+            "enabled": True,
+            "permissions": [],
+        },
+        {
+            **Plugin.EXAMPLE,
+            "id": "pl_zeno05",
+            "name": "zenodo-connector",
+            "version": "1.0.0",
+            "description": "Import datasets from Zenodo records by DOI.",
+            "kinds": ["connector"],
+            "source": {"type": "pip", "ref": "acme-zenodo"},
+            "compatible": True,
+            "compatibility_message": None,
+            "enabled": True,
+            "permissions": [{"id": "network", "detail": "Fetch records from zenodo.org", "approved": True}],
+        },
+        {
+            **Plugin.EXAMPLE,
+            "id": "pl_medi02",
+            "name": "medical-metrics",
+            "version": "0.8.2",
+            "description": "Quadratic kappa, sensitivity at fixed specificity, AUROC per class.",
+            "kinds": ["metric"],
+            "source": {"type": "pip", "ref": "mw-medical-metrics"},
+            "compatible": True,
+            "compatibility_message": None,
+            "enabled": True,
+            "permissions": [],
+        },
+        {
+            **Plugin.EXAMPLE,
+            "id": "pl_dico06",
+            "name": "dicom-loader",
+            "version": "0.2.0",
+            "description": "Read DICOM series into image datasets with windowing.",
+            "kinds": ["stage", "connector"],
+            "source": {"type": "git", "ref": "github.com/example/dicom-loader"},
+            "compatible": True,
+            "compatibility_message": None,
+            "enabled": False,
+            "permissions": [],
+        },
+        {**Plugin.EXAMPLE, "permissions": []},
+    ],
+}
 
 COMPUTE_MACHINES_EXAMPLE: list[dict[str, Any]] = [
     {
@@ -1575,6 +1634,7 @@ planned(
     screen="Plugins",
     summary="Installed plugins, the platform plugin API version and the plugin kinds (the filter tabs).",
     response=PluginCatalog,
+    example=PLUGINS_EXAMPLE,
 )
 planned(
     router,

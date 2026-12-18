@@ -1,39 +1,38 @@
 // One installed plugin: what it provides, where it came from, whether it fits this platform, and its on/off switch.
-import { Box, Chip, Paper, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, Paper, Tooltip, Typography } from '@mui/material';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
+import Tag from '../../components/ui/Tag';
+import ToggleSwitch from '../../components/ui/ToggleSwitch';
+import { MONO_STACK } from '../../components/Theme';
 
-export default function PluginCard({ plugin, kindLabel, onToggle }) {
+export default function PluginCard({ plugin, onToggle }) {
   const { compatible, enabled } = plugin;
   const pending = plugin.permissions.filter((p) => !p.approved);
   let tip = enabled ? 'Enabled' : 'Disabled';
   if (!compatible) tip = 'Cannot enable: incompatible';
   return (
-    <Paper variant="outlined" sx={{ borderRadius: '10px', px: 1.75, py: 1.5, display: 'flex', alignItems: 'center', gap: 1.75, opacity: compatible ? 1 : 0.75 }}>
+    <Paper variant="outlined" sx={{ borderRadius: '10px', p: '12px 14px', display: 'flex', alignItems: 'center', gap: '14px', opacity: compatible ? 1 : 0.75 }}>
       <InitialsAvatar name={plugin.name} id={plugin.id} size={36} variant="rounded" muted={!compatible} />
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4, flexGrow: 1, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '3px', flexGrow: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{plugin.name}</Typography>
-          <Typography variant="caption" color="text.secondary">{plugin.version}</Typography>
-          {plugin.kinds.map((k) => <Chip key={k} size="small" label={kindLabel(k)} sx={{ height: 18, fontSize: 10 }} />)}
+          <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{plugin.version}</Typography>
+          {plugin.kinds.map((k) => <Tag key={k} label={k.replace(/_/g, ' ')} sx={{ fontSize: 10, bgcolor: 'gridline', color: 'text.secondary' }} />)}
         </Box>
         <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{plugin.description}</Typography>
-        <Typography sx={{ fontSize: 11, color: 'text.secondary', fontFamily: 'monospace' }}>{plugin.source.type}: {plugin.source.ref}</Typography>
+        <Typography sx={{ fontSize: 11, lineHeight: 1.55, color: 'text.secondary', fontFamily: MONO_STACK }}>{plugin.source.type}: {plugin.source.ref}</Typography>
         {pending.length > 0 && (
-          <Typography variant="caption" color="warning.main">
+          <Typography sx={{ fontSize: 11, color: 'warning.main' }}>
             Asks for: {pending.map((p) => `${p.id} (${p.detail})`).join(', ')}
           </Typography>
         )}
       </Box>
-      <Typography sx={{ fontSize: 12, width: 170, flexShrink: 0, color: compatible ? 'success.main' : 'error.main' }}>
+      <Typography sx={{ fontSize: 12, width: 150, flexShrink: 0, color: compatible ? 'success.main' : 'error.main' }}>
         {compatible ? '✓ Compatible' : `✕ Incompatible${plugin.compatibility_message ? `: ${plugin.compatibility_message}` : ''}`}
       </Typography>
       <Tooltip title={tip}>
         <span>
-          <Switch
-            size="small" checked={enabled} disabled={!compatible}
-            slotProps={{ input: { 'aria-label': `Enable ${plugin.name}` } }}
-            onChange={(e) => onToggle(plugin, e.target.checked)}
-          />
+          <ToggleSwitch checked={enabled} disabled={!compatible} label={`Enable ${plugin.name}`} onChange={(next) => onToggle(plugin, next)} />
         </span>
       </Tooltip>
     </Paper>

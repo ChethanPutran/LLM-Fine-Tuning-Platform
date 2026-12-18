@@ -68,3 +68,13 @@ test('formatShortDate and formatLastSeen give the admin screens\' short forms', 
   assert.equal(formatLastSeen(new Date('2026-12-14T09:00:00').toISOString(), now), 'Mon');
   assert.equal(formatLastSeen(new Date('2026-11-20T09:00:00').toISOString(), now), '20 Nov');
 });
+
+const { formatEventTime } = await import('../src/utils/format.js');
+
+test('formatEventTime names the day within a week and adds the 24-hour time', () => {
+  const now = new Date('2026-12-18T16:00:00').getTime();
+  assert.equal(formatEventTime(new Date('2026-12-18T11:42:00').toISOString(), now), 'Today 11:42');
+  assert.equal(formatEventTime(new Date('2026-12-17T18:20:00').toISOString(), now), 'Yesterday 18:20');
+  assert.equal(formatEventTime(new Date('2026-12-14T17:11:00').toISOString(), now), 'Mon 17:11');
+  assert.equal(formatEventTime(new Date('2026-11-02T09:02:00').toISOString(), now), '2 Nov 09:02');
+});
