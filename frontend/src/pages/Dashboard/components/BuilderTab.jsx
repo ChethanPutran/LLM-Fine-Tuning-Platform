@@ -1,8 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
-  Grid, Box, Typography, Chip, FormControlLabel, Switch,
-  Dialog, DialogTitle, DialogContent, DialogActions,
-  DialogContentText, Button, Alert, List, ListItem, ListItemText,
+  Box, Typography, Dialog, DialogTitle, DialogContent, DialogActions, DialogContentText, Button, Alert, List, ListItem, ListItemText,
 } from '@mui/material';
 import { Warning as WarningIcon } from '@mui/icons-material';
 
@@ -12,6 +10,7 @@ import { PipelineControls } from './PipelineControls';
 import { PipelineSummary } from './PipelineSummary';
 import { SelectedStageCard } from './SelectedStageCard';
 import { rehydrateJobs } from '../../../utils/rehydrateJobs';
+import { Panel } from '../../../components/ui';
 
 import {
   findBrokenArtifactRefs,
@@ -519,94 +518,74 @@ const canRun =
         </Alert>
       )}
 
-      <Grid container spacing={4}>
-        <Grid item xs={12} md={4}>
-          <StageBuilderPanel
-            pipeline={pipeline}
-            onAdd={handleAdd}
-            isRunning={isRunning || cascadeActive}
-            notify={notify}
-          />
-          <PipelineControls
-            onSave={onSave}
-            onExport={handleExport}
-            onImport={handleImport}
-            onClear={handleClearAll}
-            onRun={handleRunGuarded}
-            disabled={pipeline.length === 0}
-            isRunning={isRunning || cascadeActive}
-            canRun={canRun}
-            runBlockReason={
-    hasUnregisteredJobs
-      ? 'Some stages are not registered with the backend. Remove and re-add them.'
-      : ''
-  }
-          />
-        </Grid>
+      <PipelineControls
+        onSave={onSave}
+        onExport={handleExport}
+        onImport={handleImport}
+        onClear={handleClearAll}
+        onRun={handleRunGuarded}
+        disabled={pipeline.length === 0}
+        isRunning={isRunning || cascadeActive}
+        canRun={canRun}
+        runBlockReason={hasUnregisteredJobs
+          ? 'Some stages are not registered with the backend. Remove and re-add them.'
+          : ''}
+        autoRefresh={autoRefresh}
+        setAutoRefresh={setAutoRefresh}
+      />
 
-        <Grid item xs={12} md={8}>
-          <Box
-            sx={{
-              mb: 2,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Typography variant="h6" color="text.secondary">
-              Pipeline Visualization
-              {pipeline.length > 0 && (
-                <Chip
-                  label={`${pipeline.length} stage${
-                    pipeline.length !== 1 ? 's' : ''
-                  }`}
-                  size="small"
-                  sx={{ ml: 1 }}
-                />
-              )}
-            </Typography>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={autoRefresh}
-                  onChange={(e) => setAutoRefresh(e.target.checked)}
-                  size="small"
-                />
-              }
-              label="Auto Refresh"
-            />
-          </Box>
+      {/* Add stage · canvas · inspector (the proposed workspace layout). */}
+      <Box sx={{
+        display: 'grid', gap: 2, alignItems: 'start',
+        gridTemplateColumns: { xs: '1fr', md: '280px minmax(0, 1fr)', lg: '280px minmax(0, 1fr) 280px' },
+      }}>
+        <StageBuilderPanel
+          pipeline={pipeline}
+          onAdd={handleAdd}
+          isRunning={isRunning || cascadeActive}
+          notify={notify}
+        />
 
+        <Panel title={`Canvas${pipeline.length ? ` · ${pipeline.length} stage${pipeline.length !== 1 ? 's' : ''}` : ''}`}
+               bodySx={{ px: 1, pb: 1 }}>
           <PipelineVisualizer
             pipelineNodes={pipeline}
             onNodeClick={handleNodeClick}
             brokenStageIds={brokenStageIds}
             cycleStageIds={cycleStageIds}
           />
+        </Panel>
 
-          <SelectedStageCard
-            stage={selectedStage}
-            onClose={() => setSelectedStage(null)}
-            onRunStage={handleRunStage}
-            onRunDownstreamOf={handleRunDownstreamOf}
-            canRunStage={canRunStageFn}
-            isRunningPipeline={isRunning}
-            isCascadeActive={cascadeActive}
-          />
-        </Grid>
+        <Panel title="Inspector" sx={{ gridColumn: { md: '2', lg: 'auto' } }}>
+          {selectedStage ? (
+            <SelectedStageCard
+              stage={selectedStage}
+              onClose={() => setSelectedStage(null)}
+              onRunStage={handleRunStage}
+              onRunDownstreamOf={handleRunDownstreamOf}
+              canRunStage={canRunStageFn}
+              isRunningPipeline={isRunning}
+              isCascadeActive={cascadeActive}
+            />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Select a stage on the canvas to see its status and run it.
+            </Typography>
+          )}
+        </Panel>
+      </Box>
 
-        <Grid item xs={12}>
-          <PipelineSummary
-            pipeline={pipeline}
-            onRemove={handleRemove}
-            onRunStage={handleRunStage}
-            onRunDownstreamOf={handleRunDownstreamOf}
-            canRunStage={canRunStageFn}
-            isRunning={isRunning}
-            isCascadeActive={cascadeActive}
-          />
-        </Grid>
-      </Grid>
+      <Box sx={{ mt: 2 }}>
+        <PipelineSummary
+          pipeline={pipeline}
+          onRemove={handleRemove}
+          onRunStage={handleRunStage}
+          onRunDownstreamOf={handleRunDownstreamOf}
+          canRunStage={canRunStageFn}
+          isRunning={isRunning}
+          isCascadeActive={cascadeActive}
+        />
+      </Box>
 
       {/* Removal confirmation dialog */}
       <Dialog

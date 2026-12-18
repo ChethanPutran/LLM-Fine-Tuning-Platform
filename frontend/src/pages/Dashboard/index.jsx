@@ -1,10 +1,9 @@
 // src/pages/Dashboard/index.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Container, Box, Chip, Snackbar, Alert, Zoom, Fab, useTheme,
+  Container, Box, Chip, Snackbar, Alert, Zoom,
 } from '@mui/material';
 import {
-  PlayArrow as PlayArrowIcon,
   TravelExplore as TravelExploreIcon,
 } from '@mui/icons-material';
 
@@ -46,8 +45,6 @@ const isStageList = (v) =>
   Array.isArray(v) && v.every((s) => isPlainObject(s) && typeof s.id === 'string' && typeof s.type === 'string');
 
 const Dashboard = () => {
-  const theme = useTheme();
-
   // Single source of truth for connection state — comes from WebSocketProvider
   const { isConnected: wsConnected, subscribe } = useWebSocketContext();
 
@@ -314,7 +311,7 @@ const Dashboard = () => {
       </ToolbarActions>
 
       <TabPanel value={currentTab} index={0}>
-        <PipelineStatsBar pipeline={pipeline} theme={theme} />
+        <PipelineStatsBar pipeline={pipeline} />
         <SectionBoundary name="Pipeline builder" onReset={() => setPipeline([])} resetLabel="Clear pipeline">
         <BuilderTab
           pipeline={pipeline}
@@ -410,20 +407,6 @@ const Dashboard = () => {
           {snackbar.message}
         </Alert>
       </Snackbar>
-
-      {/* FAB */}
-      {pipeline.length > 0 && !execution.isRunning && (
-        <Zoom in>
-          <Fab
-            color="primary"
-            sx={{ position: 'fixed', bottom: 24, right: 24 }}
-            onClick={handleRun}
-            title="Execute Pipeline"
-          >
-            <PlayArrowIcon />
-          </Fab>
-        </Zoom>
-      )}
 
       {/* Reopen the data collection monitor after it was closed */}
       {currentTab !== 1 && collection.latest && !collectionSnapshot && (

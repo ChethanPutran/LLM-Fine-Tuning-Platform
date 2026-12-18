@@ -1,5 +1,5 @@
 import {
-  Card, CardContent, Box, Typography, Paper, IconButton,
+  Box, Typography, Paper, IconButton,
   Button, Tooltip, Alert, LinearProgress,
 } from '@mui/material';
 import {
@@ -26,8 +26,7 @@ export const SelectedStageCard = ({
     !gate.ok || isRunningPipeline || isCascadeActive || stage.status === 'running';
 
   return (
-    <Card sx={{ mt: 2 }}>
-      <CardContent>
+    <Box>
         <Box
           sx={{
             display: 'flex',
@@ -137,7 +136,6 @@ export const SelectedStageCard = ({
             {gate.reason}
           </Typography>
         )}
-      </CardContent>
-    </Card>
+    </Box>
   );
 };

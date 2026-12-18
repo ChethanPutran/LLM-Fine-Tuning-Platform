@@ -1,35 +1,19 @@
-import { Paper, Grid, Typography, alpha } from '@mui/material';
+// Stage counts of the pipeline on the canvas, as shared stat tiles.
+import { Box } from '@mui/material';
+import { StatTile } from '../../../components/ui';
 
-const Cell = ({ label, value, color = 'text.primary' }) => (
-  <Grid item xs={12} sm={6} md={3}>
-    <Typography variant="caption" color="text.secondary">{label}</Typography>
-    <Typography variant="h6" color={color}>{value}</Typography>
-  </Grid>
-);
-
-export const PipelineStatsBar = ({ pipeline, theme }) => {
+export const PipelineStatsBar = ({ pipeline }) => {
   if (!pipeline.length) return null;
-
-  const stats = pipeline.reduce(
-    (acc, s) => {
-      acc.total++;
-      if (s.status === 'completed') acc.completed++;
-      else if (s.status === 'running') acc.running++;
-      else if (s.status === 'failed') acc.failed++;
-      else acc.pending++;
-      return acc;
-    },
-    { total: 0, completed: 0, running: 0, failed: 0, pending: 0 }
-  );
-
+  const count = (pred) => pipeline.filter(pred).length;
+  const done = count((s) => s.status === 'completed');
+  const running = count((s) => s.status === 'running');
+  const failed = count((s) => s.status === 'failed');
   return (
-    <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05), mb: 2 }}>
-      <Grid container spacing={2} alignItems="center">
-        <Cell label="Total Stages" value={stats.total} />
-        <Cell label="Completed" value={stats.completed} color="success.main" />
-        <Cell label="In Progress" value={stats.running} color="info.main" />
-        <Cell label="Pending" value={stats.pending} color="warning.main" />
-      </Grid>
-    </Paper>
+    <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', mb: 2 }}>
+      <StatTile label="Stages" value={pipeline.length} />
+      <StatTile label="Completed" value={done} />
+      <StatTile label="Running" value={running} />
+      <StatTile label="Pending" value={pipeline.length - done - running - failed} hint={failed ? `${failed} failed` : undefined} />
+    </Box>
   );
 };
