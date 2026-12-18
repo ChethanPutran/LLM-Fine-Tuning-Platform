@@ -49,9 +49,12 @@ export default function Classroom() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, ...designPageSx(16, 20) }}>
-      <PageHeading title={`${course.code} · ${course.title}`} subtitle={`Classroom · ${course.student_count} students · ${course.viewer_role} view`}>
+      <PageHeading
+        title={`${course.code} · ${course.title}`}
+        subtitle={`Classroom · ${course.student_count} students · ${course.viewer_role} view`}
+        beside={<SegmentedControl variant="pill" ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />}
+      >
         <PreviewBadge show={isPreview(course) || assignmentPreview} />
-        <SegmentedControl variant="pill" ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />
         {instructor && <Button variant="outlined" onClick={() => setPublishing(true)}>Publish Bundle…</Button>}
         <Button variant="contained" onClick={() => navigate('/dashboard?tab=runs')}>Compare All Runs</Button>
       </PageHeading>
