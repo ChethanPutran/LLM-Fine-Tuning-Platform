@@ -15,7 +15,7 @@ import { PipelineStatsBar } from './components/PipelineStatsBar';
 import { BuilderTab } from './components/BuilderTab';
 import { HistoryTab } from './components/HistoryTab';
 import { ActiveJobsTab } from './components/ActiveJobsTab';
-import { ExecutionLogsTab } from './components/ExecutionLogsTab';
+import LogsView from '../Runs/LogViewer/LogsView';
 import { PipelineRunsTab } from './components/PipelineRunsTab';
 import { ArtifactsTab } from './components/ArtifactsTab';
 import { NODE_TO_STAGE } from '../../constants/nodeTypes';
@@ -372,7 +372,7 @@ const Dashboard = () => {
 
       <TabPanel value={currentTab} index={4}>
         <SectionBoundary name="Execution logs">
-          <ExecutionLogsTab executionId={execution.executionId} />
+          <LogsView executionId={execution.executionId} />
         </SectionBoundary>
       </TabPanel>
 
