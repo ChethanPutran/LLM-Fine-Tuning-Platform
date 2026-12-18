@@ -176,6 +176,11 @@ class APIService {
     return this.request('/datasets');
   }
 
+  // Files and the first records of an uploaded dataset (same shape as getArtifactDetails).
+  getDatasetDetails(id) {
+    return this.request(`/datasets/${encodeURIComponent(id)}/details`);
+  }
+
   deleteDataset(id) {
     return this.request(`/datasets/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
@@ -933,6 +938,10 @@ class APIService {
   // Projects (ISS-0045): runs, graphs and datasets belong to the project sent as X-Project-Id
   listProjects() {
     return this.request('/projects');
+  }
+  // Ways to start a new project: label, description, icon key, the page it opens on and an optional builder stage.
+  listProjectTemplates() {
+    return this.request('/projects/templates');
   }
   createProject(body) {
     return this.request('/projects', { method: 'POST', data: body });

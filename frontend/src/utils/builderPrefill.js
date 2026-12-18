@@ -4,14 +4,15 @@ import { STORAGE_PREFIX } from '../hooks/usePersistentState';
 import { projectStorageKey } from '../services/project.js';
 
 // Per project, read when used (the project is fixed for the page's life).
-const KEY = () => STORAGE_PREFIX + projectStorageKey('builder.prefill');
-const DASHBOARD_TAB = () => STORAGE_PREFIX + projectStorageKey('dashboard.tab');
+const KEY = (projectId) => STORAGE_PREFIX + projectStorageKey('builder.prefill', projectId);
+const DASHBOARD_TAB = (projectId) => STORAGE_PREFIX + projectStorageKey('dashboard.tab', projectId);
 const BUILDER_TAB = 0;
 
-export const setBuilderPrefill = (type, config) => {
+// `projectId` defaults to the open project; a new project's template passes its own before opening it.
+export const setBuilderPrefill = (type, config, projectId = undefined) => {
   try {
-    window.localStorage.setItem(KEY(), JSON.stringify({ type, config }));
-    window.localStorage.setItem(DASHBOARD_TAB(), JSON.stringify(BUILDER_TAB));
+    window.localStorage.setItem(KEY(projectId), JSON.stringify({ type, config }));
+    window.localStorage.setItem(DASHBOARD_TAB(projectId), JSON.stringify(BUILDER_TAB));
   } catch {
     /* storage full or disabled: the builder opens empty */
   }

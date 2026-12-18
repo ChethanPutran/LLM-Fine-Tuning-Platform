@@ -59,6 +59,19 @@ def test_zip_of_an_image_folder_is_unpacked(client: TestClient) -> None:
     assert not (Path(meta["path"]).parent / "pets.zip").exists()
 
 
+def test_dataset_details_list_files_and_preview_text(client: TestClient) -> None:
+    table = client.post("/api/v1/datasets/upload", files={"file": ("rows.csv", b"a,b\n1,2\n3,4\n", "text/csv")}).json()
+    details = client.get(f"/api/v1/datasets/{table['id']}/details").json()
+    assert details["name"] == "rows.csv" and details["exists"] is True
+    assert details["preview"]["lines"] == ["a,b", "1,2", "3,4"]
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    images = client.post("/api/v1/datasets/upload", files={"file": ("pets.zip", _zip({"pets/cat/1.png": png}))}).json()
+    details = client.get(f"/api/v1/datasets/{images['id']}/details").json()
+    assert details["is_dir"] is True and [f["path"] for f in details["files"]] == ["cat/1.png"]
+    assert details["preview"] is None
+    assert client.get("/api/v1/datasets/nope/details").status_code == 404
+
+
 @pytest.mark.parametrize(
     ("name", "data", "status", "message"),
     [

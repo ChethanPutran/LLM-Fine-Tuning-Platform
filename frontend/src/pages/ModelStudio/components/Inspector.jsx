@@ -34,7 +34,7 @@ import {
   definitionRole,
   editingName,
 } from '../mgirOps.js';
-import { formatBytes } from '../format.js';
+import { formatBytes } from '../../../utils/format';
 
 /** Text input that keeps its own draft and commits on blur or Enter. Re-keyed when the stored value changes. */
 const DraftField = ({ value, onCommit, error, helperText, ...props }) => {

@@ -40,3 +40,12 @@ test('timelineBars without times has no bars', () => {
   assert.deepEqual(timelineBars([{ node_id: 'a' }]).map((b) => b.left), [null]);
   assert.deepEqual(timelineBars(undefined), []);
 });
+
+const { formatBytes } = await import('../src/utils/format.js');
+
+test('formatBytes scales units', () => {
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(3.4 * 1024), '3.4 KB');
+  assert.equal(formatBytes(120 * 1024 ** 2), '120 MB');
+  assert.equal(formatBytes(null), '—');
+});
