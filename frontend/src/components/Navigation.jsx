@@ -29,6 +29,7 @@ import {
   School as ClassroomIcon,
   ViewQuilt as TemplatesIcon,
   Bolt as AutomationsIcon,
+  Transform as DataPipelinesIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -44,6 +45,7 @@ export const TOOLBAR_HEIGHT = 52;
 const ICONS = {
   overview: OverviewIcon,
   datasets: DatasetsIcon,
+  dataPipelines: DataPipelinesIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,

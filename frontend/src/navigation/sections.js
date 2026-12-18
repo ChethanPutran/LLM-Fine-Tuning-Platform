@@ -11,7 +11,10 @@ export const SECTIONS = [
   },
   {
     label: 'Data',
-    items: [{ id: 'datasets', label: 'Datasets', icon: 'datasets', path: '/datasets' }],
+    items: [
+      { id: 'datasets', label: 'Datasets', icon: 'datasets', path: '/datasets' },
+      { id: 'data-pipelines', label: 'Data pipelines', icon: 'dataPipelines', path: '/data-pipelines' },
+    ],
   },
   {
     label: 'Build',

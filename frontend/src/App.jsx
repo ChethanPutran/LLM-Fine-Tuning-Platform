@@ -30,6 +30,8 @@ const Bundles = lazy(() => import('./pages/Bundles'));
 const Classroom = lazy(() => import('./pages/Classroom'));
 const Templates = lazy(() => import('./pages/Templates'));
 const Automations = lazy(() => import('./pages/Automations'));
+const DataPipelines = lazy(() => import('./pages/DataPipelines'));
+const DataPipelineEditor = lazy(() => import('./pages/DataPipelines/Editor.jsx'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -98,6 +100,8 @@ function App() {
                 <Route path="/classroom" element={<Classroom />} />
                 <Route path="/templates" element={<Templates />} />
                 <Route path="/automations" element={<Automations />} />
+                <Route path="/data-pipelines" element={<DataPipelines />} />
+                <Route path="/data-pipelines/:id" element={<DataPipelineEditor />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}
