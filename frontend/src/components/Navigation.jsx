@@ -1,7 +1,7 @@
 // src/components/Navigation.jsx
 // The app shell, macOS style: a source-list sidebar (project button, Data / Build / Train / Ship / Admin sections, Access and
 // Settings at the bottom) and a 52 px toolbar with the screen title. The sections live in navigation/sections.js.
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Drawer, List, IconButton, Box, Link,
   useTheme, useMediaQuery,
@@ -50,6 +50,16 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   // The inspector pane on the right of a screen (<InspectorPane>), full height like the list pane.
   const [inspectorSlot, setInspectorSlot] = useState(null);
   const [inspectorWidth, setInspectorWidth] = useState(0);
+  // The toolbar's height: 52 px, more when a heading lets its actions wrap to a second row (<PageHeading wrap>).
+  const [appBar, setAppBar] = useState(null);
+  const [toolbarHeight, setToolbarHeight] = useState(TOOLBAR_HEIGHT);
+  useEffect(() => {
+    if (!appBar || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setToolbarHeight(Math.round(appBar.getBoundingClientRect().height) || TOOLBAR_HEIGHT));
+    observer.observe(appBar);
+    return () => observer.disconnect();
+  }, [appBar]);
+  const wrap = Boolean(heading?.wrap);
   const chrome = useMemo(
     () => ({ setHeading, listSlot, setListWidth, besideSlot, inspectorSlot, setInspectorWidth }),
     [listSlot, besideSlot, inspectorSlot],
@@ -144,6 +154,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
   return (
     <>
       <AppBar
+        ref={setAppBar}
         position="fixed"
         sx={{
           width: { sm: contentWidth },
@@ -152,7 +163,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           zIndex: theme.zIndex.drawer + 1,
         }}
       >
-        <Toolbar variant="dense" disableGutters sx={{ minHeight: `${TOOLBAR_HEIGHT - 1}px !important`, px: home ? '20px' : '16px', py: '8px', gap: home ? '12px' : '10px' }}>
+        <Toolbar variant="dense" disableGutters sx={{ minHeight: `${TOOLBAR_HEIGHT - 1}px !important`, px: home ? '20px' : '16px', py: '8px', gap: home ? '12px' : '10px', flexWrap: wrap ? 'wrap' : 'nowrap' }}>
           <IconButton
             color="inherit"
             aria-label="open sidebar"
@@ -172,7 +183,8 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           </Box>
           <Box ref={setBesideSlot} sx={{ display: 'flex', alignItems: 'center', '&:empty': { display: 'none' } }} />
           <Box sx={{ flexGrow: 1 }} />
-          <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }} />
+          {/* Wrapping, each action is an item of the toolbar row itself, so only the ones that do not fit move down. */}
+          <Box ref={setToolbarSlot} sx={{ display: wrap ? 'contents' : 'flex', alignItems: 'center', gap: '10px' }} />
           {chosen && <NotificationsButton />}
           {chosen && <CommandPalette isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />}
         </Toolbar>
@@ -242,12 +254,14 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           flexGrow: 1,
           px: '20px',
           py: '18px',
-          minHeight: `calc(100vh - ${TOOLBAR_HEIGHT}px)`,
+          minHeight: `calc(100vh - ${toolbarHeight}px)`,
+          // Pages that fill the window size themselves with it: calc(100vh - var(--toolbar-height)).
+          '--toolbar-height': `${toolbarHeight}px`,
           boxSizing: 'border-box',
           bgcolor: 'background.paper',
           width: { sm: contentWidth },
           ml: { sm: `${contentLeft}px` },
-          mt: { xs: listWidth ? 0 : `${TOOLBAR_HEIGHT}px`, sm: `${TOOLBAR_HEIGHT}px` },
+          mt: { xs: listWidth ? 0 : `${toolbarHeight}px`, sm: `${toolbarHeight}px` },
         }}
       >
         <PageChromeContext.Provider value={chrome}>

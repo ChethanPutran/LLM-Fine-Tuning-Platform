@@ -20,9 +20,11 @@ import CodeView from './components/views/CodeView.jsx';
 import ValidationPanel from './components/views/ValidationPanel.jsx';
 import CommentsPanel from './components/views/CommentsPanel.jsx';
 import { plural, useLoad } from './components/views/viewUtils.js';
-import { listComments } from './api.js';
+import { getLiveRoom, listComments } from './api.js';
+import { LiveCursors, LiveNotices, LiveStatus } from './components/views/LivePresence.jsx';
+import { nodePresence } from './components/views/livePresence.js';
 import { ComponentNode, GraphInputNode, GraphOutputNode, ShapeEdge, SubgraphFrameNode } from './components/StudioNodes.jsx';
-import { DRAG_TYPE, VALIDATE_DEBOUNCE_MS } from './constants.js';
+import { CARD_BOTTOM, CARD_TOP, DRAG_TYPE, VALIDATE_DEBOUNCE_MS, connectionPort } from './constants.js';
 import {
   GRAPH_IN,
   GRAPH_OUT,
@@ -107,6 +109,19 @@ function Studio({ graphId }) {
   const routeGraphId = graphId ?? params.graphId;
   const flow = useReactFlow();
   const canvasRef = useRef(null);
+  // A graph that fits the canvas is shown at 100 % where its layout puts it; a larger one is fitted to the canvas.
+  const showGraph = useCallback(() => {
+    const el = canvasRef.current;
+    const all = flow.getNodes();
+    if (el && all.length) {
+      const b = flow.getNodesBounds(all);
+      if (b.x >= 0 && b.y >= 0 && b.x + b.width <= el.clientWidth && b.y + b.height <= el.clientHeight) {
+        flow.setViewport({ x: 0, y: 0, zoom: 1 });
+        return;
+      }
+    }
+    flow.fitView(FIT_VIEW);
+  }, [flow]);
 
   const [catalog, setCatalog] = useState(null);
   // Run target for validation passes P4/P5; the choices come from the backend (GraphTarget schema).
@@ -154,6 +169,23 @@ function Studio({ graphId }) {
   const [menu, setMenu] = useState(null);
   const [revisions, setRevisions] = useState(null);
   const theme = useTheme();
+  // Collaborating (the Comments or History tab): the live room's presence is drawn on the canvas and in the toolbar.
+  const collaborating = mode === 'graph' && (panel === 'comments' || panel === 'history');
+  const live = useLoad(() => getLiveRoom(doc.graphId), collaborating && doc?.graphId ? doc.graphId : null);
+  const presence = useMemo(() => (collaborating ? nodePresence(live.data, theme) : {}), [collaborating, live.data, theme]);
+  // The palette and the side panel change the canvas's size: show the graph again for the new size.
+  const reviewingPanel = panel !== 'inspector';
+  useEffect(() => {
+    const t = setTimeout(showGraph, 50);
+    return () => clearTimeout(t);
+  }, [mode, reviewingPanel, showGraph]);
+  // Reviewing problems, the subtitle says how long ago the server validated the working copy; a 1 s clock drives it.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (panel !== 'problems') return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [panel]);
   const [dialog, setDialog] = useState(null);
   const [saved, setSaved] = useState({ items: [], loading: false, error: null });
   const [toast, setToast] = useState(null);
@@ -200,7 +232,7 @@ function Studio({ graphId }) {
         setRevisions(g.revision_count ?? null);
         if (current) return;
         load({ graphId: g.id, pkg: g.package, dirty: false });
-        setTimeout(() => flow.fitView(FIT_VIEW), 50);
+        setTimeout(showGraph, 50);
       })
       .catch((err) => alive && setToast({ severity: 'error', text: `Could not open ${routeGraphId}: ${errorText(err)}` }));
     return () => {
@@ -225,7 +257,7 @@ function Studio({ graphId }) {
     const timer = setTimeout(() => {
       apiService
         .validateModelGraph(pkg, { definition: isMain ? null : defName, target: isMain ? target : null })
-        .then((r) => alive && setReportState({ key, report: r }))
+        .then((r) => alive && setReportState({ key, report: r, at: Date.now() }))
         .catch((err) =>
           alive &&
           setReportState({
@@ -268,9 +300,9 @@ function Studio({ graphId }) {
     (name) => {
       view((p) => setEditing(p, name));
       setSelected([]);
-      setTimeout(() => flow.fitView(FIT_VIEW), 50);
+      setTimeout(showGraph, 50);
     },
-    [flow],
+    [showGraph, view],
   );
 
   // Subgraph instances opened in place on the parent canvas (a view state per edited definition, d10 §7).
@@ -319,6 +351,8 @@ function Studio({ graphId }) {
     return out;
   }, [definition, openInstances, pkg, defName, measured]);
 
+  // The definition's layout may ask for cards (d09 §5.1): titled boxes with side-to-side edges.
+  const card = pkg?.layout?.$view?.[defName]?.nodes === 'card';
   const nodes = useMemo(() => {
     if (!definition || !studioCatalog) return [];
     const layout = pkg.layout?.[defName] || {};
@@ -340,11 +374,12 @@ function Studio({ graphId }) {
           port: p,
           described: report?.inputs?.[p.name],
           severity: severities[`${GRAPH_IN}:${p.name}`],
+          card,
         }),
       ),
       ...definition.nodes.map((n, i) => {
         const preview = openInstances.has(n.id) ? instancePreview(pkg, n, measured) : null;
-        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id], pin: pins[n.id] };
+        const data = { node: n, manifest: studioCatalog.byId[n.op], info: report?.nodes?.[n.id], severity: severities[n.id], pin: pins[n.id], card, presence: n.uid ? presence[n.uid] : null };
         if (!preview) return base(n.id, 'component', i + 1, data);
         return {
           ...base(n.id, 'subgraphFrame', i + 1, {
@@ -361,6 +396,7 @@ function Studio({ graphId }) {
         base(`${GRAPH_OUT}:${p.name}`, 'graphOutput', definition.nodes.length + i + 1, {
           port: p,
           described: report?.outputs?.[p.name],
+          card,
         }),
       ),
       // Children after their frames (React Flow needs parents first); read-only.
@@ -381,10 +417,11 @@ function Studio({ graphId }) {
         }));
       }),
     ];
-  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins, card, presence]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
+    const layout = pkg.layout?.[defName] || {};
     const types = Object.fromEntries((report?.edges || []).map((e) => [`${e.src}->${e.dst}`, e.type]));
     // A second edge out of the same port is a skip connection: drawn in purple with a "skip" label.
     const seen = new Set();
@@ -400,17 +437,20 @@ function Studio({ graphId }) {
         const t = endpointKey(e.dst);
         if (!s || !t) return null;
         const type = types[edgeId(e)];
-        const skip = seen.has(e.src);
+        const skip = seen.has(e.src) && !card;
         seen.add(e.src);
+        // Cards: an edge along a row joins their sides, one between rows runs from bottom to top.
+        const across = card && layout[s.node] && layout[t.node] && layout[s.node][1] !== layout[t.node][1];
+        const shape = type?.shape ? `[${type.shape.join(card ? ',' : ', ')}]` : type?.label;
         return {
           id: edgeId(e),
           type: 'shape',
           source: s.node,
-          sourceHandle: s.handle,
+          sourceHandle: across ? `${s.handle}${CARD_BOTTOM}` : s.handle,
           target: t.node,
-          targetHandle: t.handle,
-          data: { skip, error: broken.has(e.dst) },
-          label: broken.get(e.dst) || (skip ? 'skip' : type?.shape ? `[${type.shape.join(', ')}]` : type?.label),
+          targetHandle: across ? `${t.handle}${CARD_TOP}` : t.handle,
+          data: { skip, error: broken.has(e.dst), card },
+          label: broken.get(e.dst) || (skip ? 'skip' : shape),
         };
       })
       .filter(Boolean)
@@ -430,7 +470,7 @@ function Studio({ graphId }) {
           }));
         }),
       );
-  }, [definition, report, openInstances, pkg]);
+  }, [definition, report, openInstances, pkg, defName, card]);
 
   // ---- canvas events -----------------------------------------------------------------------------------------------
   const onNodesChange = useCallback(
@@ -472,7 +512,9 @@ function Studio({ graphId }) {
   );
 
   const onConnect = useCallback(
-    (conn) => {
+    (raw) => {
+      // Cards have two handles per port (side and top/bottom); both stand for the port.
+      const conn = { ...raw, sourceHandle: connectionPort(raw.sourceHandle), targetHandle: connectionPort(raw.targetHandle) };
       const src = conn.source.startsWith(`${GRAPH_IN}:`) ? conn.source : `${conn.source}:${conn.sourceHandle}`;
       const dst = conn.target.startsWith(`${GRAPH_OUT}:`) ? conn.target : `${conn.target}:${conn.targetHandle}`;
       const example = sourceExample(src);
@@ -583,7 +625,7 @@ function Studio({ graphId }) {
     }
     commit((p) => addObjective(p, outType));
     setSelected([]);
-    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+    setTimeout(showGraph, 50);
   };
 
   const openDiscriminator = () => {
@@ -596,7 +638,7 @@ function Studio({ graphId }) {
     }
     commit((p) => addDiscriminator(p, outType));
     setSelected([]);
-    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+    setTimeout(showGraph, 50);
   };
 
   const autoLayout = () => {
@@ -606,7 +648,7 @@ function Studio({ graphId }) {
     elkLayout(definition, sizes)
       .then((positions) => commit((p) => applyPositions(p, positions)))
       .catch(() => commit(tidyLayout))
-      .finally(() => setTimeout(() => flow.fitView(FIT_VIEW), 50));
+      .finally(() => setTimeout(showGraph, 50));
   };
 
   // ---- toolbar actions -----------------------------------------------------------------------------------------------
@@ -615,7 +657,7 @@ function Studio({ graphId }) {
     setSelection(null);
     setDialog(null);
     navigate(graphId ? `/studio/models/${graphId}` : '/studio/models', { replace: true });
-    setTimeout(() => flow.fitView(FIT_VIEW), 50);
+    setTimeout(showGraph, 50);
   };
 
   const openDialog = (which) => {
@@ -719,14 +761,29 @@ function Studio({ graphId }) {
     );
   }
 
+  // Share…: the link to this graph, for co-editors in the project.
+  const share = () => {
+    const url = `${window.location.origin}/studio/models/${encodeURIComponent(doc.graphId)}`;
+    navigator.clipboard?.writeText(url).then(
+      () => setToast({ severity: 'success', text: 'Link to this graph copied' }),
+      () => setToast({ severity: 'info', text: url }),
+    );
+  };
   const summary = report?.summary;
   const errorCount = report?.counts?.errors || 0;
   const safeFixes = (report?.diagnostics || []).map((d) => (d.fixes || []).find((f) => f.safe)).filter(Boolean);
-  const subtitle = [
-    'Model graph',
-    doc.graphId ? (revisions ? `revision ${revisions}` : null) : 'not saved',
-    doc.dirty ? 'unsaved changes' : 'saved',
-  ].filter(Boolean).join(' · ');
+  const validatedAt = reportState.at;
+  const validatedAgo = validatedAt ? Math.max(0, Math.round((now - validatedAt) / 1000)) : null;
+  // Collaborating or reviewing, the working copy is described as such: its live revision, or when it was validated.
+  const subtitle = (collaborating && live.data?.revision_number
+    ? ['Model Studio', 'working copy', `rev ${live.data.revision_number}`]
+    : panel === 'problems' && validatedAgo !== null
+      ? ['Model Studio', 'working copy', validatedAgo < 60 ? `validated ${validatedAgo} s ago` : `validated ${Math.round(validatedAgo / 60)} min ago`]
+      : [
+        'Model graph',
+        doc.graphId ? (revisions ? `revision ${revisions}` : null) : 'not saved',
+        doc.dirty ? 'unsaved changes' : 'saved',
+      ]).filter(Boolean).join(' · ');
 
   const focusNode = (id) => {
     setSelection(id);
@@ -780,8 +837,7 @@ function Studio({ graphId }) {
         onPaneClick={() => setSelection(null)}
         multiSelectionKeyCode={['Control', 'Meta']}
         deleteKeyCode={['Delete', 'Backspace']}
-        fitView
-        fitViewOptions={FIT_VIEW}
+        onInit={() => setTimeout(showGraph, 50)}
         minZoom={0.1}
         proOptions={{ hideAttribution: true }}
       >
@@ -798,8 +854,18 @@ function Studio({ graphId }) {
             <span>Edges show tensor shapes</span>
           </Box>
         )}
+        {collaborating && <LiveCursors room={live.data} />}
         <Background variant={BackgroundVariant.Dots} gap={18} size={2} color={theme.palette.graph.dot} bgColor={theme.palette.background.canvas} />
       </ReactFlow>
+      {collaborating && (
+        <LiveNotices
+          room={live.data}
+          onFollow={(user) => {
+            const c = live.data?.participants?.find((p) => p.user.id === user.id)?.cursor;
+            if (c) flow.setCenter(c.x, c.y, { zoom: 1, duration: 300 });
+          }}
+        />
+      )}
     </Box>
   );
 
@@ -808,10 +874,11 @@ function Studio({ graphId }) {
   }
 
   return (
-    <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', minHeight: 480, bgcolor: 'background.paper' }}>
+    <Box sx={{ m: '-18px -20px', height: 'calc(100vh - var(--toolbar-height, 52px))', display: 'flex', minHeight: 480, bgcolor: 'background.paper' }}>
       <PageHeading
         title={pkg.name}
         subtitle={subtitle}
+        wrap
         beside={
           <SegmentedControl
             variant="track"
@@ -822,7 +889,7 @@ function Studio({ graphId }) {
           />
         }
       >
-        {mode === 'graph' && errorCount > 0 && (
+        {mode === 'graph' && !collaborating && errorCount > 0 && (
           <>
             <Box component="span" onClick={() => setPanel('problems')} sx={{ cursor: 'pointer', fontSize: 12, color: 'error.main', display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
               <DesignIcon name="errorCircle" size={14} strokeWidth={2.2} />
@@ -831,21 +898,28 @@ function Studio({ graphId }) {
             {safeFixes.length > 0 && <Button variant="outlined" onClick={fixAllSafe}>Fix All Safe</Button>}
           </>
         )}
-        {mode === 'graph' && errorCount === 0 && summary && (
+        {collaborating && (
+          <>
+            <LiveStatus room={live.data} />
+            <Button variant="outlined" onClick={share}>Share…</Button>
+            <Button variant="contained" onClick={train} disabled={saving || !isMain || !report?.valid} sx={{ px: '14px' }}>Train</Button>
+          </>
+        )}
+        {mode === 'graph' && !collaborating && errorCount === 0 && summary && (
           <Box component="span" sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>
             {formatCount(summary.parameters)} parameters · {formatBytes(summary.weights_bytes)}
           </Box>
         )}
-        {mode === 'graph' && doc.dirty && (
+        {mode === 'graph' && !collaborating && doc.dirty && (
           <Button variant="outlined" onClick={save} disabled={saving}>Save</Button>
         )}
-        {mode === 'graph' && errorCount === 0 && (
+        {mode === 'graph' && !collaborating && errorCount === 0 && (
           <Button variant="outlined" onClick={runDryRun} disabled={dryRunState.running || !report?.valid}>Dry run</Button>
         )}
-        {mode === 'graph' && errorCount === 0 && (
+        {mode === 'graph' && !collaborating && errorCount === 0 && (
           <Button variant="outlined" onClick={exportProject} disabled={saving || !report?.valid}>Export…</Button>
         )}
-        {mode === 'graph' && (
+        {mode === 'graph' && !collaborating && (
           <Tooltip title={!isMain ? 'Switch to the model to train it' : report?.valid ? 'Save and add a training step for this graph in the pipeline builder' : `Fix the ${plural(errorCount, 'error')} first`}>
             <span>
               <Button
@@ -859,7 +933,8 @@ function Studio({ graphId }) {
             </span>
           </Tooltip>
         )}
-        <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu" sx={{ order: 10 }}>More…</Button>
+        {/* Reviewing problems or comments, the toolbar holds only that task's actions (Inspector brings More… back). */}
+        {!reviewing && <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu" sx={{ order: 10 }}>More…</Button>}
       </PageHeading>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {menuItem('New from template…', () => openDialog('templates'))}
