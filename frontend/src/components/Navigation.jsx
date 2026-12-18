@@ -155,7 +155,7 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
               <Typography component="div" sx={{ fontSize: 11, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>
             )}
           </Box>
-          <Box ref={setBesideSlot} sx={{ display: 'flex', alignItems: 'center', ml: '16px', '&:empty': { display: 'none' } }} />
+          <Box ref={setBesideSlot} sx={{ display: 'flex', alignItems: 'center', '&:empty': { display: 'none' } }} />
           <Box sx={{ flexGrow: 1 }} />
           <Box ref={setToolbarSlot} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }} />
           {chosen && <NotificationsButton />}
