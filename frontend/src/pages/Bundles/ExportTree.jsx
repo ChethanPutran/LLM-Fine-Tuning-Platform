@@ -1,47 +1,81 @@
-// What goes into an export: each group and its items with a checkbox, a per-item option (e.g. full data or metadata
-// only) and its size; notes on what is never included.
-import { Box, Checkbox, MenuItem, TextField, Typography } from '@mui/material';
-import { Lock } from '@mui/icons-material';
+// What goes into an export, as the design's list: each group and its items with a check box, a per-item option (e.g.
+// full data or metadata only) as a link, and its size; then notes on what is never included, with a lock.
+import { useState } from 'react';
+import { Box, Link, Menu, MenuItem } from '@mui/material';
 import { formatBytes } from '../../utils/format';
 
-const rowSx = { display: 'flex', alignItems: 'center', gap: 1, minHeight: 34, borderBottom: 1, borderColor: 'divider', fontSize: 13 };
+// "6 KB", not "6.0 KB", as the design writes sizes.
+const size = (bytes) => formatBytes(bytes).replace(/\.0 /, ' ');
 
-function SizeCell({ bytes }) {
-  return <Typography variant="caption" color="text.secondary" sx={{ width: 76, textAlign: 'right', flexShrink: 0 }}>{formatBytes(bytes)}</Typography>;
+const rowSx = {
+  display: 'flex', alignItems: 'center', gap: '10px', height: 33, borderBottom: 1, borderColor: 'gridline', fontSize: 13,
+};
+
+// The design's check box (15 px inside a 1 px line): accent fill and a white tick when on, a frame line when off.
+function CheckBox({ checked, disabled, label, onChange, children }) {
+  return (
+    <Box
+      component="button" type="button" role="checkbox" aria-checked={checked} aria-label={label} disabled={disabled}
+      onClick={() => onChange?.(!checked)}
+      sx={{
+        font: 'inherit', width: 17, height: 17, p: 0, flexShrink: 0, borderRadius: '4px', border: 1, boxSizing: 'border-box',
+        borderColor: checked ? 'primary.main' : 'line.frame', bgcolor: checked ? 'primary.main' : 'background.paper',
+        color: 'common.white', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: disabled ? 'default' : 'pointer', lineHeight: 'normal',
+      }}
+    >
+      {children ?? (checked ? '✓' : '')}
+    </Box>
+  );
 }
+
+function OptionLink({ item, value, disabled, onChange }) {
+  const [anchor, setAnchor] = useState(null);
+  const current = item.options.find((o) => o.id === value);
+  return (
+    <>
+      <Link
+        component="button" type="button" underline="none" color="primary.dark" disabled={disabled}
+        aria-label={`What to include of ${item.label}`} onClick={(e) => setAnchor(e.currentTarget)}
+        sx={{ fontSize: 11, verticalAlign: 'baseline' }}
+      >
+        {current?.label || 'Choose…'}
+      </Link>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+        {item.options.map((o) => (
+          <MenuItem key={o.id} selected={o.id === value} sx={{ fontSize: 12 }} onClick={() => { setAnchor(null); onChange(o.id); }}>
+            {o.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+const Size = ({ bytes }) => <Box component="span" sx={{ width: 70, flexShrink: 0, textAlign: 'right', fontSize: 11, color: 'text.secondary' }}>{size(bytes)}</Box>;
 
 export default function ExportTree({ groups, excluded, choice, onGroup, onItem }) {
   return (
-    <Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       {groups.map((g) => {
         const on = choice.groups[g.kind];
         return (
-          <Box key={g.kind}>
+          <Box key={g.kind} sx={{ display: 'contents' }}>
             <Box sx={rowSx}>
-              <Checkbox size="small" checked={on} onChange={(e) => onGroup(g.kind, e.target.checked)} sx={{ p: 0.25 }}
-                slotProps={{ input: { 'aria-label': g.label } }} />
-              <Typography sx={{ flexGrow: 1, fontSize: 13, fontWeight: 600 }}>
-                {g.label}{g.items.length ? ` (${g.items.length})` : ''}
-              </Typography>
-              <SizeCell bytes={g.size_bytes} />
+              <CheckBox checked={on} label={g.label} onChange={(next) => onGroup(g.kind, next)} />
+              <Box component="span" sx={{ flexGrow: 1, fontWeight: 600 }}>{g.count === null || g.count === undefined ? g.label : `${g.label} (${g.count})`}</Box>
+              <Size bytes={g.size_bytes} />
             </Box>
             {g.items.map((item) => {
               const c = choice.items[item.key];
               return (
-                <Box key={item.key} sx={{ ...rowSx, pl: 3, opacity: on ? 1 : 0.5 }}>
-                  <Checkbox size="small" checked={on && c.included} disabled={!on} sx={{ p: 0.25 }}
-                    onChange={(e) => onItem(item.key, { ...c, included: e.target.checked })}
-                    slotProps={{ input: { 'aria-label': item.label } }} />
-                  <Typography sx={{ flexGrow: 1, fontSize: 13 }} noWrap>{item.label}</Typography>
+                <Box key={item.key} sx={{ ...rowSx, pl: '22px', opacity: on ? 1 : 0.5 }}>
+                  <CheckBox checked={on && c.included} disabled={!on} label={item.label} onChange={(next) => onItem(item.key, { ...c, included: next })} />
+                  <Box component="span" sx={{ flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</Box>
                   {item.options.length > 0 && (
-                    <TextField select size="small" variant="standard" value={c.option || ''} disabled={!on || !c.included}
-                      onChange={(e) => onItem(item.key, { ...c, option: e.target.value })}
-                      slotProps={{ htmlInput: { 'aria-label': `What to include of ${item.label}` } }}
-                      sx={{ '& .MuiInputBase-input': { fontSize: 12, color: 'primary.main' } }}>
-                      {item.options.map((o) => <MenuItem key={o.id} value={o.id}>{o.label}</MenuItem>)}
-                    </TextField>
+                    <OptionLink item={item} value={c.option} disabled={!on || !c.included} onChange={(option) => onItem(item.key, { ...c, option })} />
                   )}
-                  <SizeCell bytes={item.size_bytes} />
+                  <Size bytes={item.size_bytes} />
                 </Box>
               );
             })}
@@ -49,9 +83,9 @@ export default function ExportTree({ groups, excluded, choice, onGroup, onItem }
         );
       })}
       {excluded.map((note) => (
-        <Box key={note} sx={{ ...rowSx, color: 'text.disabled' }}>
-          <Lock sx={{ fontSize: 16, mx: 0.5 }} />
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{note}</Typography>
+        <Box key={note} sx={{ ...rowSx, color: 'text.tertiary' }}>
+          <CheckBox checked={false} disabled label={note}>🔒</CheckBox>
+          <Box component="span" sx={{ flexGrow: 1, fontWeight: 600 }}>{note}</Box>
         </Box>
       ))}
     </Box>

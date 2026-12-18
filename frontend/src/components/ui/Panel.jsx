@@ -1,15 +1,26 @@
-// A titled, outlined section of a screen, with optional actions on the right of its title.
+// A titled, outlined section of a screen, with optional actions on the right of its title. `variant="card"` is the
+// design's .card: 14 px 16 px padding and a 10 px gap between the title row and each child.
 import { Box, Paper, Typography } from '@mui/material';
 
-export default function Panel({ title, actions, children, sx, bodySx }) {
+export default function Panel({ title, actions, children, sx, bodySx, variant = 'default' }) {
+  const card = variant === 'card';
+  const head = (title || actions) && (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(card ? {} : { px: 2, pt: 1.5, pb: 1 }) }}>
+      <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
+      {actions}
+    </Box>
+  );
+  if (card) {
+    return (
+      <Paper variant="outlined" sx={{ borderRadius: '10px', p: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0, ...sx }}>
+        {head}
+        {bodySx ? <Box sx={bodySx}>{children}</Box> : children}
+      </Paper>
+    );
+  }
   return (
     <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden', ...sx }}>
-      {(title || actions) && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1.5, pb: 1 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
-          {actions}
-        </Box>
-      )}
+      {head}
       <Box sx={{ px: 2, pb: 1.5, ...bodySx }}>{children}</Box>
     </Paper>
   );

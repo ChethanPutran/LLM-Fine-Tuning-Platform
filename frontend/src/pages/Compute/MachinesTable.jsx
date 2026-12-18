@@ -1,6 +1,6 @@
 // The machines that run steps: hardware, heartbeat state and live CPU / RAM / GPU / VRAM use.
 import { Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
-import { StatusDot } from '../../components/ui';
+import { StatusDot, compactTableSx } from '../../components/ui';
 import UsageMeter from '../../components/ui/UsageMeter';
 import { formatAgo } from '../../utils/format';
 
@@ -30,31 +30,32 @@ export default function MachinesTable({ machines }) {
     return <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 1.5 }}>No machines have reported yet.</Typography>;
   }
   return (
-    <Table size="small" aria-label="Machines">
+    <Table size="small" aria-label="Machines" sx={compactTableSx}>
       <TableHead>
         <TableRow>
           <TableCell>Machine</TableCell>
           <TableCell>Hardware</TableCell>
           <TableCell>Status</TableCell>
-          {METERS.map(([key, label]) => <TableCell key={key} sx={{ width: '12%' }}>{label}</TableCell>)}
+          {METERS.map(([key, label]) => <TableCell key={key} sx={{ width: '13%' }}>{label}</TableCell>)}
         </TableRow>
       </TableHead>
       <TableBody>
         {machines.map((m) => (
-          <TableRow key={m.id} hover>
+          <TableRow key={m.id}>
             <TableCell sx={{ fontWeight: 600 }}>{m.name}</TableCell>
-            <TableCell sx={{ color: 'text.secondary' }}>{hardwareText(m.hardware)}</TableCell>
+            <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{hardwareText(m.hardware)}</TableCell>
             <TableCell>
               <StatusDot
                 status={TONE[m.status] || m.status}
                 label={m.status === 'lost' ? `Lost · last heartbeat ${formatAgo(m.last_heartbeat_at)}` : 'Online'}
+                variant="inline" sx={{ color: m.status === 'lost' ? 'error.main' : 'success.main' }}
               />
             </TableCell>
             {METERS.map(([key, label]) => {
               const v = m.usage ? m.usage[key] : null;
               return (
                 <TableCell key={key}>
-                  <UsageMeter percent={v} tip={`${label} ${v === null || v === undefined ? 'not available' : `${Math.round(v)}%`}`} />
+                  <UsageMeter percent={v} labelWidth={30} trackColor="background.track" tip={`${label} ${v === null || v === undefined ? 'not available' : `${Math.round(v)}%`}`} />
                 </TableCell>
               );
             })}

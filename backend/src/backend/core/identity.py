@@ -40,6 +40,8 @@ ACTION_ROLE: dict[Action, Role] = {
     "deploy": "maintainer",
     "admin": "admin",
 }
+# What the Team screen calls each role (d21 "Team").
+ROLE_LABELS: dict[Role, str] = {"viewer": "Viewer", "developer": "Editor", "maintainer": "Maintainer", "admin": "Owner"}
 ROLE_DESCRIPTIONS: dict[Role, str] = {
     "viewer": "reads everything",
     "developer": "also creates, edits and runs",

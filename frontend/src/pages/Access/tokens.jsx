@@ -1,20 +1,58 @@
 // API tokens: the table, the "New token" dialog and the dialog that shows a new token once. Used by Access and Team.
 import { useState } from 'react';
 import {
-  Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, Table,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { ContentCopy, DeleteOutline } from '@mui/icons-material';
 import { apiService } from '../../services/api';
 import { errorText as errText } from '../../utils/plannedAction';
-import { formatTime } from '../../utils/format';
+import { formatLastSeen, formatShortDate, formatTime } from '../../utils/format';
+import { compactTableSx } from '../../components/ui/compactStyles';
+import { MONO_STACK } from '../../components/Theme';
 
 const fmtDate = (iso) => formatTime(iso) || '—';
 const STATE_COLOR = { active: 'success', expired: 'warning', revoked: 'default' };
 
-export function TokenTable({ tokens, users, onRevoke }) {
+// The Team screen's short form: name and prefix, role, created, last used and a Revoke link.
+function CompactTokenTable({ tokens, onRevoke }) {
+  return (
+    <Table size="small" sx={compactTableSx} aria-label="API tokens">
+      <TableHead>
+        <TableRow>
+          <TableCell>Name</TableCell>
+          <TableCell>Role</TableCell>
+          <TableCell>Created</TableCell>
+          <TableCell>Last used</TableCell>
+          <TableCell />
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {tokens.map((t) => (
+          <TableRow key={t.id}>
+            <TableCell>
+              <Box component="span" sx={{ fontWeight: 600 }}>{t.name}</Box>{' '}
+              <Typography component="span" sx={{ fontFamily: MONO_STACK, fontSize: 11, lineHeight: '1.55 !important', color: 'text.secondary' }}>{`${t.prefix}…`}</Typography>
+            </TableCell>
+            <TableCell>{t.role}</TableCell>
+            <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{formatShortDate(t.created_at)}</TableCell>
+            <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{formatLastSeen(t.last_used_at) || 'never'}</TableCell>
+            <TableCell>
+              {t.state === 'active' ? (
+                <Link component="button" underline="none" color="error" sx={{ fontSize: 12 }} onClick={() => onRevoke(t)}>Revoke</Link>
+              ) : t.state}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+export function TokenTable({ tokens, users, onRevoke, compact = false }) {
   const owner = (id) => users?.find((u) => u.id === id)?.name;
   if (!tokens.length) return <Typography color="text.secondary">No tokens yet.</Typography>;
+  if (compact) return <CompactTokenTable tokens={tokens} onRevoke={onRevoke} />;
   return (
     <Table size="small">
       <TableHead>

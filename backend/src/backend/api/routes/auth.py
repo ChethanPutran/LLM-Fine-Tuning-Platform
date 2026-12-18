@@ -12,6 +12,7 @@ from backend.core import auth, oidc
 from backend.core.identity import (
     MAX_TOKEN_DAYS,
     ROLE_DESCRIPTIONS,
+    ROLE_LABELS,
     ROLES,
     IdentityError,
     Principal,
@@ -60,7 +61,7 @@ async def sign_in_config() -> dict[str, Any]:
         provider = {"enabled": False, "error": "The identity provider could not be reached"}
     return {
         "auth_enabled": auth.auth_enabled(),
-        "roles": [{"id": r, "description": ROLE_DESCRIPTIONS[r]} for r in ROLES],
+        "roles": [{"id": r, "label": ROLE_LABELS[r], "description": ROLE_DESCRIPTIONS[r]} for r in ROLES],
         "oidc": provider,
     }
 

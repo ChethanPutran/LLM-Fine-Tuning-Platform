@@ -2,10 +2,19 @@
 import { Box } from '@mui/material';
 import { TONE_COLOR, statusLabel, statusTone } from './status';
 
-export default function StatusDot({ status, label, tone: toneProp, size = 'medium', sx }) {
+// `variant="inline"` is the designs' .dot: an inline 7 px dot 5 px before text that wraps like the text around it.
+export default function StatusDot({ status, label, tone: toneProp, size = 'medium', sx, variant = 'flex' }) {
   // `tone` (success, info, warning, error, neutral) overrides the tone looked up from `status`.
   const tone = toneProp || statusTone(status);
   const small = size === 'small';
+  if (variant === 'inline') {
+    return (
+      <Box component="span" role="status" sx={{ fontSize: 12, color: 'text.primary', ...sx }}>
+        <Box component="span" aria-hidden sx={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', mr: '5px', verticalAlign: '1px', bgcolor: TONE_COLOR[tone] }} />
+        {label ?? statusLabel(status)}
+      </Box>
+    );
+  }
   return (
     <Box
       component="span"

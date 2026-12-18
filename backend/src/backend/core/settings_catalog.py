@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from backend.core.config import Settings, settings
 
-FieldType = Literal["text", "number", "boolean", "path", "list", "secret"]
+FieldType = Literal["text", "number", "boolean", "path", "list", "secret", "choice"]
 
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@")
 
@@ -35,12 +35,18 @@ def storage_locations(cfg: Settings = settings) -> dict[str, str]:
     }
 
 
+class SettingOption(BaseModel):
+    value: str
+    label: str
+
+
 class SettingField(BaseModel):
     key: str = Field(..., description="The environment variable that sets it")
     label: str
     type: FieldType
     value: Any = Field(None, description="The effective value; for a secret, whether it is set")
     help: str = ""
+    options: list[SettingOption] = Field(default_factory=list, description="For a choice: the values it may take")
 
 
 class SettingGroup(BaseModel):
@@ -57,7 +63,9 @@ class SettingSection(BaseModel):
     groups: list[SettingGroup]
 
 
-def _field(cfg: Settings, key: str, label: str, type_: FieldType, help_: str = "") -> SettingField:
+def _field(
+    cfg: Settings, key: str, label: str, type_: FieldType, help_: str = "", options: list[SettingOption] | None = None
+) -> SettingField:
     raw = getattr(cfg, key)
     if type_ == "secret":
         value: Any = bool(raw)
@@ -71,14 +79,16 @@ def _field(cfg: Settings, key: str, label: str, type_: FieldType, help_: str = "
         value = raw.value
     else:
         value = raw
-    return SettingField(key=key, label=label, type=type_, value=value, help=help_)
+    return SettingField(key=key, label=label, type=type_, value=value, help=help_, options=options or [])
 
 
 def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
     """The effective configuration, grouped for the Settings screen."""
 
-    def f(key: str, label: str, type_: FieldType, help_: str = "") -> SettingField:
-        return _field(cfg, key, label, type_, help_)
+    def f(
+        key: str, label: str, type_: FieldType, help_: str = "", options: list[SettingOption] | None = None
+    ) -> SettingField:
+        return _field(cfg, key, label, type_, help_, options)
 
     return [
         SettingSection(
@@ -98,7 +108,7 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
         ),
         SettingSection(
             id="execution",
-            label="Execution",
+            label="Compute",
             icon="execution",
             groups=[
                 SettingGroup(
@@ -107,11 +117,15 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                     fields=[
                         f(
                             "ORCHESTRATION_BACKEND",
-                            "Orchestration backend",
-                            "text",
-                            "local runs steps in the API process; shared_memory runs them on Redis-backed workers.",
+                            "Run steps on",
+                            "choice",
+                            "Shared workers let several machines take steps from one queue.",
+                            [
+                                SettingOption(value="local", label="This machine (worker pool in the app)"),
+                                SettingOption(value="shared_memory", label="Shared workers (Redis queue)"),
+                            ],
                         ),
-                        f("PIPELINE_WORKERS", "Pipeline workers", "number", "Steps that run at once in local mode."),
+                        f("PIPELINE_WORKERS", "Parallel steps", "number", "Steps that run at once in local mode."),
                         f("REDIS_URL", "Redis", "text", "Used by shared_memory mode."),
                         f("SHARED_MEMORY_LEASE_SECONDS", "Worker lease (s)", "number"),
                         f("SHARED_MEMORY_NODE_TIMEOUT_SECONDS", "Step timeout (s)", "number", "0 means no limit."),
@@ -152,13 +166,6 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                         f("S3_SECRET_ACCESS_KEY", "S3 secret key", "secret"),
                     ],
                 ),
-            ],
-        ),
-        SettingSection(
-            id="data",
-            label="Data",
-            icon="data",
-            groups=[
                 SettingGroup(
                     title="Inputs and uploads",
                     fields=[
@@ -182,7 +189,7 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
         ),
         SettingSection(
             id="security",
-            label="Security",
+            label="Access",
             icon="security",
             groups=[
                 SettingGroup(
@@ -206,7 +213,7 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
         ),
         SettingSection(
             id="deployment",
-            label="Deployment",
+            label="Deploy",
             icon="deployment",
             groups=[
                 SettingGroup(

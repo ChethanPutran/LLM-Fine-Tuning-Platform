@@ -130,3 +130,14 @@ export function pageTitle(pathname, search, storedTab = 0) {
   if (detail) return detail.title;
   return pageFor(pathname, search, storedTab)?.label || 'Modelwright';
 }
+
+// The "Workspace settings" list pane of the admin screens (Compute, Team, Secrets, Plugins, Audit log, API and SDK).
+export const WORKSPACE_SETTINGS = [
+  { id: 'compute', label: 'Compute', path: '/compute' },
+  { id: 'team', label: 'Team', path: '/team' },
+  { id: 'secrets', label: 'Secrets', path: '/secrets' },
+  { id: 'plugins', label: 'Plugins', path: '/plugins' },
+  { id: 'audit', label: 'Audit log', path: '/audit' },
+  { id: 'sdk', label: 'API and SDK', path: '/sdk' },
+];
+export const WORKSPACE_SETTINGS_MORE = [{ id: 'settings', label: 'Preferences…', path: '/settings' }];

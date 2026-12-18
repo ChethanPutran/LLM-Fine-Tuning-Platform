@@ -112,3 +112,65 @@ export function formatDay(iso, now = Date.now()) {
   if (days === 1) return 'Yesterday';
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+/** An ISO time as the designs' short date, "12 Oct"; '' when missing. */
+export function formatShortDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+/** When something last happened, as the admin screens show it: "Now", "10 min ago", "2 h ago", "Yesterday", "Mon"
+ * (within a week), else "12 Oct"; '' when missing. */
+export function formatLastSeen(iso, now = Date.now()) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const minutes = Math.round((now - t) / 60000);
+  if (minutes < 1) return 'Now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(t)) / 86400000);
+  if (days <= 1) return 'Yesterday';
+  if (days < 7) return new Date(t).toLocaleDateString('en-GB', { weekday: 'short' });
+  return formatShortDate(iso);
+}
+
+/** An event time as the audit log shows it: "Today 11:42", "Yesterday 18:20", "Mon 17:11" (within a week), else
+ * "12 Oct 09:02"; '' when missing. */
+export function formatEventTime(iso, now = Date.now()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(d.getTime())) / 86400000);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  let day = formatShortDate(iso);
+  if (days === 0) day = 'Today';
+  else if (days === 1) day = 'Yesterday';
+  else if (days > 1 && days < 7) day = d.toLocaleDateString('en-GB', { weekday: 'short' });
+  return `${day} ${time}`;
+}
+
+/** A due date as the classroom shows it: "Fri 9 Jan, 23:59"; '' when missing. */
+export function formatDue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  return `${day}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** The day something was sent, relative to today: "today", "yesterday", "3 days ago", else the date. */
+export function formatSentDay(iso, now = Date.now()) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(t)) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  return formatShortDate(iso);
+}

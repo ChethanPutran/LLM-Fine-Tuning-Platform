@@ -68,6 +68,7 @@ class UserRef(Contract):
     id: str
     name: str
     kind: Literal["user", "service_account", "system"] | None = Field(None, description="who acted")
+    initials: str | None = Field(None, description="avatar initials from the full name (e.g. 'AK' for Asha K.)")
 
 
 JobAccepted.model_rebuild()

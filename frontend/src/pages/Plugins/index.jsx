@@ -2,7 +2,8 @@
 // Kinds (the filter tabs) and the platform plugin API version come from GET /plugins.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Callout, PageHeading, PreviewBadge, compactInputSx, designPageSx } from '../../components/ui';
+import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
@@ -38,32 +39,29 @@ export default function Plugins() {
     act(() => updatePlugin(plugin.id, body), `${plugin.name} ${enabled ? 'enabled' : 'disabled'}.`);
   };
 
-  if (loading) return <LinearProgress />;
-  if (error) return <Alert severity="error">Could not load plugins: {error}</Alert>;
+  if (loading) return <><WorkspaceSettingsPane active="plugins" /><LinearProgress /></>;
+  if (error) return <><WorkspaceSettingsPane active="plugins" /><Alert severity="error">Could not load plugins: {error}</Alert></>;
 
-  const kindLabel = (id) => catalog.kinds.find((k) => k.id === id)?.label || id;
   const shown = kind === 'all' ? catalog.items : catalog.items.filter((p) => p.kinds.includes(kind));
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
+      <WorkspaceSettingsPane active="plugins" />
+      <PageHeading title="Plugins" subtitle={`Platform plugin API ${catalog.plugin_api_version} · ${catalog.items.length} installed`}>
         <PreviewBadge show={isPreview(catalog)} />
-        <Typography variant="caption" color="text.secondary" noWrap>
-          Platform plugin API {catalog.plugin_api_version} · {catalog.items.length} installed
-        </Typography>
         <TextField
-          size="small" placeholder="Package name or wheel URL" value={source} sx={{ width: 240 }}
+          size="small" placeholder="Package name or wheel URL" value={source} sx={{ width: 240, ...compactInputSx }}
           slotProps={{ htmlInput: { 'aria-label': 'Package name, wheel URL or git URL' } }}
           onChange={(e) => setSource(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && source.trim()) install(); }}
         />
-        <Button variant="contained" disabled={!source.trim()} onClick={install}>Install from Package…</Button>
-      </ToolbarActions>
+        <Button variant="contained" onClick={() => (source.trim() ? install() : null)}>Install from Package…</Button>
+      </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 
       <SegmentedControl
-        ariaLabel="Plugin kind" value={kind} onChange={setKind} sx={{ alignSelf: 'flex-start' }}
+        variant="pill" ariaLabel="Plugin kind" value={kind} onChange={setKind} sx={{ alignSelf: 'flex-start' }}
         options={[{ id: 'all', label: 'All' }, ...catalog.kinds]}
       />
 
@@ -73,13 +71,13 @@ export default function Plugins() {
             {catalog.items.length ? 'No plugin of this kind.' : 'No plugins installed. Install one from a package name, wheel URL or git URL.'}
           </Typography>
         )}
-        {shown.map((p) => <PluginCard key={p.id} plugin={p} kindLabel={kindLabel} onToggle={toggle} />)}
+        {shown.map((p) => <PluginCard key={p.id} plugin={p} onToggle={toggle} />)}
       </Box>
 
-      <Alert severity="info" icon={false}>
-        Plugin code runs in a sandbox: its own container with no network unless the manifest asks for it and an admin
+      <Callout tone="info" sx={{ lineHeight: 1.45 }}>
+        Plugin code runs in a sandbox: its own container with no network unless the manifest asks for it and an owner
         approves. Components, stages and metrics show up in the palette and stage catalog once enabled.
-      </Alert>
+      </Callout>
     </Box>
   );
 }

@@ -1,12 +1,14 @@
-// Project bundle (d21 "Bundle"): export the current project as one signed .mwbundle, or import one after a preview.
+// Project bundle (d21 "Bundle"): the design's dialog over the project overview. Export the current project as one
+// signed .mwbundle, or import one after a preview. Closing the dialog returns to the overview.
 import { useState } from 'react';
-import { Alert, Box, LinearProgress, Paper, Typography } from '@mui/material';
+import { Alert, Box, Dialog, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
-import { getExportPreview } from './api';
+import Overview from '../Overview';
+import { loadExport } from './api';
 import ExportPanel from './ExportPanel';
 import ImportPanel from './ImportPanel';
 
@@ -14,28 +16,42 @@ const MODES = [{ id: 'export', label: 'Export' }, { id: 'import', label: 'Import
 
 export default function Bundles() {
   const navigate = useNavigate();
-  const { data: preview, error, loading } = useApiData(getExportPreview);
+  const { data, error, loading } = useApiData(loadExport);
+  const preview = data?.preview;
   const [mode, setMode] = useState('export');
   const cancel = () => navigate('/overview');
 
   return (
-    <Box sx={{ maxWidth: 680 }}>
-      <ToolbarActions>
-        <PreviewBadge show={isPreview(preview)} />
-        <SegmentedControl ariaLabel="Export or import" options={MODES} value={mode} onChange={setMode} />
-      </ToolbarActions>
-      <Paper variant="outlined" sx={{ borderRadius: '14px', overflow: 'hidden' }}>
-        <Box sx={{ px: 2.5, pt: 2, pb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 700 }}>Project bundle</Typography>
-          <Typography variant="caption" color="text.secondary">
-            Move this project to another machine or share it with a class
-          </Typography>
+    <>
+      <Overview />
+      <ToolbarActions><PreviewBadge show={isPreview(preview)} /></ToolbarActions>
+      <Dialog
+        open onClose={cancel} aria-labelledby="bundle-title"
+        sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
+        slotProps={{
+          backdrop: { sx: { bgcolor: 'rgba(30, 30, 35, 0.28)' } },
+          paper: {
+            sx: {
+              width: 622, maxWidth: '90%', m: 0, mt: '70px', borderRadius: '14px', border: 1, borderColor: 'line.frame',
+              boxShadow: '0 30px 80px rgba(0,0,0,0.30)', overflow: 'hidden', backgroundImage: 'none', lineHeight: 'normal',
+            },
+          },
+        }}
+      >
+        <Box sx={{ p: '16px 20px 12px', display: 'flex', alignItems: 'center', gap: '10px', borderBottom: 1, borderColor: 'divider' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
+            <Typography id="bundle-title" sx={{ fontSize: 15, fontWeight: 700, lineHeight: 'normal' }}>Project bundle</Typography>
+            <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>
+              {`Move "${data?.projectName || 'this project'}" to another machine or share it with a class`}
+            </Typography>
+          </Box>
+          <SegmentedControl variant="pill" ariaLabel="Export or import" options={MODES} value={mode} onChange={setMode} />
         </Box>
         {loading && <LinearProgress />}
         {error && <Alert severity="error" sx={{ m: 2 }}>Could not load the export preview: {error}</Alert>}
         {preview && mode === 'export' && <ExportPanel preview={preview} onCancel={cancel} />}
         {mode === 'import' && <ImportPanel onCancel={cancel} />}
-      </Paper>
-    </Box>
+      </Dialog>
+    </>
   );
 }

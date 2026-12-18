@@ -1,6 +1,7 @@
 // A simple time-series chart in SVG: thin lines, a legend for two or more series, gridlines, and a <title> tooltip
 // on each line. `series` = [{ key, label, points: [{ t, value }] }]; values share one y scale from 0 to `yMax`.
 import { Box, Typography, useTheme } from '@mui/material';
+import { seriesColor } from './seriesColor';
 
 const W = 420;
 const H = 170;
@@ -9,11 +10,6 @@ const RIGHT = 410;
 const BOTTOM = 146;
 const TOP = 10;
 
-/** The theme colour of series number `i`, the same in the legend and the chart. */
-const seriesColor = (theme, i) => {
-  const p = theme.palette;
-  return [p.primary.main, p.warning.main, p.secondary.main, p.success.main, p.error.main, p.info.main][i % 6];
-};
 
 const timeLabel = (ms, spanMs) => {
   const d = new Date(ms);
@@ -22,7 +18,12 @@ const timeLabel = (ms, spanMs) => {
     : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 };
 
-export default function LineChart({ series, yMax = 100, unit = '%', ariaLabel, ticks = 5 }) {
+// Optional design styling (defaults keep the original look): `legend` false hides the built-in legend, `palette`
+// 'design' picks the designs' series colours, `xTicks` = [{ t, label }] replaces the evenly spaced time labels, and
+// `look` 'design' draws solid light gridlines, 10 px labels, 2 px lines and a 170 px high chart.
+export default function LineChart({
+  series, yMax = 100, unit = '%', ariaLabel, ticks = 5, legend = true, palette = 'default', xTicks: givenTicks, look = 'default',
+}) {
   const theme = useTheme();
   const times = series.flatMap((s) => s.points.map((p) => new Date(p.t).getTime())).filter((t) => !Number.isNaN(t));
   if (!times.length) {
@@ -32,46 +33,55 @@ export default function LineChart({ series, yMax = 100, unit = '%', ariaLabel, t
   const t1 = Math.max(...times);
   const span = Math.max(t1 - t0, 1);
   const x = (t) => LEFT + ((t - t0) / span) * (RIGHT - LEFT);
-  const y = (v) => BOTTOM - (Math.max(0, Math.min(v, yMax)) / yMax) * (BOTTOM - TOP);
+  // The design look puts the top of the scale at y = 16 (146 - 100 × 1.3).
+  const top = look === 'design' ? 16 : TOP;
+  const y = (v) => BOTTOM - (Math.max(0, Math.min(v, yMax)) / yMax) * (BOTTOM - top);
   const grid = [yMax / 2, yMax];
-  const xTicks = Array.from({ length: ticks }, (_, i) => t0 + (span * i) / (ticks - 1));
+  const xTicks = givenTicks
+    || Array.from({ length: ticks }, (_, i) => ({ t: t0 + (span * i) / (ticks - 1), label: timeLabel(t0 + (span * i) / (ticks - 1), span) }));
   const muted = theme.palette.text.secondary;
+  const design = look === 'design';
+  const font = design ? 10 : 7.5;
+  const color = (i) => seriesColor(theme, i, palette);
 
   return (
     <Box>
-      {series.length > 1 && (
+      {legend && series.length > 1 && (
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'flex-end', mb: 0.5 }}>
           {series.map((s, i) => (
             <Box key={s.key} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 11 }}>
-              <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: seriesColor(theme, i) }} />
+              <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: color(i) }} />
               {s.label}
             </Box>
           ))}
         </Box>
       )}
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label={ariaLabel}>
-        <line x1={LEFT} y1={BOTTOM} x2={RIGHT} y2={BOTTOM} stroke={theme.palette.divider} />
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: design ? H : 'auto', display: 'block' }} role="img" aria-label={ariaLabel}>
+        <line x1={LEFT} y1={BOTTOM} x2={RIGHT} y2={BOTTOM} stroke={design ? theme.palette.control : theme.palette.divider} />
         {grid.map((g) => (
           <g key={g}>
-            <line x1={LEFT} y1={y(g)} x2={RIGHT} y2={y(g)} stroke={theme.palette.divider} strokeDasharray="2 3" />
-            <text x={LEFT - 6} y={y(g) + 3} textAnchor="end" fontSize="7.5" fill={muted}>{`${g}${unit}`}</text>
+            <line x1={LEFT} y1={y(g)} x2={RIGHT} y2={y(g)} stroke={design ? theme.palette.gridline : theme.palette.divider} strokeDasharray={design ? undefined : '2 3'} />
+            <text x={LEFT - 6} y={y(g) + 3} textAnchor="end" fontSize={font} fill={muted}>{`${g}${unit}`}</text>
           </g>
         ))}
         {series.map((s, i) => (
           <polyline
             key={s.key}
             fill="none"
-            stroke={seriesColor(theme, i)}
-            strokeWidth="1.5"
+            stroke={color(i)}
+            strokeWidth={design ? 2 : 1.5}
             strokeLinejoin="round"
             points={s.points.map((p) => `${x(new Date(p.t).getTime()).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')}
           >
             <title>{s.label}</title>
           </polyline>
         ))}
-        {xTicks.map((t, i) => (
-          <text key={t} x={x(t)} y={H - 8} textAnchor={i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'} fontSize="7.5" fill={muted}>
-            {timeLabel(t, span)}
+        {xTicks.map((tick, i) => (
+          <text
+            key={tick.t} x={x(tick.t)} y={design ? H - 8 : H - 8} fontSize={font} fill={muted}
+            textAnchor={design ? 'middle' : i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
+          >
+            {tick.label}
           </text>
         ))}
       </svg>

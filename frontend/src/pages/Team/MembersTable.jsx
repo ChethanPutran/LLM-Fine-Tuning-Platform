@@ -3,7 +3,11 @@
 import { Box, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import UsageMeter from '../../components/ui/UsageMeter';
-import { formatAgo } from '../../utils/format';
+import SelectCaret from '../../components/ui/SelectCaret';
+import { compactTableSx } from '../../components/ui/compactStyles';
+import { formatLastSeen } from '../../utils/format';
+import { roleLabel } from './roles';
+
 
 function GpuHours({ user }) {
   const used = user.gpu_hours_month;
@@ -17,9 +21,16 @@ function GpuHours({ user }) {
   );
 }
 
+const selectSx = {
+  width: 110, // the design's .inp: 92 px content box, 8 px padding and a 1 px border (26 px tall inside)
+  '& .MuiInputBase-root': { height: 28, fontSize: 12, borderRadius: '5px' },
+  '& .MuiOutlinedInput-notchedOutline': { borderColor: 'line.frame' },
+  '& .MuiSelect-select': { py: 0, pt: '1px', pl: '9px', pr: '20px !important' },
+};
+
 export default function MembersTable({ users, roles, me, onRole }) {
   return (
-    <Table size="small" aria-label="Members">
+    <Table size="small" aria-label="Members" sx={compactTableSx}>
       <TableHead>
         <TableRow>
           <TableCell>Member</TableCell>
@@ -33,34 +44,38 @@ export default function MembersTable({ users, roles, me, onRole }) {
           // The bootstrap token (API_TOKENS) acts as the local:admin user.
           const self = u.id === me.user_id || (me.via === 'env-token' && u.subject === 'local:admin');
           const sso = String(u.subject || '').startsWith('oidc:');
+          const locked = sso || self;
+          const select = (
+            <TextField
+              select size="small" value={u.role} sx={selectSx}
+              slotProps={{ htmlInput: { 'aria-label': `Role of ${u.name}` }, select: { readOnly: locked, IconComponent: SelectCaret } }}
+              onChange={(e) => onRole(u, e.target.value)}
+            >
+              {roles.map((r) => <MenuItem key={r.id} value={r.id} sx={{ fontSize: 12 }}>{roleLabel(roles, r.id)}</MenuItem>)}
+            </TextField>
+          );
           return (
-            <TableRow key={u.id} hover sx={{ opacity: u.disabled ? 0.55 : 1 }}>
+            <TableRow key={u.id} sx={{ opacity: u.disabled ? 0.55 : 1 }}>
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <InitialsAvatar name={u.name} id={u.id} size={26} muted={u.disabled} />
+                  <InitialsAvatar name={u.name} id={u.id} size={26} muted={u.disabled} twoLetters />
                   <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <Typography sx={{ fontSize: 13, fontWeight: 600 }} noWrap>{u.name}{u.disabled ? ' (disabled)' : ''}</Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap>{u.email || 'no email · API tokens only'}</Typography>
+                    <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{u.name}{u.disabled ? ' (disabled)' : ''}</Typography>
+                    <Typography sx={{ fontSize: 11, color: 'text.secondary' }} noWrap>
+                      {u.email || (u.kind === 'service_account' ? 'service account' : 'no email · API tokens only')}
+                    </Typography>
                   </Box>
                 </Box>
               </TableCell>
               <TableCell>
-                {sso || self ? (
+                {locked ? (
                   <Tooltip title={sso ? 'Set by the identity provider at each sign-in' : 'You cannot change your own role'}>
-                    <span>{u.role}</span>
+                    <span>{select}</span>
                   </Tooltip>
-                ) : (
-                  <TextField
-                    select size="small" variant="standard" value={u.role} sx={{ minWidth: 110 }}
-                    slotProps={{ htmlInput: { 'aria-label': `Role of ${u.name}` } }}
-                    onChange={(e) => onRole(u, e.target.value)}
-                  >
-                    {roles.map((r) => <MenuItem key={r.id} value={r.id}>{r.id}</MenuItem>)}
-                  </TextField>
-                )}
+                ) : select}
               </TableCell>
               <TableCell><GpuHours user={u} /></TableCell>
-              <TableCell sx={{ color: 'text.secondary' }}>{formatAgo(u.last_seen_at) || '—'}</TableCell>
+              <TableCell sx={{ color: 'text.secondary', fontSize: '11px !important' }}>{formatLastSeen(u.last_seen_at) || '—'}</TableCell>
             </TableRow>
           );
         })}

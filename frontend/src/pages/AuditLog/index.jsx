@@ -1,14 +1,16 @@
 // Audit log (d21 "AuditLog"): who changed what, filterable, newest first, with details and CSV export.
 import { useCallback, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, LinearProgress, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+  Alert, Box, Button, LinearProgress, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
+import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
+import { MONO_STACK } from '../../components/Theme';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { PLANNED_ACTION_TEXT, errorText } from '../../utils/plannedAction';
-import { formatTime } from '../../utils/format';
+import { formatEventTime } from '../../utils/format';
 import { exportEvents, getEvents, loadFacets } from './api';
 import AuditFilters from './AuditFilters';
 import { queryOf } from './filters';
@@ -16,13 +18,13 @@ import EventDetailsDialog from './EventDetailsDialog';
 
 const PAGE = 12;
 
-// Presentation only: the chip colour of an action, by what kind of change it is.
-const actionColor = (action) => {
+// Presentation only: the chip tone of an action, by what kind of change it is.
+const actionTone = (action) => {
   if (/deleted|revoked|removed|disabled/.test(action)) return 'error';
   if (/rotated|stopped/.test(action)) return 'warning';
   if (/role_changed|token_created|invite/.test(action)) return 'info';
   if (/promoted|deployment_created|created|added|enabled|installed|imported|started/.test(action)) return 'success';
-  return 'default';
+  return 'neutral';
 };
 
 export default function AuditLog() {
@@ -57,29 +59,27 @@ export default function AuditLog() {
     }
   };
 
-  if (metaLoading) return <LinearProgress />;
-  if (metaError) return <Alert severity="error">Could not load the audit log: {metaError}</Alert>;
+  if (metaLoading) return <><WorkspaceSettingsPane active="audit" /><LinearProgress /></>;
+  if (metaError) return <><WorkspaceSettingsPane active="audit" /><Alert severity="error">Could not load the audit log: {metaError}</Alert></>;
   const { facets, users } = meta;
   const actionLabel = (id) => facets.actions.find((a) => a.id === id)?.label || id.replace(/_/g, ' ');
   const items = page?.items || [];
   const first = (cursors.length - 1) * PAGE + 1;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 20) }}>
+      <WorkspaceSettingsPane active="audit" />
+      <PageHeading title="Audit log" subtitle="Every change to projects, models, deployments, access and secrets">
         <PreviewBadge show={isPreview(facets) || isPreview(page)} />
-        <Typography variant="caption" color="text.secondary" noWrap>
-          Every change to projects, models, deployments, access and secrets
-        </Typography>
         <Button variant="outlined" onClick={download}>Export CSV</Button>
-      </ToolbarActions>
+      </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <AuditFilters filters={filters} onChange={changeFilters} facets={facets} users={users} />
         <Box sx={{ flexGrow: 1 }} />
-        {page && <Typography variant="caption" color="text.secondary">{page.total} events</Typography>}
+        {page && <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{`${page.total} events`}</Typography>}
       </Box>
 
       <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
@@ -89,7 +89,7 @@ export default function AuditLog() {
           <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No events match these filters.</Typography>
         )}
         {items.length > 0 && (
-          <Table size="small" aria-label="Audit events">
+          <Table size="small" aria-label="Audit events" sx={compactTableSx}>
             <TableHead>
               <TableRow>
                 <TableCell>Time</TableCell>
@@ -102,27 +102,26 @@ export default function AuditLog() {
             </TableHead>
             <TableBody>
               {items.map((ev) => (
-                <TableRow key={ev.id} hover>
-                  <TableCell sx={{ whiteSpace: 'nowrap', color: 'text.secondary' }}>{formatTime(ev.at)}</TableCell>
+                <TableRow key={ev.id}>
+                  <TableCell sx={{ whiteSpace: 'nowrap', color: 'text.secondary' }}>{formatEventTime(ev.at)}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-                      <InitialsAvatar name={ev.actor?.name} id={ev.actor?.id} size={22} muted={ev.actor?.kind === 'system'} />
+                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                      <InitialsAvatar name={ev.actor?.name} id={ev.actor?.id} initials={ev.actor?.initials} size={22} twoLetters />
                       {ev.actor?.name}
                     </Box>
                   </TableCell>
-                  <TableCell>
-                    <Chip size="small" label={actionLabel(ev.action)} color={actionColor(ev.action)} variant="outlined"
-                      sx={{ height: 20, fontSize: 11, fontWeight: 600 }} />
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <Pill shape="tag" tone={actionTone(ev.action)} label={actionLabel(ev.action)} />
                     {ev.outcome !== 'success' && (
-                      <Typography component="span" variant="caption" color="error.main" sx={{ ml: 1 }}>{ev.outcome}</Typography>
+                      <Typography component="span" sx={{ ml: 1, fontSize: 11, color: 'error.main' }}>{ev.outcome}</Typography>
                     )}
                   </TableCell>
                   <TableCell>{ev.summary}</TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', fontSize: 11, color: 'text.secondary' }}>
+                  <TableCell sx={{ fontFamily: MONO_STACK, fontSize: '11px !important', lineHeight: '1.55 !important', color: 'text.secondary' }}>
                     {[ev.ip, ev.client].filter(Boolean).join(' · ')}
                   </TableCell>
-                  <TableCell align="right">
-                    <Link component="button" variant="body2" onClick={() => setDetails(ev.id)}>Details</Link>
+                  <TableCell>
+                    <Link component="button" underline="none" color="primary.dark" sx={{ fontSize: 12 }} onClick={() => setDetails(ev.id)}>Details</Link>
                   </TableCell>
                 </TableRow>
               ))}
@@ -131,19 +130,17 @@ export default function AuditLog() {
         )}
       </Paper>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="caption" color="text.secondary">
-          {items.length ? `Showing ${first}–${first + items.length - 1} of ${page.total}` : ''}
-        </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12, lineHeight: 'normal', color: 'text.secondary' }}>
+        <span>{items.length ? `Showing ${first}–${first + items.length - 1} of ${page.total}` : ''}</span>
         <Box sx={{ flexGrow: 1 }} />
-        <Button size="small" variant="outlined" disabled={cursors.length < 2} onClick={() => setCursors(cursors.slice(0, -1))}>Previous</Button>
-        <Button size="small" variant="outlined" disabled={!page?.next_cursor} onClick={() => setCursors([...cursors, page.next_cursor])}>Next</Button>
+        <Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => cursors.length > 1 && setCursors(cursors.slice(0, -1))}>Previous</Button>
+        <Button size="small" variant="outlined" sx={smallButtonSx} onClick={() => page?.next_cursor && setCursors([...cursors, page.next_cursor])}>Next</Button>
       </Box>
 
-      <Alert severity="info" icon={false}>
-        Events are kept for {facets.retention_days} days and can&apos;t be edited or deleted, even by admins. Secret values
-        are never written to the log.
-      </Alert>
+      <Callout tone="neutral" sx={{ p: '9px 12px', bgcolor: 'background.note', lineHeight: 1.45 }}>
+        {`Events are kept for ${facets.retention_days} days and can't be edited or deleted, even by owners. Secret values `
+          + 'are never written to the log.'}
+      </Callout>
 
       {details && <EventDetailsDialog eventId={details} actionLabel={actionLabel} onClose={() => setDetails(null)} />}
     </Box>
