@@ -8,7 +8,7 @@ from typing import Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
 from uuid import UUID
 import logging
-from pathlib import Path
+import os
 
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
@@ -81,18 +81,20 @@ async def _require_paths_in_project(pipeline_json: dict[str, Any] | None, http_r
     from backend.dependencies.controller import get_orchestrator
 
     project_id = current_project(http_request)
-    uploads = get_dataset_controller().store.root.resolve()
+    uploads = os.path.normpath(os.path.abspath(get_dataset_controller().store.root))
     for raw in _literal_paths(pipeline_json):
-        path = Path(raw).expanduser().resolve()
-        if path.is_relative_to(uploads) and path != uploads:
-            dataset_id = path.relative_to(uploads).parts[0]
+        # String normalisation only: this is a policy check and reads nothing; the step's own input check
+        # (artifact_resolver.check_input_path) resolves links before anything is read.
+        path = os.path.normpath(os.path.abspath(raw))
+        if path.startswith(uploads + os.sep):
+            dataset_id = path[len(uploads) + 1 :].split(os.sep, 1)[0]
             try:
                 owner = project_of(get_dataset_controller().store.get(dataset_id))
             except DatasetError:
                 owner = project_id  # not a stored dataset: the path check of the step decides
             if owner != project_id:
                 raise HTTPException(status_code=400, detail=f"{raw} belongs to a dataset of another project")
-        owners = await get_orchestrator().path_projects(str(path))
+        owners = await get_orchestrator().path_projects(path)
         if owners and project_id not in owners:
             raise HTTPException(status_code=400, detail=f"{raw} is an output of another project's run")
 
