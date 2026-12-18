@@ -6,12 +6,12 @@ const LABEL = 118;
 const FIGURE = 44;
 const GAP = 8;
 
-export default function HorizontalBars({ items, min = 0, max, baseline, color = 'primary.main', ariaLabel }) {
+export default function HorizontalBars({ items, min = 0, max, baseline, color = 'primary.main', ariaLabel, gap = 0.75 }) {
   const top = max ?? Math.max(...items.map((i) => i.value), min + 1);
   const frac = (v) => Math.max(0, Math.min(1, (v - min) / ((top - min) || 1)));
   const track = `(100% - ${LABEL + FIGURE + 2 * GAP}px)`;
   return (
-    <Box role="img" aria-label={ariaLabel} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 0.75, pb: baseline ? 2.5 : 0 }}>
+    <Box role="img" aria-label={ariaLabel} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap, pb: baseline ? 2.5 : 0 }}>
       {items.map((item) => (
         <Tooltip key={item.key} title={item.tip || ''} placement="top">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: `${GAP}px`, fontSize: 12 }}>

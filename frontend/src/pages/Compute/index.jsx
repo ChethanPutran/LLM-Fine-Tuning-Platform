@@ -4,10 +4,12 @@ import { useState } from 'react';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Typography,
 } from '@mui/material';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { useTheme } from '@mui/material/styles';
+import { PageHeading, Panel, PreviewBadge } from '../../components/ui';
+import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import CodeBlock from '../../components/ui/CodeBlock';
 import HorizontalBars from '../../components/ui/HorizontalBars';
-import LineChart from '../../components/ui/LineChart';
+import LineChart, { seriesColor } from '../../components/ui/LineChart';
 import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
@@ -25,7 +27,21 @@ const loadAll = async () => {
   return { backends, machines, utilization, costs, queue };
 };
 
+// Time labels every six hours from the first sample, and "now" at the last one.
+const sixHourTicks = (series) => {
+  const times = series.flatMap((s) => s.points.map((p) => new Date(p.t).getTime()));
+  if (!times.length) return undefined;
+  const t0 = Math.min(...times);
+  const t1 = Math.max(...times);
+  const ticks = [];
+  for (let t = t0; t < t1 - 3 * 3600000; t += 6 * 3600000) {
+    ticks.push({ t, label: new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) });
+  }
+  return [...ticks, { t: t1, label: 'now' }];
+};
+
 export default function Compute() {
+  const theme = useTheme();
   const { data, error, loading } = useApiData(loadAll);
   const [message, setMessage] = useState(null);
   const [registration, setRegistration] = useState(null);
@@ -36,8 +52,8 @@ export default function Compute() {
     else setMessage(result);
   };
 
-  if (loading) return <LinearProgress />;
-  if (error) return <Alert severity="error">Could not load compute: {error}</Alert>;
+  if (loading) return <><WorkspaceSettingsPane active="compute" /><LinearProgress /></>;
+  if (error) return <><WorkspaceSettingsPane active="compute" /><Alert severity="error">Could not load compute: {error}</Alert></>;
 
   const { backends, machines, utilization, costs, queue } = data;
   const preview = [backends, machines, utilization, costs, queue].some(isPreview);
@@ -48,37 +64,49 @@ export default function Compute() {
   const top = Math.max(...costs.by_project.map((c) => c.amount), 1);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+      <WorkspaceSettingsPane active="compute" />
+      <PageHeading
+        title="Compute"
+        subtitle={[active?.label, `${online} ${online === 1 ? 'machine' : 'machines'} online`, lost ? `${lost} lost` : null].filter(Boolean).join(' · ')}
+      >
         <PreviewBadge show={preview} />
-        <Typography variant="caption" color="text.secondary" noWrap>
-          {[active?.label, `${online} online`, lost ? `${lost} lost` : null].filter(Boolean).join(' · ')}
-        </Typography>
         {planned.map((b) => (
-          <Typography key={b.id} variant="caption" color="text.secondary" title={b.description} noWrap>
-            {b.label} · coming soon
+          <Typography key={b.id} sx={{ fontSize: 11, color: 'text.secondary' }} title={b.description} noWrap>
+            {b.label} backend · coming soon
           </Typography>
         ))}
         <Button variant="contained" onClick={register}>Register Machine…</Button>
-      </ToolbarActions>
+      </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 
-      <Panel title="Machines" bodySx={{ px: 0, pb: 0.5 }}>
+      <Panel variant="card" title="Machines" sx={{ pb: '6px' }}>
         <MachinesTable machines={machines} />
       </Panel>
 
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.3fr) minmax(0, 1fr)' } }}>
-        <Panel title="GPU utilisation, 24 h">
+      <Box sx={{ display: 'grid', gap: '12px', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.3fr) minmax(0, 1fr)' } }}>
+        <Panel
+          variant="card"
+          title="GPU utilisation, 24 h"
+          actions={utilization.map((s, i) => (
+            <Box key={s.machine_id} component="span" sx={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, ml: 0.5 }}>
+              <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', mr: '5px', bgcolor: seriesColor(theme, i, 'design') }} />
+              {s.name}
+            </Box>
+          ))}
+        >
           <LineChart
             ariaLabel="GPU utilisation over 24 hours per machine"
+            legend={false} palette="design" look="design" xTicks={sixHourTicks(utilization)}
             series={utilization.map((s) => ({ key: s.machine_id, label: s.name, points: s.points }))}
           />
         </Panel>
         <Panel
+          variant="card"
           title="Cost this month by project"
           actions={(
-            <Typography variant="caption" color="text.secondary">
+            <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
               {money(costs.total, costs.currency)}{costs.budget ? ` of ${money(costs.budget, costs.currency)}` : ''}
             </Typography>
           )}
@@ -86,6 +114,7 @@ export default function Compute() {
           <HorizontalBars
             ariaLabel="Compute cost this month by project"
             max={top}
+            gap="10px"
             items={costs.by_project.map((c) => ({
               key: c.project_id,
               label: c.project_name,
@@ -94,14 +123,15 @@ export default function Compute() {
               tip: `${c.project_name}: ${money(c.amount, costs.currency)} · ${c.gpu_hours} GPU hours`,
             }))}
           />
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{costs.basis}</Typography>
+          <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{costs.basis}</Typography>
         </Panel>
       </Box>
 
       <Panel
+        variant="card"
         title="Job queue"
-        actions={<Typography variant="caption" color="text.secondary">reservations must fit free memory before a step starts</Typography>}
-        bodySx={{ px: 0, pb: 0.5 }}
+        actions={<Typography sx={{ fontSize: 11, color: 'text.secondary' }}>reservations must fit free memory before a step starts</Typography>}
+        sx={{ pb: '6px' }}
       >
         <QueueTable queue={queue} />
       </Panel>
