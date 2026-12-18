@@ -142,6 +142,15 @@ def _relation(step_type: str, src_kind: str) -> str:
 _OUTPUT_KIND = {"model_path": "model", "report_path": "report", "endpoint": "endpoint", "model_graph": "model_graph"}
 
 
+def _location(uri: str) -> str:
+    """Where an artifact lives: ``local`` (a path under the runtime folder), ``s3`` (an object-store copy) or ``url``."""
+    if uri.startswith("s3://"):
+        return "s3"
+    if "://" in uri:
+        return "url"
+    return "local"
+
+
 def _output_kind(step_type: str, key: str) -> str:
     """The artifact kind of an output key, in the same words as input kinds (data, model, tokenizer, ...)."""
     if key == "output_path":
@@ -432,11 +441,29 @@ class RunStore:
                     "step_type": step.type,
                     "step_status": step.status,
                     "kind": art.kind,
+                    # dataset, tokenizer, model, report, endpoint, predictions, model_graph: what the Artifacts tab groups by
+                    "category": _output_kind(step.type, art.kind),
+                    "location": _location(art.uri),
                     "uri": art.uri,
                     "started_at": _iso(run.started_at),
                 }
                 for art, step, run in (await session.execute(query)).all()
             ]
+
+    async def artifact_uri(self, uri: str, project_id: str | None = None) -> str | None:
+        """The stored URI of an artifact a run of ``project_id`` recorded, or None: callers open what the store holds,
+        never the string a request sent."""
+        query = (
+            select(RunArtifact.uri)
+            .join(PipelineRun, PipelineRun.execution_id == RunArtifact.execution_id)
+            .where(RunArtifact.uri == uri)
+            .limit(1)
+        )
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
+        async with self._session() as session:
+            found = (await session.execute(query)).scalar_one_or_none()
+        return str(found) if found is not None else None
 
     async def path_projects(self, path: str) -> set[str]:
         """Projects of the runs whose recorded outputs contain ``path`` (the output itself or a folder above it)."""

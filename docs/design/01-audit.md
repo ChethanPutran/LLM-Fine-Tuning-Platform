@@ -148,7 +148,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage, either directly or as a pinned `model_graph` artifact from a Model Graph step; LM architectures are still part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
-| Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage; no reproducibility record) |
+| Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; no reproducibility record) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
 | Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; no sandbox |
 

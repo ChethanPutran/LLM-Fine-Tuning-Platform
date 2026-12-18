@@ -2,14 +2,18 @@
 """Pipeline routes: execute pipelines, run controls, executions, templates and validation."""
 
 
+import asyncio
 import logging
 import os
+from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import Request as HttpRequest
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from backend.api.models import (
     CreatePipelineJobRequest,
@@ -346,6 +350,59 @@ async def list_run_artifacts(
 ) -> dict[str, Any]:
     """Outputs of the current project's stored runs with the step that produced them, newest first (ISS-0004)."""
     return {"artifacts": await controller.orchestrator.list_artifacts(kind, limit, current_project(http_request))}
+
+
+async def _local_artifact(uri: str, http_request: HttpRequest, controller: PipelineController) -> str:
+    """The stored path of a local output of the current project's runs; 404 for anything else."""
+    stored = await controller.orchestrator.artifact_uri(uri, current_project(http_request))
+    if stored is None or "://" in stored:
+        raise HTTPException(status_code=404, detail="No local artifact with that path in this project")
+    from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
+
+    # Outputs are written under the runtime folder (ISS-0043); never serve a stored path that resolves elsewhere.
+    real = os.path.realpath(stored)
+    for root in allowed_input_roots():
+        if real.startswith(str(root).rstrip(os.sep) + os.sep):
+            return real
+    raise HTTPException(status_code=404, detail="No local artifact with that path in this project")
+
+
+@router.get("/artifacts/details")
+async def get_artifact_details(
+    http_request: HttpRequest,
+    uri: str = Query(..., min_length=1, max_length=4096),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Size, files and the first records of an output of the current project's runs."""
+    from backend.core.pipeline_engine.artifact_files import describe
+
+    stored = await _local_artifact(uri, http_request, controller)
+    return {"uri": stored, **await asyncio.to_thread(describe, stored)}
+
+
+@router.get("/artifacts/download")
+async def download_artifact(
+    http_request: HttpRequest,
+    uri: str = Query(..., min_length=1, max_length=4096),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> FileResponse:
+    """An output of the current project's runs: the file itself, or a folder as a zip."""
+    from backend.core.pipeline_engine.artifact_files import ArtifactTooLarge, zip_artifact
+
+    stored = await _local_artifact(uri, http_request, controller)
+    path = Path(stored)
+    if path.is_file():
+        return FileResponse(path, filename=path.name)
+    if not path.is_dir():
+        raise HTTPException(status_code=404, detail="The artifact's files are no longer on the server")
+    try:
+        archive = await asyncio.to_thread(zip_artifact, stored)
+    except ArtifactTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    return FileResponse(
+        archive, filename=f"{path.name}.zip", media_type="application/zip",
+        background=BackgroundTask(archive.unlink, missing_ok=True),
+    )
 
 
 @router.get("/lineage")
