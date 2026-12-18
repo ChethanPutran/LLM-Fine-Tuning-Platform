@@ -31,6 +31,7 @@ export const SECTIONS = [
     label: 'Train',
     items: [
       { id: 'recipes', label: 'Recipes', icon: 'recipes', path: '/recipes' },
+      { id: 'sweeps', label: 'Sweeps', icon: 'sweeps', path: '/sweeps' },
       { id: 'runs', label: 'Runs', icon: 'runs', path: '/dashboard', tab: 'runs' },
       { id: 'history', label: 'History', icon: 'history', path: '/dashboard', tab: 'history' },
       { id: 'jobs', label: 'Active Jobs', icon: 'jobs', path: '/dashboard', tab: 'jobs' },

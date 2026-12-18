@@ -37,6 +37,7 @@ import {
   TravelExplore as SourcesIcon,
   Label as LabelingIcon,
   Tune as RecipesIcon,
+  ScatterPlot as SweepsIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -58,6 +59,7 @@ const ICONS = {
   sources: SourcesIcon,
   labeling: LabelingIcon,
   recipes: RecipesIcon,
+  sweeps: SweepsIcon,
   canvas: CanvasIcon,
   studio: StudioIcon,
   templates: TemplatesIcon,
