@@ -353,6 +353,10 @@ function Studio({ graphId }) {
 
   // The definition's layout may ask for cards (d09 §5.1): titled boxes with side-to-side edges.
   const card = pkg?.layout?.$view?.[defName]?.nodes === 'card';
+  // The loss the model's output is trained with, from the objective graph (its loss component, e.g. "cross-entropy").
+  const objectiveDef = isMain ? pkg?.definitions?.[pkg.submodels?.objective?.definition] : null;
+  const lossManifest = objectiveDef?.nodes?.map((n) => studioCatalog?.byId?.[n.op]).find((m) => m?.category === 'loss');
+  const objectiveRole = lossManifest ? lossManifest.label.replace(/ loss$/i, '').toLowerCase() : null;
   const nodes = useMemo(() => {
     if (!definition || !studioCatalog) return [];
     const layout = pkg.layout?.[defName] || {};
@@ -397,6 +401,8 @@ function Studio({ graphId }) {
           port: p,
           described: report?.outputs?.[p.name],
           card,
+          // The model's first output feeds the objective: "output → cross-entropy".
+          role: i === 0 ? objectiveRole : null,
         }),
       ),
       // Children after their frames (React Flow needs parents first); read-only.
@@ -417,7 +423,7 @@ function Studio({ graphId }) {
         }));
       }),
     ];
-  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins, card, presence]);
+  }, [definition, studioCatalog, pkg, defName, selected, measured, report, severities, openInstances, togglePeek, showDefinition, shifts, pins, card, presence, objectiveRole]);
 
   const edges = useMemo(() => {
     if (!definition) return [];
@@ -1004,7 +1010,8 @@ function Studio({ graphId }) {
       {showSide && !reviewing && (
         <Box
           sx={{
-            flex: '0 0 280px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
+            // 287 px: the Studio design's 280 px panel as its 188 px fields lay it out.
+            flex: '0 0 287px', borderLeft: 1, borderColor: 'divider', bgcolor: 'background.inspector',
             minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
           }}
         >

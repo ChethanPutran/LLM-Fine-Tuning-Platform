@@ -140,7 +140,8 @@ export const ComponentNode = memo(({ data, selected }) => {
   const inline = manifest?.subgraph ? Object.keys(node.params || {}) : manifest?.ui?.inline_params || [];
   // The node's own caption (MGIR `note`) replaces the parameter summary; its `label` replaces the component name.
   const detail = node.note || paramSummary(inline, node.params);
-  const bold = Boolean(manifest?.subgraph);
+  // A block shows its name in bold; a node the user labelled shows the label plainly.
+  const bold = Boolean(manifest?.subgraph) && !node.label;
   if (card) {
     return (
       <Card
@@ -262,10 +263,13 @@ export const ShapeEdge = memo(({ id, sourceX, sourceY, targetX, targetY, sourceP
               ...(card && !error ? { bgcolor: 'background.canvas', px: '3px' } : {}),
               // On cards the label starts just left of the gap between two cards in a row, or beside a line between rows.
               transform: card
-                ? (Math.abs(sourceY - targetY) < 2 ? `translate(${sourceX - 29}px, ${sourceY - 40}px)` : `translate(${sourceX - 24}px, ${midY - 28}px)`)
+                ? (Math.abs(sourceY - targetY) >= 2
+                  ? `translate(${sourceX - 24}px, ${midY - 28}px)`
+                  // A shape mismatch hangs below its edge (Validation design), a shape sits above it.
+                  : error ? `translate(${sourceX - 46}px, ${sourceY + 14}px)` : `translate(${sourceX - 29}px, ${sourceY - 40}px)`)
                 : bracket
                   ? `translate(${midX}px, ${midY - 8}px)`
-                  : `translate(${sourceX + 10}px, ${sourceY + 3}px)`,
+                  : `translate(${sourceX + 9}px, ${sourceY - 2}px)`,
             }}
           >
             {label}

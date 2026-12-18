@@ -2,6 +2,7 @@
 // components and their editor. Data: GET /model-studio/components and /model-studio/custom-components.
 import { useState } from 'react';
 import { Alert, Box, Button, CircularProgress, InputBase } from '@mui/material';
+import InspectorPane from '../../../../components/ui/InspectorPane';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import CountedList from '../../../../components/ui/CountedList';
 import ListPane from '../../../../components/ui/ListPane';
@@ -134,12 +135,12 @@ export default function ComponentLibrary({ onClose }) {
       </Box>
 
       {shownEditor && (
-        <Box sx={{ flex: '0 0 320px', borderLeft: 1, borderColor: 'divider', overflowY: 'auto', bgcolor: 'background.inspector', boxSizing: 'border-box' }}>
-          <Box sx={{ height: 52, boxSizing: 'border-box', display: 'flex', alignItems: 'center', px: 2, borderBottom: 1, borderColor: 'divider' }}>
-            <Box component="span" sx={{ fontSize: 13, fontWeight: 600 }}>
-              {shownEditor.component?.status === 'registered' ? shownEditor.component.name : 'New custom component'}
-            </Box>
-          </Box>
+        // The editor runs the window's full height, its header level with the toolbar (ComponentLibrary design).
+        <InspectorPane
+          width={320}
+          title={shownEditor.component?.status === 'registered' ? shownEditor.component.name : 'New custom component'}
+          bodySx={{ p: 0 }}
+        >
           <CustomComponentForm
             key={`${formKey}.${shownEditor.component?.id || 'new'}`}
             component={shownEditor.component}
@@ -152,7 +153,7 @@ export default function ComponentLibrary({ onClose }) {
             }}
             onPreview={() => setPlanned(true)}
           />
-        </Box>
+        </InspectorPane>
       )}
     </ViewFrame>
   );
