@@ -1,4 +1,4 @@
-from backend.core.data_collection.config import BaseConfig, BookScraperConfig,DataCollectionConfig
+from backend.core.data_collection.config import BaseConfig, DataCollectionConfig
 from backend.core.preprocessing.config import PreprocessingConfig
 from backend.core.models.config import ModelConfig
 from backend.core.datasets.config import DatasetConfig
@@ -14,7 +14,6 @@ from backend.core.deployment.config import DeploymentConfig
 
 __all__ = [
     "BaseConfig",
-    "BookScraperConfig",
     "DataCollectionConfig",     
     "PreprocessingConfig",
     "ModelConfig",

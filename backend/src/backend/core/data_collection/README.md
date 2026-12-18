@@ -1,28 +1,27 @@
 # Data Collection Module
 
-This module gathers raw source material for downstream preprocessing and training. It supports web and book-oriented scraping through a common scraper interface.
+This module gathers raw source material for downstream preprocessing and training: several scrapers run in parallel within one collection job.
 
 ## Key Files
 
-- `base.py`: Abstract scraper contract.
-- `config.py`: Pydantic config models for data collection and scraper settings.
-- `web_scraper.py`: Web search and page extraction implementation.
-- `book_scraper.py`: Book/source collection implementation.
-- `scraper_factory.py`: Factory for selecting a scraper implementation.
-- `pipeline.py`: Pipeline wrapper for running collection jobs.
+- `base.py`: The `Document` model every scraper returns.
+- `config.py`: Pydantic config models for data collection and the available sources.
+- `sources.py`: The scrapers (Wikipedia, arXiv, web, Gutenberg, Open Library, Hugging Face Hub), `SourceScraper` and the polite HTTP client.
+- `collector.py`: Runs the selected scrapers in parallel, splits the quota between them and saves the documents.
+- `progress.py`: Per-scraper progress reported to the pipeline.
 
 ## Flow
 
 1. A controller creates a data collection job with `DataCollectionConfig`.
-2. The factory selects the correct scraper from the configured source.
-3. The scraper collects raw documents and metadata.
+2. The collector starts one scraper per selected source (`SCRAPER_CLASSES` in `sources.py`).
+3. The scrapers collect documents and metadata through `PoliteHttpClient`, calling `checkpoint()` so pause and stop work.
 4. Results are persisted under the configured raw data location.
 5. The pipeline engine reports job progress and status.
 
 ## Extension Points
 
-Add a new source by implementing the base scraper interface, registering it in `scraper_factory.py`, and adding any source-specific configuration to `config.py`.
+Add a new source by subclassing `SourceScraper` in `sources.py`, registering it in `SCRAPER_CLASSES`, and adding a test with a fake HTTP client.
 
 ## Operational Notes
 
-Network collection should respect rate limits and timeouts from config. Scrapers should return structured records with content, metadata, source, and timestamp whenever possible so preprocessing does not need source-specific logic.
+Network collection goes through `PoliteHttpClient` (rate limits, timeouts, no private addresses). Scrapers return `Document` records with content, metadata, source and timestamp so preprocessing does not need source-specific logic.

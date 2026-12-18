@@ -1,23 +1,20 @@
 # Datasets Module
 
-This module centralizes dataset configuration, loading, splitting, and task-oriented preparation.
+This module holds the dataset configuration model and the store for uploaded datasets.
 
 ## Key Files
 
 - `config.py`: Dataset configuration fields such as path, type, task, batch size, and worker count.
-- `base.py`: Base dataset loader contract.
-- `factory.py`: Dataset loader selection.
-- `main.py`: High-level dataset helper for available datasets and preparation.
+- `store.py`: Uploaded datasets (streamed, size-capped, safe unzip) behind the `/datasets` API.
 
 ## Responsibilities
 
-- Hide dataset source details from training and fine-tuning modules.
-- Convert local or external data into consistent train/eval/test structures.
-- Keep task-specific dataset decisions close to data loading.
+- Accept uploads (streamed, size-capped, safe unzip), list them per project and hand their paths to pipeline steps.
+- Loading and splitting for training happen in `core/lm` (corpus, preprocess), not here.
 
 ## Extension Points
 
-To add a dataset backend, create a loader that follows the base interface, register it in `factory.py`, and document any required config fields in `config.py`.
+To accept a new upload format, extend `store.py` and add a test; document any new config fields in `config.py`.
 
 ## Notes
 

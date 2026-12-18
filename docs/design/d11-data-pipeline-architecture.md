@@ -13,7 +13,7 @@ What exists today (verified in code, see the audit):
 | Piece | Where | What it does | Fate |
 |---|---|---|---|
 | Multi-source collector | `core/data_collection/sources.py` (`SourceScraper`, `SCRAPER_CLASSES`: wikipedia, arxiv, web, gutenberg, openlibrary), `collector.py`, `progress.py` | Concurrent, rate-limited (`PoliteHttpClient`) scraping with per-scraper pause/stop, quotas and a live tracker. Writes JSON documents. | Kept; becomes the **`scrape` connector type** (section 4.4). |
-| Legacy scraper | `core/data_collection/web_scraper.py`, `scraper_factory.py` | Older crawler that sends a browser-like User-Agent; still imported by `data_collection/__init__.py` but not used by the live stage. | Delete (also a policy concern, see d17). |
+| Legacy scraper | `core/data_collection/web_scraper.py`, `book_scraper.py`, `scraper_factory.py` | Older crawler that sent a browser-like User-Agent; never used by the live stage. | Deleted (ISS-0055). |
 | Corpus I/O | `core/lm/corpus.py` | Reads json/jsonl/parquet/csv/txt into a list of dicts, `train.jsonl` / `validation.jsonl` split files, `load_records` loads everything into memory. | Becomes the **text reader** behind the dataset abstraction; in-memory loading replaced by streaming. |
 | Text preprocessing | `core/lm/preprocess.py` | clean → filter (length, language, exact and MinHash/LSH near-dup) → enrich → chunk → split by document; writes `train.jsonl`, `validation.jsonl`, `stats.json`. | Decomposed into **text transform nodes** (section 5.3). |
 | Upload | `POST /api/v1/preprocessing/upload` | Reads the whole upload into memory, writes it under `DATA_STORAGE_PATH/uploads`, starts preprocessing. | Replaced by resumable upload to the object store (section 4.1). |
@@ -195,7 +195,7 @@ The current `SourceScraper` classes already have the right shape (search, fetch,
 - Parameters stay those in `DataCollectionConfig` (topic, sources, limit, depth, rate limit, concurrency).
 - Output changes from a JSON file of `Document`s to a text-modality DatasetVersion (`text`, `url`, `title`, `source`, `retrieved_at`, `licence_hint`).
 - The live tracker (`CollectionTracker`) becomes the connector's progress stream on the run event channel.
-- The `web` scraper already checks robots.txt (`WebScraper` in `sources.py` uses `urllib.robotparser` with the platform User-Agent); API-based scrapers (Wikipedia, arXiv, Gutendex, Open Library) rely on rate limits instead. Delete the legacy `web_scraper.py`, which spoofs a browser User-Agent and does not check robots.txt.
+- The `web` scraper already checks robots.txt (`WebScraper` in `sources.py` uses `urllib.robotparser` with the platform User-Agent); API-based scrapers (Wikipedia, arXiv, Gutendex, Open Library) rely on rate limits instead. The legacy `web_scraper.py`, which spoofed a browser User-Agent and did not check robots.txt, has been deleted (ISS-0055).
 - Image/audio scraping is out of scope initially (licensing risk); see d17.
 
 ## 5. Data pipeline graph
