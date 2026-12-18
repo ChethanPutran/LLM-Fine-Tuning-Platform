@@ -25,6 +25,7 @@ const Team = lazy(() => import('./pages/Team'));
 const Secrets = lazy(() => import('./pages/Secrets'));
 const Plugins = lazy(() => import('./pages/Plugins'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
+const ApiSdk = lazy(() => import('./pages/ApiSdk'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -88,6 +89,7 @@ function App() {
                 <Route path="/secrets" element={<Secrets />} />
                 <Route path="/plugins" element={<Plugins />} />
                 <Route path="/audit" element={<AuditLog />} />
+                <Route path="/sdk" element={<ApiSdk />} />
                 <Route path="*" element={<Navigate to="/overview" replace />} />
               </Routes>
               )}

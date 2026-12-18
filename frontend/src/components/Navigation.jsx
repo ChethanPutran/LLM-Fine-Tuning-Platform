@@ -24,6 +24,7 @@ import {
   Key as SecretsIcon,
   Extension as PluginsIcon,
   ReceiptLong as AuditIcon,
+  Code as SdkIcon,
   DarkMode as DarkIcon,
   LightMode as LightIcon,
 } from '@mui/icons-material';
@@ -51,6 +52,7 @@ const ICONS = {
   secrets: SecretsIcon,
   plugins: PluginsIcon,
   audit: AuditIcon,
+  sdk: SdkIcon,
   access: AccessIcon,
   settings: SettingsIcon,
 };
