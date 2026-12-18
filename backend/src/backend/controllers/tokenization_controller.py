@@ -19,6 +19,7 @@ _TOKEN_PREVIEW_COUNT = 50
 
 class TokenizationController(BaseController):
     """Controller for tokenization operations"""
+    JOB_TYPE = "tokenization"
 
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)

@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class PreprocessingController(BaseController):
     """Controller for preprocessing operations"""
+    JOB_TYPE = "data_processing"
 
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)

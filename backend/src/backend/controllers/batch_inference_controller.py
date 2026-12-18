@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class BatchInferenceController(BaseController):
     """A stored model run over a dataset, with predictions written as JSONL."""
+    JOB_TYPE = "batch_inference"
 
     async def add_job(
         self,

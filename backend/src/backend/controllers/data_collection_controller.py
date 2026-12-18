@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 class DataCollectionController(BaseController):
     """Controller for data collection operations"""
+    JOB_TYPE = "data_collection"
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
 

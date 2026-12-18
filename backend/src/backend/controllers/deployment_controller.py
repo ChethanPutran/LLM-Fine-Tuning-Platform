@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 class DeploymentController(BaseController):
     """Controller for model deployment operations"""
+    JOB_TYPE = "deployment"
 
     def __init__(self, orchestrator: PipelineOrchestrator) -> None:
         super().__init__(orchestrator)
