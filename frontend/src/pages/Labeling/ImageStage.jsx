@@ -1,17 +1,21 @@
-// The item being labelled on a dark stage, with its file name, size and metadata and the boxes already drawn.
+// The item being labelled on a dark stage, with its file name, size and metadata, the drawing tools and the boxes
+// already drawn.
 import { Box } from '@mui/material';
 import { apiUrl } from '../../utils/apiUrl';
 
+const TOOL_NAMES = { box: 'Box tool' };
+
 const Tag = ({ children }) => (
-  <Box component="span" sx={{ px: 1, py: 0.4, borderRadius: '5px', bgcolor: 'rgba(255,255,255,0.14)', color: '#FFFFFF', fontSize: 11 }}>{children}</Box>
+  <Box component="span" sx={{ p: '3px 8px', borderRadius: '5px', bgcolor: 'rgba(255,255,255,0.14)', color: '#FFFFFF', fontSize: 11 }}>{children}</Box>
 );
 
-export default function ImageStage({ item }) {
+export default function ImageStage({ item, tools = [], toolKeys = {} }) {
   const boxes = (item?.annotations || []).flatMap((a) => a.boxes.map((b) => ({ ...b, who: a.user_name })));
+  const drawing = tools.filter((t) => TOOL_NAMES[t]);
   return (
-    <Box sx={{ position: 'relative', bgcolor: '#1C1C1E', minHeight: 470, flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '10px', overflow: 'hidden' }}>
+    <Box sx={{ position: 'relative', bgcolor: '#1C1C1E', minHeight: 470, flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {item && (
-        <Box sx={{ position: 'relative', maxWidth: '90%', maxHeight: 440, aspectRatio: `${item.width} / ${item.height}`, height: 440 }}>
+        <Box sx={{ position: 'relative', maxWidth: '90%', maxHeight: '90%', aspectRatio: `${item.width} / ${item.height}`, height: 420 }}>
           <Box component="img" src={apiUrl(item.content_url)} alt={item.file_name}
                onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
                sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
@@ -29,9 +33,15 @@ export default function ImageStage({ item }) {
         </Box>
       )}
       {item && (
-        <Box sx={{ position: 'absolute', top: 12, left: 14, display: 'flex', gap: 0.75 }}>
+        <Box sx={{ position: 'absolute', top: 12, left: 14, display: 'flex', gap: '6px' }}>
           <Tag>{item.file_name}</Tag>
           <Tag>{[`${item.width.toLocaleString()} × ${item.height.toLocaleString()}`, ...Object.values(item.metadata || {})].join(' · ')}</Tag>
+        </Box>
+      )}
+      {item && (
+        <Box sx={{ position: 'absolute', top: 12, right: 14, display: 'flex', gap: '6px' }}>
+          {drawing.map((t) => <Tag key={t}>{`${TOOL_NAMES[t]}${toolKeys[t] ? ` ${toolKeys[t]}` : ''}`}</Tag>)}
+          <Tag>Zoom 100%</Tag>
         </Box>
       )}
     </Box>

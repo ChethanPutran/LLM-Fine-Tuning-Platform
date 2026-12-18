@@ -15,20 +15,35 @@ export function runProgress(run) {
 }
 
 /** A duration in seconds as "45s", "3m 05s" or "1h 02m"; '' when missing. */
-export function formatDuration(seconds) {
+export function formatDuration(seconds, { spaced = false } = {}) {
+  // spaced: the designs' run headers, "3 m 12 s" (units apart, no zero padding).
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '';
   const s = Math.round(seconds);
+  if (spaced) {
+    if (s < 60) return `${s} s`;
+    if (s < 3600) return `${Math.floor(s / 60)} m ${s % 60} s`;
+    return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} m`;
+  }
   if (s < 60) return `${s}s`;
   const pad = (n) => String(n).padStart(2, '0');
   if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
   return `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m`;
 }
 
+/** A moment as the designs' run headers write it: "13 Dec 21:04" (local time); '' when missing. */
+export function formatStamp(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${formatShortDate(iso)} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+}
+
 /**
  * Bars for a run's step timeline: each step's offset and width as percentages of the run's span, and its duration in
  * seconds. A step still running ends at `now`; a step that has not started has no bar (left and width null).
  */
-export function timelineBars(steps, now = Date.now()) {
+export function timelineBars(steps, now = Date.now(), { until } = {}) {
+  // until (ms): where the span ends when that is later than the last step (now plus the time a running step has left).
   const ms = (iso) => {
     const t = iso ? new Date(iso).getTime() : NaN;
     return Number.isNaN(t) ? null : t;
@@ -41,7 +56,7 @@ export function timelineBars(steps, now = Date.now()) {
   const timed = spans.filter((s) => s.start !== null);
   if (!timed.length) return spans.map(({ step }) => ({ step, left: null, width: null, seconds: null }));
   const first = Math.min(...timed.map((s) => s.start));
-  const total = Math.max(Math.max(...timed.map((s) => s.end)) - first, 1);
+  const total = Math.max(Math.max(...timed.map((s) => s.end), until ?? 0) - first, 1);
   return spans.map(({ step, start, end }) => (start === null
     ? { step, left: null, width: null, seconds: null }
     : {
@@ -71,13 +86,13 @@ export function formatBytes(bytes, minUnit = 'B', digits) {
 
 // How long ago an ISO time was: "now", "6 min ago", "3 h ago", "yesterday", or the date.
 /** How long ago `iso` was, relative to `now` (ms); '' when missing or invalid. */
-export function formatAgo(iso, now = Date.now()) {
+export function formatAgo(iso, now = Date.now(), { short = false } = {}) {
   if (!iso) return '';
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return '';
   const minutes = Math.round((now - t) / 60000);
   if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return `${minutes} ${short ? 'm' : 'min'} ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
@@ -208,4 +223,11 @@ export function formatModified(iso, now = Date.now()) {
   if (day === 'Today') return `Today, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
   if (day === 'Yesterday') return day;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** A number as the designs write settings: small fractions in exponent form (3e-4), `decimals` fixes the rest (1.0). */
+export function compactNumber(v, { digits = 0, decimals = null } = {}) {
+  if (typeof v !== 'number') return v == null ? '' : String(v);
+  if (!Number.isInteger(v) && Math.abs(v) < 0.01 && v !== 0) return v.toExponential(digits);
+  return decimals == null ? String(v) : v.toFixed(decimals);
 }

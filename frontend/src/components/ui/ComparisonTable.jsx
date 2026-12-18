@@ -1,10 +1,35 @@
 // Rows compared across columns (runs, versions): a label column, one column per item, an optional marked best cell
 // per row. columns: [{ key, label }]; rows: [{ key, label, values: { [columnKey]: node }, best?: columnKey }].
-import { Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+// `sx` styles the table (e.g. cardTableSx); `labelColor` colours the row labels (grey by default). look="grid" is the
+// Compare design's borderless grid: a grey head row, 12 px cells 8 px apart, the best value bold with ▲.
+import { Box, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 
-export default function ComparisonTable({ columns, rows, labelHeader = '', ariaLabel }) {
+function Grid({ columns, rows, labelHeader, ariaLabel, labelColor }) {
+  const head = { color: 'text.secondary' };
   return (
-    <Table size="small" aria-label={ariaLabel}>
+    <Box role="table" aria-label={ariaLabel} sx={{ display: 'grid', gridTemplateColumns: `1.4fr repeat(${columns.length}, 1fr)`, rowGap: '8px', fontSize: 12, lineHeight: 'normal' }}>
+      <Box role="row" sx={{ display: 'contents' }}>
+        <Box component="span" role="columnheader" sx={head}>{labelHeader}</Box>
+        {columns.map((c) => <Box component="span" role="columnheader" key={c.key} sx={head}>{c.label}</Box>)}
+      </Box>
+      {rows.map((r) => (
+        <Box role="row" key={r.key} sx={{ display: 'contents' }}>
+          <Box component="span" role="rowheader" sx={{ color: labelColor }}>{r.label}</Box>
+          {columns.map((c) => (
+            <Box component="span" role="cell" key={c.key} sx={{ fontWeight: r.best === c.key ? 700 : 400 }}>
+              {`${r.values[c.key] ?? '—'}${r.best === c.key ? ' ▲' : ''}`}
+            </Box>
+          ))}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+export default function ComparisonTable({ columns, rows, labelHeader = '', ariaLabel, sx, labelColor = 'text.secondary', look }) {
+  if (look === 'grid') return <Grid columns={columns} rows={rows} labelHeader={labelHeader} ariaLabel={ariaLabel} labelColor={labelColor} />;
+  return (
+    <Table size="small" aria-label={ariaLabel} sx={sx}>
       <TableHead>
         <TableRow>
           <TableCell>{labelHeader}</TableCell>
@@ -14,7 +39,7 @@ export default function ComparisonTable({ columns, rows, labelHeader = '', ariaL
       <TableBody>
         {rows.map((r) => (
           <TableRow key={r.key}>
-            <TableCell sx={{ color: 'text.secondary' }}>{r.label}</TableCell>
+            <TableCell sx={{ color: labelColor }}>{r.label}</TableCell>
             {columns.map((c) => (
               <TableCell key={c.key} align="right" sx={{ fontWeight: r.best === c.key ? 700 : 400, fontVariantNumeric: 'tabular-nums' }}>
                 {r.values[c.key] ?? '—'}{r.best === c.key ? ' ▲' : ''}

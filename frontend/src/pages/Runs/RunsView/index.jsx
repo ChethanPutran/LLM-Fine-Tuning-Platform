@@ -1,0 +1,125 @@
+// The Runs screen (?tab=runs): recent model runs in the list pane (All, Active, Failed), and the chosen run on the
+// right: its headline figures, a metric chart by epoch and the step timeline. The list and the timeline are the real
+// GET /pipelines/executions; the header facts (seed, commit, who started it) and the epoch and memory figures come
+// from GET /pipelines/executions/{id} (RunDetail, d21), the chart from the run's stored metrics.
+import { useState } from 'react';
+import { Alert, Box, Button, LinearProgress } from '@mui/material';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { MasterList, PreviewBadge, SegmentedControl, StatTile, designTileSx } from '../../../components/ui';
+import PageHeading from '../../../components/ui/PageHeading';
+import useApiData from '../../../hooks/useApiData';
+import { apiService } from '../../../services/api';
+import { isPreview } from '../../../services/contractPreview';
+import { getMetrics, getRun, listRuns } from '../api';
+import { utcDate } from '../time';
+import RunChart from './RunChart';
+import StepTable from './StepTable';
+import { runLine, trainingStep } from './runText';
+
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'failed', label: 'Failed' },
+];
+const ACTIVE = new Set(['running', 'paused', 'pending']);
+const KEEP = { all: () => true, active: (r) => ACTIVE.has(r.status), failed: (r) => r.status === 'failed' };
+// The design's small list-pane filter: 11 px segments, 2 px 8 px.
+const filterSx = { '& .MuiToggleButton-root': { px: '8px' } };
+const fixed3 = (v) => (typeof v === 'number' ? v.toFixed(3) : '—');
+const last = (points) => (points?.length ? points[points.length - 1][1] : null);
+
+export default function RunsView({ onOpenInBuilder }) {
+  // The moment the screen opened: step times and the running timer are measured to it.
+  const [now] = useState(() => Date.now());
+  const [params, setParams] = useSearchParams();
+  const [filter, setFilter] = useState('all');
+  const runs = useApiData(() => listRuns(50).then((all) => all.filter((r) => r.pipeline_kind !== 'data')), 'runs');
+  const shown = (runs.data || []).filter(KEEP[filter]);
+  const chosenId = params.get('run') || shown[0]?.execution_id || null;
+  const run = (runs.data || []).find((r) => r.execution_id === chosenId) || null;
+  const detail = useApiData(() => chosenId && getRun(chosenId), `run|${chosenId}`);
+  const metrics = useApiData(() => chosenId && getMetrics(chosenId), `metrics|${chosenId}`);
+  const me = useApiData(() => apiService.getMe(), 'me');
+  const [busy, setBusy] = useState(false);
+
+  const d = detail.data;
+  const step = trainingStep(run?.steps);
+  const series = metrics.data?.metrics?.[step?.node_id] || {};
+  const detailStep = (d?.steps || []).find((s) => s.node_id === step?.node_id) || d?.steps?.[0];
+  const previous = (runs.data || []).find((r) => r.run_number === d?.previous_number);
+  const acc = last(series.val_accuracy);
+  const loss = last(series.val_loss);
+  const bestLoss = series.val_loss?.length ? Math.min(...series.val_loss.map((p) => p[1])) : null;
+  const gain = acc !== null && previous?.headline_metric?.name === 'val_accuracy' ? acc - previous.headline_metric.value : null;
+  const started = d?.started_at ? utcDate(d.started_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
+  const control = (action) => {
+    setBusy(true);
+    apiService.controlExecution(chosenId, action).finally(() => { setBusy(false); runs.reload(); });
+  };
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '18px', lineHeight: 'normal' }}>
+      <MasterList
+        title="Runs"
+        width={270}
+        actions={<SegmentedControl variant="pill" ariaLabel="Filter" value={filter} onChange={setFilter} options={FILTERS} small sx={filterSx} />}
+        items={shown.map((r) => {
+          const line = runLine(r, now);
+          return {
+            id: r.execution_id,
+            primary: `${r.run_number != null ? `#${r.run_number} ` : ''}${r.pipeline_name}`,
+            secondary: <Box component="span" role="status" sx={{ color: line.color }}>{line.text}</Box>,
+          };
+        })}
+        selectedId={chosenId}
+        onSelect={(id) => setParams((p) => { const n = new URLSearchParams(p); n.set('run', id); return n; }, { replace: true })}
+        loading={runs.loading}
+        empty="No runs yet. Build a pipeline and press Run."
+        footer={<Button variant="outlined" component={RouterLink} to="/compare" fullWidth sx={{ fontSize: 12 }}>Compare selected runs…</Button>}
+        footerSx={{ borderTop: 0, p: 0, m: 'auto 12px 14px' }}
+      />
+      {run && (
+        <PageHeading
+          title={`Run #${run.run_number ?? d?.number ?? ''} · ${run.pipeline_name}`}
+          subtitle={d ? [
+            started && `Started ${started}${d.started_by ? ` by ${d.started_by.user_id === me.data?.user_id ? 'you' : d.started_by.name}` : ''}`,
+            d.seed != null && `seed ${d.seed}`,
+            d.code_commit && `commit ${d.code_commit}`,
+          ].filter(Boolean).join(' · ') : null}
+        >
+          <PreviewBadge show={isPreview(d)} />
+          {ACTIVE.has(run.status) && (
+            <>
+              <Button variant="outlined" disabled={busy} onClick={() => control(run.status === 'paused' ? 'resume' : 'pause')}>
+                {run.status === 'paused' ? 'Resume' : 'Pause'}
+              </Button>
+              <Button variant="outlined" disabled={busy} sx={{ color: 'error.main' }} onClick={() => control('stop')}>Stop</Button>
+            </>
+          )}
+          <Button variant="outlined" onClick={() => onOpenInBuilder?.(run)}>Open in Canvas</Button>
+        </PageHeading>
+      )}
+      {(runs.loading || detail.loading) && <LinearProgress />}
+      {runs.error && <Alert severity="error">{runs.error}</Alert>}
+      {run && (
+        <>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <StatTile sx={{ ...designTileSx, flex: '1 1 120px' }} label="Validation accuracy" value={fixed3(acc)}
+                      hint={gain !== null ? `${gain >= 0 ? '+' : '−'}${Math.abs(gain).toFixed(3)} vs run #${d.previous_number}` : ' '}
+                      hintColor={gain !== null && gain < 0 ? 'error.main' : 'success.main'} />
+            <StatTile sx={{ ...designTileSx, flex: '1 1 120px' }} label="Validation loss" value={fixed3(loss)}
+                      hint={loss !== null && loss === bestLoss ? 'best so far' : ' '} />
+            <StatTile sx={{ ...designTileSx, flex: '1 1 120px' }} label="Epoch"
+                      value={detailStep?.epoch != null ? `${detailStep.epoch} / ${detailStep.epochs_total}` : '—'}
+                      hint={detailStep?.eta_seconds ? `about ${Math.max(1, Math.round(detailStep.eta_seconds / 60))} min left` : ' '} />
+            <StatTile sx={{ ...designTileSx, flex: '1 1 120px' }} label="Memory"
+                      value={detailStep?.memory_used_gb != null ? `${detailStep.memory_used_gb} GB` : '—'}
+                      hint={detailStep?.memory_reserved_gb != null ? `of ${detailStep.memory_reserved_gb} GB reserved` : ' '} />
+          </Box>
+          <RunChart series={series} epochs={detailStep?.epochs_total} />
+          <StepTable now={now} steps={run.steps || []} etaSeconds={run.status === 'running' ? detailStep?.eta_seconds : null} />
+        </>
+      )}
+    </Box>
+  );
+}

@@ -9,7 +9,7 @@ import {
 import {
   Menu as MenuIcon,
 } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import ProjectSwitcher from './ProjectSwitcher';
 import ProjectsHomeSidebar, { HOME_SIDEBAR_WIDTH } from './ProjectsHomeSidebar.jsx';
 import NotificationsButton from './notifications/NotificationsButton.jsx';
@@ -173,9 +173,20 @@ const Navigation = ({ children, isDarkMode = false, onToggleTheme }) => {
           >
             <MenuIcon />
           </IconButton>
-          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal' }} noWrap>
+          {heading?.backTo && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, lineHeight: 'normal' }}>
+              <Box component={RouterLink} to={heading.backTo} sx={{ fontSize: 12, color: 'primary.dark', textDecoration: 'none' }}>{heading.backLabel}</Box>
+              <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>›</Box>
+            </Box>
+          )}
+          <Box sx={{ display: heading?.untitled ? 'none' : 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Typography component="h1" sx={{ fontSize: 13, fontWeight: 600, lineHeight: 'normal', display: 'flex', alignItems: 'center', gap: 1 }} noWrap>
               {heading?.title || title}
+              {heading?.tag && (
+                <Box component="span" sx={{ fontSize: 10, fontWeight: 700, color: 'secondary.main', bgcolor: 'background.secondaryTint', px: '6px', py: '1px', borderRadius: '4px' }}>
+                  {heading.tag}
+                </Box>
+              )}
             </Typography>
             {heading?.subtitle && (
               <Typography component="div" sx={{ fontSize: 11, lineHeight: 'normal', color: 'text.secondary' }} noWrap>{heading.subtitle}</Typography>

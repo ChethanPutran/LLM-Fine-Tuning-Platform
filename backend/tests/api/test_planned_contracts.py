@@ -78,3 +78,32 @@ def test_route_example_is_published_in_openapi() -> None:
             r.get("content", {}).get("application/json", {}).get("example") == _without_none(endpoint.example)
             for r in operation["responses"].values()
         )
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [e for e in PLANNED if e.examples],
+    ids=lambda e: f"{e.method} {e.path}",
+)
+def test_keyed_examples_validate_and_are_published_by_parameter(endpoint: PlannedEndpoint) -> None:
+    """Examples keyed by a path value (one dataset's statistics on its own screen) are valid and in OpenAPI."""
+    assert endpoint.examples
+    for value in endpoint.examples.values():
+        TypeAdapter(endpoint.response).validate_python(value)
+    operation = app.openapi()["paths"][f"/api/v1{endpoint.path}"][endpoint.method.lower()]
+    assert operation["x-examples-param"] == re.findall(r"{(\w+)}", endpoint.path)[-1]
+    published = next(
+        r["content"]["application/json"]["examples"]
+        for r in operation["responses"].values()
+        if "examples" in r.get("content", {}).get("application/json", {})
+    )
+    assert {k: v["value"] for k, v in published.items()} == {k: _without_none(v) for k, v in endpoint.examples.items()}
+
+
+def test_keyed_examples_need_a_path_parameter() -> None:
+    from fastapi import APIRouter
+
+    from backend.api.planned.base import planned
+
+    with pytest.raises(ValueError, match="need one in the path"):
+        planned(APIRouter(), "GET", "/things", screen="X", summary="x", examples={"a": {}})

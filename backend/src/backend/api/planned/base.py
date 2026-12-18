@@ -43,6 +43,7 @@ class PlannedEndpoint(BaseModel):
     request: type[BaseModel] | None = None
     response: Any = None
     example: Any = None
+    examples: dict[str, Any] | None = None
 
 
 PLANNED: list[PlannedEndpoint] = []
@@ -94,15 +95,33 @@ def planned(
     status_code: int = 200,
     query: dict[str, str] | None = None,
     example: Any = None,
+    examples: dict[str, Any] | None = None,
 ) -> None:
     """Declare a planned endpoint: documented with its models, answering 501 until implemented.
 
     ``example`` is a whole response (a list of several items, say) published as the operation's example; without it
     the preview builds the response from the models' own examples (one item per list).
+
+    ``examples`` are whole responses keyed by a value of the path's last parameter (``{"ds_8f21": ...}``): one
+    resource's example for a screen that shows that resource, while ``example`` (or the models' examples) stays the
+    answer for any other value. They are published as named OpenAPI examples, with ``x-examples-param`` naming the
+    parameter.
     """
     responses: dict[int | str, dict[str, Any]] = {501: {"description": "Not implemented yet"}}
+    content: dict[str, Any] = {}
     if example is not None:
-        responses[status_code] = {"content": {"application/json": {"example": example}}}
+        content["example"] = example
+    extra: dict[str, Any] | None = None
+    if examples:
+        names = _PATH_PARAM.findall(path)
+        if not names:
+            raise ValueError(f"{method} {path}: examples keyed by a path parameter need one in the path")
+        content["examples"] = {
+            key: {"summary": f"{names[-1]} = {key}", "value": value} for key, value in examples.items()
+        }
+        extra = {"x-examples-param": names[-1]}
+    if content:
+        responses[status_code] = {"content": {"application/json": content}}
     router.add_api_route(
         path,
         _NotImplemented(screen, path, request, query),
@@ -112,9 +131,17 @@ def planned(
         status_code=status_code,
         tags=[PLANNED_TAG, f"screen: {screen}"],
         responses=responses,
+        openapi_extra=extra,
     )
     PLANNED.append(
         PlannedEndpoint(
-            method=method, path=path, screen=screen, summary=summary, request=request, response=response, example=example
+            method=method,
+            path=path,
+            screen=screen,
+            summary=summary,
+            request=request,
+            response=response,
+            example=example,
+            examples=examples,
         )
     )

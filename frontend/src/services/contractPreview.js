@@ -36,12 +36,20 @@ const loadSpec = (client) => {
 const pathRegex = (template) =>
   new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/{[^/}]+}/g, '[^/]+')}$`);
 
-/** The operation of the spec that serves this method and URL path (a literal segment beats a parameter). */
+/** The path template and operation of the spec that serve this method and URL path (a literal segment beats a
+ * parameter). */
 const findOperation = (spec, method, path) => {
   const candidates = Object.entries(spec.paths || {})
     .filter(([template, ops]) => ops[method] && pathRegex(template).test(path))
     .sort(([a], [b]) => (a.match(/{/g) || []).length - (b.match(/{/g) || []).length);
-  return candidates.length ? candidates[0][1][method] : null;
+  return candidates.length ? { template: candidates[0][0], operation: candidates[0][1][method] } : null;
+};
+
+/** The value a URL path gives a parameter of its template ("/datasets/{id}", "/datasets/ds_1" → "ds_1"). */
+const paramValue = (template, path, name) => {
+  const parts = template.split('/');
+  const index = parts.indexOf(`{${name}}`);
+  return index < 0 ? undefined : decodeURIComponent(path.split('/')[index] ?? '');
 };
 
 const resolveRef = (spec, ref) => spec.components?.schemas?.[ref.replace('#/components/schemas/', '')];
@@ -76,12 +84,17 @@ export async function contractExample(client, method, url) {
   const base = String(client.defaults.baseURL || '');
   const prefix = (base.match(/\/api\/v\d+/) || ['/api/v1'])[0];
   const path = `${prefix}${String(url).split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(prefix, '')}`;
-  const operation = findOperation(spec, String(method || 'get').toLowerCase(), path);
-  if (!operation) return markPreview({});
+  const found = findOperation(spec, String(method || 'get').toLowerCase(), path);
+  if (!found) return markPreview({});
+  const { template, operation } = found;
   const responses = operation.responses || {};
   const ok = ['200', '201', '202'].map((code) => responses[code]).find(Boolean);
   const json = ok?.content?.['application/json'];
-  // A whole-response example of the route (several list items) wins over one built from the models' examples.
-  const data = json?.example !== undefined ? structuredClone(json.example) : json?.schema ? fromSchema(spec, json.schema) : null;
+  // The example for the requested resource (keyed by the path parameter that x-examples-param names) comes first,
+  // then a whole-response example of the route (several list items), then one built from the models' examples.
+  const param = operation['x-examples-param'];
+  const keyed = param ? json?.examples?.[paramValue(template, path, param)] : undefined;
+  const data = keyed !== undefined ? structuredClone(keyed.value)
+    : json?.example !== undefined ? structuredClone(json.example) : json?.schema ? fromSchema(spec, json.schema) : null;
   return markPreview(data ?? {});
 }

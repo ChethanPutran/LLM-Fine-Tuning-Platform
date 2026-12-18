@@ -1,13 +1,25 @@
-// Federated settings, as the backend's options describe them: aggregation methods, limits and privacy switches.
+// Federated settings in the side pane, as the backend's options describe them: aggregation methods, limits and
+// privacy switches. Save appears once something changed.
 import { useState } from 'react';
-import { Box, Button, Paper, Slider, Switch, TextField, Typography } from '@mui/material';
+import { Box, Button, InputBase, Slider } from '@mui/material';
+import ToggleSwitch from '../../components/ui/ToggleSwitch';
 import SegmentedControl from '../../components/ui/SegmentedControl';
+import InspectorPane from '../../components/ui/InspectorPane';
+import { compactNumber } from '../../utils/format';
+
+const sec = { fontSize: 11, fontWeight: 600, color: 'text.secondary' };
+const lab = { fontSize: 11, color: 'text.secondary' };
+const inp = {
+  // The designs' .inp: 26 px plus its border.
+  height: 28, border: 1, borderColor: 'line.frame', borderRadius: '5px', fontSize: 12, bgcolor: 'background.paper', boxSizing: 'border-box',
+  '& input': { p: '0 8px', height: 26 },
+};
 
 const Field = ({ label, children, hint }) => (
-  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-    <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>{label}</Typography>
+  <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 12 }}>
+    <Box component="span" sx={sec}>{label}</Box>
     {children}
-    {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+    {hint && <Box component="span" sx={lab}>{hint}</Box>}
   </Box>
 );
 
@@ -20,48 +32,55 @@ export default function SettingsPanel({ job, options, busy, onSave }) {
   const setToggle = (key, on) => (key === 'differential_privacy'
     ? set({ differential_privacy: { ...s.differential_privacy, enabled: on } })
     : set({ [key]: on }));
-  const sites = Math.round(job.sites.length * s.client_fraction);
+  const total = job.sites.length;
+  const sites = Math.round(total * s.client_fraction);
   const number = (key, label) => (
     <Field label={label}>
-      <TextField size="small" type="number" value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })}
-                 slotProps={{ htmlInput: { min: lim(key).min, max: lim(key).max, step: lim(key).step, 'aria-label': label } }} />
+      <InputBase value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} sx={inp}
+                 inputProps={{ inputMode: 'numeric', min: lim(key).min, max: lim(key).max, 'aria-label': label }} />
     </Field>
   );
+  const dp = s.differential_privacy;
   return (
-    <Paper variant="outlined" sx={{ width: 300, flexShrink: 0, borderRadius: '10px', alignSelf: 'flex-start' }}>
-      <Box sx={{ height: 48, px: 2, display: 'flex', alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, flexGrow: 1 }}>Federated settings</Typography>
-        <Button size="small" disabled={!edit || busy} onClick={() => { onSave(s); setEdit(null); }}>Save</Button>
-      </Box>
-      <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
-        <Field label="Aggregation" hint={options.aggregation.find((a) => a.value === s.aggregation)?.description}>
-          <SegmentedControl ariaLabel="Aggregation" value={s.aggregation} onChange={(v) => set({ aggregation: v })}
+    <InspectorPane
+      bodySx={{ lineHeight: 'normal' }}
+      width={300}
+      title="Federated settings"
+      actions={edit && <Button size="small" disabled={busy} onClick={() => { onSave(s); setEdit(null); }}>Save</Button>}
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
+        <Field label="Aggregation">
+          <SegmentedControl variant="pill" ariaLabel="Aggregation" value={s.aggregation} onChange={(v) => set({ aggregation: v })}
                             options={options.aggregation.map((a) => ({ id: a.value, label: a.label, disabled: a.disabled }))} />
         </Field>
         {number('rounds', 'Rounds')}
-        <Field label="Client fraction per round" hint={`${sites} of ${job.sites.length} sites take part in each round`}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 0.5 }}>
-            <Slider size="small" value={s.client_fraction} min={lim('client_fraction').min ?? 0} max={lim('client_fraction').max ?? 1}
-                    step={lim('client_fraction').step ?? 0.1} onChange={(_, v) => set({ client_fraction: v })} aria-label="Client fraction" />
-            <Typography sx={{ fontSize: 12, width: 28 }}>{s.client_fraction.toFixed(1)}</Typography>
+        <Field label="Client fraction per round" hint={sites === total ? `All ${total} sites take part in every round` : `${sites} of ${total} sites take part in each round`}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Slider value={s.client_fraction} min={lim('client_fraction').min ?? 0} max={lim('client_fraction').max ?? 1}
+                    step={lim('client_fraction').step ?? 0.1} onChange={(_, v) => set({ client_fraction: v })} aria-label="Client fraction"
+                    sx={{ flexGrow: 1, height: 4, p: '6px 0 !important', '& .MuiSlider-rail': { bgcolor: 'line.control', opacity: 1 }, '& .MuiSlider-thumb': { width: 0, height: 0 }, '& .MuiSlider-track': { border: 0 } }} />
+            <Box component="span" sx={{ ...inp, width: 52, flexShrink: 0, display: 'flex', alignItems: 'center', px: '8px' }}>{s.client_fraction.toFixed(1)}</Box>
           </Box>
         </Field>
         {number('local_epochs', 'Local epochs per round')}
         {options.privacy_toggles.map((t) => (
-          <Box key={t.key} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-            <Switch size="small" checked={toggleValue(t.key)} onChange={(e) => setToggle(t.key, e.target.checked)} slotProps={{ input: { 'aria-label': t.label } }} />
-            <Box>
-              <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{t.label}</Typography>
-              <Typography variant="caption" color="text.secondary">{t.description}</Typography>
+          <Box key={t.key} sx={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: 12 }}>
+            <ToggleSwitch flat checked={toggleValue(t.key)} label={t.label} onChange={(v) => setToggle(t.key, v)} />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <Box component="span" sx={{ fontWeight: 600 }}>{t.label}</Box>
+              <Box component="span" sx={lab}>{t.description}</Box>
             </Box>
           </Box>
         ))}
-        {s.differential_privacy.enabled && (
+        {dp.enabled && (
           <Field label="Privacy budget ε" hint={job.epsilon_spent != null ? `Spent so far: ε ${job.epsilon_spent}` : undefined}>
-            <Typography sx={{ fontSize: 13 }}>{s.differential_privacy.epsilon} · δ {s.differential_privacy.delta}</Typography>
+            <Box sx={{ ...inp, display: 'flex', alignItems: 'center', px: '8px' }}>{`${dp.epsilon.toFixed(1)} · δ ${compactNumber(dp.delta)}`}</Box>
           </Field>
         )}
+        <Box sx={{ p: '9px 11px', borderRadius: '8px', bgcolor: 'graph.noteBg', color: 'graph.noteText', fontSize: 12, lineHeight: 1.45 }}>
+          Federated learning is not the same as distributed training: sites keep their own data and can drop out between rounds.
+        </Box>
       </Box>
-    </Paper>
+    </InspectorPane>
   );
 }

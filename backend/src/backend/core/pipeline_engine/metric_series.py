@@ -60,3 +60,25 @@ def append_point(series: list[dict[str, float]], point: dict[str, float], max_po
         series[:] = series[::2]
         if series[-1] is not latest:
             series.append(latest)
+
+
+# The one figure a run list shows per run, in order of preference, with its short display name ("acc 0.851").
+HEADLINE_METRICS = (
+    ("val_accuracy", "acc"),
+    ("val_r2", "R²"),
+    ("val_perplexity", "ppl"),
+    ("val_loss", "val loss"),
+    ("train_loss", "loss"),
+)
+
+
+def headline_metric(steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """``{"name", "label", "value"}`` of a run's headline metric: the latest value, in the last step that charted
+    one, of the first ``HEADLINE_METRICS`` name it reported; None when no step charted a metric."""
+    for step in reversed(steps):
+        series = [p for p in step.get(METRIC_SERIES_KEY) or [] if isinstance(p, dict)]
+        for name, label in HEADLINE_METRICS:
+            values = [p[name] for p in series if _number(p.get(name)) is not None]
+            if values:
+                return {"name": name, "label": label, "value": values[-1]}
+    return None

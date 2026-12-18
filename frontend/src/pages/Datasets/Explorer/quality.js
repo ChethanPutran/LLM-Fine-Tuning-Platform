@@ -6,6 +6,6 @@ export const checkRows = (checks, withAction = false) => checks.map((c) => ({
   status: c.status,
   title: c.title,
   detail: c.method,
-  result: c.count != null ? `${c.count.toLocaleString()} · ${RESULT[c.status] || c.status}` : RESULT[c.status] || c.status,
+  result: [c.value_label ?? c.count?.toLocaleString(), RESULT[c.status] || c.status].filter((x) => x != null).join(' · '),
   action: withAction && c.has_items ? 'Show items' : null,
 }));

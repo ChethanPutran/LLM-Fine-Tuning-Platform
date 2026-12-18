@@ -1,16 +1,35 @@
 // How the Sweeps screen writes a sweep's strategy, objective and parameter values.
+import { compactNumber } from '../../utils/format';
+
 export const STRATEGY = { grid: 'Grid search', random: 'Random search', bayesian: 'Bayesian search' };
 export const DIRECTION = { maximize: 'maximise', minimize: 'minimise' };
 
-/** A parameter value: small floats in exponent form (3e-4), the rest as they are. */
-export const paramValue = (v) => {
-  if (typeof v !== 'number') return String(v);
-  if (!Number.isInteger(v) && Math.abs(v) < 0.01) return v.toExponential(0);
-  return String(v);
-};
+/** A parameter value: small floats in exponent form (3e-4), the rest as they are. `digits` decimals in the mantissa. */
+export const paramValue = (v, digits = 0) => compactNumber(v, { digits });
 
-/** 'lr 3e-4 · batch 32 · r 16' with the search space's labels. */
+/** 'lr 3e-4 · batch 32 · r 16' with the search space's short labels. */
 export const paramSummary = (params, space) =>
-  space.filter((p) => p.key in params).map((p) => `${p.label} ${paramValue(params[p.key])}`).join(' · ');
+  space.filter((p) => p.key in params).map((p) => `${p.short_label || p.label} ${paramValue(params[p.key])}`).join(' · ');
 
 export const objectiveText = (v) => (v == null ? '—' : Number(v).toFixed(3));
+
+/** 'about 2 h left' / 'about 40 min left'. */
+export const etaText = (seconds) => {
+  if (!seconds) return undefined;
+  return seconds >= 3600 ? `about ${Math.round(seconds / 3600)} h left` : `about ${Math.max(1, Math.round(seconds / 60))} min left`;
+};
+
+/** Powers of ten between low and high, as axis ticks of a log-scaled parameter. */
+// A log axis padded out to whole half decades (1e-5 .. 3e-3 is drawn over 1e-5 .. 10^-2.5).
+export const halfDecadeDomain = (low, high) => [
+  10 ** (Math.floor(Math.log10(low) * 2 + 1e-9) / 2),
+  10 ** (Math.ceil(Math.log10(high) * 2 - 1e-9) / 2),
+];
+
+export const decadeTicks = (low, high) => {
+  const out = [];
+  for (let e = Math.ceil(Math.log10(low) - 1e-9); e <= Math.floor(Math.log10(high) + 1e-9); e += 1) {
+    out.push({ value: 10 ** e, label: `1e${e}`, anchor: 'middle' });
+  }
+  return out;
+};

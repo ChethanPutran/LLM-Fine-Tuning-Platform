@@ -1,87 +1,71 @@
-// The Logs screen's left column: the run picker and the run's steps with their state and line counts.
-import { Box, ButtonBase, MenuItem, TextField, Typography } from '@mui/material';
-import { statusLabel, statusTone, TONE_COLOR } from '../../../components/ui/status';
-import { formatDuration, formatTime } from '../../../utils/format';
+// The Logs screen's list pane (the design's 230 px column): the run's number, pipeline and state, then its steps with
+// their state and line counts. The chosen step is filled with the accent.
+import { Box, ButtonBase } from '@mui/material';
+import { ListPane } from '../../../components/ui';
+import { statusLabel, statusTone } from '../../../components/ui/status';
+import { formatDuration } from '../../../utils/format';
 import { secondsBetween } from '../time';
 
-const MARK = { success: '✓', info: '●', warning: '■', error: '!', neutral: '○' };
-
+// A step's mark and its colour by tone: done, running, waiting (and the rarer warning and failure).
+const MARK = {
+  success: ['✓', 'success.main'], info: ['●', 'info.main'], warning: ['■', 'warning.main'], error: ['!', 'error.main'], neutral: ['○', 'home.faint'],
+};
+const WAITING = new Set(['pending', 'queued', 'waiting']);
 
 const stepState = (step) => {
-  const parts = [statusLabel(step.status)];
-  if (step.status === 'running' && step.message) parts.push(step.message);
-  else if (step.started_at) parts.push(formatDuration(secondsBetween(step.started_at, step.ended_at)));
-  return parts.filter(Boolean).join(' · ');
+  if (WAITING.has(step.status) || !step.started_at) return 'Waiting';
+  const detail = step.status === 'running' && step.message
+    ? step.message
+    : formatDuration(secondsBetween(step.started_at, step.ended_at), { spaced: true });
+  return [statusLabel(step.status), detail].filter(Boolean).join(' · ');
 };
 
 const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
-function Row({ active, mark, tone, title, sub, count, onClick }) {
+function Row({ active, tone, title, sub, count, onClick }) {
+  const [mark, color] = MARK[tone] || MARK.neutral;
   return (
     <ButtonBase
       onClick={onClick}
       aria-current={active ? 'true' : undefined}
       sx={{
-        display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.85, borderRadius: '7px', width: '100%',
-        textAlign: 'left', bgcolor: active ? 'primary.main' : 'transparent', color: active ? 'primary.contrastText' : 'text.primary',
+        display: 'flex', alignItems: 'center', gap: '8px', p: '7px 10px', borderRadius: '7px', width: '100%', font: 'inherit',
+        fontSize: 12, lineHeight: 'normal', textAlign: 'left', justifyContent: 'flex-start',
+        bgcolor: active ? 'primary.main' : 'transparent', color: active ? 'primary.contrastText' : 'text.primary',
         '&:hover': { bgcolor: active ? 'primary.main' : 'action.hover' },
       }}
     >
-      <Box component="span" aria-hidden sx={{ width: 16, textAlign: 'center', fontWeight: 700, fontSize: 12, color: active ? 'inherit' : TONE_COLOR[tone] }}>
-        {mark}
+      <Box component="span" aria-hidden sx={{ width: 16, textAlign: 'center', fontWeight: 700, color: active ? 'inherit' : color }}>{mark}</Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+        <Box component="span" sx={{ fontWeight: 600 }}>{title}</Box>
+        <Box component="span" sx={{ color: active ? 'inherit' : 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</Box>
       </Box>
-      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-        <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{title}</Typography>
-        <Typography sx={{ fontSize: 11, opacity: active ? 0.9 : 1, color: active ? 'inherit' : 'text.secondary' }} noWrap>{sub}</Typography>
-      </Box>
-      {count != null && <Typography sx={{ fontSize: 11, color: active ? 'inherit' : 'text.secondary' }}>{compact(count)}</Typography>}
+      {count != null && <Box component="span" sx={{ fontSize: 11, color: active ? 'inherit' : 'text.secondary' }}>{compact(count)}</Box>}
     </ButtonBase>
   );
 }
 
-export default function LogStepList({ runs, run, onPickRun, nodeId, onPickStep, counts }) {
-  const total = Object.values(counts).reduce((sum, c) => sum + c.lines, 0);
+export default function LogStepList({ run, nodeId, onPickStep, counts }) {
+  const state = run ? `${statusLabel(run.status).toLowerCase()} ${formatDuration(secondsBetween(run.started_at, run.ended_at), { spaced: true })}` : '';
   return (
-    <Box sx={{ width: 240, flexShrink: 0, borderRight: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <Box sx={{ p: 1.25, borderBottom: 1, borderColor: 'divider' }}>
-        <TextField
-          select size="small" fullWidth label="Run" value={run?.execution_id || ''}
-          onChange={(e) => onPickRun(e.target.value)} disabled={!runs.length}
-          slotProps={{ select: { renderValue: () => run?.pipeline_name || '' } }}
-        >
-          {runs.map((r) => (
-            <MenuItem key={r.execution_id} value={r.execution_id} sx={{ display: 'block' }}>
-              <Typography sx={{ fontSize: 13 }} noWrap>{r.pipeline_name}</Typography>
-              <Typography variant="caption" color="text.secondary">{statusLabel(r.status)} · {formatTime(r.started_at)}</Typography>
-            </MenuItem>
-          ))}
-        </TextField>
-        {run && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }} noWrap>
-            {statusLabel(run.status)} · {formatDuration(secondsBetween(run.started_at, run.ended_at))}
-          </Typography>
-        )}
+    <ListPane
+      width={230}
+      title={run ? `Run #${run.run_number ?? ''}` : 'Logs'}
+      subtitle={run ? `${run.pipeline_name} · ${state}` : null}
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {(run?.steps || []).map((step) => (
+          <Row
+            key={step.node_id}
+            active={nodeId === step.node_id}
+            tone={WAITING.has(step.status) ? 'neutral' : statusTone(step.status)}
+            title={step.name}
+            sub={stepState(step)}
+            count={counts[step.node_id]?.lines}
+            onClick={() => onPickStep(step.node_id)}
+          />
+        ))}
       </Box>
-      <Box sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: '2px', overflowY: 'auto' }}>
-        {run && (
-          <Row active={!nodeId} mark="≡" tone="neutral" title="All steps" sub="every line of the run" count={total} onClick={() => onPickStep(null)} />
-        )}
-        {(run?.steps || []).map((step) => {
-          const tone = statusTone(step.status);
-          return (
-            <Row
-              key={step.node_id}
-              active={nodeId === step.node_id}
-              mark={MARK[tone]}
-              tone={tone}
-              title={step.name}
-              sub={stepState(step)}
-              count={counts[step.node_id]?.lines}
-              onClick={() => onPickStep(step.node_id)}
-            />
-          );
-        })}
-      </Box>
-    </Box>
+    </ListPane>
   );
 }

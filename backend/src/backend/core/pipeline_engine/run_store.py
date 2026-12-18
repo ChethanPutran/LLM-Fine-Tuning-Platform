@@ -72,6 +72,7 @@ class PipelineRun(Base):
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     project_id: Mapped[str] = mapped_column(String(64), default=DEFAULT_PROJECT, index=True)
+    run_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (Index("ix_pipeline_runs_started_at", "started_at"),)
 
@@ -214,6 +215,26 @@ def _location(uri: str) -> str:
     if "://" in uri:
         return "url"
     return "local"
+
+
+DATA_STEP_TYPES = {"data_ingestion", "data_processing", "tokenization"}
+
+
+def pipeline_kind(steps: list[dict[str, Any]]) -> str:
+    """``data`` for a run of data steps only (a data pipeline: collect, clean, tokenize), else ``model``."""
+    types = {str(step.get("type") or "") for step in steps}
+    return "data" if types and types <= DATA_STEP_TYPES else "model"
+
+
+def artifact_label(uri: str) -> str:
+    """An artifact's name for cards and lists: the last part of its path or URL ('dep-7f3a', 'fundus@v3')."""
+    return uri.rstrip("/").rsplit("/", 1)[-1] or uri
+
+
+def _parent(uri: str) -> str | None:
+    """Where a source artifact lives (its folder, bucket or host), the detail of an input no step made."""
+    head = uri.rstrip("/").rsplit("/", 1)[0]
+    return head if head and head != uri.rstrip("/") and not head.endswith(":/") else None
 
 
 def _output_kind(step_type: str, key: str) -> str:
@@ -395,6 +416,8 @@ class RunStore:
                 row.ended_at = _parse_time(data.get("ended_at"))
                 row.error = data.get("error")
                 row.project_id = str(data.get("project_id") or DEFAULT_PROJECT)[:64]
+                number = data.get("run_number")
+                row.run_number = number if isinstance(number, int) else None
                 row.snapshot = data
                 row.updated_at = datetime.now(UTC)
                 await self._save_steps(session, execution_id, data.get("steps") or [])
@@ -659,10 +682,13 @@ class RunStore:
         """The lineage graph around ``uri``: what it was made from (up) and what was made from it (down).
 
         Walks stored edges breadth first, ``depth`` hops at most, only through runs of ``project_id`` (all when
-        None). Returns ``{"nodes": [{"uri", "kind"}], "edges": [{"src", "dst", "relation", "execution_id",
-        "node_id", "step_name", "pipeline_name", "started_at"}]}``."""
+        None). Returns ``{"nodes": [{"uri", "kind", "label", "detail"}], "edges": [{"src", "dst", "relation",
+        "execution_id", "node_id", "step_name", "pipeline_name", "started_at", "run_number", "run_ended_at",
+        "run_steps", "pipeline_kind"}]}``. A node's ``detail`` is the summary of the step that made it, or for an input no step made,
+        where it lives."""
         depth = max(1, min(depth, LINEAGE_MAX_DEPTH))
         kinds: dict[str, str] = {}
+        details: dict[str, str] = {}  # an artifact's one-line summary, from the step that made it
         edges: dict[int, dict[str, Any]] = {}
         base = (
             select(LineageEdge, PipelineRun, PipelineStep)
@@ -689,6 +715,8 @@ class RunStore:
                     for edge, run, step in rows:
                         kinds.setdefault(edge.src_uri, edge.src_kind)
                         kinds.setdefault(edge.dst_uri, edge.dst_kind)
+                        if step is not None and step.summary:
+                            details.setdefault(edge.dst_uri, step.summary)
                         edges[edge.id] = {
                             "src": edge.src_uri,
                             "dst": edge.dst_uri,
@@ -699,6 +727,10 @@ class RunStore:
                             "step_name": step.name if step else edge.node_id,
                             "pipeline_name": run.pipeline_name,
                             "started_at": _iso(run.started_at),
+                            "run_number": run.run_number,
+                            "run_ended_at": _iso(run.ended_at),
+                            "run_steps": len((run.snapshot or {}).get("steps") or []),
+                            "pipeline_kind": pipeline_kind((run.snapshot or {}).get("steps") or []),
                         }
                         far = edge.src_uri if upstream else edge.dst_uri
                         if far not in seen:
@@ -707,7 +739,10 @@ class RunStore:
         kinds.setdefault(uri, "unknown")
         return {
             "uri": uri,
-            "nodes": [{"uri": u, "kind": k} for u, k in kinds.items()],
+            "nodes": [
+                {"uri": u, "kind": k, "label": artifact_label(u), "detail": details.get(u) or _parent(u)}
+                for u, k in kinds.items()
+            ],
             "edges": list(edges.values())[:LINEAGE_MAX_EDGES],
         }
 
@@ -742,6 +777,12 @@ class RunStore:
         except SQLAlchemyError as exc:
             logger.error("Could not read the run store: %s", exc)
             return []
+
+    async def max_run_number(self, project_id: str) -> int:
+        """The highest run number among the project's stored runs (0 when there are none)."""
+        query = select(func.max(PipelineRun.run_number)).where(PipelineRun.project_id == project_id)
+        async with self._session() as session:
+            return int((await session.execute(query)).scalar_one_or_none() or 0)
 
     async def get(self, execution_id: str) -> dict[str, Any] | None:
         async with self._session() as session:
@@ -831,7 +872,10 @@ def _job_view(row: JobRecord) -> dict[str, Any]:
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    """ISO time with its zone. Times are stored in UTC; SQLite returns them without a zone (ISS-0075)."""
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
 
 
 def default_url() -> str:

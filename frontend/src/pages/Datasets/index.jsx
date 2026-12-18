@@ -1,102 +1,73 @@
-// Uploaded datasets (CSV, Parquet, JSONL, JSON, TXT, or a ZIP such as an image folder) as a list with a preview of the
-// selected one, handed to the pipeline builder. Files live under DATA_STORAGE_PATH/uploads (/datasets API).
-
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, Tooltip, Typography,
-} from '@mui/material';
-import { CloudUpload, ContentCopy, DeleteOutline, PlayArrow, Search } from '@mui/icons-material';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+// Uploaded datasets (CSV, Parquet, JSONL, JSON, TXT, or a ZIP such as an image folder): the newest version of each
+// in the list pane, and the chosen one on the right as a preview of its files, its statistics or its versions. Files
+// live under DATA_STORAGE_PATH/uploads (/datasets API); counts, statistics, quality checks and versions come from the
+// planned dataset endpoints (d21 "Datasets").
+import { useMemo, useRef, useState } from 'react';
+import { Alert, Box, Button, LinearProgress } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
+import { FileDetails, MasterList, PreviewBadge, SegmentedControl } from '../../components/ui';
+import PageHeading from '../../components/ui/PageHeading';
+import useApiData from '../../hooks/useApiData';
 import { apiService } from '../../services/api';
+import { isPreview } from '../../services/contractPreview';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
-import { FileDetails, Panel, ToolbarActions } from '../../components/ui';
-import { formatBytes, formatTime } from '../../utils/format';
+import { formatBytes } from '../../utils/format';
+import { getDataset, getDetails, getQuality, getStatistics, getVersionDiff, getVersions } from './api';
 import { builderTarget } from './builderTarget';
+import DatasetStatistics from './DatasetStatistics';
+import VersionsTab from './Explorer/VersionsTab';
 
 const ACCEPT = '.csv,.parquet,.jsonl,.json,.txt,.zip';
-
+const VIEWS = [
+  { id: 'preview', label: 'Preview' },
+  { id: 'statistics', label: 'Statistics' },
+  { id: 'versions', label: 'Versions' },
+];
+const UNIT = { image: 'images', text: 'records', table: 'rows' };
+const viewSx = { '& .MuiToggleButton-root': { px: '12px', '&.Mui-selected, &.Mui-selected:hover': { fontWeight: 400 } } };
 const errText = (err) => (typeof err?.detail === 'string' ? err.detail : err?.message || 'Request failed');
+const monthDay = (seconds) => new Date(seconds * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-
-const DatasetPreview = ({ dataset, onOpen, onDelete }) => {
-  const [state, setState] = useState({ id: null, details: null, error: null });
-
-  useEffect(() => {
-    let cancelled = false;
-    apiService.getDatasetDetails(dataset.id)
-      .then((details) => { if (!cancelled) setState({ id: dataset.id, details, error: null }); })
-      .catch((err) => { if (!cancelled) setState({ id: dataset.id, details: null, error: errText(err) }); });
-    return () => { cancelled = true; };
-  }, [dataset.id]);
-
-  const loading = state.id !== dataset.id;
-  const target = builderTarget(dataset);
-  return (
-    <Panel
-      title={dataset.name}
-      actions={(
-        <>
-          <Tooltip title="Copy path">
-            <IconButton size="small" onClick={() => navigator.clipboard?.writeText(dataset.path)}>
-              <ContentCopy fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Delete">
-            <IconButton size="small" onClick={() => onDelete(dataset)}><DeleteOutline fontSize="small" /></IconButton>
-          </Tooltip>
-        </>
-      )}
-    >
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ wordBreak: 'break-all', mb: 1 }}>
-        {dataset.path}
-      </Typography>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-        <Chip size="small" label={dataset.kind_label} />
-        <Typography variant="body2" color="text.secondary">
-          Uploaded {formatTime(dataset.created_at * 1000)}
-        </Typography>
-        <Box sx={{ flexGrow: 1 }} />
-        <Button size="small" startIcon={<Search />} component={RouterLink} to={`/datasets/${encodeURIComponent(dataset.id)}`}>
-          Explore
-        </Button>
-        <Button size="small" variant="contained" startIcon={<PlayArrow />} onClick={() => onOpen(dataset)}>
-          {target.label}
-        </Button>
-      </Stack>
-      {loading && <CircularProgress size={20} />}
-      {!loading && state.error && <Alert severity="warning">{state.error}</Alert>}
-      {!loading && state.details && <FileDetails details={state.details} />}
-    </Panel>
-  );
+/** The newest upload of each name (the list is newest first). */
+const newestByName = (datasets) => {
+  const seen = new Set();
+  return datasets.filter((d) => !seen.has(d.name) && seen.add(d.name));
 };
 
 export default function Datasets() {
   const navigate = useNavigate();
   const input = useRef(null);
-  const [datasets, setDatasets] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState('statistics');
+  const [picked, setPicked] = useState(null);
   const [progress, setProgress] = useState(null);
   const [message, setMessage] = useState(null);
   const [dragging, setDragging] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      setDatasets(await apiService.listDatasets());
-    } catch (err) {
-      setMessage({ severity: 'error', text: `Could not list datasets: ${errText(err)}` });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const list = useApiData(() => apiService.listDatasets(), 'datasets');
+  const datasets = useMemo(() => newestByName(list.data || []), [list.data]);
+  const dataset = datasets.find((d) => d.id === selectedId) || datasets[0] || null;
+  const id = dataset?.id;
+  const summary = useApiData(() => id && getDataset(id), `summary|${id}`);
+  const versions = useApiData(() => id && getVersions(id), `versions|${id}`);
+  const versionList = versions.data || [];
+  const version = (picked && picked.id === id && picked.version) || summary.data?.current_version || versionList.find((v) => v.is_current)?.version;
+  const selectedVersion = versionList.find((v) => v.version === version);
+  const stats = useApiData(() => id && version && getStatistics(id, version), `stats|${id}|${version}`);
+  const quality = useApiData(() => id && version && getQuality(id, version), `quality|${id}|${version}`);
+  const parent = selectedVersion?.parent_version;
+  const diff = useApiData(() => id && version && parent && view === 'versions' && getVersionDiff(id, version, parent), `diff|${id}|${version}|${view}`);
+  const details = useApiData(() => id && view === 'preview' && getDetails(id), `details|${id}|${view}`);
 
-  useEffect(() => {
-    const first = setTimeout(refresh, 0);
-    return () => clearTimeout(first);
-  }, [refresh]);
-
-  const selected = datasets.find((d) => d.id === selectedId) || datasets[0] || null;
+  const s = summary.data;
+  const unit = UNIT[s?.modality] || 'items';
+  const subtitle = dataset ? [
+    s?.item_count != null && `${s.item_count.toLocaleString('en-US')} ${unit}`,
+    s?.class_count != null && `${s.class_count} ${s.class_noun || 'classes'}`,
+    formatBytes(dataset.size_bytes),
+    `${s?.produced_by ? `built by ${s.produced_by.pipeline_name}` : 'uploaded'} ${monthDay(dataset.created_at)}`,
+  ].filter(Boolean).join(' · ') : null;
+  const preview = [summary, versions, stats, quality].some((r) => isPreview(r.data));
 
   const upload = async (files) => {
     for (const file of Array.from(files || [])) {
@@ -110,98 +81,89 @@ export default function Datasets() {
       }
     }
     setProgress(null);
-    refresh();
+    list.reload();
   };
 
-  const remove = async (dataset) => {
-    if (!window.confirm(`Delete ${dataset.name}? The files are removed from the server.`)) return;
-    try {
-      await apiService.deleteDataset(dataset.id);
-      refresh();
-    } catch (err) {
-      setMessage({ severity: 'error', text: errText(err) });
-    }
-  };
-
-  const openInBuilder = (dataset) => {
+  const useInPipeline = () => {
     const target = builderTarget(dataset);
     setBuilderPrefill(target.stage, target.config);
-    navigate('/dashboard');
+    navigate('/dashboard?tab=builder');
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
-        <input ref={input} type="file" accept={ACCEPT} multiple hidden
-               onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
-        <Button variant="contained" startIcon={<CloudUpload />} disabled={progress !== null}
-                onClick={() => input.current?.click()}>
-          Upload
-        </Button>
-      </ToolbarActions>
-
-      {message && (
-        <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>
-      )}
-
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 3fr) minmax(0, 2fr)' } }}>
-        <Panel
-          title={`Datasets${datasets.length ? ` (${datasets.length})` : ''}`}
-          bodySx={{ px: 0, pb: 0 }}
-          sx={{ borderColor: dragging ? 'primary.main' : undefined, borderStyle: dragging ? 'dashed' : undefined }}
-        >
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', lineHeight: 'normal' }}>
+      <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+      <MasterList
+        title="Datasets"
+        width={270}
+        inline
+        actions={(
+          <Button variant="outlined" disabled={progress !== null} onClick={() => input.current?.click()}
+                  sx={{ height: 26, minHeight: 26, px: '10px', fontSize: 12 }}>
+            Import…
+          </Button>
+        )}
+        items={datasets.map((d) => ({
+          id: d.id,
+          primary: d.title || d.name,
+          secondary: [d.kind_short_label || d.kind_label, d.version].filter(Boolean).join(' · '),
+        }))}
+        selectedId={dataset?.id}
+        onSelect={(next) => { setSelectedId(next); setPicked(null); }}
+        loading={list.loading}
+        empty="No datasets yet."
+        footer={(
           <Box
+            role="button"
+            tabIndex={0}
+            aria-label="Drop files or a folder here to upload"
+            onClick={() => input.current?.click()}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files); }}
-            aria-label="Dataset list; drop files here to upload"
+            sx={{
+              p: '14px', border: '1px dashed', borderColor: dragging ? 'primary.main' : 'line.frame', borderRadius: '8px',
+              fontSize: 12, color: 'text.secondary', textAlign: 'center', lineHeight: 1.5, cursor: 'pointer',
+            }}
           >
-            {progress !== null && (
-              <LinearProgress variant={progress > 0 ? 'determinate' : 'indeterminate'} value={Math.round((progress || 0) * 100)} />
-            )}
-            {loading ? <LinearProgress /> : datasets.length === 0 ? (
-              <Box sx={{ px: 2, py: 5, textAlign: 'center' }}>
-                <CloudUpload color="action" />
-                <Typography variant="body2" sx={{ mt: 1 }}>No datasets yet. Drop files here or use Upload.</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  CSV, Parquet, JSONL, JSON or text, or a ZIP (an image folder has one sub-folder per class).
-                </Typography>
-              </Box>
-            ) : (
-              <Table size="small" aria-label="Datasets">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Name</TableCell>
-                    <TableCell>Kind</TableCell>
-                    <TableCell align="right">Size</TableCell>
-                    <TableCell align="right">Files</TableCell>
-                    <TableCell>Uploaded</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {datasets.map((d) => (
-                    <TableRow key={d.id} hover selected={selected?.id === d.id} onClick={() => setSelectedId(d.id)}
-                              sx={{ cursor: 'pointer' }}>
-                      <TableCell sx={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {d.name}
-                      </TableCell>
-                      <TableCell>{d.kind_label}</TableCell>
-                      <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
-                      <TableCell align="right">{d.files.toLocaleString()}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatTime(d.created_at * 1000)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+            Drop files or a folder here<br />CSV · Parquet · JSONL · images · ZIP
           </Box>
-        </Panel>
-
-        {selected && <DatasetPreview key={selected.id} dataset={selected} onOpen={openInBuilder} onDelete={remove} />}
-      </Box>
-      <Typography variant="caption" color="text.secondary">
-        Drop files on the list to upload. The server limits uploads to MAX_UPLOAD_MB (1024 MB by default).
-      </Typography>
+        )}
+        footerSx={{ borderTop: 0, p: 0, m: 'auto 12px 14px' }}
+      />
+      {dataset && (
+        <PageHeading
+          title={dataset.title || dataset.name}
+          subtitle={subtitle}
+          beside={versionList.length > 0 && (
+            <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 12, ml: '10px' }}>
+              Version
+              <Box component="select" value={version} onChange={(e) => setPicked({ id, version: e.target.value })}
+                   sx={{ height: 24, border: 1, borderColor: 'line.frame', borderRadius: '5px', font: 'inherit', fontSize: 12, color: 'text.primary', bgcolor: 'background.paper' }}>
+                {versionList.map((v) => <option key={v.version} value={v.version}>{v.is_current ? `${v.version} (current)` : v.version}</option>)}
+              </Box>
+            </Box>
+          )}
+        >
+          <PreviewBadge show={preview} />
+          <SegmentedControl variant="pill" ariaLabel="Section" value={view} onChange={setView} options={VIEWS} sx={viewSx} />
+          <Button variant="contained" onClick={useInPipeline} sx={{ height: 28, px: '14px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>Use in Pipeline</Button>
+        </PageHeading>
+      )}
+      {(list.loading || progress !== null) && (
+        <LinearProgress variant={progress ? 'determinate' : 'indeterminate'} value={Math.round((progress || 0) * 100)} />
+      )}
+      {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
+      {list.error && <Alert severity="error">{`Could not list datasets: ${list.error}`}</Alert>}
+      {dataset && view === 'statistics' && (
+        <DatasetStatistics stats={stats.data} quality={quality.data} summary={s}
+                           onOpenCheck={() => navigate(`/datasets/${encodeURIComponent(id)}?tab=quality`)} />
+      )}
+      {dataset && view === 'preview' && (details.error ? <Alert severity="warning">{details.error}</Alert> : details.data && <FileDetails details={details.data} />)}
+      {dataset && view === 'versions' && (
+        <VersionsTab versions={versionList} selected={version} onSelect={(v) => setPicked({ id, version: v })} diff={diff.data} unit={unit} />
+      )}
     </Box>
   );
 }

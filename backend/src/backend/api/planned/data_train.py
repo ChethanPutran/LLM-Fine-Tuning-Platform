@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import math
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter
 from pydantic import Field
@@ -81,40 +83,63 @@ class Checkpoint(Contract):
     created_at: datetime
 
 
+# Validation accuracy after each of the run's twenty epochs (the checkpoint chart).
+_VAL_ACC_BY_EPOCH = [
+    0.62,
+    0.71,
+    0.76,
+    0.79,
+    0.81,
+    0.833,
+    0.85,
+    0.858,
+    0.866,
+    0.874,
+    0.88,
+    0.886,
+    0.893,
+    0.897,
+    0.902,
+    0.906,
+    0.912,
+    0.908,
+    0.905,
+    0.906,
+]
+_BEST_EPOCH, _LAST_EPOCH = 17, 20
+_KEPT_EPOCHS = {15, 16, 17, 20}
+
+
+def _checkpoint(epoch: int) -> dict[str, Any]:
+    """The checkpoint saved after one epoch of the example run: kept (with weights) or pruned."""
+    acc = _VAL_ACC_BY_EPOCH[epoch - 1]
+    kept = epoch in _KEPT_EPOCHS
+    return {
+        "id": f"ck_e{epoch}",
+        "epoch": epoch,
+        "step": epoch * 207,
+        "metrics": {"val_accuracy": acc, "val_loss": round(1.6 - acc * 1.25, 3)},
+        "size_bytes": 294649856 if kept else None,
+        "state": "kept" if kept else "pruned",
+        "is_best": epoch == _BEST_EPOCH,
+        "is_last": epoch == _LAST_EPOCH,
+        "uri": f"/app/var/models/run-11/checkpoints/epoch-{epoch}" if kept else None,
+        "created_at": "2026-12-14T11:02:00Z",
+    }
+
+
 class CheckpointList(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "execution_id": "9a5e...",
         "run_number": 11,
         "node_id": "train",
-        "summary": "completed · 20 epochs · early stopping did not trigger",
+        "summary": "retina-finetune · completed · 20 epochs · early stopping did not trigger",
         "metric": "val_accuracy",
+        "metric_name": "Validation accuracy",
+        "metric_labels": {"val_accuracy": "Val acc", "val_loss": "Val loss"},
+        "metric_history": [[n + 1, v] for n, v in enumerate(_VAL_ACC_BY_EPOCH)],
         "best_checkpoint_id": "ck_e17",
-        "items": [
-            {
-                "id": "ck_e17",
-                "epoch": 17,
-                "step": 3519,
-                "metrics": {"val_accuracy": 0.912, "val_loss": 0.46},
-                "size_bytes": 294649856,
-                "state": "kept",
-                "is_best": True,
-                "is_last": False,
-                "uri": "/app/var/models/run-11/checkpoints/epoch-17",
-                "created_at": "2026-12-14T11:02:00Z",
-            },
-            {
-                "id": "ck_e14",
-                "epoch": 14,
-                "step": 2898,
-                "metrics": {"val_accuracy": 0.897, "val_loss": 0.479},
-                "size_bytes": None,
-                "state": "pruned",
-                "is_best": False,
-                "is_last": False,
-                "uri": None,
-                "created_at": "2026-12-14T10:51:00Z",
-            },
-        ],
+        "items": [_checkpoint(e) for e in (20, 17, 16, 15, 14, 13, 12)],
         "retention": {
             "policy": {
                 "keep_best": 3,
@@ -129,22 +154,39 @@ class CheckpointList(Contract):
             "freed_bytes": 4831838208,
             "typical_size_bytes": 293601280,
             "includes": ["weights", "optimizer", "rng"],
+            "policy_label": "best 3 by val_acc + last",
         },
         "storage_used_bytes": 1181116006,
         "project_quota_bytes": 5368709120,
         "project_used_bytes": 1181116006,
+        "promote_target": {"model_name": "retina-classifier", "next_version": 4},
     }
-    execution_id: str
+    execution_id: str = Field(description="the run's id, also when it was requested as 'latest'")
     run_number: int
     node_id: str
     summary: str = Field(description="e.g. 'completed · 20 epochs · early stopping did not trigger'")
     metric: str = Field(description="metric used for best, e.g. 'val_accuracy'")
+    metric_name: str | None = Field(
+        None, description="The metric in words, for the chart title ('Validation accuracy')"
+    )
+    metric_labels: dict[str, str] = Field(default_factory=dict, description="Column heading of each metric ('Val acc')")
+    metric_history: list[list[float]] = Field(
+        default_factory=list, description="[[epoch, value], ...] of the metric for every epoch, saved or not"
+    )
     best_checkpoint_id: str | None = Field(None)
-    items: list[Checkpoint] = Field(description="every epoch/save point, kept and pruned")
+    items: list[Checkpoint] = Field(description="kept checkpoints and the most recently pruned ones, newest first")
     retention: CheckpointListRetention
     storage_used_bytes: int
     project_quota_bytes: int | None = Field(None)
     project_used_bytes: int
+    promote_target: CheckpointPromoteTarget | None = Field(
+        None, description="Registry model the best checkpoint would be promoted to, and the version it would get"
+    )
+
+
+class CheckpointPromoteTarget(Contract):
+    model_name: str
+    next_version: int
 
 
 class CheckpointListRetention(Contract):
@@ -155,6 +197,7 @@ class CheckpointListRetention(Contract):
     freed_bytes: int
     typical_size_bytes: int | None = Field(None)
     includes: list[Literal["weights", "optimizer", "rng", "scheduler"]]
+    policy_label: str | None = Field(None, description="The policy in words ('best 3 by val_acc + last')")
 
 
 class CheckpointPromoteRequest(Contract):
@@ -183,6 +226,7 @@ class ClassCount(Contract):
     name: str
     count: int
     share: float = Field(description="0..1")
+    short_label: str | None = Field(None, description="shorter name under a narrow bar ('Prolif.')")
 
 
 class DataSourceProvider(Contract):
@@ -190,6 +234,7 @@ class DataSourceProvider(Contract):
         "id": "huggingface",
         "name": "Hugging Face Hub",
         "badge": "HF",
+        "badge_color": "#E0A100",
         "kind": "hub",
         "status": "available",
         "note": None,
@@ -202,6 +247,7 @@ class DataSourceProvider(Contract):
     id: str = Field(description="e.g. 'huggingface'")
     name: str
     badge: str = Field(description="short text for the icon, e.g. 'HF'")
+    badge_color: str | None = Field(None, description="Brand colour of the badge (#RRGGBB)")
     kind: Literal["hub", "storage"]
     status: Literal["available", "coming_soon", "plugin"]
     note: str | None = Field(None)
@@ -244,6 +290,7 @@ class DatasetQualityCheck(Contract):
     count: int | None = Field(None, description="affected items")
     summary: str = Field(description="e.g. '14 near-duplicates'")
     has_items: bool = Field(description="whether /items lists them")
+    value_label: str | None = Field(None, description="the figure shown instead of count when it is a rate ('3.1%')")
 
 
 class DatasetSampleRef(Contract):
@@ -270,37 +317,58 @@ class DatasetSplits(Contract):
     strategy: str | None = Field(None, description="readable description of how the split was made")
 
 
+def _histogram(hid: str, title: str, unit: str, note: str, lo: float, hi: float, counts: list[int]) -> dict[str, Any]:
+    """A histogram example with equal bins from lo to hi."""
+    width = (hi - lo) / len(counts)
+    bins = [
+        {"lo": round(lo + i * width, 2), "hi": round(lo + (i + 1) * width, 2), "count": c} for i, c in enumerate(counts)
+    ]
+    return {"id": hid, "title": title, "unit": unit, "note": note, "bins": bins}
+
+
 class DatasetStatistics(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "version": "v3",
         "state": "ready",
         "error": None,
         "classes": [
-            {"name": "No DR", "count": 25810, "share": 0.735},
-            {"name": "Mild", "count": 2443, "share": 0.07},
-            {"name": "Moderate", "count": 5292, "share": 0.151},
-            {"name": "Severe", "count": 873, "share": 0.025},
-            {"name": "Proliferative", "count": 708, "share": 0.02},
+            {"name": "No DR", "count": 4206, "share": 0.5},
+            {"name": "Mild", "count": 1094, "share": 0.13},
+            {"name": "Moderate", "count": 1935, "share": 0.23},
+            {"name": "Severe", "count": 663, "share": 0.079},
+            {"name": "Proliferative", "count": 514, "share": 0.061, "short_label": "Prolif."},
         ],
-        "imbalance_ratio": 36.5,
-        "warnings": ['Imbalanced: "No DR" is 73%. Consider class weights or resampling.'],
+        "imbalance_ratio": 8.2,
+        "warnings": [],
+        "balance_note": "the Split step oversamples Proliferative in train",
         "splits": {
             "items": [
-                {"name": "train", "count": 28100, "share": 0.8},
-                {"name": "validation", "count": 3513, "share": 0.1},
-                {"name": "test", "count": 3513, "share": 0.1},
+                {"name": "train", "count": 6730, "share": 0.8},
+                {"name": "validation", "count": 841, "share": 0.1},
+                {"name": "test", "count": 841, "share": 0.1},
             ],
             "strategy": "Stratified by class · grouped by patient_id",
         },
         "image": {"median_width": 2592, "median_height": 1944, "min_width": 433, "min_height": 289, "channels": "RGB"},
         "histograms": [
-            {
-                "id": "longest_side",
-                "title": "Image size",
-                "unit": "px",
-                "note": "longest side, px",
-                "bins": [{"lo": 400, "hi": 625, "count": 40}, {"lo": 625, "hi": 850, "count": 220}],
-            }
+            _histogram(
+                "longest_side",
+                "Image size",
+                "px",
+                "longest side, px",
+                400,
+                4000,
+                [40, 220, 610, 1450, 2100, 1700, 1020, 640, 330, 160, 80, 40, 12, 6, 3, 1],
+            ),
+            _histogram(
+                "brightness",
+                "Brightness",
+                "",
+                "mean pixel value, 0–255",
+                0,
+                255,
+                [30, 120, 380, 820, 1300, 1620, 1500, 1110, 720, 430, 220, 100, 40, 15, 5, 2],
+            ),
         ],
     }
     version: str
@@ -308,6 +376,7 @@ class DatasetStatistics(Contract):
     error: str | None = Field(None)
     classes: list[ClassCount] = Field(description="empty for unlabelled data")
     imbalance_ratio: float | None = Field(None, description="largest / smallest class")
+    balance_note: str | None = Field(None, description="how the data pipeline handles the imbalance, after the ratio")
     warnings: list[str] = Field(
         description="e.g. 'Imbalanced: \"No DR\" is 73%. Consider class weights or resampling.'"
     )
@@ -319,23 +388,29 @@ class DatasetStatistics(Contract):
 class DatasetSummary(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "ds_8f21",
-        "name": "fundus",
-        "path": "/app/var/data/datasets/ds_8f21/fundus",
+        "name": "fundus-2025-clean",
+        "path": "/app/var/data/datasets/ds_8f21/fundus-2025-clean",
         "kind": "image_folder",
-        "size_bytes": 8804682137,
-        "files": 35126,
-        "created_at": 1765526400.0,
+        "size_bytes": 2108674211,
+        "files": 8412,
+        "created_at": 1765703520.0,
         "project_id": "retina",
         "modality": "image",
-        "item_count": 35126,
+        "item_count": 8412,
         "class_count": 5,
+        "class_noun": "grades",
         "current_version": "v3",
-        "produced_by": None,
+        "produced_by": {
+            "execution_id": "6b1c0e5e-6f0a-4c7b-9a43-1f0f2d1f6a10",
+            "pipeline_name": "fundus-prep",
+            "pipeline_id": "pl_fundus_prep",
+            "revision": "3",
+        },
     }
     id: str
     name: str
     path: str = Field(description="server path a stage reads")
-    kind: Literal["table", "text", "image_folder", "folder", "file"]
+    kind: Literal["table", "time_series", "text", "image_folder", "folder", "file"]
     size_bytes: int
     files: int
     created_at: float = Field(description="epoch seconds (existing field)")
@@ -343,8 +418,10 @@ class DatasetSummary(Contract):
     modality: Literal["image", "text", "table", "other"] | None = Field(None)
     item_count: int | None = Field(None, description="images or rows")
     class_count: int | None = Field(None)
+    class_noun: str = Field("classes", description="what the classes are called ('5 grades')")
     current_version: str | None = Field(None, description="version id, e.g. 'v3'")
     produced_by: DatasetProducer | None = Field(None, description="null for uploads")
+    used_by_runs: int | None = Field(None, description="runs that read any version of it, from lineage")
 
 
 class DatasetVersion(Contract):
@@ -401,34 +478,79 @@ class ExecutionAccepted(Contract):
     execution_id: str
 
 
+def _log_line(line: int, level: str, message: str) -> dict[str, Any]:
+    """One line of the failed run's log excerpt."""
+    return {
+        "line": line,
+        "timestamp": "2026-12-13T21:07:12.004Z",
+        "level": level,
+        "node_id": "train",
+        "message": message,
+    }
+
+
+def _gpu_sample(step: int, gb: float) -> dict[str, Any]:
+    """One GPU memory sample of the failed training step (about 7 steps a second)."""
+    t = datetime(2026, 12, 13, 21, 4, 10) + timedelta(seconds=round(step * 0.14))
+    return {
+        "t": t.isoformat() + "Z",
+        "step": step,
+        "gpu_memory_gb": gb,
+        "gpu_util": 97.0,
+        "cpu_percent": 38.0,
+        "ram_gb": 21.0,
+    }
+
+
 class FailureAnalysis(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "node_id": "train",
         "error_type": "torch.OutOfMemoryError",
         "title": "CUDA out of memory: tried to allocate 2.1 GiB",
         "message": "CUDA out of memory. Tried to allocate 2.10 GiB; 1.12 GiB free",
-        "explanation": "Batch 64 with 12 attention heads needs about 25.6 GB at its peak, more than the 24 GB on this GPU.",
+        "explanation": "batch 64 with 12 attention heads needs about 25.6 GB at its peak, more than the 24 GB on this GPU."
+        " Memory grew each epoch as activations were cached, and ran out at epoch 3, step 412.",
         "failed_at": {"epoch": 3, "step": 412, "elapsed_seconds": 192},
         "log_excerpt": [
-            {
-                "line": 3127,
-                "timestamp": "2026-12-13T21:07:12.004Z",
-                "level": "error",
-                "node_id": "train",
-                "message": "torch.OutOfMemoryError: CUDA out of memory.",
-            }
+            _log_line(3121, "info", "INFO  epoch 3 step 400  loss 0.612  lr 1.9e-3"),
+            _log_line(3122, "info", "INFO  epoch 3 step 410  loss 0.598  lr 1.9e-3"),
+            _log_line(3123, "warning", "WARN  allocator: 23.6 GiB reserved of 23.99 GiB"),
+            _log_line(3124, "info", "Traceback (most recent call last):"),
+            _log_line(3125, "info", '  File "core/lm/trainer.py", line 214, in _step'),
+            _log_line(3126, "info", "    loss = model(batch).loss"),
+            _log_line(3127, "error", "torch.OutOfMemoryError: CUDA out of memory."),
+            _log_line(3128, "error", "  Tried to allocate 2.10 GiB; 1.12 GiB free"),
         ],
         "machine": [
             {"label": "Machine", "value": "lab workstation"},
             {"label": "GPU", "value": "1× RTX 4090 · 24 GB"},
             {"label": "GPU memory", "value": "23.6 GB reserved (98%)"},
+            {"label": "GPU utilisation", "value": "97%"},
+            {"label": "CPU / RAM", "value": "38% · 21 of 64 GB"},
+            {"label": "Driver", "value": "CUDA 12.4 · torch 2.5.1"},
         ],
+        "settings_note": "Trial settings: lr 2e-3 · batch 64 · LoRA rank 8 · fp32",
+        "run": {
+            "number": 10,
+            "pipeline_name": "retina-sweep-trial",
+            "started_at": "2026-12-13T21:04:00+05:30",
+            "ended_at": "2026-12-13T21:07:12+05:30",
+            "machine": "lab workstation",
+            "steps": [
+                {"node_id": "data", "name": "Data", "status": "completed", "note": "fundus-2025-clean v3"},
+                {"node_id": "preprocess", "name": "Preprocess", "status": "completed", "note": "cached"},
+                {"node_id": "train", "name": "Training", "status": "failed", "note": None},
+                {"node_id": "evaluate", "name": "Evaluate", "status": "skipped", "note": "skipped"},
+                {"node_id": "optimize", "name": "Optimize", "status": "skipped", "note": "skipped"},
+            ],
+        },
         "suggested_fixes": [
             {
                 "id": "smaller_batch",
                 "title": "Retry with batch 32",
                 "description": "Estimated peak 13.1 GB. Same effective batch with gradient accumulation 2.",
                 "action": "rerun",
+                "button_label": "Retry with Batch 32",
                 "rerun": {
                     "overrides": {"train": {"batch_size": 32, "gradient_accumulation_steps": 2}},
                     "deterministic": False,
@@ -464,6 +586,27 @@ class FailureAnalysis(Contract):
     log_excerpt: list[LogEntry] = Field(description="lines around the error")
     machine: list[FailureAnalysisMachineItem] = Field(description="snapshot at failure")
     suggested_fixes: list[SuggestedFix]
+    settings_note: str | None = Field(None, description="The failed step's settings in one line, under the machine")
+    run: FailureRun | None = Field(None, description="The run's header and step strip")
+
+
+class FailureRun(Contract):
+    number: int = Field(description="per-project run number ('Run #10')")
+    pipeline_name: str
+    started_at: datetime | None = Field(None)
+    ended_at: datetime | None = Field(None)
+    machine: str | None = Field(None, description="where it ran")
+    steps: list[FailureRunStep]
+
+
+class FailureRunStep(Contract):
+    node_id: str
+    name: str
+    status: Literal["pending", "running", "completed", "failed", "skipped", "cancelled"]
+    note: str | None = Field(
+        None,
+        description="short line under the name ('cached', the dataset version); the failed step's comes from failed_at",
+    )
 
 
 class FailureAnalysisFailedAt(Contract):
@@ -506,6 +649,10 @@ class FederatedJob(Contract):
         "model_label": "ResNet-18",
         "model_graph_id": "mg_retina_resnet18",
         "coordinator": "lab workstation",
+        "site_noun": "hospital site",
+        "sample_noun": "images",
+        "privacy_note": "Patient images never leave the sites. Each site trains locally and sends only model updates, "
+        "which are combined with secure aggregation.",
         "status": "running",
         "round": 14,
         "settings": {
@@ -527,9 +674,30 @@ class FederatedJob(Contract):
                 "last_round": 14,
                 "last_seen_at": "2026-12-18T10:56:00Z",
                 "hardware": "1× A100",
-            }
+            },
+            {
+                "id": "site_cityretina",
+                "name": "City Retina Clinic",
+                "location": "Chennai",
+                "status": "connected",
+                "local_samples": 1870,
+                "last_round": 14,
+                "last_seen_at": "2026-12-18T10:54:00Z",
+                "hardware": "1× RTX 4090",
+            },
+            {
+                "id": "site_district",
+                "name": "District Hospital",
+                "location": "Mysuru",
+                "status": "slow",
+                "local_samples": 920,
+                "last_round": 14,
+                "last_seen_at": "2026-12-18T10:49:00Z",
+                "hardware": "1× T4",
+            },
         ],
         "created_at": "2026-12-17T08:00:00Z",
+        "as_of": "2026-12-18T11:00:00Z",
     }
     id: str
     name: str
@@ -537,12 +705,18 @@ class FederatedJob(Contract):
     model_label: str
     model_graph_id: str | None = Field(None)
     coordinator: str = Field(description="where the coordinator runs")
+    site_noun: str = Field("site", description="What a site is, for the subtitle ('3 hospital sites')")
+    sample_noun: str = Field("samples", description="What a site's samples are ('Local images')")
+    privacy_note: str | None = Field(None, description="Where the data stays, shown as the banner above the sites")
     status: Literal["pending", "running", "paused", "completed", "stopped", "failed"]
     round: int
     settings: FederatedSettings
     epsilon_spent: float | None = Field(None)
     sites: list[FederatedSite]
     created_at: datetime
+    as_of: datetime | None = Field(
+        None, description="when the server read this state; relative times such as '4 m ago' count from it"
+    )
 
 
 class FederatedOptions(Contract):
@@ -616,6 +790,47 @@ class FederatedRound(Contract):
     round: int
     global_accuracy: float | None = Field(None, description="weighted over sites' held-out splits")
     finished_at: datetime | None = Field(None)
+
+
+# Global accuracy after each of the fourteen rounds so far (GET /federated-jobs/{job_id}/rounds).
+FEDERATED_ROUNDS_EXAMPLE = [
+    {"round": n + 1, "global_accuracy": acc, "finished_at": None}
+    for n, acc in enumerate([0.42, 0.55, 0.61, 0.66, 0.70, 0.72, 0.75, 0.77, 0.79, 0.80, 0.82, 0.84, 0.85, 0.86])
+]
+
+# Each site's part in round 14 (GET /federated-jobs/{job_id}/rounds/{round}/contributions).
+FEDERATED_CONTRIBUTIONS_EXAMPLE = [
+    {
+        "site_id": "site_stmary",
+        "site_name": "St. Mary’s Eye Hospital",
+        "samples_used": 6480,
+        "weight": 0.54,
+        "local_loss": 0.41,
+        "update_norm": 0.82,
+        "status": "included",
+        "late_by_seconds": None,
+    },
+    {
+        "site_id": "site_cityretina",
+        "site_name": "City Retina Clinic",
+        "samples_used": 3740,
+        "weight": 0.31,
+        "local_loss": 0.47,
+        "update_norm": 0.95,
+        "status": "included",
+        "late_by_seconds": None,
+    },
+    {
+        "site_id": "site_district",
+        "site_name": "District Hospital",
+        "samples_used": 1840,
+        "weight": 0.15,
+        "local_loss": 0.58,
+        "update_norm": 1.31,
+        "status": "included_late",
+        "late_by_seconds": 300,
+    },
+]
 
 
 class FederatedSettings(Contract):
@@ -747,8 +962,9 @@ class HubItemDetailsConfigsItemSplitsItem(Contract):
 
 
 class HubSearchPage(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {"items": [], "next_cursor": None, "total": 23}
+    EXAMPLE: ClassVar[dict[str, Any]] = {"items": [], "next_cursor": None, "total": 23, "query": "diabetic retinopathy"}
     items: list[HubSearchResult]
+    query: str | None = Field(None, description="The search text these results answer; the search box shows it")
     next_cursor: str | None = Field(None)
     total: int | None = Field(None, description="'23 results'")
 
@@ -765,7 +981,7 @@ class HubSearchResult(Contract):
     }
     ref: str
     description: str
-    downloads: int
+    downloads: int | None = Field(None, description="null for a private copy")
     size_bytes: int | None = Field(None)
     license: str | None = Field(None)
     assessment: HubSearchResultAssessment
@@ -814,6 +1030,43 @@ class LabelingDisagreementLabelsItem(Contract):
     label: str
 
 
+def _svg_url(svg: str) -> str:
+    """An inline SVG as a data URL, for example images (the preview has no sample files to serve)."""
+    return "data:image/svg+xml;utf8," + quote(svg)
+
+
+def _radial(cx: float, cy: float, r: float, stops: list[tuple[str, int, int]]) -> str:
+    """A radialGradient with hard colour bands: (colour, from %, to %) per band."""
+    marks = "".join(
+        f'<stop offset="{a}%" stop-color="{c}"/><stop offset="{b}%" stop-color="{c}"/>' for c, a, b in stops
+    )
+    return f'<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}">{marks}</radialGradient>'
+
+
+def _fundus_image() -> str:
+    """The example fundus photograph: a 4:3 frame with the retina as a disc, optic disc on the right."""
+    cx, cy = 70 + 0.62 * 420, 0.48 * 420
+    r = math.hypot(max(cx - 70, 490 - cx), max(cy, 420 - cy))
+    bands = [("#F6E0B5", 0, 7), ("#E2A26F", 8, 14), ("#C26B45", 15, 55), ("#8E3F28", 56, 70), ("#1C1C1E", 71, 100)]
+    return _svg_url(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="420" viewBox="0 0 560 420">'
+        f'<defs>{_radial(cx, cy, r, bands)}</defs><rect width="560" height="420" fill="#1C1C1E"/>'
+        '<circle cx="280" cy="210" r="210" fill="url(#g)"/></svg>'
+    )
+
+
+def _fundus_thumb(n: int) -> str:
+    """A queue thumbnail of example item n: a small fundus with its own colour and disc position."""
+    cx, cy = (0.45 + (n % 4) * 0.05) * 52, (0.45 + (n % 3) * 0.04) * 40
+    r = math.hypot(max(cx, 52 - cx), max(cy, 40 - cy))
+    tone = ["#C98A6B", "#B5735A", "#D49A7A", "#A86B52", "#C27E60"][n % 5]
+    bands = [("#F2D3A8", 0, 10), (tone, 11, 60), ("#1D1D1F", 61, 100)]
+    return _svg_url(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="52" height="40" viewBox="0 0 52 40">'
+        f'<defs>{_radial(cx, cy, r, bands)}</defs><rect width="52" height="40" fill="url(#g)"/></svg>'
+    )
+
+
 class LabelingItem(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "item_id": "s_04812",
@@ -821,7 +1074,7 @@ class LabelingItem(Contract):
         "width": 2048,
         "height": 1536,
         "metadata": {"camera": "Canon"},
-        "content_url": "/api/v1/datasets/ds_9a10/samples/s_04812/content",
+        "content_url": _fundus_image(),
         "position": 1241,
         "total": 2000,
         "suggestion": {
@@ -832,7 +1085,7 @@ class LabelingItem(Contract):
                 {"label": "Mild", "score": 0.21},
                 {"label": "Moderate", "score": 0.54},
                 {"label": "Severe", "score": 0.18},
-                {"label": "Proliferative", "score": 0.03},
+                {"label": "Proliferative", "short_label": "Prolif.", "score": 0.03},
             ],
             "reason": "Low confidence, so it is early in the queue (active learning).",
         },
@@ -843,7 +1096,7 @@ class LabelingItem(Contract):
                 "user_id": "u_ravi",
                 "user_name": "Ravi",
                 "label": "Moderate",
-                "boxes": [{"x": 812, "y": 640, "w": 120, "h": 96, "note": "Hemorrhage region"}],
+                "boxes": [{"x": 768, "y": 878, "w": 183, "h": 146, "note": "Hemorrhage region"}],
                 "created_at": "2026-12-18T10:02:00Z",
             }
         ],
@@ -853,7 +1106,9 @@ class LabelingItem(Contract):
     width: int
     height: int
     metadata: dict[str, str] = Field(description="e.g. camera")
-    content_url: str
+    content_url: str = Field(
+        description="/api/v1/datasets/{id}/samples/{sample_id}/content; any image URL (the example inlines a drawing)"
+    )
     position: int
     total: int
     suggestion: LabelingItemSuggestion | None = Field(None)
@@ -869,6 +1124,7 @@ class LabelingItemSuggestion(Contract):
 
 class LabelingItemSuggestionScoresItem(Contract):
     label: str
+    short_label: str | None = Field(None, description="Shorter class name for the narrow score list ('Prolif.')")
     score: float
 
 
@@ -885,6 +1141,30 @@ class LabelingQueueItem(Contract):
     state: Literal["labelled", "current", "pending", "skipped"]
     model_confidence: float | None = Field(None)
     thumbnail_url: str
+
+
+def _queued(n: int, state: str, confidence: float | None) -> dict[str, Any]:
+    """One item of the labeling queue example."""
+    item = f"s_{4810 + n:05d}"
+    return {
+        "item_id": item,
+        "position": 1239 + n,
+        "state": state,
+        "model_confidence": confidence,
+        "thumbnail_url": _fundus_thumb(n),
+    }
+
+
+# The queue strip: two labelled items, the current one, and the next seven by rising model confidence.
+LABELING_QUEUE_EXAMPLE = {
+    "items": [
+        _queued(0, "labelled", None),
+        _queued(1, "labelled", None),
+        _queued(2, "current", 0.54),
+        *[_queued(i, "pending", round(0.4 + i * 0.04, 2)) for i in range(3, 10)],
+    ],
+    "next_cursor": "q_1250",
+}
 
 
 class LabelingSaveVersionRequest(Contract):
@@ -910,6 +1190,8 @@ class LabelingTask(Contract):
             {"name": "Proliferative", "key": "5"},
         ],
         "tools": ["class", "box"],
+        "tool_keys": {"box": "B"},
+        "class_noun": "grade",
         "queue_order": "uncertainty",
         "labelled": 1240,
         "total": 2000,
@@ -929,6 +1211,10 @@ class LabelingTask(Contract):
     task_label: str = Field(description="e.g. 'DR grade'")
     classes: list[LabelingTaskClassesItem] = Field(description="keyboard keys come from the backend")
     tools: list[Literal["class", "box"]]
+    tool_keys: dict[str, str] = Field(
+        default_factory=dict, description="Keyboard key of each drawing tool ('box': 'B')"
+    )
+    class_noun: str | None = Field(None, description="What a class is called in shortcuts ('1–5 grade')")
     queue_order: Literal["uncertainty", "random", "sequential"]
     labelled: int
     total: int
@@ -990,9 +1276,11 @@ class Recipe(Contract):
         "revision": 9,
         "sha256": "41ab07c3e9f2...",
         "model_graph_id": "mg_retina_resnet18",
+        "model_graph_name": "retina-resnet18",
         "graph_revision": "7",
         "model_name": None,
         "dataset_id": "ds_8f21",
+        "dataset_name": "fundus-2025-clean",
         "dataset_version": "v3",
         "settings": {
             "optimizer": "adamw",
@@ -1003,8 +1291,10 @@ class Recipe(Contract):
             "batch_size": 32,
             "gradient_accumulation_steps": 2,
             "num_epochs": 20,
-            "mixed_precision": "no",
+            "mixed_precision": "bf16",
+            "grad_clip_enabled": True,
             "grad_clip": 1.0,
+            "early_stopping": True,
             "early_stopping_patience": 5,
             "early_stopping_metric": "val_accuracy",
             "label_smoothing": 0.1,
@@ -1029,9 +1319,11 @@ class Recipe(Contract):
     revision: int
     sha256: str = Field(description="hash of the settings, used by the run record")
     model_graph_id: str | None = Field(None)
+    model_graph_name: str | None = Field(None, description="Display name of the bound Model Studio graph")
     graph_revision: str | None = Field(None)
     model_name: str | None = Field(None, description="Hugging Face model for LM recipes")
     dataset_id: str | None = Field(None)
+    dataset_name: str | None = Field(None, description="Display name of the bound dataset")
     dataset_version: str | None = Field(None)
     settings: dict[str, Any] = Field(description="keys are training stage catalog field keys")
     yaml: str
@@ -1044,6 +1336,7 @@ class RecipeEstimate(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "basis": "dry_run",
         "device_label": "RTX 4090 24 GB",
+        "memory_label": "VRAM",
         "peak_memory_gb": 6.8,
         "device_memory_gb": 24.0,
         "memory_breakdown_gb": {"weights": 0.1, "optimizer": 0.1, "activations": 5.9, "workspace": 0.7},
@@ -1053,13 +1346,42 @@ class RecipeEstimate(Contract):
         "throughput": {"value": 330, "unit": "images/s"},
         "cost": {"amount": 0.42, "currency": "USD", "basis": "on-prem rate"},
         "parameters": {"total": 11200000, "trainable": 11200000},
-        "lr_schedule": [[0, 0.0], [500, 0.0003], [4140, 0.0]],
+        "lr_schedule": [
+            [0, 0.0],
+            [207, 0.000129],
+            [414, 0.000257],
+            [621, 0.000299],
+            [828, 0.000293],
+            [1035, 0.000283],
+            [1242, 0.000269],
+            [1449, 0.000251],
+            [1656, 0.00023],
+            [1863, 0.000206],
+            [2070, 0.000181],
+            [2277, 0.000154],
+            [2484, 0.000128],
+            [2691, 0.000102],
+            [2898, 7.76e-05],
+            [3105, 5.55e-05],
+            [3312, 3.64e-05],
+            [3519, 2.08e-05],
+            [3726, 9.39e-06],
+            [3933, 2.37e-06],
+            [4140, 0.0],
+        ],
         "fits": [
             {
                 "compute_target_id": "gpu-box-1",
                 "label": "gpu-box-1 · RTX 4090 24 GB",
                 "verdict": "fits",
                 "estimated_minutes": 25.0,
+                "note": None,
+            },
+            {
+                "compute_target_id": "lab-a100",
+                "label": "lab-a100 · A100 40 GB",
+                "verdict": "fits",
+                "estimated_minutes": 14.0,
                 "note": None,
             },
             {
@@ -1086,6 +1408,7 @@ class RecipeEstimate(Contract):
     }
     basis: Literal["dry_run", "formula"] = Field(description="how it was worked out")
     device_label: str = Field(description="device the dry run used")
+    memory_label: str = Field("memory", description="What peak memory is of: 'VRAM' on a GPU, 'RAM' on CPU")
     peak_memory_gb: float
     device_memory_gb: float | None = Field(None)
     memory_breakdown_gb: RecipeEstimateMemoryBreakdownGb
@@ -1148,6 +1471,184 @@ class RecipeFit(Contract):
     verdict: Literal["fits", "fits_with_changes", "does_not_fit", "too_slow"]
     estimated_minutes: float | None = Field(None)
     note: str | None = Field(None)
+
+
+class RecipeFormOption(Contract):
+    value: Any
+    label: str
+    description: str | None = Field(None, description="Second line of a card option ('data parallel, 1–8 GPUs')")
+    available: bool = Field(True, description="False = shown as 'coming soon' and not selectable")
+
+
+class RecipeFormField(Contract):
+    key: str = Field(description="Settings key the control edits")
+    label: str
+    control: Literal["select", "picker", "number", "text", "segmented", "switch", "cards"] = Field(
+        description="picker: a choice drawn as a plain field (no arrow) that opens its options"
+    )
+    options: list[RecipeFormOption] | None = Field(None, description="Choices of select, segmented and cards controls")
+    switch_key: str | None = Field(None, description="Boolean setting shown as a switch before the input (on = used)")
+    prefix: str | None = Field(None, description="Text between the switch and the input ('patience')")
+    suffix: str | None = Field(
+        None, description="Hint after the input, worked out for this recipe ('→ effective batch 64')"
+    )
+    width: int | None = Field(
+        None, description="Input text width in px, without its padding and border; null = fill the row"
+    )
+    decimals: int | None = Field(
+        None, description="Decimals a number shows ('1.0'); null = as stored, small values as 3e-4"
+    )
+
+
+class RecipeFormSection(Contract):
+    title: str
+    fields: list[RecipeFormField]
+    full_width: bool = Field(False, description="Spans both columns of the form")
+    chart: Literal["lr_schedule"] | None = Field(None, description="A chart drawn under the fields from the estimate")
+
+
+def _opts(*pairs: tuple[Any, str]) -> list[dict[str, Any]]:
+    return [{"value": v, "label": label, "description": None, "available": True} for v, label in pairs]
+
+
+def _field(key: str, label: str, control: str, **extra: Any) -> dict[str, Any]:
+    """One field of the recipe form example, with the optional parts left empty."""
+    base: dict[str, Any] = {"options": None, "switch_key": None, "prefix": None, "suffix": None, "width": None}
+    return {"key": key, "label": label, "control": control, **base, "decimals": None, **extra}
+
+
+# The form of the example recipe (GET /recipes/{recipe_id}/form): the training settings grouped as the editor shows them.
+RECIPE_FORM_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "title": "Optimisation",
+        "full_width": False,
+        "chart": "lr_schedule",
+        "fields": [
+            _field("optimizer", "Optimizer", "select", options=_opts(("adamw", "AdamW"), ("sgd", "SGD"))),
+            _field("learning_rate", "Learning rate", "number"),
+            _field("weight_decay", "Weight decay", "number"),
+            _field(
+                "scheduler",
+                "Scheduler",
+                "picker",
+                options=_opts(("cosine", "Cosine · warmup 500 steps"), ("linear", "Linear · warmup 500 steps")),
+            ),
+        ],
+    },
+    {
+        "title": "Batch",
+        "full_width": False,
+        "chart": None,
+        "fields": [
+            _field("batch_size", "Batch size", "number", width=70, suffix="per device"),
+            _field(
+                "gradient_accumulation_steps", "Grad accumulation", "number", width=70, suffix="→ effective batch 64"
+            ),
+            _field("num_epochs", "Epochs", "number", width=70, suffix="≈ 4,140 steps"),
+            _field(
+                "mixed_precision",
+                "Precision",
+                "segmented",
+                options=_opts(("no", "fp32"), ("fp16", "fp16"), ("bf16", "bf16")),
+            ),
+        ],
+    },
+    {
+        "title": "Regularisation",
+        "full_width": False,
+        "chart": None,
+        "fields": [
+            _field(
+                "grad_clip",
+                "Gradient clipping",
+                "number",
+                switch_key="grad_clip_enabled",
+                width=60,
+                decimals=1,
+                suffix="max norm",
+            ),
+            _field(
+                "early_stopping_patience",
+                "Early stopping",
+                "number",
+                switch_key="early_stopping",
+                prefix="patience",
+                width=40,
+                suffix="on val_acc ↑",
+            ),
+            _field("label_smoothing", "Label smoothing", "number", width=60),
+        ],
+    },
+    {
+        "title": "Checkpointing",
+        "full_width": False,
+        "chart": None,
+        "fields": [
+            _field(
+                "checkpoint_every",
+                "Save",
+                "segmented",
+                options=_opts(("epoch", "Every epoch"), ("steps", "Every N steps")),
+            ),
+            _field("keep_best", "Keep", "number", prefix="best", width=40, suffix="by val_acc, plus last"),
+            _field("resume_on_failure", "Resume on failure", "switch", suffix="from latest checkpoint"),
+        ],
+    },
+    {
+        "title": "Reproducibility",
+        "full_width": False,
+        "chart": None,
+        "fields": [
+            _field("seed", "Seed", "number", width=70, suffix="Python, NumPy, torch, data loader"),
+            _field("deterministic", "Deterministic", "switch", suffix="about 12% slower when on"),
+        ],
+    },
+    {
+        "title": "Loop",
+        "full_width": False,
+        "chart": None,
+        "fields": [
+            _field(
+                "training_loop",
+                "Training loop",
+                "segmented",
+                options=_opts(("standard", "Standard supervised"), ("custom", "Custom loop")),
+            ),
+            _field(
+                "loss", "Loss", "picker", options=_opts(("cross_entropy", "Cross-entropy · class weights from data"))
+            ),
+        ],
+    },
+    {
+        "title": "Distributed strategy",
+        "full_width": True,
+        "chart": None,
+        "fields": [
+            _field(
+                "distributed_strategy",
+                "Distributed strategy",
+                "cards",
+                options=[
+                    {"value": "single", "label": "Single GPU", "description": "1× RTX 4090", "available": True},
+                    {"value": "ddp", "label": "DDP", "description": "data parallel, 1–8 GPUs", "available": True},
+                    {
+                        "value": "fsdp",
+                        "label": "FSDP",
+                        "description": "sharded params and optimizer",
+                        "available": True,
+                    },
+                    {"value": "tensor", "label": "Tensor parallel", "description": "coming soon", "available": False},
+                    {
+                        "value": "pipeline",
+                        "label": "Pipeline parallel",
+                        "description": "coming soon",
+                        "available": False,
+                    },
+                ],
+            ),
+        ],
+    },
+]
 
 
 class RecipeRunRequest(Contract):
@@ -1263,9 +1764,9 @@ class RunDetail(Contract):
         "pipeline_name": "retina-classifier",
         "project_id": "retina",
         "status": "running",
-        "started_at": "2026-12-18T10:06:00Z",
+        "started_at": "2026-12-18T04:36:00Z",
         "ended_at": None,
-        "started_by": {"user_id": "u_chethan", "name": "Chethan"},
+        "started_by": {"user_id": "u_chethan04", "name": "Chethan"},
         "error": None,
         "control": None,
         "seed": 42,
@@ -1338,33 +1839,41 @@ class RunDetailStartedBy(Contract):
 
 class RunRecord(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
-        "execution_id": "9a5e...",
+        "execution_id": "9a5e…",
         "run_number": 11,
         "inputs": [
             {
                 "kind": "model_graph",
                 "label": "retina-resnet18 rev 7",
                 "ref": "mg_retina_resnet18@7",
-                "sha256": "9f2c41e8a7d0...",
+                "sha256": "9f2c41e8a7d0…",
             },
-            {"kind": "recipe", "label": "resnet18-finetune", "ref": "rc_resnet18_ft@9", "sha256": "41ab07c3e9f2..."},
-            {"kind": "dataset", "label": "fundus-2025-clean@v3", "ref": "ds_8f21@v3", "sha256": "c07e5a12b4d9..."},
+            {"kind": "recipe", "label": "resnet18-finetune", "ref": "rc_resnet18_ft@9", "sha256": "41ab07c3e9f2…"},
+            {"kind": "dataset", "label": "fundus-2025-clean@v3", "ref": "ds_8f21@v3", "sha256": "c07e5a12b4d9…"},
             {
                 "kind": "container_image",
                 "label": "modelwright/trainer",
-                "ref": "modelwright/trainer@sha256:7d1e0b9fa3c2...",
-                "sha256": "7d1e0b9fa3c2...",
+                "ref": "modelwright/trainer@sha256:7d1e0b9fa3c2…",
+                "sha256": "7d1e0b9fa3c2…",
             },
-            {"kind": "package_lock", "label": "uv.lock", "ref": "uv.lock", "sha256": "e5a90c2d7718..."},
+            {"kind": "package_lock", "label": "uv.lock", "ref": "uv.lock", "sha256": "e5a90c2d7718…"},
             {"kind": "code_commit", "label": "ddc8339 · main", "ref": "ddc8339", "sha256": None},
         ],
-        "seeds": {"global": 42, "data_loader": 42, "cuda": 42},
+        "seeds": [
+            {"name": "global", "label": "global", "value": "42"},
+            {"name": "data_loader", "label": "data loader", "value": "42"},
+            {"name": "cuda", "label": "CUDA", "value": "42"},
+        ],
         "deterministic": False,
         "cudnn_benchmark": True,
         "hardware": "1× NVIDIA RTX 4090 24 GB · CUDA 12.4 · driver 550.54",
-        "software": {"python": "3.12.7", "torch": "2.5.1", "torchvision": "0.20.1"},
+        "software": [
+            {"name": "python", "label": "Python", "value": "3.12.7"},
+            {"name": "torch", "label": "torch", "value": "2.5.1"},
+            {"name": "torchvision", "label": "torchvision", "value": "0.20.1"},
+        ],
         "started_by": {"user_id": "u_chethan", "name": "Chethan"},
-        "started_at": "2026-12-14T10:02:00Z",
+        "started_at": "2026-12-14T04:32:00Z",
         "checks": [
             {
                 "id": "inputs_pinned",
@@ -1373,22 +1882,29 @@ class RunRecord(Contract):
                 "status": "good",
             },
             {
+                "id": "artifacts_stored",
+                "title": "Artifacts still stored",
+                "detail": "dataset v3 and raw upload set present",
+                "status": "good",
+            },
+            {
                 "id": "deterministic",
                 "title": "Deterministic mode was off",
                 "detail": "a re-run may differ slightly",
                 "status": "warning",
             },
+            ReproducibilityCheck.EXAMPLE,
         ],
-        "reruns": [{"execution_id": "c41b...", "run_number": 14, "started_at": "2026-12-16T09:00:00Z"}],
+        "reruns": [{"execution_id": "c41b…", "run_number": 14, "started_at": "2026-12-16T09:00:00Z"}],
     }
     execution_id: str
     run_number: int
     inputs: list[RunRecordInputsItem]
-    seeds: dict[str, int] = Field(description="global, data_loader, cuda")
+    seeds: list[RunRecordValue] = Field(description="global, data_loader, cuda, in display order")
     deterministic: bool
     cudnn_benchmark: bool
     hardware: str
-    software: dict[str, str] = Field(description="python, torch, torchvision, cuda, driver")
+    software: list[RunRecordValue] = Field(description="python, torch, torchvision, cuda, driver, in display order")
     started_by: RunRecordStartedBy | None = Field(None)
     started_at: datetime
     checks: list[ReproducibilityCheck]
@@ -1406,6 +1922,14 @@ class RunRecordRerunsItem(Contract):
     execution_id: str
     run_number: int
     started_at: datetime
+
+
+class RunRecordValue(Contract):
+    """A named value of a run record (a seed, a package version), in the order the record lists them."""
+
+    name: str = Field(description="e.g. 'data_loader'")
+    label: str = Field(description="display name, e.g. 'data loader'")
+    value: str
 
 
 class RunRecordStartedBy(Contract):
@@ -1456,30 +1980,33 @@ class StepResourceUsage(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "node_id": "train",
         "samples": [
-            {
-                "t": "2026-12-13T21:04:10Z",
-                "step": 0,
-                "gpu_memory_gb": 1.2,
-                "gpu_util": 12.0,
-                "cpu_percent": 20.0,
-                "ram_gb": 14.0,
-            },
-            {
-                "t": "2026-12-13T21:07:12Z",
-                "step": 1312,
-                "gpu_memory_gb": 24.0,
-                "gpu_util": 97.0,
-                "cpu_percent": 38.0,
-                "ram_gb": 21.0,
-            },
+            _gpu_sample(0, 1.2),
+            _gpu_sample(20, 6.1),
+            _gpu_sample(120, 9.8),
+            _gpu_sample(300, 12.4),
+            _gpu_sample(450, 14.9),
+            _gpu_sample(470, 13.2),
+            _gpu_sample(650, 16.8),
+            _gpu_sample(880, 19.4),
+            _gpu_sample(920, 17.6),
+            _gpu_sample(1100, 21.3),
+            _gpu_sample(1250, 23.2),
+            _gpu_sample(1312, 24.0),
         ],
         "limits": {"gpu_memory_gb": 24.0, "ram_gb": 64.0},
-        "markers": [{"step": 450, "label": "epoch 1"}, {"step": 1312, "label": "step 412"}],
+        "markers": [
+            {"step": 0, "label": "start"},
+            {"step": 450, "label": "epoch 1"},
+            {"step": 900, "label": "epoch 2"},
+            {"step": 1312, "label": "step 412"},
+        ],
+        "steps_total": 1350,
     }
     node_id: str
     samples: list[StepResourceUsageSamplesItem]
     limits: StepResourceUsageLimits
     markers: list[StepResourceUsageMarkersItem] = Field(description="e.g. epoch boundaries, failure point")
+    steps_total: int | None = Field(None, description="steps the step was set to run (the chart's x axis end)")
 
 
 class StepResourceUsageLimits(Contract):
@@ -1509,6 +2036,7 @@ class StorageConnection(Contract):
         "access": "read_only",
         "status": "connected",
         "detail": None,
+        "status_note": "read only",
     }
     id: str
     provider_id: str = Field(description="e.g. 's3', 'local'")
@@ -1516,6 +2044,7 @@ class StorageConnection(Contract):
     access: Literal["read_only", "read_write"]
     status: Literal["connected", "error"]
     detail: str | None = Field(None, description="error text")
+    status_note: str | None = Field(None, description="What follows 'Connected ·' ('read only', 'local folder')")
 
 
 class SuggestedFix(Contract):
@@ -1538,6 +2067,7 @@ class SuggestedFix(Contract):
     action: Literal["rerun", "edit_recipe", "open_checkpoints"]
     rerun: RerunRequest | None = Field(None, description="body for POST .../rerun when action='rerun'")
     primary: bool = Field(description="shown as the header button")
+    button_label: str | None = Field(None, description="the header button's text when primary ('Retry with Batch 32')")
 
 
 class Sweep(Contract):
@@ -1547,13 +2077,20 @@ class Sweep(Contract):
         "recipe_id": "rc_resnet18_ft",
         "status": "running",
         "strategy": "bayesian",
-        "objective": {"metric": "val_accuracy", "direction": "maximize", "label": "val accuracy"},
+        "objective": {
+            "metric": "val_accuracy",
+            "direction": "maximize",
+            "label": "val accuracy",
+            "short_label": "Val acc",
+            "metric_label": "accuracy",
+        },
         "max_trials": 24,
         "parallel_trials": 3,
         "search_space": [
             {
                 "key": "learning_rate",
                 "label": "Learning rate",
+                "short_label": "lr",
                 "kind": "log_uniform",
                 "low": 1e-05,
                 "high": 0.003,
@@ -1562,12 +2099,21 @@ class Sweep(Contract):
             {
                 "key": "batch_size",
                 "label": "Batch",
+                "short_label": "batch",
                 "kind": "choice",
                 "low": None,
                 "high": None,
                 "values": [16, 32, 64],
             },
-            {"key": "lora_r", "label": "LoRA rank", "kind": "choice", "low": None, "high": None, "values": [8, 16, 32]},
+            {
+                "key": "lora_r",
+                "label": "LoRA rank",
+                "short_label": "r",
+                "kind": "choice",
+                "low": None,
+                "high": None,
+                "values": [8, 16, 32],
+            },
         ],
         "pruner": {"kind": "median", "warmup_epochs": 4},
         "trials_completed": 10,
@@ -1582,6 +2128,7 @@ class Sweep(Contract):
         "compute_hours": 6.1,
         "eta_seconds": 7200,
         "created_at": "2026-12-18T04:00:00Z",
+        "table_trials": [14, 16, 12, 18, 8, 10],
     }
     id: str
     name: str
@@ -1601,6 +2148,13 @@ class Sweep(Contract):
     compute_hours: float
     eta_seconds: int | None = Field(None)
     created_at: datetime
+    table_trials: list[int] | None = Field(
+        None,
+        description=(
+            "trial numbers the overview's Trials table lists, in order: the best, the running ones and notable"
+            " finished or pruned ones; null lists every trial by objective"
+        ),
+    )
 
 
 class SweepBest(Contract):
@@ -1646,6 +2200,8 @@ class SweepObjective(Contract):
     metric: str
     direction: Literal["maximize", "minimize"]
     label: str
+    short_label: str | None = Field(None, description="Column heading of the objective in the trial table ('Val acc')")
+    metric_label: str | None = Field(None, description="The metric without its split, for 'Best accuracy so far'")
 
 
 class SweepParameter(Contract):
@@ -1659,6 +2215,7 @@ class SweepParameter(Contract):
     }
     key: str = Field(description="training catalog field key")
     label: str
+    short_label: str | None = Field(None, description="Short name in a parameter summary ('lr 3e-4 · batch 32 · r 16')")
     kind: Literal["choice", "uniform", "log_uniform", "int_uniform"]
     low: float | None = Field(None)
     high: float | None = Field(None)
@@ -1701,6 +2258,7 @@ Checkpoint.model_rebuild()
 CheckpointList.model_rebuild()
 CheckpointListRetention.model_rebuild()
 CheckpointPromoteRequest.model_rebuild()
+CheckpointPromoteTarget.model_rebuild()
 CheckpointRetentionPolicy.model_rebuild()
 ClassCount.model_rebuild()
 DataSourceProvider.model_rebuild()
@@ -1717,6 +2275,8 @@ DatasetVersionDiffSchemaChangesItem.model_rebuild()
 ExecutionAccepted.model_rebuild()
 FailureAnalysis.model_rebuild()
 FailureAnalysisFailedAt.model_rebuild()
+FailureRun.model_rebuild()
+FailureRunStep.model_rebuild()
 FailureAnalysisMachineItem.model_rebuild()
 FederatedContribution.model_rebuild()
 FederatedJob.model_rebuild()
@@ -1763,6 +2323,9 @@ RecipeEstimateRequest.model_rebuild()
 RecipeEstimateSuggestionsItem.model_rebuild()
 RecipeEstimateThroughput.model_rebuild()
 RecipeFit.model_rebuild()
+RecipeFormField.model_rebuild()
+RecipeFormOption.model_rebuild()
+RecipeFormSection.model_rebuild()
 RecipeRunRequest.model_rebuild()
 RecipeSummary.model_rebuild()
 RecipeWrite.model_rebuild()
@@ -1795,6 +2358,299 @@ SweepParameter.model_rebuild()
 SweepPruner.model_rebuild()
 SweepTrial.model_rebuild()
 
+
+def _trial(number: int, status: str, lr: float, batch: int, rank: int, epochs: int, value: float) -> dict[str, Any]:
+    """One trial of the sweep example (GET /sweeps/{sweep_id}/trials)."""
+    return {
+        "number": number,
+        "status": status,
+        "params": {"learning_rate": lr, "batch_size": batch, "lora_r": rank},
+        "epochs_completed": epochs,
+        "epochs_total": 12,
+        "objective_value": value,
+        "execution_id": f"tr{number:02d}-run",
+        "started_at": None,
+        "ended_at": None,
+    }
+
+
+# The sweep's eighteen trials so far: the scatter, the best-so-far curve and the trial table.
+SWEEP_TRIALS_EXAMPLE = [
+    _trial(1, "pruned", 0.001, 16, 8, 4, 0.78),
+    _trial(2, "completed", 0.0001, 32, 16, 12, 0.81),
+    _trial(3, "completed", 0.0005, 64, 32, 12, 0.84),
+    _trial(4, "pruned", 3e-05, 16, 8, 4, 0.74),
+    _trial(5, "completed", 0.0002, 32, 16, 12, 0.87),
+    _trial(6, "pruned", 0.0008, 64, 32, 4, 0.8),
+    _trial(7, "pruned", 0.0001, 64, 8, 4, 0.83),
+    _trial(8, "completed", 0.0004, 16, 16, 12, 0.88),
+    _trial(9, "completed", 6e-05, 32, 32, 12, 0.79),
+    _trial(10, "pruned", 0.002, 32, 8, 4, 0.71),
+    _trial(11, "completed", 0.0003, 64, 16, 12, 0.89),
+    _trial(12, "completed", 0.00025, 16, 32, 12, 0.9),
+    _trial(13, "completed", 0.00015, 32, 8, 12, 0.88),
+    _trial(14, "completed", 0.0003, 32, 16, 12, 0.912),
+    _trial(15, "completed", 0.0005, 32, 32, 12, 0.89),
+    _trial(16, "running", 0.00035, 32, 8, 11, 0.905),
+    _trial(17, "running", 0.0002, 64, 16, 8, 0.886),
+    _trial(18, "running", 0.0004, 32, 32, 9, 0.9),
+]
+
+
+def _provider(pid: str, name: str, badge: str, color: str, kind: str, status: str) -> dict[str, Any]:
+    hub = kind == "hub"
+    return {
+        "id": pid,
+        "name": name,
+        "badge": badge,
+        "badge_color": color,
+        "kind": kind,
+        "status": status,
+        "note": None,
+        "result_types": ["datasets", "models"] if hub else [],
+        "sort_options": [
+            {"value": "downloads", "label": "Most downloaded"},
+            {"value": "updated", "label": "Recently updated"},
+        ]
+        if hub
+        else [],
+    }
+
+
+# Public hubs and storage kinds (GET /data-sources/providers).
+DATA_SOURCE_PROVIDERS_EXAMPLE = [
+    _provider("huggingface", "Hugging Face Hub", "HF", "#E0A100", "hub", "available"),
+    _provider("kaggle", "Kaggle", "Kg", "#20BEFF", "hub", "coming_soon"),
+    _provider("zenodo", "Zenodo", "Zn", "#636366", "hub", "plugin"),
+    _provider("s3", "Amazon S3", "S3", "#E07A00", "storage", "available"),
+    _provider("local", "Local folder", "Lo", "#636366", "storage", "available"),
+    _provider("gcs", "Google Cloud Storage", "GC", "#4285F4", "storage", "coming_soon"),
+]
+
+# The project's storage connections (GET /data-sources/connections).
+STORAGE_CONNECTIONS_EXAMPLE = [
+    {
+        "id": "conn_s3_raw",
+        "provider_id": "s3",
+        "uri": "s3://retina-raw",
+        "access": "read_only",
+        "status": "connected",
+        "detail": None,
+        "status_note": "read only",
+    },
+    {
+        "id": "conn_local_fundus",
+        "provider_id": "local",
+        "uri": "~/data/fundus",
+        "access": "read_write",
+        "status": "connected",
+        "detail": None,
+        "status_note": "local folder",
+    },
+]
+
+
+def _chip(fid: str, label: str, group: str, suggested: bool) -> dict[str, Any]:
+    return {"id": fid, "label": label, "group": group, "suggested": suggested}
+
+
+# Filter chips for 'diabetic retinopathy' (GET /data-sources/{provider_id}/filters).
+HUB_FILTERS_EXAMPLE = [
+    _chip("task_categories:image-classification", "Image classification", "Task", True),
+    _chip("domain:medical", "Medical", "Domain", True),
+    _chip("size:<5GB", "< 5 GB", "Size", False),
+    _chip("license:open", "Open licence", "License", False),
+    _chip("splits:test", "Has test split", "Splits", False),
+]
+
+
+def _hit(ref: str, text: str, downloads: int | None, size: int, lic: str, level: str, note: str) -> dict[str, Any]:
+    return {
+        "ref": ref,
+        "description": text,
+        "downloads": downloads,
+        "size_bytes": size,
+        "license": lic,
+        "assessment": {"level": level, "text": note},
+        "imported": None,
+    }
+
+
+_GB = 1024**3
+
+
+def _check(
+    cid: str, title: str, method: str, status: str, count: int, value_label: str | None = None
+) -> dict[str, Any]:
+    """One quality check of the example dataset version."""
+    return {
+        "id": cid,
+        "title": title,
+        "method": method,
+        "status": status,
+        "count": count,
+        "summary": f"{value_label or count} {title.lower()}",
+        "has_items": count > 0,
+        "value_label": value_label,
+    }
+
+
+# The quality checks of fundus-2025-clean v3 (GET /datasets/{id}/quality).
+DATASET_QUALITY_EXAMPLE = [
+    _check("unreadable", "Corrupt or unreadable files", "every file decoded", "good", 0),
+    _check("near_duplicates", "Near-duplicates", "perceptual hash distance ≤ 4", "review", 41),
+    _check("label_noise", "Label noise estimate", "confident learning, 5-fold", "review", 261, "3.1%"),
+    _check("leakage", "Leakage train ↔ test", "near-duplicate and patient-id checks", "good", 0),
+    _check("missing_labels", "Missing labels", "labels.csv covers every image", "good", 0),
+]
+
+
+def _version(version: str, day: int, count: int, note: str, parent: str | None) -> dict[str, Any]:
+    """One version of the example dataset."""
+    return {
+        "version": version,
+        "created_at": f"2026-12-{day:02d}T09:12:00Z",
+        "item_count": count,
+        "note": note,
+        "is_current": parent == "v2",
+        "produced_by": None if parent is None else DatasetSummary.EXAMPLE["produced_by"],
+        "sha256": "c07e5a12b4d9...",
+        "parent_version": parent,
+    }
+
+
+# Newest first (GET /datasets/{id}/versions).
+DATASET_VERSIONS_EXAMPLE = [
+    _version("v3", 14, 8412, "current", "v2"),
+    _version("v2", 9, 7244, "bad files removed", "v1"),
+    _version("v1", 2, 7244, "raw import", None),
+]
+
+
+# The Datasets screen's dataset: an uploaded image folder with three versions. These are the default examples of
+# GET /datasets/{id}, /statistics, /quality and /versions; the explorer's dataset (ds_8f21) keeps the models' examples.
+_FUNDUS_DAY = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
+DATASETS_SUMMARY_EXAMPLE = {
+    "id": "ds_2c7e",
+    "name": "fundus",
+    "path": "/app/var/data/uploads/ds_2c7e/fundus",
+    "kind": "image_folder",
+    "size_bytes": int(8.2 * _GB),
+    "files": 35126,
+    "created_at": _FUNDUS_DAY.timestamp(),
+    "project_id": "retina",
+    "modality": "image",
+    "item_count": 35126,
+    "class_count": 5,
+    "class_noun": "classes",
+    "current_version": "v3",
+    "produced_by": None,
+    "used_by_runs": 9,
+}
+_FUNDUS_CLASSES = [("No DR", 25810), ("Mild", 2443), ("Moderate", 5292), ("Severe", 873), ("Proliferative", 708)]
+DATASETS_STATISTICS_EXAMPLE = {
+    **DatasetStatistics.EXAMPLE,
+    "classes": [{"name": n, "count": c, "share": round(c / 35126, 3)} for n, c in _FUNDUS_CLASSES],
+    "imbalance_ratio": 36.5,
+    "balance_note": None,
+    "warnings": ["Imbalanced: “No DR” is 73%. Consider class weights or resampling."],
+    "splits": {
+        "items": [
+            {"name": "train", "count": 28100, "share": 0.8},
+            {"name": "validation", "count": 3513, "share": 0.1},
+            {"name": "test", "count": 3513, "share": 0.1},
+        ],
+        "strategy": "Stratified by class · grouped by patient, so one patient's two eyes never cross splits.",
+    },
+}
+DATASETS_QUALITY_EXAMPLE = [
+    {
+        **_check("leakage", "No train/test leakage", "perceptual hash", "good", 0),
+        "summary": "No train/test leakage (perceptual hash)",
+    },
+    {
+        **_check("labels", "Labels", "every label in the class list", "good", 0),
+        "summary": "All labels in the 5 known classes",
+    },
+    _check("near_duplicates", "Near-duplicates", "perceptual hash distance ≤ 4", "review", 14),
+    {
+        **_check("unreadable", "Unreadable files", "every file decoded", "failed", 3),
+        "summary": "3 unreadable files skipped",
+    },
+]
+DATASETS_VERSIONS_EXAMPLE = [
+    {**_version("v3", 12, 35126, "current", "v2"), "is_current": True},
+    {**_version("v2", 10, 35129, "bad files removed", "v1"), "is_current": False},
+    _version("v1", 9, 35140, "raw import", None),
+]
+
+
+# The first page of results for 'diabetic retinopathy' (GET /data-sources/{provider_id}/search).
+HUB_SEARCH_EXAMPLE = {
+    "query": "diabetic retinopathy",
+    "items": [
+        _hit(
+            "eye-research/aptos-2019-blindness",
+            "APTOS fundus photographs graded 0–4 for diabetic retinopathy.",
+            48200,
+            int(9.5 * _GB),
+            "CC BY 4.0",
+            "good",
+            "Same 5 grades as this project",
+        ),
+        _hit(
+            "retina-lab/messidor-2",
+            "1,748 images with DR grades and macular edema labels.",
+            12900,
+            int(2.1 * _GB),
+            "Research only",
+            "warning",
+            "Licence limits commercial use",
+        ),
+        _hit(
+            "opthal/eyepacs-subset-10k",
+            "10,000 graded images, train and test splits.",
+            9100,
+            int(3.4 * _GB),
+            "CC BY-NC 4.0",
+            "warning",
+            "Non-commercial",
+        ),
+        _hit(
+            "clinic-ai/idrid",
+            "Grades plus lesion segmentation masks.",
+            6400,
+            int(0.9 * _GB),
+            "CC BY 4.0",
+            "neutral",
+            "Extra masks ignored",
+        ),
+        _hit(
+            "vision-hub/dr-synthetic-50k",
+            "GAN-generated fundus images with grades.",
+            2200,
+            int(6.8 * _GB),
+            "MIT",
+            "warning",
+            "Synthetic data",
+        ),
+        {
+            **_hit(
+                "fundus-2025 (this project)",
+                "Already imported as fundus-2025 v1.",
+                None,
+                int(4.1 * _GB),
+                "Private",
+                "good",
+                "Imported 2 Dec",
+            ),
+            "imported": {"dataset_id": "ds_8f21", "version": "v1", "imported_at": "2026-12-02T10:00:00Z"},
+        },
+    ],
+    "next_cursor": "p2",
+    "total": 23,
+}
+
 planned(
     router,
     "GET",
@@ -1802,6 +2658,8 @@ planned(
     screen="Datasets",
     summary="One dataset with its version and item/class counts (extends the existing Dataset model; the list endpoint returns the same extended model)",
     response=DatasetSummary,
+    example=DATASETS_SUMMARY_EXAMPLE,
+    examples={"ds_8f21": DatasetSummary.EXAMPLE},
 )
 planned(
     router,
@@ -1810,6 +2668,8 @@ planned(
     screen="Datasets",
     summary="Class balance, splits, image-size and brightness summaries of one version",
     response=DatasetStatistics,
+    example=DATASETS_STATISTICS_EXAMPLE,
+    examples={"ds_8f21": DatasetStatistics.EXAMPLE},
     query={"version": "str - version id; default the current version"},
 )
 planned(
@@ -1819,6 +2679,8 @@ planned(
     screen="Datasets",
     summary="Quality checks of one version (leakage, unknown labels, near-duplicates, unreadable files, label noise, missing labels)",
     response=list[DatasetQualityCheck],
+    example=DATASETS_QUALITY_EXAMPLE,
+    examples={"ds_8f21": DATASET_QUALITY_EXAMPLE},
     query={"version": "str - version id; default current"},
 )
 planned(
@@ -1837,6 +2699,8 @@ planned(
     screen="Datasets",
     summary="Versions of a dataset, newest first (version picker 'v3 (current)')",
     response=list[DatasetVersion],
+    example=DATASETS_VERSIONS_EXAMPLE,
+    examples={"ds_8f21": DATASET_VERSIONS_EXAMPLE},
 )
 planned(
     router,
@@ -1871,6 +2735,7 @@ planned(
     screen="DataSources",
     summary="Public hubs and storage kinds with their availability (Hugging Face on, Kaggle coming soon, Zenodo plugin, S3, local folder, GCS coming soon)",
     response=list[DataSourceProvider],
+    example=DATA_SOURCE_PROVIDERS_EXAMPLE,
 )
 planned(
     router,
@@ -1879,6 +2744,7 @@ planned(
     screen="DataSources",
     summary="Storage connections of the current project (s3://retina-raw read only, ~/data/fundus local)",
     response=list[StorageConnection],
+    example=STORAGE_CONNECTIONS_EXAMPLE,
 )
 planned(
     router,
@@ -1888,6 +2754,7 @@ planned(
     summary="Suggested filter chips (task, domain, license) for a search, marked suggested from the project's task",
     response=list[HubFilter],
     query={"q": "str - search text", "type": "Literal['datasets','models']"},
+    example=HUB_FILTERS_EXAMPLE,
 )
 planned(
     router,
@@ -1904,6 +2771,7 @@ planned(
         "limit": "int - default 20",
         "cursor": "str",
     },
+    example=HUB_SEARCH_EXAMPLE,
 )
 planned(
     router,
@@ -1958,6 +2826,7 @@ planned(
     summary="Next items in queue order around the current one (thumbnail strip, '1,241 of 2,000')",
     response=Page[LabelingQueueItem],
     query={"limit": "int - default 10", "cursor": "str"},
+    example=LABELING_QUEUE_EXAMPLE,
 )
 planned(
     router,
@@ -2057,6 +2926,15 @@ planned(
 )
 planned(
     router,
+    "GET",
+    "/recipes/{recipe_id}/form",
+    screen="TrainingRecipe",
+    summary="The editor's form: the training settings grouped in sections, with controls, options and hints for this recipe",
+    response=list[RecipeFormSection],
+    example=RECIPE_FORM_EXAMPLE,
+)
+planned(
+    router,
     "POST",
     "/recipes/{recipe_id}/estimate",
     screen="TrainingRecipe",
@@ -2115,6 +2993,7 @@ planned(
     screen="Sweeps",
     summary="All trials (table, scatter plot and best-so-far curve)",
     response=list[SweepTrial],
+    example=SWEEP_TRIALS_EXAMPLE,
 )
 planned(
     router,
@@ -2138,7 +3017,10 @@ planned(
     "GET",
     "/pipelines/executions/{execution_id}/checkpoints",
     screen="Checkpoints",
-    summary="All checkpoints of a run's training step with metrics, size, state and the retention summary",
+    summary=(
+        "All checkpoints of a run's training step with metrics, size, state and the retention summary;"
+        " execution_id 'latest' means the project's most recent run with a training step (the sidebar's Checkpoints)"
+    ),
     response=CheckpointList,
     query={"node_id": "str - training step; default the run's only training step"},
 )
@@ -2197,6 +3079,14 @@ planned(
 planned(
     router,
     "GET",
+    "/pipelines/executions/{execution_id}/failure",
+    screen="FailedRun",
+    summary="Failure analysis of the run's first failed step (as the per-step route), for a link to a failed run",
+    response=FailureAnalysis,
+)
+planned(
+    router,
+    "GET",
     "/pipelines/executions/{execution_id}/nodes/{node_id}/failure",
     screen="FailedRun",
     summary="Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes",
@@ -2241,6 +3131,7 @@ planned(
     screen="Federated",
     summary="Global model accuracy by round",
     response=list[FederatedRound],
+    example=FEDERATED_ROUNDS_EXAMPLE,
 )
 planned(
     router,
@@ -2249,6 +3140,7 @@ planned(
     screen="Federated",
     summary="Per-site contribution table for a round",
     response=list[FederatedContribution],
+    example=FEDERATED_CONTRIBUTIONS_EXAMPLE,
 )
 planned(
     router,

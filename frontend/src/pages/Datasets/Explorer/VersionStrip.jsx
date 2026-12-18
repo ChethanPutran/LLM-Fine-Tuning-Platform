@@ -2,7 +2,7 @@
 import { Box, Typography } from '@mui/material';
 import { ArrowForward } from '@mui/icons-material';
 
-const day = (iso) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export function DiffSummary({ diff }) {
   if (!diff) return null;
@@ -21,7 +21,40 @@ export function DiffSummary({ diff }) {
   );
 }
 
-export default function VersionStrip({ versions, selected, diff, unit }) {
+/** The designs' strip (look="design"): version cards with the manifest's row count, grey arrows, the change summary. */
+function DesignStrip({ versions, selected, diff }) {
+  const ordered = [...versions].reverse();
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: 16 }}>
+      {ordered.map((v, i) => (
+        <Box key={v.version} sx={{ display: 'contents' }}>
+          <Box sx={{ p: '8px 12px', borderRadius: '8px', border: v.version === selected ? 2 : 1, borderColor: v.version === selected ? 'primary.main' : 'divider', display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 150, boxSizing: 'content-box', fontSize: 12 }}>
+            <Box component="span" sx={{ fontWeight: 600 }}>{`${v.version} · ${day(v.created_at)}`}</Box>
+            <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{`${v.item_count.toLocaleString()} rows · ${v.note}`}</Box>
+          </Box>
+          {i < ordered.length - 1 && <Box component="span" sx={{ color: 'home.faint' }}>→</Box>}
+        </Box>
+      ))}
+      <Box sx={{ flexGrow: 1 }} />
+      {diff && (
+        <Box sx={{ display: 'flex', gap: '14px', fontSize: 12 }}>
+          <Box component="span" sx={{ color: 'success.main' }}>{`+${diff.rows_added.toLocaleString()} rows`}</Box>
+          <Box component="span" sx={{ color: 'error.main' }}>{`−${diff.rows_removed.toLocaleString()} rows`}</Box>
+          {diff.rows_changed > 0 && <span>{`${diff.rows_changed.toLocaleString()} changed`}</span>}
+          {diff.schema_changes.map((c) => (
+            <Box key={`${c.change}-${c.column}`} component="span" sx={{ color: 'warning.main' }}>
+              {`schema: ${c.change === 'removed' ? '−' : c.change === 'added' ? '+' : '~'} ${c.column} (${c.type})`}
+            </Box>
+          ))}
+          <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>{`${diff.from_version} → ${diff.to_version}`}</Box>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+export default function VersionStrip({ versions, selected, diff, unit, look }) {
+  if (look === 'design') return <DesignStrip versions={versions} selected={selected} diff={diff} />;
   const ordered = [...versions].reverse();
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
