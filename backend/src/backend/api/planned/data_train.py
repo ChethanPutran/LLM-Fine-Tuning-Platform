@@ -5,13 +5,12 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
-from urllib.parse import quote
 
 from fastapi import APIRouter
 from pydantic import Field
 
 from backend.api.planned.base import Contract, Page, planned
-from backend.api.planned.common import JobAccepted, ModelVersionSummary
+from backend.api.planned.common import JobAccepted, ModelVersionSummary, radial_bands, svg_data_url
 from backend.api.run_logs import LogEntry
 
 router = APIRouter()
@@ -1030,27 +1029,14 @@ class LabelingDisagreementLabelsItem(Contract):
     label: str
 
 
-def _svg_url(svg: str) -> str:
-    """An inline SVG as a data URL, for example images (the preview has no sample files to serve)."""
-    return "data:image/svg+xml;utf8," + quote(svg)
-
-
-def _radial(cx: float, cy: float, r: float, stops: list[tuple[str, int, int]]) -> str:
-    """A radialGradient with hard colour bands: (colour, from %, to %) per band."""
-    marks = "".join(
-        f'<stop offset="{a}%" stop-color="{c}"/><stop offset="{b}%" stop-color="{c}"/>' for c, a, b in stops
-    )
-    return f'<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}">{marks}</radialGradient>'
-
-
 def _fundus_image() -> str:
     """The example fundus photograph: a 4:3 frame with the retina as a disc, optic disc on the right."""
     cx, cy = 70 + 0.62 * 420, 0.48 * 420
     r = math.hypot(max(cx - 70, 490 - cx), max(cy, 420 - cy))
     bands = [("#F6E0B5", 0, 7), ("#E2A26F", 8, 14), ("#C26B45", 15, 55), ("#8E3F28", 56, 70), ("#1C1C1E", 71, 100)]
-    return _svg_url(
+    return svg_data_url(
         '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="420" viewBox="0 0 560 420">'
-        f'<defs>{_radial(cx, cy, r, bands)}</defs><rect width="560" height="420" fill="#1C1C1E"/>'
+        f'<defs>{radial_bands(cx, cy, r, bands)}</defs><rect width="560" height="420" fill="#1C1C1E"/>'
         '<circle cx="280" cy="210" r="210" fill="url(#g)"/></svg>'
     )
 
@@ -1061,9 +1047,9 @@ def _fundus_thumb(n: int) -> str:
     r = math.hypot(max(cx, 52 - cx), max(cy, 40 - cy))
     tone = ["#C98A6B", "#B5735A", "#D49A7A", "#A86B52", "#C27E60"][n % 5]
     bands = [("#F2D3A8", 0, 10), (tone, 11, 60), ("#1D1D1F", 61, 100)]
-    return _svg_url(
+    return svg_data_url(
         '<svg xmlns="http://www.w3.org/2000/svg" width="52" height="40" viewBox="0 0 52 40">'
-        f'<defs>{_radial(cx, cy, r, bands)}</defs><rect width="52" height="40" fill="url(#g)"/></svg>'
+        f'<defs>{radial_bands(cx, cy, r, bands)}</defs><rect width="52" height="40" fill="url(#g)"/></svg>'
     )
 
 

@@ -107,3 +107,22 @@ def test_keyed_examples_need_a_path_parameter() -> None:
 
     with pytest.raises(ValueError, match="need one in the path"):
         planned(APIRouter(), "GET", "/things", screen="X", summary="x", examples={"a": {}})
+
+
+def test_fundus_tile_draws_the_designs_gradient_as_an_svg_data_url() -> None:
+    from urllib.parse import unquote
+
+    url = common.fundus_tile(92, 70, 0.5, [("#F2D3A8", 0, 12), ("#B5735A", 13, 62)], rotate_degrees=3)
+    assert url.startswith("data:image/svg+xml;utf8,")
+    svg = unquote(url.split(",", 1)[1])
+    # A CSS "circle" gradient reaches the farthest corner: hypot(46, 35) from the centre.
+    assert 'cx="46.0" cy="35.0" r="57.8"' in svg
+    assert 'transform="rotate(3 46 35)"' in svg
+    assert "rotate" not in unquote(common.fundus_tile(92, 70, 0.5, [("#000000", 0, 100)]))
+
+
+def test_example_thumbnails_are_inline_so_the_contract_preview_shows_them() -> None:
+    samples = home_build.DataPreview.EXAMPLE["samples"]
+    assert all(s["thumbnail_url"].startswith("data:image/svg+xml") for s in samples)
+    mistakes = ship.EvaluationReport.EXAMPLE["mistakes_preview"]
+    assert all(m["image_url"].startswith("data:image/svg+xml") for m in mistakes)

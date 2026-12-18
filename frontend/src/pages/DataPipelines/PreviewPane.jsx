@@ -9,6 +9,7 @@ const VIEWS = [{ id: 'samples', label: 'Samples' }, { id: 'schema', label: 'Sche
 
 function Sample({ pipelineId, previewId, sample }) {
   const file = sample.after_file || sample.before_file;
+  const image = sample.thumbnail_url || (file ? previewFileUrl(pipelineId, previewId, file) : null);
   const values = Object.entries(sample.fields || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
   return (
     <Box title={values || undefined} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
@@ -16,8 +17,8 @@ function Sample({ pipelineId, previewId, sample }) {
         role="img"
         aria-label={values || sample.id}
         sx={{
-          width: 92, height: 70, borderRadius: '6px', bgcolor: 'action.hover', backgroundSize: 'cover', backgroundPosition: 'center',
-          backgroundImage: file ? `url("${previewFileUrl(pipelineId, previewId, file)}")` : 'none',
+          width: 92, height: 70, borderRadius: '6px', bgcolor: image ? 'transparent' : 'action.hover', backgroundSize: 'cover',
+          backgroundPosition: 'center', backgroundImage: image ? `url("${image}")` : 'none',
         }}
       />
       {sample.label && <Typography sx={{ fontSize: 11, color: 'text.secondary', lineHeight: 'normal' }}>{sample.label}</Typography>}

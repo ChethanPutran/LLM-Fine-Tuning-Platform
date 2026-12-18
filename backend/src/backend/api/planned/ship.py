@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from backend.api.planned.base import Contract, Page, planned
-from backend.api.planned.common import JobAccepted, ModelVersionSummary
+from backend.api.planned.common import JobAccepted, ModelVersionSummary, fundus_tile
 
 router = APIRouter()
 
@@ -740,6 +740,11 @@ class EvaluationMetricTile(Contract):
     decimals: int = Field(3, description="decimals shown for the value and its delta (backend chooses per metric)")
 
 
+# The Evaluation design's mistake thumbnails: a fundus with the optic disc a little further right in each.
+def _mistake_thumb(index: int) -> str:
+    return fundus_tile(92, 70, 0.45 + index * 0.05, [("#F2D3A8", 0, 11), ("#B5735A", 12, 60), ("#1D1D1F", 61, 100)])
+
+
 class EvaluationMistake(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "sample_id": "412",
@@ -754,7 +759,9 @@ class EvaluationMistake(Contract):
     true_class: str
     predicted_class: str
     confidence: float = Field(description="probability of the predicted class")
-    image_url: str | None = Field(None, description="path of the thumbnail endpoint")
+    image_url: str | None = Field(
+        None, description="path of the thumbnail endpoint, or an inline data: URL (the contract preview's examples)"
+    )
 
 
 class EvaluationReport(Contract):
@@ -872,7 +879,7 @@ class EvaluationReport(Contract):
                 "true_class": "Proliferative",
                 "predicted_class": "Severe",
                 "confidence": 0.62,
-                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/412/image",
+                "image_url": _mistake_thumb(0),
             },
             {
                 "sample_id": "88",
@@ -880,7 +887,7 @@ class EvaluationReport(Contract):
                 "true_class": "Mild",
                 "predicted_class": "No DR",
                 "confidence": 0.71,
-                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/88/image",
+                "image_url": _mistake_thumb(1),
             },
             {
                 "sample_id": "301",
@@ -888,7 +895,7 @@ class EvaluationReport(Contract):
                 "true_class": "Severe",
                 "predicted_class": "Moderate",
                 "confidence": 0.55,
-                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/301/image",
+                "image_url": _mistake_thumb(2),
             },
             {
                 "sample_id": "157",
@@ -896,7 +903,7 @@ class EvaluationReport(Contract):
                 "true_class": "Moderate",
                 "predicted_class": "Mild",
                 "confidence": 0.58,
-                "image_url": "/api/v1/evaluation/reports/e3c1a7b2-0d4e-4f61-b1a8-6f0e2d3c4b5a/samples/157/image",
+                "image_url": _mistake_thumb(3),
             },
         ],
         "mistakes_total": 80,

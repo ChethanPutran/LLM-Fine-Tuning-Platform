@@ -45,6 +45,13 @@ export const tokens = {
     hairline: '#E5E5EA',
     sidebarLine: '#DCDCE0',
     control: '#D2D2D7',
+    // The designs' .btn: its fill and outline (dark mode raises it on a grey fill), and its hover fill.
+    buttonFill: '#FFFFFF',
+    buttonLine: '#D2D2D7',
+    buttonHover: '#FAFAFB',
+    // The designs' .seg: its track and the chosen segment.
+    segTrack: '#EEEEF0',
+    segOn: '#FFFFFF',
     frame: '#C7C8CD',
     accentTint: '#E3EEFF',
     // Data and training screens: a failure card's outline and a skipped step's mark, the purple PREVIEW tag fill,
@@ -141,6 +148,11 @@ export const tokens = {
     hairline: '#3A3A3C',
     sidebarLine: '#3A3A3C',
     control: '#48484A',
+    buttonFill: '#3A3A3C',
+    buttonLine: '#545458',
+    buttonHover: '#48484A',
+    segTrack: '#2C2C2E',
+    segOn: '#636366',
     frame: '#5A5A5E',
     accentTint: '#1A3A5C',
     errorRule: 'rgba(255, 69, 58, 0.4)',
@@ -209,7 +221,7 @@ const build = (mode) => {
       warning: { main: t.warning, contrastText: '#FFFFFF' },
       error: { main: t.error, contrastText: '#FFFFFF' },
       text: { primary: t.text, secondary: t.textSecondary, tertiary: t.textTertiary },
-      background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint, listSelected: t.listSelected, subtle: t.subtle, track: t.track, note: t.note, inspector: t.inspector, tint: t.tint, canvas: t.canvas,
+      background: { default: t.page, paper: t.window, listPane: t.listPane, accentTint: t.accentTint, listSelected: t.listSelected, subtle: t.subtle, track: t.track, segTrack: t.segTrack, segOn: t.segOn, note: t.note, inspector: t.inspector, tint: t.tint, canvas: t.canvas,
         pathSelected: t.pathSelected, rowLine: t.rowLine, secondaryTint: t.secondaryTint },
       // Lines the designs draw besides the hairline divider: popover and window frames, control borders.
       line: { frame: t.frame, control: t.control, error: t.errorRule, skipped: t.skippedMark },
@@ -270,7 +282,7 @@ const build = (mode) => {
           // The designs' .btn (outlined, text) and .pri (contained): 28 px high, 13 px type.
           root: { borderRadius: 6, height: 28, minHeight: 28, minWidth: 0, padding: '0 12px', fontSize: 13, fontWeight: 400, lineHeight: 'normal' },
           contained: { fontWeight: 600, padding: '0 14px' },
-          outlined: { borderColor: t.control, color: t.text, backgroundColor: t.window, '&:hover': { borderColor: t.control, backgroundColor: t.inspector } },
+          outlined: { borderColor: t.buttonLine, color: t.text, backgroundColor: t.buttonFill, '&:hover': { borderColor: t.buttonLine, backgroundColor: t.buttonHover } },
           // The designs draw one button size; small buttons are the same .btn / .pri.
           sizeSmall: { height: 28, minHeight: 28, padding: '0 12px', fontSize: 13 },
           containedSizeSmall: { padding: '0 14px' },
