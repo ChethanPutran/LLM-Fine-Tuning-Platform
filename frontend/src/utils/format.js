@@ -112,3 +112,27 @@ export function formatDay(iso, now = Date.now()) {
   if (days === 1) return 'Yesterday';
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+/** An ISO time as the designs' short date, "12 Oct"; '' when missing. */
+export function formatShortDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+/** When something last happened, as the admin screens show it: "Now", "10 min ago", "2 h ago", "Yesterday", "Mon"
+ * (within a week), else "12 Oct"; '' when missing. */
+export function formatLastSeen(iso, now = Date.now()) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const minutes = Math.round((now - t) / 60000);
+  if (minutes < 1) return 'Now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  const startOf = (v) => new Date(new Date(v).toDateString()).getTime();
+  const days = Math.round((startOf(now) - startOf(t)) / 86400000);
+  if (days <= 1) return 'Yesterday';
+  if (days < 7) return new Date(t).toLocaleDateString('en-GB', { weekday: 'short' });
+  return formatShortDate(iso);
+}

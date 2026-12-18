@@ -2,7 +2,8 @@
 // existing /auth routes (the same pieces as Access); invites are planned.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
-import { Panel, PreviewBadge, StatusDot, ToolbarActions } from '../../components/ui';
+import { PageHeading, Panel, PreviewBadge, StatusDot } from '../../components/ui';
+import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { isPreview } from '../../services/contractPreview';
 import { apiService } from '../../services/api';
 import { useApiData } from '../../hooks/useApiData';
@@ -12,8 +13,10 @@ import { NewTokenDialog, NewTokenShown, TokenTable } from '../Access/tokens';
 import { cancelInvite, loadTeam, resendInvite, sendInvite } from './api';
 import InviteDialog from './InviteDialog';
 import MembersTable from './MembersTable';
+import { roleLabel } from './roles';
 
-const small = { minWidth: 0, py: 0, px: 1, fontSize: 11 };
+const small = { minWidth: 0, minHeight: 24, height: 24, py: 0, px: 1, fontSize: 11 };
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export default function Team() {
   const { data, error, loading, reload } = useApiData(loadTeam);
@@ -28,26 +31,28 @@ export default function Team() {
     if (result.severity === 'success') reload();
   };
 
-  if (loading) return <LinearProgress />;
-  if (error) return <Alert severity="error">Could not load the team: {error}</Alert>;
+  if (loading) return <><WorkspaceSettingsPane active="team" /><LinearProgress /></>;
+  if (error) return <><WorkspaceSettingsPane active="team" /><Alert severity="error">Could not load the team: {error}</Alert></>;
 
   const { config, me, users, tokens, invites } = data;
   const roles = config.roles || [];
   const pending = invites.filter((i) => i.status === 'pending');
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400 }}>
-      <ToolbarActions>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+      <WorkspaceSettingsPane active="team" />
+      <PageHeading
+        title="Team and access"
+        subtitle={`${count(users.length, 'member')} · ${count(pending.length, 'pending invite')}`}
+      >
         <PreviewBadge show={isPreview(invites)} />
-        <Typography variant="caption" color="text.secondary" noWrap>
-          {users.length} {users.length === 1 ? 'member' : 'members'} · {pending.length} pending {pending.length === 1 ? 'invite' : 'invites'}
-        </Typography>
         <StatusDot
           status={config.oidc?.enabled ? 'healthy' : 'pending'}
           label={config.oidc?.enabled ? 'Single sign-on via OIDC · connected' : 'Single sign-on off'}
+          sx={{ fontWeight: 400 }}
         />
         <Button variant="contained" onClick={() => setInviting(true)}>Invite…</Button>
-      </ToolbarActions>
+      </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
       {!config.auth_enabled && (
@@ -56,40 +61,39 @@ export default function Team() {
         </Alert>
       )}
 
-      <Panel title="Members" bodySx={{ px: 0, pb: 0.5 }}>
+      <Panel variant="card" title="Members" sx={{ pb: '6px' }}>
         <MembersTable
           users={users} roles={roles} me={me}
           onRole={(u, role) => act(() => apiService.updateUser(u.id, { role }), `${u.name} is now ${role}.`)}
         />
       </Panel>
 
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 0.8fr) minmax(0, 1.2fr)' } }}>
-        <Panel title="Pending invites">
+      <Box sx={{ display: 'grid', gap: '12px', alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 0.8fr) minmax(0, 1.2fr)' } }}>
+        <Panel variant="card" title="Pending invites" sx={{ alignSelf: 'stretch' }}>
           {pending.length === 0 && <Typography variant="body2" color="text.secondary">No pending invites.</Typography>}
           {pending.map((v) => (
-            <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75 }}>
+            <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 12 }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-                <Typography sx={{ fontSize: 13 }} noWrap>{v.email}</Typography>
-                <Typography variant="caption" color="text.secondary">{v.role} · sent {formatAgo(v.sent_at)} by {v.invited_by?.name}</Typography>
+                <Typography sx={{ fontSize: 12 }} noWrap>{v.email}</Typography>
+                <Typography variant="caption" color="text.secondary">{roleLabel(v.role)} · sent {formatAgo(v.sent_at)}</Typography>
               </Box>
               <Button size="small" variant="outlined" sx={small} onClick={() => act(() => resendInvite(v.id), `Invite to ${v.email} sent again.`)}>Resend</Button>
-              <Button size="small" variant="outlined" color="error" sx={small} onClick={() => act(() => cancelInvite(v.id), `Invite to ${v.email} cancelled.`)}>Cancel</Button>
+              <Button size="small" variant="outlined" sx={{ ...small, color: 'error.main' }} onClick={() => act(() => cancelInvite(v.id), `Invite to ${v.email} cancelled.`)}>Cancel</Button>
             </Box>
           ))}
-          <Box sx={{ mt: 1, p: 1.25, borderRadius: 2, bgcolor: 'action.hover', fontSize: 12, color: 'text.secondary', lineHeight: 1.5 }}>
-            {roles.map((r) => <div key={r.id}><b>{r.id}</b>: {r.description}</div>)}
+          <Box sx={{ p: '9px 12px', borderRadius: 2, bgcolor: 'background.subtle', fontSize: 12, color: 'text.secondary', lineHeight: 1.45 }}>
+            {roles.map((r) => `${roleLabel(r.id)}: ${r.description}.`).join(' ')}
           </Box>
         </Panel>
 
         <Panel
+          variant="card"
           title="API tokens"
-          actions={<Button size="small" variant="outlined" onClick={() => setCreatingToken(true)}>New Token…</Button>}
-          bodySx={{ px: 0, pb: 1 }}
+          actions={<Button size="small" variant="outlined" sx={{ fontSize: 12 }} onClick={() => setCreatingToken(true)}>New Token…</Button>}
+          sx={{ pb: '6px' }}
         >
-          <Box sx={{ px: tokens.length ? 0 : 2 }}>
-            <TokenTable tokens={tokens} users={users} onRevoke={(t) => act(() => apiService.revokeApiToken(t.id), `${t.name} revoked.`)} />
-          </Box>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ px: 2, pt: 1 }}>
+          <TokenTable compact tokens={tokens} users={users} onRevoke={(t) => act(() => apiService.revokeApiToken(t.id), `${t.name} revoked.`)} />
+          <Typography variant="caption" color="text.secondary" component="div">
             A token is shown once, when it is created. Only its hash is stored.
           </Typography>
         </Panel>

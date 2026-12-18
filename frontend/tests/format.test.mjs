@@ -54,3 +54,17 @@ test('formatBytes keeps a minimum unit', () => {
   assert.equal(formatBytes(410 * 1024, 'MB'), '0.4 MB');
   assert.equal(formatBytes(3 * 1024 ** 3, 'MB'), '3.0 GB');
 });
+
+const { formatShortDate, formatLastSeen } = await import('../src/utils/format.js');
+
+test('formatShortDate and formatLastSeen give the admin screens\' short forms', () => {
+  assert.equal(formatShortDate('2026-10-12T10:00:00Z'), '12 Oct');
+  assert.equal(formatShortDate(null), '');
+  const now = new Date('2026-12-18T12:00:00').getTime();
+  assert.equal(formatLastSeen(new Date(now - 20000).toISOString(), now), 'Now');
+  assert.equal(formatLastSeen(new Date(now - 10 * 60000).toISOString(), now), '10 min ago');
+  assert.equal(formatLastSeen(new Date(now - 2 * 3600000).toISOString(), now), '2 h ago');
+  assert.equal(formatLastSeen(new Date(now - 26 * 3600000).toISOString(), now), 'Yesterday');
+  assert.equal(formatLastSeen(new Date('2026-12-14T09:00:00').toISOString(), now), 'Mon');
+  assert.equal(formatLastSeen(new Date('2026-11-20T09:00:00').toISOString(), now), '20 Nov');
+});

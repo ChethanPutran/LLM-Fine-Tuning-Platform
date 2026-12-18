@@ -873,7 +873,7 @@ class SecretUseEvent(Contract):
         "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
         "stage": "deployment",
         "description": "Access denied to deployment stage",
-        "at": "2026-12-17T15:20:00Z",
+        "at": "2026-12-17T09:00:00Z",
     }
     id: str
     name: str = Field(description="secret name")
@@ -1036,6 +1036,17 @@ planned(
     screen="Team",
     summary="Pending invites.",
     response=list[Invite],
+    example=[
+        Invite.EXAMPLE,
+        {
+            **Invite.EXAMPLE,
+            "id": "inv_8a1f03",
+            "email": "course-ta@uni.example",
+            "role": "viewer",
+            "sent_at": "2026-12-18T09:00:00Z",
+            "expires_at": "2027-01-01T09:00:00Z",
+        },
+    ],
 )
 planned(
     router,
@@ -1070,6 +1081,40 @@ planned(
     screen="Secrets",
     summary="Secrets of the project in X-Project-Id, metadata only (never values).",
     response=list[Secret],
+    example=[
+        {
+            **Secret.EXAMPLE,
+            "name": "HF_TOKEN",
+            "stages": ["data_collection", "finetuning"],
+            "created_at": "2026-11-12T09:00:00Z",
+            "rotated_at": "2026-11-12T09:00:00Z",
+            "rotation_policy_days": None,
+            "rotation_due_at": None,
+            "rotation_state": "no_policy",
+        },
+        {
+            **Secret.EXAMPLE,
+            "name": "S3_ACCESS_KEY_ID",
+            "rotation_policy_days": None,
+            "rotation_due_at": None,
+            "rotation_state": "no_policy",
+        },
+        Secret.EXAMPLE,
+        {
+            **Secret.EXAMPLE,
+            "name": "WANDB_API_KEY",
+            "scope": "run",
+            "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
+            "scope_label": "Run #12 only",
+            "stages": ["training"],
+            "created_by": {"id": "u_1a2b3c", "name": "Asha K.", "kind": "user"},
+            "created_at": "2026-12-14T09:00:00Z",
+            "rotated_at": "2026-12-14T09:00:00Z",
+            "rotation_policy_days": None,
+            "rotation_due_at": None,
+            "rotation_state": "no_policy",
+        },
+    ],
 )
 planned(
     router,
@@ -1114,6 +1159,39 @@ planned(
     screen="Secrets",
     summary="'Recent use': reads by runs and denied attempts, newest first.",
     response=Page[SecretUseEvent],
+    example={
+        "items": [
+            {
+                "id": "su_04",
+                "name": "HF_TOKEN",
+                "outcome": "read",
+                "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
+                "stage": "finetuning",
+                "description": "Read by run #12 · fine-tuning",
+                "at": "2026-12-18T08:00:00Z",
+            },
+            {
+                "id": "su_03",
+                "name": "S3_ACCESS_KEY_ID",
+                "outcome": "read",
+                "execution_id": None,
+                "stage": None,
+                "description": "Read by artifact upload",
+                "at": "2026-12-18T08:00:00Z",
+            },
+            {
+                "id": "su_02",
+                "name": "WANDB_API_KEY",
+                "outcome": "read",
+                "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
+                "stage": "training",
+                "description": "Read by run #12 · training",
+                "at": "2026-12-18T08:00:00Z",
+            },
+            SecretUseEvent.EXAMPLE,
+        ],
+        "next_cursor": None,
+    },
     query={
         "limit": "int - default 20, max 200",
         "cursor": "str - from next_cursor",
