@@ -2,7 +2,8 @@
 // the canvas. Data: GET/POST/PATCH /model-graphs/{id}/comments (+ replies) and GET .../revisions. Live presence
 // needs the planned /live WebSocket, which is not served yet, so it is not shown.
 import { useState } from 'react';
-import { Alert, Box, Button, Chip, Link, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Link, Tab, Tabs, TextField, Typography } from '@mui/material';
+import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import CommentThread from '../../../../components/ui/CommentThread';
 import { formatTime } from '../../../../utils/format';
@@ -10,7 +11,7 @@ import { isPreview } from '../../../../services/contractPreview';
 import { PLANNED_NOTICE, errorText, useLoad } from './viewUtils.js';
 import { addComment, getRevisions, listComments, replyComment, resolveComment } from '../../api.js';
 
-const STATUSES = ['open', 'resolved', 'all'];
+const STATUSES = [{ id: 'open', label: 'Open' }, { id: 'resolved', label: 'Resolved' }, { id: 'all', label: 'All' }];
 
 export default function CommentsPanel({ onClose, graphId, definition, catalog, selection, onSelect }) {
   const [tab, setTab] = useState('comments');
@@ -65,9 +66,7 @@ export default function CommentsPanel({ onClose, graphId, definition, catalog, s
       </Tabs>
       {tab === 'comments' && (
         <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v && setStatus(v)} sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'capitalize' } }}>
-            {STATUSES.map((s) => <ToggleButton key={s} value={s}>{s}</ToggleButton>)}
-          </ToggleButtonGroup>
+          <SegmentedControl ariaLabel="Thread status" value={status} onChange={setStatus} options={STATUSES} />
           {notice && <Alert severity={notice.severity}>{notice.text}</Alert>}
           {comments.error && <Alert severity="error">{comments.error}</Alert>}
 

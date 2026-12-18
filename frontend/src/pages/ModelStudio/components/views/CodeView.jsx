@@ -1,12 +1,13 @@
 // Code view (d21 "CodeView"): the graph next to the generated model.py. Selecting a node highlights its code; the code
 // can be edited and sent back with POST /model-studio/code-sync, which returns graph changes and custom-code regions.
 import { useMemo, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from '@mui/material';
 import { isPreview } from '../../../../services/contractPreview';
 import StatusDot from '../../../../components/ui/StatusDot';
+import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import GraphPreview from './GraphPreview.jsx';
-import CodeBlock from '../../../../components/ui/CodeBlock';
+import CodeListing from '../../../../components/ui/CodeListing';
 import { definitionView } from './graphView.js';
 import { PLANNED_NOTICE, errorText, useLoad } from './viewUtils.js';
 import { generateCode, getGraph, syncCode } from '../../api.js';
@@ -71,7 +72,7 @@ export default function CodeView({ onClose, pkg, graphId, catalog, report, selec
         {!report?.valid && <Alert severity="info" sx={{ m: 1.5 }}>Fix the errors in Problems to generate code.</Alert>}
         {code.loading && <Box sx={{ p: 2 }}><CircularProgress size={16} /></Box>}
         {code.error && <Alert severity="error" sx={{ m: 1.5 }}>{code.error}</Alert>}
-        {generated && edit === null && <CodeBlock source={generated} marks={marks} focusLine={where && Math.min(...Object.values(where))} />}
+        {generated && edit === null && <CodeListing source={generated} marks={marks} focusLine={where && Math.min(...Object.values(where))} />}
         {edit !== null && (
           <TextField
             multiline
@@ -117,11 +118,7 @@ export default function CodeView({ onClose, pkg, graphId, catalog, report, selec
       preview={preview}
       actions={
         <>
-          <ToggleButtonGroup size="small" exclusive value={layout} onChange={(_, v) => v && setLayout(v)} sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none' } }}>
-            <ToggleButton value="graph">Graph</ToggleButton>
-            <ToggleButton value="split">Split</ToggleButton>
-            <ToggleButton value="code">Code</ToggleButton>
-          </ToggleButtonGroup>
+          <SegmentedControl ariaLabel="Layout" value={layout} onChange={setLayout} options={[{ id: 'graph', label: 'Graph' }, { id: 'split', label: 'Split' }, { id: 'code', label: 'Code' }]} />
           <StatusDot status={inSync ? 'completed' : 'paused'} label={inSync ? 'In sync' : 'Edited, not applied'} />
           <Button size="small" variant="outlined" onClick={onExport} disabled={!report?.valid}>Export Project…</Button>
         </>

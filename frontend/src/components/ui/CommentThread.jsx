@@ -1,10 +1,9 @@
 // A comment thread: the first comment and its replies (initials avatar, author, time, text) and a reply box.
 // `messages`: [{id, author: {name}, text, created_at}]; `onReply(text)` returns a promise (the box clears on success).
 import { useState } from 'react';
-import { Avatar, Box, Button, TextField, Typography } from '@mui/material';
+import { Box, Button, TextField, Typography } from '@mui/material';
+import InitialsAvatar from './InitialsAvatar';
 import { formatTime } from '../../utils/format';
-
-const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
 export default function CommentThread({ messages, onReply, replyPlaceholder = 'Reply…', footer }) {
   const [text, setText] = useState('');
@@ -20,7 +19,7 @@ export default function CommentThread({ messages, onReply, replyPlaceholder = 'R
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       {messages.map((m) => (
         <Box key={m.id} sx={{ display: 'flex', gap: 1 }}>
-          <Avatar sx={{ width: 24, height: 24, fontSize: 10, fontWeight: 700, bgcolor: 'primary.main' }}>{initials(m.author?.name)}</Avatar>
+          <InitialsAvatar name={m.author?.name} id={m.author?.id} size={24} />
           <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontSize: 12 }}>
               <b>{m.author?.name || 'Unknown'}</b>{' '}

@@ -3,10 +3,11 @@
 // submodel definition, GET /datasets (+ details) and the training stage of GET /pipelines/stages.
 import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Alert, Box, Button, Link, MenuItem, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Link, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { ArrowForward, LockOutlined } from '@mui/icons-material';
 import StatusDot from '../../../../components/ui/StatusDot';
 import { formatBytes } from '../../../../utils/format';
+import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import KeyValueList from '../../../../components/ui/KeyValueList';
 import { typeText } from './graphView.js';
@@ -26,7 +27,7 @@ function Card({ title, tag, color, rows, children }) {
         <Typography variant="caption" color="text.secondary">{tag}</Typography>
       </Box>
       <Box sx={{ px: 1.75, py: 1.25, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        <KeyValueList rows={rows} mono />
+        <KeyValueList rows={rows} />
         {children}
       </Box>
     </Paper>
@@ -76,16 +77,12 @@ export default function PackageOverview({ onClose, pkg, catalog, onOpenDefinitio
       subtitle={`${plural(roles.length, 'submodel')} · ${plural(Object.keys(pkg.definitions || {}).length, 'definition')}`}
       actions={
         <>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
+          <SegmentedControl
+            ariaLabel="Submodel"
             value="overview"
-            onChange={(_, v) => v && v !== 'overview' && onOpenDefinition(v)}
-            sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none' } }}
-          >
-            <ToggleButton value="overview">Overview</ToggleButton>
-            {roles.map(([role, sub]) => <ToggleButton key={role} value={sub.definition}>{role}</ToggleButton>)}
-          </ToggleButtonGroup>
+            onChange={(v) => v !== 'overview' && onOpenDefinition(v)}
+            options={[{ id: 'overview', label: 'Overview' }, ...roles.map(([role, sub]) => ({ id: sub.definition, label: role }))]}
+          />
           {reports.data && <StatusDot status={allValid ? 'completed' : 'failed'} label={allValid ? 'All submodels valid' : `${plural(errors, 'error')}`} />}
         </>
       }

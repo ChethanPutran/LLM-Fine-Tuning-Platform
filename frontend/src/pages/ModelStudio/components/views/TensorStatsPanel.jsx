@@ -1,7 +1,8 @@
 // The side panel of the tensor inspector: one node's output or parameter statistics, the histogram and, for
 // attention nodes, the attention map of one head for one sample (GET .../inspections/{id}/attention).
 import { useState } from 'react';
-import { Alert, Box, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, MenuItem, TextField, Typography } from '@mui/material';
+import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import KeyValueList from '../../../../components/ui/KeyValueList';
 import StatusDot from '../../../../components/ui/StatusDot';
 import Histogram from '../../../../components/ui/Histogram';
@@ -82,10 +83,7 @@ export default function TensorStatsPanel({ graphId, inspection, nodeId, onNode }
         <TextField select size="small" label="Node" value={node ? nodeId : ''} onChange={(e) => onNode(e.target.value)} sx={{ flex: 1 }}>
           {Object.keys(nodes).map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}
         </TextField>
-        <ToggleButtonGroup size="small" exclusive value={tab} onChange={(_, v) => v && setTab(v)} sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1, fontSize: 12, textTransform: 'none' } }}>
-          <ToggleButton value="params">Params</ToggleButton>
-          <ToggleButton value="output">Output</ToggleButton>
-        </ToggleButtonGroup>
+        <SegmentedControl ariaLabel="Statistics of" value={tab} onChange={setTab} options={[{ id: 'params', label: 'Params' }, { id: 'output', label: 'Output' }]} />
       </Box>
       {!node && <Typography variant="body2" color="text.secondary">{Object.keys(nodes).length ? 'Pick a node on the graph or in the list.' : 'Run one batch to see each node\'s tensors.'}</Typography>}
       {node && tab === 'output' && <Stats s={node.output} />}
