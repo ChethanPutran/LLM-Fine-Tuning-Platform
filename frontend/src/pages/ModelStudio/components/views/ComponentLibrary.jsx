@@ -94,7 +94,7 @@ export default function ComponentLibrary({ onClose }) {
       screen
       onClose={onClose}
       title={currentLabel || 'Components'}
-      beside={<Box component="span" sx={{ ...LAB, ml: '-6px' }}>{shown.length + shownCustom.length} components</Box>}
+      beside={<Box component="span" sx={LAB}>{shown.length + shownCustom.length} components</Box>}
       preview={customs.preview || planned}
       actions={
         <>
