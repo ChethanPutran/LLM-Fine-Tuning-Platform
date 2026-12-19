@@ -4,13 +4,12 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Button, InputBase, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { InspectorPane, PreviewBadge, SegmentedControl } from '../../components/ui';
+import { InspectorPane, SegmentedControl } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import MediaCard from '../../components/ui/MediaCard.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
 import { useApiData } from '../../hooks/useApiData';
 import { readPersistentState, writePersistentState } from '../../hooks/usePersistentState';
-import { isPreview } from '../../services/contractPreview.js';
 import { runAction } from '../../utils/plannedAction';
 import { rehydrateJobs } from '../../utils/rehydrateJobs';
 import { listTemplates, instantiateTemplate } from './api';
@@ -124,7 +123,6 @@ export default function Templates() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <PageHeading title="Templates">
-        <PreviewBadge show={isPreview(data)} />
         {filters.length > 2 && <SegmentedControl variant="pill" options={filters} value={modality} onChange={setModality} ariaLabel="Data type" />}
         <InputBase
           placeholder="Search templates"

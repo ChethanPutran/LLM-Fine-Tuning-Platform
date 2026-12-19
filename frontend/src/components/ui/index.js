@@ -7,7 +7,6 @@ export { default as StatTile } from './StatTile';
 export { default as Panel } from './Panel';
 export { default as FileDetails } from './FileDetails';
 export { default as SourceListRow } from './SourceListRow';
-export { default as PreviewBadge } from './PreviewBadge';
 export { default as ComingSoon } from './ComingSoon';
 export { default as UsageMeter } from './UsageMeter';
 export { default as InitialsAvatar } from './InitialsAvatar';

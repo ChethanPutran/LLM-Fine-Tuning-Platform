@@ -3,11 +3,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Link } from '@mui/material';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { PreviewBadge, fullBleedSx } from '../../../components/ui';
+import { fullBleedSx } from '../../../components/ui';
 import PageHeading from '../../../components/ui/PageHeading';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
 import useApiData from '../../../hooks/useApiData';
-import { isPreview } from '../../../services/contractPreview';
 import { setBuilderPrefill } from '../../../utils/builderPrefill';
 import { getDataset, getQuality, getStatistics, getVersionDiff, getVersions, listDatasets } from '../api';
 import { builderTarget } from '../builderTarget';
@@ -57,7 +56,6 @@ export default function DatasetExplorer() {
   const listed = (list.data || []).find((d) => d.id === datasetId);
   const dataset = { ...(summary.data || {}), ...(listed || {}) };
   const unit = UNIT[summary.data?.modality] || 'items';
-  const preview = [summary, versions, stats, quality, diff].some((r) => isPreview(r.data));
   const producer = summary.data?.produced_by;
   const counts = [
     summary.data?.item_count != null ? `${summary.data.item_count.toLocaleString()} ${unit}` : null,
@@ -87,7 +85,6 @@ export default function DatasetExplorer() {
   return (
     <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
       <PageHeading back={{ to: '/datasets', label: 'Datasets' }} title={dataset.name || datasetId} subtitle={subtitle}>
-        <PreviewBadge show={preview} />
         {versionList.length > 0 && (
           <Box component="select" aria-label="Version" value={version} onChange={(e) => setPicked(e.target.value)}
                sx={{ height: 26, border: 1, borderColor: 'line.frame', borderRadius: '6px', font: 'inherit', fontSize: 12, color: 'text.primary', bgcolor: 'background.paper' }}>

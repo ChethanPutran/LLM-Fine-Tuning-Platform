@@ -1,17 +1,15 @@
 // The frame of a sub-screen opened from a page: a large dialog (or a side panel next to the canvas) with a 52 px toolbar
-// holding the title, the actions and the preview badge (contract example data, d21). `screen` instead fills the page
+// holding the title and the actions. `screen` instead fills the page
 // like a screen of its own: the title goes in the window toolbar (with `beside` next to it), as the designs draw it with
 // no Close button; Escape calls `onClose` (pages also put the screen in the URL, so Back leaves it).
 import { useEffect } from 'react';
 import { Box, Dialog, Drawer, IconButton, Tooltip, Typography } from '@mui/material';
 import PageHeading from './PageHeading';
 import { Close } from '@mui/icons-material';
-import PreviewBadge from './PreviewBadge';
-import ToolbarActions from './ToolbarActions';
 
 const TOOLBAR = 52;
 
-function Header({ title, subtitle, actions, preview, onClose }) {
+function Header({ title, subtitle, actions, onClose }) {
   return (
     <Box
       sx={{
@@ -24,7 +22,6 @@ function Header({ title, subtitle, actions, preview, onClose }) {
         {subtitle && <Typography noWrap variant="caption" color="text.secondary">{subtitle}</Typography>}
       </Box>
       <Box sx={{ flex: 1 }} />
-      {preview !== undefined && <PreviewBadge show={preview} />}
       {actions}
       <Tooltip title="Close">
         <IconButton size="small" onClick={onClose} aria-label="Close">
@@ -36,7 +33,7 @@ function Header({ title, subtitle, actions, preview, onClose }) {
 }
 
 export default function ViewFrame({
-  open = true, onClose, title, subtitle, actions, preview, panel = false, width = 380, screen = false, beside = null, children,
+  open = true, onClose, title, subtitle, actions, panel = false, width = 380, screen = false, beside = null, children,
 }) {
   useEffect(() => {
     if (!screen || !onClose) return undefined;
@@ -50,7 +47,6 @@ export default function ViewFrame({
     return (
       <Box sx={{ m: '-18px -20px', height: 'calc(100vh - 52px)', display: 'flex', bgcolor: 'background.paper', position: 'relative', minHeight: 480, lineHeight: 'normal' }}>
         <PageHeading title={title} subtitle={subtitle} beside={beside}>
-          {preview !== undefined && <PreviewBadge show={Boolean(preview)} />}
           {actions}
         </PageHeading>
         {children}
@@ -66,7 +62,6 @@ export default function ViewFrame({
         open={open}
         slotProps={{ paper: { sx: { width, top: TOOLBAR, height: `calc(100% - ${TOOLBAR}px)`, display: 'flex', flexDirection: 'column' } } }}
       >
-        <ToolbarActions><PreviewBadge show={Boolean(preview)} /></ToolbarActions>
         <Header title={title} subtitle={subtitle} actions={actions} onClose={onClose} />
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{children}</Box>
       </Drawer>
@@ -83,7 +78,7 @@ export default function ViewFrame({
         },
       }}
     >
-      <Header title={title} subtitle={subtitle} actions={actions} preview={Boolean(preview)} onClose={onClose} />
+      <Header title={title} subtitle={subtitle} actions={actions} onClose={onClose} />
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>{children}</Box>
     </Dialog>
   );

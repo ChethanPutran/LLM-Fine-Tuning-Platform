@@ -3,9 +3,7 @@
 import { useState } from 'react';
 import { Alert, Box, Dialog, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import Overview from '../Overview';
 import { loadExport } from './api';
@@ -24,7 +22,6 @@ export default function Bundles() {
   return (
     <>
       <Overview />
-      <ToolbarActions><PreviewBadge show={isPreview(preview)} /></ToolbarActions>
       <Dialog
         open onClose={cancel} aria-labelledby="bundle-title"
         sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}

@@ -7,11 +7,10 @@ import { useTheme } from '@mui/material/styles';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import InspectorPane from '../../../../components/ui/InspectorPane';
 import { MONO_STACK } from '../../../../components/Theme';
-import { isPreview } from '../../../../services/contractPreview';
 import GraphPreview from './GraphPreview.jsx';
 import TensorStatsPanel, { TensorStatsHeader } from './TensorStatsPanel.jsx';
 import { KIND_COLOUR, definitionView } from './graphView.js';
-import { PLANNED_NOTICE, errorText, shapeText, useLoad } from './viewUtils.js';
+import { errorText, shapeText, useLoad } from './viewUtils.js';
 import { getDatasets, getInspection, listInspections, startInspection } from '../../api.js';
 import { mainDefinitionName, parseEndpoint } from '../../mgirOps.js';
 
@@ -88,7 +87,7 @@ function InspectBoard({ nodes, edges, selected, onSelect }) {
 export default function TensorInspector({ onClose, pkg, graphId, catalog, report, selection, onTrain }) {
   const latest = useLoad(() => listInspections(graphId), graphId);
   const datasets = useLoad(getDatasets, 'datasets');
-  const [run, setRun] = useState({ inspection: null, error: null, running: false, planned: false });
+  const [run, setRun] = useState({ inspection: null, error: null, running: false });
   const [picked, setPicked] = useState(null);
   const [tab, setTab] = useState('output');
   const timer = useRef(null);
@@ -117,7 +116,7 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
     getInspection(graphId, id)
       .then((i) => {
         setRun((r) => ({ ...r, inspection: i, running: LIVE.has(i.status) }));
-        if (LIVE.has(i.status) && !isPreview(i)) timer.current = setTimeout(() => poll(id), POLL_MS);
+        if (LIVE.has(i.status)) timer.current = setTimeout(() => poll(id), POLL_MS);
       })
       .catch((err) => setRun((r) => ({ ...r, running: false, error: errorText(err) })));
   };
@@ -125,18 +124,15 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
   // Another batch with the settings of the shown inspection (or the first dataset when there is none yet).
   const start = () => {
     clearTimeout(timer.current);
-    setRun({ inspection: null, error: null, running: true, planned: false });
+    setRun({ inspection: null, error: null, running: true });
     startInspection(graphId, {
       revision: null, dataset_id: inspection?.dataset_id || list[0]?.id, split: inspection?.split ?? null,
       batch_size: inspection?.batch_size || 8, checkpoint: null, seed: 42,
     })
       .then((r) => {
-        const planned = isPreview(r);
-        setRun((s) => ({ ...s, planned }));
-        // A planned endpoint returns no job id; the inspection GET then answers with its contract example.
-        poll(r?.job_id || 'example');
+        poll(r.job_id);
       })
-      .catch((err) => setRun({ inspection: null, error: errorText(err), running: false, planned: false }));
+      .catch((err) => setRun({ inspection: null, error: errorText(err), running: false }));
   };
 
   const status = inspection?.status;
@@ -149,7 +145,6 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
       onClose={() => { clearTimeout(timer.current); onClose?.(); }}
       title={pkg.name}
       subtitle={subtitle}
-      preview={run.planned || isPreview(inspection) || isPreview(latest.data)}
       actions={
         <>
           {status && (
@@ -172,7 +167,6 @@ export default function TensorInspector({ onClose, pkg, graphId, catalog, report
       }
     >
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {run.planned && <Alert severity="warning" sx={{ borderRadius: 0 }}>{PLANNED_NOTICE} The statistics shown are the contract example.</Alert>}
         {(run.error || inspection?.error) && <Alert severity="error" sx={{ borderRadius: 0 }}>{run.error || inspection.error}</Alert>}
         <Box
           sx={{

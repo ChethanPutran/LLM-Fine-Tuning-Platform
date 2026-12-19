@@ -4,14 +4,13 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import { statusLabel } from '../../components/ui/status';
 import { MONO_STACK } from '../../components/Theme';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { runAction, errorText } from '../../utils/plannedAction';
 import { formatPercent, sinceText } from '../../utils/metricFormat';
 import { getDeployment, getStageCatalog, listDeployments, removeDeployment, restartDeployment } from './api';
@@ -69,12 +68,11 @@ const Tile = ({ label, value, hint, color, onClick }) => (
   />
 );
 
-function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
+function DeploymentDetail({ deploymentId, onChanged }) {
   const navigate = useNavigate();
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getDeployment(deploymentId), [deploymentId]);
   const { data, error } = useApiData(loader);
-  const preview = isPreview(data);
 
   const restart = async () => {
     setNotice(await runAction(() => restartDeployment(deploymentId), 'Restarting all replicas.'));
@@ -97,7 +95,6 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
     : `Roll out${data?.candidate_version ? ` v${data.candidate_version}` : ''}…`;
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || preview} />
       <Button variant="outlined" onClick={() => navigate(`${base}/rollouts`)}>{rolloutLabel}</Button>
       <Button variant="outlined" onClick={restart}>Restart</Button>
       <Button variant="outlined" sx={{ color: 'error.main' }} onClick={remove}>Remove</Button>
@@ -170,7 +167,6 @@ export default function Deployments() {
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Deployments"
         loading={list.loading}
@@ -185,7 +181,7 @@ export default function Deployments() {
         note={soon.length ? `Coming soon: ${soon.join(', ')}.` : null}
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <DeploymentDetail key={selected} deploymentId={selected} listPreview={isPreview(list.data)} onChanged={list.reload} />}
+      {selected && <DeploymentDetail key={selected} deploymentId={selected} onChanged={list.reload} />}
     </Box>
   );
 }

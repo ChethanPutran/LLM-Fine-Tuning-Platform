@@ -1,14 +1,13 @@
 // Classroom (d21 "Classroom"): instructor view of a course project. Tabs: each assignment, the roster, and the bundles
 // published to the course.
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { PageHeading, PreviewBadge, designPageSx } from '../../components/ui';
+import { PageHeading, designPageSx } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { apiService } from '../../services/api';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
-import { PLANNED_ACTION_TEXT, errorText, runAction } from '../../utils/plannedAction';
+import { errorText, runAction } from '../../utils/plannedAction';
 import { bundleDownloadPath, getClassroom, publishBundle } from './api';
 import AssignmentView from './AssignmentView';
 import BundlesView from './BundlesView';
@@ -21,13 +20,10 @@ export default function Classroom() {
   const [tab, setTab] = useState(null);
   const [message, setMessage] = useState(null);
   const [publishing, setPublishing] = useState(false);
-  const [assignmentPreview, setAssignmentPreview] = useState(false);
-  const onAssignmentData = useCallback((d) => setAssignmentPreview(Object.values(d).some(isPreview)), []);
 
   const download = async (bundle) => {
     try {
       const blob = await apiService.request(bundleDownloadPath(bundle.export_id), { responseType: 'blob' });
-      if (isPreview(blob)) { setMessage({ severity: 'info', text: PLANNED_ACTION_TEXT }); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -54,14 +50,13 @@ export default function Classroom() {
         subtitle={`Classroom · ${course.student_count} students · ${course.viewer_role} view`}
         beside={<SegmentedControl variant="pill" ariaLabel="Course view" options={tabs} value={current} onChange={setTab} />}
       >
-        <PreviewBadge show={isPreview(course) || assignmentPreview} />
         {instructor && <Button variant="outlined" onClick={() => setPublishing(true)}>Publish Bundle…</Button>}
         <Button variant="contained" onClick={() => navigate('/dashboard?tab=runs')}>Compare All Runs</Button>
       </PageHeading>
 
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 
-      {assignment && <AssignmentView assignmentId={assignment.id} onDownload={download} onData={onAssignmentData} />}
+      {assignment && <AssignmentView assignmentId={assignment.id} onDownload={download} />}
       {current === 'students' && <RosterView />}
       {current === 'bundles' && <BundlesView onDownload={download} />}
 

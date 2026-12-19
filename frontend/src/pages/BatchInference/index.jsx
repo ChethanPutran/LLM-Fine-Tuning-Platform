@@ -5,7 +5,7 @@ import {
   Alert, Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Dot as DesignDot, Panel, PreviewBadge, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { Dot as DesignDot, Panel, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
@@ -13,7 +13,6 @@ import BarChart from '../../components/ui/BarChart';
 import { MONO_STACK } from '../../components/Theme';
 import { TONE_COLOR, statusLabel, statusTone } from '../../components/ui/status';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { controlJob, downloadArtifact, getBatchSummary, listBatchJobs, listPredictions } from './api';
@@ -84,7 +83,7 @@ const Predictions = ({ rows, summary }) => {
   );
 };
 
-function JobDetail({ jobId, listPreview, onChanged }) {
+function JobDetail({ jobId, onChanged }) {
   const navigate = useNavigate();
   const [notice, setNotice] = useState(null);
   const summaryLoader = useCallback(() => getBatchSummary(jobId), [jobId]);
@@ -92,7 +91,7 @@ function JobDetail({ jobId, listPreview, onChanged }) {
   const summary = useApiData(summaryLoader);
   const rows = useApiData(rowsLoader);
   const s = summary.data;
-  const live = Boolean(s && LIVE.includes(s.status) && !isPreview(summary.data));
+  const live = Boolean(s && LIVE.includes(s.status));
   useLiveReload(live, summary.reload);
   useLiveReload(live, rows.reload);
 
@@ -116,7 +115,6 @@ function JobDetail({ jobId, listPreview, onChanged }) {
   const running = s?.status === 'running';
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || isPreview(summary.data) || isPreview(rows.data)} />
       {s && (running || s.status === 'paused') && (
         <>
           <Button variant="outlined" onClick={() => act(running ? 'pause' : 'resume')}>{running ? 'Pause' : 'Resume'}</Button>
@@ -211,7 +209,6 @@ export default function BatchInference() {
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Batch jobs"
         wrapPrimary
@@ -231,7 +228,7 @@ export default function BatchInference() {
         empty="No batch jobs yet. Start one with New batch job…"
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <JobDetail key={selected} jobId={selected} listPreview={isPreview(list.data)} onChanged={list.reload} />}
+      {selected && <JobDetail key={selected} jobId={selected} onChanged={list.reload} />}
       <NewBatchJobDialog open={creating} onClose={() => setCreating(false)}
                          onCreated={(id) => { setCreating(false); list.reload(); select(id); }} />
     </Box>

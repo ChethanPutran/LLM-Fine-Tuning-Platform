@@ -7,9 +7,7 @@ import {
   MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { apiService } from '../services/api';
-import { isPreview } from '../services/contractPreview.js';
 import { DEFAULT_PROJECT } from '../services/project.js';
-import PreviewBadge from './ui/PreviewBadge.jsx';
 import FormRow from './ui/FormRow.jsx';
 
 const errorText = (err) => err?.detail || err?.message || String(err);
@@ -72,7 +70,7 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
   const [projects, setProjects] = useState([]);
   const [copyFrom, setCopyFrom] = useState('');
   const [onlyMe, setOnlyMe] = useState(true);
-  const [candidates, setCandidates] = useState({ items: [], preview: false });
+  const [candidates, setCandidates] = useState({ items: [] });
   const [members, setMembers] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -95,7 +93,7 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
     if (!creating || onlyMe) return undefined;
     let cancelled = false;
     apiService.request('/projects/candidates')
-      .then((list) => !cancelled && setCandidates({ items: Array.isArray(list) ? list : [], preview: isPreview(list) }))
+      .then((list) => !cancelled && setCandidates({ items: Array.isArray(list) ? list : [] }))
       .catch((err) => !cancelled && setError(errorText(err)));
     return () => { cancelled = true; };
   }, [creating, onlyMe]);
@@ -116,7 +114,6 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
         if (!onlyMe && members.length) body.member_ids = members.map((m) => m.id);
       }
       const saved = creating ? await apiService.createProject(body) : await apiService.updateProject(project.id, body);
-      if (isPreview(saved)) throw new Error('Not available yet: the backend for this action is planned.');
       onDone(saved, creating ? template : null);
     } catch (err) {
       setError(errorText(err));
@@ -212,7 +209,6 @@ export default function ProjectDialog({ open, project = null, initialTemplateId 
                         isOptionEqualToValue={(a, b) => a.id === b.id}
                         renderInput={(params) => <TextField {...params} placeholder="Add people" />}
                       />
-                      <PreviewBadge show={candidates.preview} />
                     </Box>
                   )}
                 </Stack>

@@ -58,7 +58,6 @@ export default function ComponentLibrary({ onClose }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null); // {component} or {component: null} for a new one
   const [formKey, setFormKey] = useState(0);
-  const [planned, setPlanned] = useState(false);
 
   const categories = catalog.data?.categories || [];
   const components = catalog.data?.components || [];
@@ -96,7 +95,6 @@ export default function ComponentLibrary({ onClose }) {
       onClose={onClose}
       title={currentLabel || 'Components'}
       beside={<Box component="span" sx={LAB}>{shown.length + shownCustom.length} components</Box>}
-      preview={customs.preview || planned}
       actions={
         <>
           <InputBase
@@ -151,7 +149,6 @@ export default function ComponentLibrary({ onClose }) {
               customs.setData(customList.filter((x) => x.id !== id));
               setEditing(null);
             }}
-            onPreview={() => setPlanned(true)}
           />
         </InspectorPane>
       )}

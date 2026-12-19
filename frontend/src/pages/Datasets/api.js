@@ -1,5 +1,4 @@
-// Calls of the dataset screens (d21 "Datasets" and "DatasetExplorer"). Planned endpoints answer with their contract
-// example (isPreview).
+// Calls of the dataset screens (d21 "Datasets" and "DatasetExplorer").
 import { apiService } from '../../services/api';
 
 const ds = (id) => `/datasets/${encodeURIComponent(id)}`;

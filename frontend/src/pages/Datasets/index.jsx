@@ -6,12 +6,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FileDetails, MasterList, PreviewBadge, SegmentedControl } from '../../components/ui';
+import { FileDetails, MasterList, SegmentedControl } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import useApiData from '../../hooks/useApiData';
 import { apiService } from '../../services/api';
-import { isPreview } from '../../services/contractPreview';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
 import { formatBytes } from '../../utils/format';
 import { getDataset, getDetails, getQuality, getStatistics, getVersionDiff, getVersions } from './api';
@@ -71,7 +70,6 @@ export default function Datasets() {
     formatBytes(dataset.size_bytes),
     `${s?.produced_by ? `built by ${s.produced_by.pipeline_name}` : 'uploaded'} ${monthDay(dataset.created_at)}`,
   ].filter(Boolean).join(' · ') : null;
-  const preview = [summary, versions, stats, quality].some((r) => isPreview(r.data));
 
   const upload = async (files) => {
     for (const file of Array.from(files || [])) {
@@ -170,7 +168,6 @@ export default function Datasets() {
             </Box>
           )}
         >
-          <PreviewBadge show={preview} />
           <SegmentedControl variant="pill" ariaLabel="Section" value={view} onChange={setView} options={VIEWS} sx={viewSx} />
           <Button variant="contained" onClick={useInPipeline} sx={{ height: 28, px: '14px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>Use in Pipeline</Button>
         </PageHeading>

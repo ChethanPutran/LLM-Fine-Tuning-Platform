@@ -3,22 +3,21 @@ import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
-import { isPreview } from '../../services/contractPreview.js';
+import { Panel, ToolbarActions } from '../../components/ui';
 import { errorText, runAction } from '../../utils/plannedAction';
 import { formatTime } from '../../utils/format';
 import { createDataPipeline, listDataPipelines } from './api';
 
 export default function DataPipelines() {
   const navigate = useNavigate();
-  const [state, setState] = useState({ loading: true, items: [], preview: false, error: null });
+  const [state, setState] = useState({ loading: true, items: [], error: null });
   const [notice, setNotice] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     listDataPipelines()
-      .then((items) => { if (!cancelled) setState({ loading: false, items: Array.isArray(items) ? items : [], preview: isPreview(items), error: null }); })
-      .catch((e) => { if (!cancelled) setState({ loading: false, items: [], preview: false, error: errorText(e) }); });
+      .then((items) => { if (!cancelled) setState({ loading: false, items: Array.isArray(items) ? items : [], error: null }); })
+      .catch((e) => { if (!cancelled) setState({ loading: false, items: [], error: errorText(e) }); });
     return () => { cancelled = true; };
   }, []);
 
@@ -33,7 +32,6 @@ export default function DataPipelines() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1200 }}>
       <ToolbarActions>
-        <PreviewBadge show={state.preview} />
         <Button variant="contained" startIcon={<AddIcon />} onClick={create}>New data pipeline</Button>
       </ToolbarActions>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}

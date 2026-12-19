@@ -4,11 +4,10 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge } from '../../components/ui';
+import { Panel } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import MediaCard from '../../components/ui/MediaCard.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { isProjectChosen, openProject } from '../../services/project.js';
 import { pagePath } from '../../navigation/objectRoutes';
 import { errorText, runAction } from '../../utils/plannedAction';
@@ -42,15 +41,14 @@ export default function Onboarding() {
   const navigate = useNavigate();
   const [checklist, setChecklist] = useState(null);
   const [samples, setSamples] = useState(null);
-  const [flags, setFlags] = useState({});
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    getChecklist().then((c) => { if (!cancelled) { setChecklist(c); setFlags((f) => ({ ...f, checklist: isPreview(c) })); } })
+    getChecklist().then((c) => { if (!cancelled) setChecklist(c); })
       .catch((e) => !cancelled && setNotice({ severity: 'error', text: errorText(e) }));
-    listSamples().then((s) => { if (!cancelled) { setSamples(Array.isArray(s) ? s : []); setFlags((f) => ({ ...f, samples: isPreview(s) })); } })
+    listSamples().then((s) => { if (!cancelled) setSamples(Array.isArray(s) ? s : []); })
       .catch((e) => { if (!cancelled) { setSamples([]); setNotice({ severity: 'error', text: errorText(e) }); } });
     return () => { cancelled = true; };
   }, []);
@@ -73,7 +71,6 @@ export default function Onboarding() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '26px', maxWidth: 1044, pl: { md: '36px' }, pr: { md: '28px' }, pt: { md: '19px' }, pb: { md: '18px' } }}>
       <PageHeading title=" ">
-        <PreviewBadge show={Object.values(flags).some(Boolean)} />
         <Button variant="outlined" onClick={skip}>Skip for now</Button>
       </PageHeading>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

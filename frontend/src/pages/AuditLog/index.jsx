@@ -3,13 +3,12 @@ import { useCallback, useState } from 'react';
 import {
   Alert, Box, Button, LinearProgress, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Pill, PreviewBadge, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
+import { Callout, PageHeading, Pill, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
-import { PLANNED_ACTION_TEXT, errorText } from '../../utils/plannedAction';
+import { errorText } from '../../utils/plannedAction';
 import { formatEventTime } from '../../utils/format';
 import { exportEvents, getEvents, loadFacets } from './api';
 import AuditFilters from './AuditFilters';
@@ -47,7 +46,6 @@ export default function AuditLog() {
   const download = async () => {
     try {
       const blob = await exportEvents(queryOf(filters));
-      if (isPreview(blob)) { setMessage({ severity: 'info', text: PLANNED_ACTION_TEXT }); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -70,7 +68,6 @@ export default function AuditLog() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 20) }}>
       <WorkspaceSettingsPane active="audit" />
       <PageHeading title="Audit log" subtitle="Every change to projects, models, deployments, access and secrets">
-        <PreviewBadge show={isPreview(facets) || isPreview(page)} />
         <Button variant="outlined" onClick={download}>Export CSV</Button>
       </PageHeading>
 

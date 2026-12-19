@@ -5,12 +5,11 @@ import {
   Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { DesignIcon, Panel, PreviewBadge, StatTile, StatusDot } from '../../components/ui';
+import { DesignIcon, Panel, StatTile, StatusDot } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { getProjectId } from '../../services/project';
 import { formatBytes, formatFeedTime, formatSpan } from '../../utils/format';
 import { formatMetric } from '../../utils/metricFormat';
@@ -113,7 +112,6 @@ export default function Overview() {
   const p = project.data;
   const o = overview.data;
   const feed = activity.data?.items || [];
-  const preview = isPreview(p) || isPreview(o) || isPreview(activity.data);
 
   const subtitle = p ? [p.description, `created ${dayMonth(p.created_at)}`, plural(p.member_count, 'member')].filter(Boolean).join(' · ') : '';
   const best = o?.best_metric;
@@ -121,7 +119,6 @@ export default function Overview() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, '& .MuiTypography-root': { lineHeight: 'normal' }, '& .MuiButton-root': { height: 28 }, '& .feed .MuiTypography-root': { lineHeight: 1.4 } }}>
       <PageHeading title={p?.name || 'Overview'} subtitle={subtitle}>
-        <PreviewBadge show={preview} />
         <SegmentedControl variant="pill" ariaLabel="View" options={VIEWS} value={view} onChange={setView} />
         <Button variant="outlined" onClick={() => navigate('/access')}>Share…</Button>
         <Button variant="contained" component={RouterLink} to="/dashboard?tab=builder" sx={{ px: '14px' }}>Run Pipeline</Button>

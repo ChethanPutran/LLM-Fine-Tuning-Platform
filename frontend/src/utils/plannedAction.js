@@ -1,6 +1,5 @@
 // Actions on screens whose backend is planned (d21): a planned endpoint answers with its contract example, so the
 // action did nothing. Say so instead of pretending it worked.
-import { isPreview } from '../services/contractPreview';
 
 export const PLANNED_ACTION_TEXT = 'Not available yet: the backend for this action is planned.';
 
@@ -13,13 +12,12 @@ export const errorText = (err) => {
 };
 
 /**
- * Runs an action and returns { severity, text, data } for an Alert: info when the endpoint is still planned, success
+ * Runs an action and returns { severity, text, data } for an Alert: success
  * with `doneText` when it ran, error with the API's message when it failed.
  */
 export async function runAction(action, doneText) {
   try {
     const data = await action();
-    if (isPreview(data)) return { severity: 'info', text: PLANNED_ACTION_TEXT, data: null };
     return { severity: 'success', text: typeof doneText === 'function' ? doneText(data) : doneText, data };
   } catch (err) {
     return { severity: 'error', text: errorText(err), data: null };

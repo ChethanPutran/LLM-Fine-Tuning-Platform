@@ -2,9 +2,8 @@
 // existing /auth routes (the same pieces as Access); invites are planned.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
-import { PageHeading, Panel, PreviewBadge, StatusDot, designPageSx, smallButtonSx } from '../../components/ui';
+import { PageHeading, Panel, StatusDot, designPageSx, smallButtonSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
-import { isPreview } from '../../services/contractPreview';
 import { apiService } from '../../services/api';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
@@ -45,7 +44,6 @@ export default function Team() {
         title="Team and access"
         subtitle={`${count(users.length, 'member')} · ${count(pending.length, 'pending invite')}`}
       >
-        <PreviewBadge show={isPreview(invites)} />
         <StatusDot
           status={config.oidc?.enabled ? 'healthy' : 'pending'}
           label={config.oidc?.enabled ? 'Single sign-on via OIDC · connected' : 'Single sign-on off'}

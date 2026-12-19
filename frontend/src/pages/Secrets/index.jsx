@@ -4,12 +4,11 @@ import { useRef, useState } from 'react';
 import {
   Alert, Box, Button, Link, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Callout, PageHeading, Panel, PreviewBadge, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
+import { Callout, PageHeading, Panel, compactTableSx, designPageSx, smallButtonSx } from '../../components/ui';
 import Tag from '../../components/ui/Tag';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import { MONO_STACK } from '../../components/Theme';
 import { keyLabel } from '../../utils/metricFormat';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
 import { formatLastSeen, formatShortDate } from '../../utils/format';
@@ -48,7 +47,6 @@ export default function Secrets() {
         title="Secrets"
         subtitle={`Encrypted at rest · ${secrets.length} ${secrets.length === 1 ? 'secret' : 'secrets'} in ${projectName}`}
       >
-        <PreviewBadge show={isPreview(secrets) || isPreview(usage)} />
         <Button variant="contained" onClick={() => nameRef.current?.focus()}>Add Secret…</Button>
       </PageHeading>
 

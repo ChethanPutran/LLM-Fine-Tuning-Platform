@@ -1,7 +1,6 @@
 // Calls of the run screens (Logs, Checkpoints, Failed run, Lineage, Compare). Contracts: docs/design/d21 "Data and
-// training"; planned endpoints answer with their contract example (isPreview).
+// training".
 import { apiService } from '../../services/api';
-import { isPreview } from '../../services/contractPreview';
 import { saveBlob } from '../../utils/download';
 
 const run = (id) => `/pipelines/executions/${encodeURIComponent(id)}`;
@@ -45,10 +44,10 @@ export const promoteCheckpoint = (id, checkpointId, body) =>
 /** Re-run the pipeline with settings overrides, from a checkpoint, or deterministically (RerunRequest). */
 export const rerun = (id, body) => apiService.request(`${run(id)}/rerun`, { method: 'POST', data: body });
 
-/** Download a stored artifact (a file, or a folder as a zip); a planned answer is returned as it is. */
+/** Download a stored artifact (a file, or a folder as a zip). */
 export async function downloadArtifact(uri, name) {
   const blob = await apiService.request('/pipelines/artifacts/download', { params: { uri }, responseType: 'blob' });
-  if (!isPreview(blob)) saveBlob(blob, name);
+  saveBlob(blob, name);
   return blob;
 }
 
@@ -66,7 +65,7 @@ export const compareRuns = (id, other) => apiService.request(`${run(id)}/compare
 /** The audit bundle (run record, lineage, logs, metrics, hashes) as a zip. */
 export async function downloadAuditBundle(id) {
   const blob = await apiService.request(`${run(id)}/audit-bundle`, { responseType: 'blob' });
-  if (!isPreview(blob)) saveBlob(blob, `audit-${String(id).slice(0, 8)}.zip`);
+  saveBlob(blob, `audit-${String(id).slice(0, 8)}.zip`);
   return blob;
 }
 /** Lineage graph around an artifact uri (direction: both | up | down). */

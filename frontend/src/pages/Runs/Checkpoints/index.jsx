@@ -4,13 +4,12 @@ import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Link, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, StatusDot, cardTableSx, cardHeadSx } from '../../../components/ui';
+import { Panel, StatusDot, cardTableSx, cardHeadSx } from '../../../components/ui';
 import ActionNotice from '../../../components/ui/ActionNotice';
 import PageHeading from '../../../components/ui/PageHeading';
 import XYChart from '../../../components/ui/XYChart';
 import useApiData from '../../../hooks/useApiData';
 import usePlannedAction from '../../../hooks/usePlannedAction';
-import { isPreview } from '../../../services/contractPreview';
 import { formatBytes } from '../../../utils/format';
 import { keyLabel } from '../../../utils/metricFormat';
 import { downloadArtifact, getCheckpoints, promoteCheckpoint, rerun, saveRetention } from '../api';
@@ -71,7 +70,6 @@ export default function Checkpoints() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', mt: '-2px', lineHeight: 'normal' }}>
       <PageHeading back={{ to: '/dashboard?tab=runs', label: `Run #${c.run_number}` }} title="Checkpoints" subtitle={c.summary}>
-        <PreviewBadge show={isPreview(c)} />
         <Box component="span" sx={{ ...lab, lineHeight: 'normal' }}>{`Storage used ${size(c.storage_used_bytes)}`}</Box>
         <Button variant="outlined" onClick={() => setDialog({ kind: 'retention' })}>Retention…</Button>
       </PageHeading>

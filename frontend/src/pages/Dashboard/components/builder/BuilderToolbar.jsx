@@ -1,7 +1,7 @@
 // The pipeline canvas's toolbar (Workspace design): the pipeline's name and when it was edited, the Canvas / Code
 // switcher, the running run's step and time with pause and stop, Validate and Run. Rendered into the window toolbar.
 import { Box, Button } from '@mui/material';
-import { DesignIcon, PageHeading, PreviewBadge, SegmentedControl } from '../../../../components/ui';
+import { DesignIcon, PageHeading, SegmentedControl } from '../../../../components/ui';
 
 const VIEWS = [{ id: 'canvas', label: 'Canvas' }, { id: 'code', label: 'Code' }];
 const FILLED = { fill: 'currentColor', stroke: 'none' };
@@ -25,7 +25,7 @@ function RunChip({ run, cascadeRemaining }) {
 }
 
 export default function BuilderToolbar({
-  title, subtitle, preview, view, onView, run, cascadeRemaining = 0, canControl, onPause, onStop, dirty, onSave,
+  title, subtitle, view, onView, run, cascadeRemaining = 0, canControl, onPause, onStop, dirty, onSave,
   onValidate, onRun, runDisabled, runIcon = true, onAssistant, children,
 }) {
   const active = run?.status === 'running' || cascadeRemaining > 0;
@@ -36,7 +36,6 @@ export default function BuilderToolbar({
       beside={view ? <SegmentedControl variant="plain" ariaLabel="View" value={view} options={VIEWS} onChange={onView} sx={{ ml: '14px' }} /> : null}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <PreviewBadge show={preview} />
         {children}
         {active && <RunChip run={run || {}} cascadeRemaining={cascadeRemaining} />}
         {active && canControl && (

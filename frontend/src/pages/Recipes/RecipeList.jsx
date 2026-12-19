@@ -2,9 +2,8 @@
 // item "Recipes") opens from the toolbar.
 import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Panel, ToolbarActions } from '../../components/ui';
 import useApiData from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { formatTime } from '../../utils/format';
 import { listRecipes } from './api';
 
@@ -14,7 +13,6 @@ export default function RecipeList() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1280 }}>
       <ToolbarActions>
-        <PreviewBadge show={isPreview(recipes.data)} />
         <Button variant="outlined" component={RouterLink} to="/federated">Federated Training</Button>
       </ToolbarActions>
       {recipes.loading && <LinearProgress />}

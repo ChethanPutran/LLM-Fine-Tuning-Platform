@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, InputBase, LinearProgress } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { DesignIcon, PreviewBadge, fullBleedSx } from '../../components/ui';
+import { DesignIcon, fullBleedSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import ListPane from '../../components/ui/ListPane';
 import PageHeading from '../../components/ui/PageHeading';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
-import { isPreview } from '../../services/contractPreview';
 import { getConnections, getFilters, getProviders, searchHub } from './api';
 import ImportDialog from './ImportDialog';
 import ResultCard from './ResultCard';
@@ -57,7 +56,6 @@ export default function DataSources() {
   const [selectedRef, setSelectedRef] = useState(null);
   const [importing, setImporting] = useState(null);
 
-  const preview = [providers, connections, filters, results].some((r) => isPreview(r.data));
   const items = results.data?.items || [];
   const selected = selectedRef ?? items.find((i) => !i.imported)?.ref;
 
@@ -73,7 +71,6 @@ export default function DataSources() {
           </Box>
         )}
       >
-        <PreviewBadge show={preview} />
         {provider?.result_types?.length > 1 && (
           <SegmentedControl variant="pill" ariaLabel="Result type" value={type} onChange={setType}
                             options={provider.result_types.map((t) => ({ id: t, label: TYPE_LABEL[t] || t }))} />

@@ -3,11 +3,10 @@
 // changes and custom-code regions. It puts "In sync" and "Export Project…" in the window toolbar.
 import { useMemo, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from '@mui/material';
-import { isPreview } from '../../../../services/contractPreview';
 import ToolbarActions from '../../../../components/ui/ToolbarActions';
 import CodeListing from '../../../../components/ui/CodeListing';
 import { MONO_STACK } from '../../../../components/Theme';
-import { PLANNED_NOTICE, errorText, useLoad } from './viewUtils.js';
+import { errorText, useLoad } from './viewUtils.js';
 import { generateCode, syncCode } from '../../api.js';
 
 const FILE = 'model.py';
@@ -39,7 +38,6 @@ export default function CodeView({ pkg, report, selection, onReplace, onExport }
       .then((r) => setSync({ running: false, result: r, error: null }))
       .catch((err) => setSync({ running: false, result: null, error: errorText(err) }));
   };
-  const preview = isPreview(result);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'background.paper' }}>
@@ -93,7 +91,6 @@ export default function CodeView({ pkg, report, selection, onReplace, onExport }
       {sync.error && <Alert severity="error" sx={{ m: 1.5 }}>{sync.error}</Alert>}
       {result && (
         <Box sx={{ borderTop: 1, borderColor: 'divider', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, maxHeight: '30%', overflow: 'auto', flexShrink: 0 }}>
-          {preview && <Alert severity="warning">{PLANNED_NOTICE} The result below is the contract example.</Alert>}
           <Typography sx={{ fontSize: 12, fontWeight: 600 }}>
             {result.in_sync ? 'The code maps to the graph with no changes.' : `${(result.changes || []).length} graph change(s)`}
           </Typography>
@@ -102,7 +99,7 @@ export default function CodeView({ pkg, report, selection, onReplace, onExport }
               {c.kind} · {c.label}{c.setting ? ` · ${c.setting}` : ''}{c.before || c.after ? `: ${c.before ?? '—'} → ${c.after ?? '—'}` : ''}
             </Typography>
           ))}
-          {!preview && result.package && Object.keys(result.package).length > 0 && (
+          {result.package && Object.keys(result.package).length > 0 && (
             <Box><Button size="small" variant="contained" onClick={() => { onReplace(result.package); setEdit(null); setSync({ running: false, result: null, error: null }); }}>Use These Changes</Button></Box>
           )}
         </Box>
