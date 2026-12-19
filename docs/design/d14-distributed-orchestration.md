@@ -116,6 +116,14 @@ The `RunControls` keys in `control.py` (`execution:…`, `node:…`) gain `run:{
 
 Difficulty: agent with Docker launch and heartbeats is Substantial engineering (moderate). Gateway with mTLS and NAT-friendly streaming is Substantial engineering.
 
+**Built (2026-12-19), for today's Redis workers rather than the node agent:** `POST /compute/machines/registrations`
+creates a one-time `mwj_` join token (60 minutes; stored as its SHA-256 in `machine_registrations`, migration 0018) and
+returns the `pipeline-worker` command with it. The worker sends the token's hash in its heartbeat and waits; the API's
+redeemer (`core/compute/join.py`, shared-memory mode) redeems it once, records the machine and writes the verdict to
+the Redis shared namespace `compute-join`; the worker starts taking tasks only when accepted. This records who joined
+and when; it is not yet access control: anything with the Redis credentials can still read the task stream, and there
+are no node labels, certificates or revocation (ISS-0186).
+
 ---
 
 ## 4. Resource discovery

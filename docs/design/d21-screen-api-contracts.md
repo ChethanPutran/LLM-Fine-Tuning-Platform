@@ -48,9 +48,9 @@ the route, and record and filter `project_id` for every new store of user resour
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
 - 190 new endpoints were registered as planned; 89 remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
-  - Workspace and admin: 23 routes are implemented (audit log, secrets, team invites, compute
-    backends/machines/utilization/queue, `/sdk`, bundle export); 13 admin routes stay planned (compute costs and
-    machine registration, bundle import, plugins, classroom).
+  - Workspace and admin: 27 routes are implemented (audit log, secrets, team invites, compute
+    backends/machines/utilization/queue/costs and machine registration, `/sdk`, bundle export and import); 9 admin
+    routes stay planned (plugins, classroom).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -1426,10 +1426,26 @@ Workspace view of the machines that run steps, their live and 24 h utilisation, 
 are served by `api/routes/compute.py` from `core/compute/` (platform admins; `/compute/` is workspace-wide).
 Machines: the API host in local mode (psutil and `execution/gpus`), else the shared-memory workers' heartbeats grouped
 by machine (workers now send their hardware and usage; `lost` after 60 s without one). Utilisation: a lifespan task
-samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 7 days. Queue: running,
+samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 62 days. Queue: running,
 paused and pending steps of the orchestrator's live runs in every project, with `node_requirements` memory; the
-`waiting_for_memory` state is never reported because the executor fails a step that does not fit. `GET /compute/costs`
-and `POST /compute/machines/registrations` stay planned (ISS-0083).
+`waiting_for_memory` state is never reported because the executor fails a step that does not fit (ISS-0083).
+
+**New (implemented, 2026-12-19)**: `GET /compute/costs` and `POST /compute/machines/registrations`.
+
+- Costs (`core/compute/costs.py`, no table): a step's GPU-hours are its wall-clock time inside the month when its type
+  runs a model (training, fine-tuning, evaluation, optimization, batch inference, graph training) and some machine
+  reported a GPU in the utilisation samples taken while it ran (window widened by one 5-minute sampling interval).
+  One GPU per step. Amount = GPU-hours × `COMPUTE_GPU_HOUR_RATE` in `COMPUTE_CURRENCY`; `budget` is
+  `COMPUTE_MONTHLY_BUDGET` (0 = none, returned as null). The three settings are in the Settings catalog (Compute,
+  "Cost tracking"). `month` must be `YYYY-MM` (422 otherwise); runs of every project are read with
+  `RunStore.runs_between`. Limits: ISS-0185.
+- Registration (`core/compute/registration.py`, `registration_store.py`, `join.py`; table `machine_registrations`,
+  migration 0018): 409 in local mode. A `mwj_` token valid 60 minutes is stored as its SHA-256 and shown once in the
+  command (`REDIS_URL` with the password masked, `MW_JOIN_TOKEN=…`, the `pipeline-worker` runner). A worker started
+  with `MW_JOIN_TOKEN` puts the hash in its heartbeat and takes no task until the API's redeemer (a lifespan task in
+  shared-memory mode, every 2 s) has redeemed it once (marking `used_at` and `machine_id`) and written the verdict to
+  the shared namespace `compute-join`; refused or unanswered within 120 s, the worker stops. Audit event
+  `machine_registered`. Limits: ISS-0186.
 
 **Endpoints**
 
@@ -1439,7 +1455,7 @@ and `POST /compute/machines/registrations` stay planned (ISS-0083).
 | `GET /compute/machines` | Machines that can run steps, with hardware, heartbeat state and current utilisation. | list[Machine] | local: one Machine for the API host from psutil + core/execution/gpus.gpu_devices(). shared_memory: group SharedMemoryStore.list_worker_heartbeats() by machine_id; status 'lost' from stale_worker_ids(heartbeat_timeout_seconds). Workers must add hardware and usage to WorkerHeartbeat.metadata (new; runner.py / worker.py). Admin only. |
 | `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.shared_memory_orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
 | `GET /compute/utilization` | Per-machine utilisation time series for the chart. | list[MachineUtilizationSeries] | New sampler (background task in the lifespan, plus the worker heartbeats) stores one sample per machine every 5 min in the run store (new table + Alembic revision in core/pipeline_engine/migrations/), with 7-day retention. Machines with no GPU are left out for metric=gpu. |
-| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Missing today (01-audit F: cost tracking). Needs per-step GPU-hours accounting (step start/end times already in the run store, plus the machine that ran it) times a per-machine rate (new settings: machine rates, electricity rate for local machines, monthly budget). 'basis' text comes from the backend. |
+| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Implemented (2026-12-19, `core/compute/costs.py`): GPU-hours of model steps from run step times and GPU utilisation samples, × one rate (`COMPUTE_GPU_HOUR_RATE`, `COMPUTE_CURRENCY`, `COMPUTE_MONTHLY_BUDGET` settings). Per-machine and electricity rates need the machine of each step (ISS-0185). 'basis' text comes from the backend. |
 | `GET /compute/queue` | Steps that are running or waiting, across all projects, with the memory each one reserves. | list[QueueEntry] | From the orchestrator's live executions in every project (not just X-Project-Id; admin only) and scheduler.node_requirements() for reserved_memory_gb. 'waiting_for_memory' needs the scheduler to hold a step whose reservation does not fit; executor._fail_blocked_node fails it today. |
 
 **Open questions**
@@ -1649,8 +1665,28 @@ a zip with `manifest.json` (every item's files and SHA-256), `signature.json` (H
 derived from `SECRETS_KEY` or its key file) and the items: model graphs (working copy and metadata), dataset uploads
 (metadata only by default, or the files) and run records (stored snapshots). Builds run on a thread pool and are
 kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` is the export id (follow it with
-`GET /bundles/exports/{id}`). Import (`POST /bundles/imports`, `.../apply`) stays planned, and recipes, models and
-comments are not bundled (ISS-0085).
+`GET /bundles/exports/{id}`). Recipes, models and comments are not bundled (ISS-0085).
+
+**New (implemented, 2026-12-19)**: import (`core/bundles/`: `archive.py` reads and checks, `compare.py` previews,
+`importer.py` applies, `imports.py` runs it, `import_store.py` keeps `bundle_imports`, migration 0018).
+
+- `POST /bundles/imports` (multipart `file`) streams the upload to `var/bundles/imports/<import_id>/` with a cap of
+  4 × `MAX_UPLOAD_MB`. The archive is never extracted as a whole: entry count, unpacked size, links and paths are
+  checked, the manifest is validated (every file inside its item's folder, a `record.json` per item), the signature is
+  checked against this platform's key and every file's SHA-256 is recomputed. A file that is not a readable bundle is
+  refused (422) and nothing is kept. Each item is compared with the project: `identical` (same graph revision, same
+  dataset files, same run record), `exists_other_version` (a graph with that id or whose history holds the revision, a
+  dataset of that name and kind, the run changed), `name_clash` (an unrelated graph of that name, a dataset of another
+  kind, a run id used in another project; default resolution `rename`), else `new`. The upload is kept 24 hours;
+  expired imports are removed at the next upload.
+- `POST /bundles/imports/{id}/apply` is refused (409) unless the import is `previewed`, unexpired and both checks
+  hold; unknown item keys are 422. The job (`job_type` `bundle_import`, in the Jobs list through the run store's job
+  table, progress per item) runs on a thread with its own event loop. keep = keep what the project has and import only
+  `new` items; replace = new revision of the existing graph, next version of the dataset name, or overwrite the run
+  record (refused for a clash); rename = import under `rename_to` or `<name>-imported` (a run gets a new id and the
+  next run number). A dataset carried as metadata only has no files and is skipped with that note. A failing item is
+  counted and reported in the job summary; the others still apply. Audit event `bundle_imported`. Limits: ISS-0187,
+  ISS-0188.
 
 **Endpoints**
 
