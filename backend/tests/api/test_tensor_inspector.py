@@ -13,9 +13,10 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from tests.api.studio_app import studio_app, template
 
 from backend.api.routes import model_studio as routes
+
+from .studio_app import studio_app, template
 
 OTHER = {"X-Project-Id": "p_other"}
 REQUEST = {"revision": None, "split": None, "batch_size": 4, "checkpoint": None, "seed": 42}
