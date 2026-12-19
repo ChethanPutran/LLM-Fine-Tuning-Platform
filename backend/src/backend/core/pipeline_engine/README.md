@@ -15,7 +15,7 @@ This module builds, validates, schedules, executes, and tracks DAG-based workflo
 - `retry_handler.py`: Retry policy behavior.
 - `state_manager.py`: State persistence and checkpoint helpers.
 - `config.py`: Pipeline configuration model.
-- `handlers/`: Node-type handlers that call domain modules.
+- `handlers/`: the handler base class and the registry; the stage handlers themselves are in `core/stages/`.
 
 ## Flow
 
@@ -29,7 +29,7 @@ This module builds, validates, schedules, executes, and tracks DAG-based workflo
 
 ## Extension Points
 
-Add a pipeline stage by adding a node type if needed, implementing a handler in `handlers/`, registering the handler in `orchestrator.py`, and ensuring the frontend/API sends compatible node config.
+Add a pipeline stage by adding a node type if needed, implementing a handler in `core/stages/` and registering it in `core/stages/__init__.py`, and ensuring the frontend/API sends compatible node config.
 
 ## Operational Notes
 

@@ -84,7 +84,7 @@ React (frontend/src)                      FastAPI (backend/src/backend)
   Logs, monitors ◀─ WebSocket + polling                      PipelineExecutor (dependency order,
                                                               pause gate, step tasks)
                                                                          │ per step
-                                                 resolve_job_inputs ─▶ handler (handlers/*.py)
+                                                 resolve_job_inputs ─▶ handler (core/stages/*.py)
                                                                          │ thread
                                                              core/ml/* or core/data_collection/*
                                                                          │
@@ -123,7 +123,8 @@ backend/
     common/enums.py             NodeStatus, ExecutionEvent, JobType, ...
     core/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
     core/pipeline_engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
-                                handlers/ (one per stage, registry.py)
+                                handlers/ (BaseHandler, registry.py: loads core/stages by name)
+    core/stages/                one handler module per stage (features layer: may import the engine and the engines)
     core/ml/                    docs/architecture/modality-generalization.md. runtime/ (RunHooks, record readers,
                                 graph_runtime), serving/ (Docker deploy, candidates, metrics, server templates),
                                 optimization/, modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate);
@@ -161,7 +162,7 @@ var/                            runtime output (git-ignored), see Configuration
 | Abstraction | Where | Notes |
 |---|---|---|
 | Stage catalog | `core/pipeline_engine/stage_catalog.py` | UI schema per stage: `fields`, `advancedFields`, options, defaults from the config models, disabled "coming soon" options |
-| Handler | `core/pipeline_engine/handlers/*_handler.py` | Turns a job into work; resolves defaults and output paths; reports progress |
+| Handler | `core/stages/*.py` (base class in `core/pipeline_engine/handlers/base_handler.py`) | Turns a job into work; resolves defaults and output paths; reports progress |
 | `RunHooks(report, control)` | `core/ml/runtime/hooks.py` | How trainers report progress and see pause/stop without importing the engine |
 | `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
 | `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |

@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/training_handler.py
 """Train a language model (from scratch or continued from a pretrained one)."""
 
 import asyncio

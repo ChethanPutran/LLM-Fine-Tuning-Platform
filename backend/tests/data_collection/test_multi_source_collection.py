@@ -175,7 +175,7 @@ async def test_snapshots_describe_each_scraper_live(fake_sources):
 async def test_handler_streams_progress_and_saves_documents(fake_sources, monkeypatch, tmp_path):
     from backend.core.config import settings
     from backend.core.pipeline_engine.handlers import base_handler
-    from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler
+    from backend.core.stages.data_collection import DataCollectionHandler
 
     fake_sources(make_fake("alpha"), make_fake("beta"))
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)
@@ -205,7 +205,7 @@ async def test_handler_streams_progress_and_saves_documents(fake_sources, monkey
 async def test_handler_fails_when_nothing_is_collected(fake_sources, monkeypatch, tmp_path):
     from backend.core.config import settings
     from backend.core.pipeline_engine.handlers import base_handler
-    from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler
+    from backend.core.stages.data_collection import DataCollectionHandler
 
     fake_sources(make_fake("broken", fail_after=0))
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)

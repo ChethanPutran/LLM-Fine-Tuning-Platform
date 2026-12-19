@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/deployment_handler.py
 """Build a Docker image serving the model over HTTP and run it as container(s)."""
 
 import logging
@@ -10,22 +9,12 @@ from backend.common.job_models import DeploymentJob
 from backend.core.config import settings
 from backend.core.deployment.deployer import get_deployer
 from backend.core.deployment.deployments import API_KEY_SUFFIX, ROUTING_TOKEN_SUFFIX
+from backend.core.ml.serving.config import PLANNED_TARGETS
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 
 DOCKER_FRAMEWORKS = {"docker", "fastapi", "container", "custom", ""}
-
-# Listed in the UI so the roadmap is visible; not implemented.
-PLANNED_TARGETS = {
-    "aws_sagemaker": "AWS SageMaker",
-    "azure_ml": "Azure Machine Learning",
-    "gcp_vertex_ai": "Google Cloud Vertex AI",
-    "hf_inference_endpoints": "Hugging Face Inference Endpoints",
-    "edge": "Edge device",
-    "cloud": "Cloud",
-}
-
 
 class DeploymentHandler(BaseHandler[DeploymentJob]):
     async def execute(self, job: DeploymentJob) -> dict[str, Any]:

@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/finetuning_handler.py
 """Fine-tune a model (LoRA or full) on the dataset; LoRA adapters are merged before saving."""
 
 import logging

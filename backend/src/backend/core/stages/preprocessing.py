@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/preprocessing_handler.py
 """Clean, filter, dedupe, chunk and split collected documents into a dataset."""
 
 import logging

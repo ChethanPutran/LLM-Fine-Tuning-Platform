@@ -15,6 +15,7 @@ include_external_packages = False
 
 
 
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
@@ -44,6 +45,7 @@ forbidden_modules =
     backend.core.shared_memory_orchestration
     backend.core.execution
     backend.core.compute
+    backend.core.stages
     backend.core.registry
     backend.core.checkpoints
     backend.core.deployment
@@ -90,6 +92,7 @@ forbidden_modules =
     backend.core.shared_memory_orchestration
     backend.core.execution
     backend.core.compute
+    backend.core.stages
     backend.core.registry
     backend.core.checkpoints
     backend.core.deployment
@@ -130,6 +133,7 @@ forbidden_modules =
     backend.core.shared_memory_orchestration
     backend.core.execution
     backend.core.compute
+    backend.core.stages
     backend.core.registry
     backend.core.checkpoints
     backend.core.deployment
@@ -165,6 +169,7 @@ source_modules =
     backend.core.execution
     backend.core.compute
 forbidden_modules =
+    backend.core.stages
     backend.core.registry
     backend.core.checkpoints
     backend.core.deployment
@@ -199,6 +204,7 @@ ignored_imports =
 name = features does not import higher layers
 type = forbidden
 source_modules =
+    backend.core.stages
     backend.core.registry
     backend.core.checkpoints
     backend.core.deployment

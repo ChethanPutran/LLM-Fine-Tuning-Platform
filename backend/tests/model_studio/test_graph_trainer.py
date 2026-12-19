@@ -186,7 +186,7 @@ async def test_training_handler_trains_a_saved_graph(tmp_path: Path, monkeypatch
     from backend.core.config import settings
     from backend.core.model_studio.mgir import ModelPackage
     from backend.core.model_studio.store import ModelGraphStore
-    from backend.core.pipeline_engine.handlers.training_handler import TrainingHandler
+    from backend.core.stages.training import TrainingHandler
 
     monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")
     saved = ModelGraphStore(tmp_path / "models" / "graphs").create(

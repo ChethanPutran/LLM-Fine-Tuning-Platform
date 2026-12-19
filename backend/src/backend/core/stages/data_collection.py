@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/data_collection_handler.py
 """Data collection stage: run the job's scrapers in parallel and save the documents they collect."""
 
 import logging

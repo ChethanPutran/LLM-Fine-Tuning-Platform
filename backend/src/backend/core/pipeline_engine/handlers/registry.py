@@ -4,12 +4,21 @@ Single place that maps pipeline node types to stage handlers.
 
 Used by the in-process orchestrator and by remote shared-memory pipeline
 workers, so both execute a node with exactly the same handler.
+
+The engine does not import the stages: it loads the handler factory by name (STAGE_HANDLER_FACTORY), so the
+engine depends on the contract `() -> {node type: BaseHandler}` and `core/stages` depends on the engine, never the
+reverse (docs/architecture/module-boundaries.md). Tests and embedders can replace it with `set_handler_factory`.
 """
 
+import importlib
+from collections.abc import Callable
 from typing import Any
 
 from backend.common.enums import NodeType
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+
+STAGE_HANDLER_FACTORY = "backend.core.stages:build_node_handlers"
+_factory: Callable[[], dict[str, BaseHandler[Any]]] | None = None
 
 # Job-type names used by the in-process AsyncExecutor workers.
 JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
@@ -27,30 +36,16 @@ JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
 }
 
 
+def set_handler_factory(factory: Callable[[], dict[str, BaseHandler[Any]]] | None) -> None:
+    """Use `factory` instead of the stages package (None restores the default)."""
+    global _factory
+    _factory = factory
+
+
 def build_node_handlers() -> dict[str, BaseHandler[Any]]:
     """Create one handler instance per pipeline node type."""
-    from backend.core.pipeline_engine.handlers.batch_inference_handler import BatchInferenceHandler
-    from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler
-    from backend.core.pipeline_engine.handlers.data_pipeline_handler import DataPipelineHandler
-    from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
-    from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
-    from backend.core.pipeline_engine.handlers.finetuning_handler import FinetuningHandler
-    from backend.core.pipeline_engine.handlers.model_graph_handler import ModelGraphHandler
-    from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
-    from backend.core.pipeline_engine.handlers.preprocessing_handler import PreprocessingHandler
-    from backend.core.pipeline_engine.handlers.tokenization_handler import TokenizationHandler
-    from backend.core.pipeline_engine.handlers.training_handler import TrainingHandler
-
-    return {
-        NodeType.DATA_INGESTION.value: DataCollectionHandler(),
-        NodeType.DATA_PROCESSING.value: PreprocessingHandler(),
-        NodeType.MODEL_TRAINING.value: TrainingHandler(),
-        NodeType.MODEL_FINETUNING.value: FinetuningHandler(),
-        NodeType.MODEL_EVALUATION.value: EvaluationHandler(),
-        NodeType.OPTIMIZATION.value: OptimizationHandler(),
-        NodeType.MODEL_DEPLOYMENT.value: DeploymentHandler(),
-        NodeType.TOKENIZATION.value: TokenizationHandler(),
-        NodeType.BATCH_INFERENCE.value: BatchInferenceHandler(),
-        NodeType.MODEL_GRAPH.value: ModelGraphHandler(),
-        NodeType.DATA_PIPELINE.value: DataPipelineHandler(),
-    }
+    if _factory is not None:
+        return _factory()
+    module_name, _, attribute = STAGE_HANDLER_FACTORY.partition(":")
+    factory: Callable[[], dict[str, BaseHandler[Any]]] = getattr(importlib.import_module(module_name), attribute)
+    return factory()

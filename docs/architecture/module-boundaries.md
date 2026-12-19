@@ -28,11 +28,12 @@ Rule: engines never import `pipeline_engine`, `api`, `controllers`. They report 
 ## L3 `engine`: pipeline kernel
 `core/pipeline_engine` (orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog, run_store),
 `core/shared_memory_orchestration`, `core/execution`, `core/compute`.
-Rule: imports L0 to L2 only through the handler registry. **Stage handlers do not live here** (item 5).
-Public surface: `PipelineOrchestrator`, `controls`, `register_handler`, the job/run models.
+Rule: never imports `core/stages`; `handlers/registry.py` loads the stage handler factory by name, so the engine depends on
+the contract `() -> {node type: BaseHandler}`. Public surface: `PipelineOrchestrator`, `controls`, `BaseHandler`,
+`set_handler_factory`, the job/run models.
 
 ## L4 `features`: things built on runs and artifacts
-`core/registry`, `core/checkpoints`, `core/deployment`, `core/workspace` (overview, search, notifications, sidebar), `core/samples`, `core/labeling`, `core/inference` (batch job history), `core/rollouts`, `core/monitoring`, `core/sweeps`,
+`core/stages` (one stage handler per module: the adapters between a node and the engines), `core/registry`, `core/checkpoints`, `core/deployment`, `core/workspace` (overview, search, notifications, sidebar), `core/samples`, `core/labeling`, `core/inference` (batch job history), `core/rollouts`, `core/monitoring`, `core/sweeps`,
 `core/automations`, `core/bundles`, `core/step_resources`, `core/reports`, `core/data_pipelines`, `core/data_sources`,
 `core/training` (estimates), stage config shells.
 Rule: may import L0 to L3. They must not import each other's private modules; today `rollouts` imports

@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/evaluation_handler.py
 """Evaluate a language model on a dataset: loss, perplexity, token accuracy, samples."""
 
 import json

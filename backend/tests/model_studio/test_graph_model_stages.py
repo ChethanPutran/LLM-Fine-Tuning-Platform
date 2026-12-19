@@ -285,8 +285,8 @@ async def test_evaluation_and_optimization_handlers_accept_graph_models(
 ) -> None:
     from backend.common.job_models import EvaluationJob, OptimizationJob
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
-    from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
+    from backend.core.stages.evaluation import EvaluationHandler
+    from backend.core.stages.optimization import OptimizationHandler
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path / "data")
     monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")

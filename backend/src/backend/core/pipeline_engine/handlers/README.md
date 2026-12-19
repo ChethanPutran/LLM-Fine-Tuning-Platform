@@ -1,29 +1,16 @@
-# Pipeline Handlers
+# Pipeline handler contract
 
-Handlers bridge pipeline nodes to domain modules. Each handler receives node/job configuration, invokes the relevant core module, and returns structured execution results.
+`base_handler.py` is what every stage handler extends: `BaseHandler`, progress reporting (`_report`, `stage_reporter`) and
+the live-update `manager`. `registry.py` maps job types to node types and builds the handler for each node type.
 
-## Key Files
+The handlers themselves live in `core/stages/` (one module per stage), not here: a handler imports the engine and the
+ML or data packages, and the engine must not import them. `registry.build_node_handlers()` loads
+`backend.core.stages:build_node_handlers` by name; `set_handler_factory()` replaces it.
 
-- `base_handler.py`: Common handler interface.
-- `data_collection_handler.py`: Runs data collection nodes.
-- `preprocessing_handler.py`: Runs preprocessing nodes.
-- `tokenization_handler.py`: Runs tokenizer training/use nodes.
-- `training_handler.py`: Runs training nodes.
-- `finetuning_handler.py`: Runs fine-tuning nodes.
-- `evaluation_handler.py`: Runs evaluation nodes.
-- `optimization_handler.py`: Runs optimization nodes.
-- `deployment_handler.py`: Runs deployment nodes.
+## Adding a stage handler
 
-## Responsibilities
+1. Add `core/stages/<stage>.py` with a `BaseHandler` subclass (thin: resolve defaults and paths, call the engine, report).
+2. Register it in `core/stages/__init__.py::build_node_handlers` under its `NodeType`.
+3. Follow the stage order in `AGENTS.md` section 7 (config model, implementation, artifact resolver, catalog, tests).
 
-- Translate node config into core module calls.
-- Report progress, metrics, artifacts, and errors.
-- Keep orchestration concerns separate from domain implementation.
-
-## Adding a Handler
-
-Create a handler with the same execute signature as existing handlers, register it in `PipelineOrchestrator._register_all_handlers`, and make sure the corresponding node type is produced by the API/frontend pipeline definition.
-
-## Notes
-
-Handlers should be small. If a handler grows complex, move the logic into the relevant core module and keep the handler as a thin adapter.
+Keep handlers small: if one grows, move the logic into the relevant package and keep the handler an adapter.

@@ -1,4 +1,3 @@
-# backend/core/pipeline_engine/handlers/optimization_handler.py
 """Quantize, prune or halve a model; reports size/latency/perplexity before and after."""
 
 import logging

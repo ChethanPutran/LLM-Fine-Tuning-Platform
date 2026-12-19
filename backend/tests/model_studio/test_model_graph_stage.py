@@ -75,8 +75,8 @@ def test_pinning_refuses_missing_and_invalid_graphs(store: ModelGraphStore) -> N
 
 @pytest.mark.asyncio
 async def test_a_model_graph_step_feeds_training_the_pinned_revision(store: ModelGraphStore, tmp_path: Path) -> None:
-    from backend.core.pipeline_engine.handlers.model_graph_handler import ModelGraphHandler
-    from backend.core.pipeline_engine.handlers.training_handler import TrainingHandler
+    from backend.core.stages.model_graph import ModelGraphHandler
+    from backend.core.stages.training import TrainingHandler
 
     saved = store.create(_package(2))
     rng = np.random.default_rng(0)

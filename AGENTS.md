@@ -55,7 +55,7 @@ backend/src/backend/
   common/enums.py              shared enums (NodeStatus, ExecutionEvent, JobType, ...)
   core/config.py               settings (pydantic-settings, reads backend/.env)
   core/pipeline_engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
-                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (one per stage)
+                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (BaseHandler, registry); core/stages/ (one handler per stage)
   core/ml/                     runtime/ (RunHooks, record readers, graph loader), serving/ (Docker deploy), optimization/,
                                modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate)
   core/data_collection/        scrapers, polite HTTP client, collector, progress tracker
@@ -177,7 +177,7 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
 - **Adding or changing a stage** touches, in this order:
   1. the config model;
   2. the `core/ml` (or other core) implementation;
-  3. the handler in `core/pipeline_engine/handlers/` (registered in `registry.py`);
+  3. the handler in `core/stages/` (registered in `core/stages/__init__.py`);
   4. `INPUT_FIELDS` / `NODE_OUTPUTS` in `artifact_resolver.py` if it consumes or produces artifacts;
   5. `stage_catalog.py` for the UI;
   6. `startApi/statusApi` in `frontend/src/constants/pipelineStages.js` if it is a new stage id;

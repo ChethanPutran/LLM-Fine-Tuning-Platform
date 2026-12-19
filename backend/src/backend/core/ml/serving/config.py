@@ -1,6 +1,8 @@
 
+from typing import Any, Dict, Literal, Optional
+
 from pydantic import BaseModel, Field
-from typing import Dict, Any, Literal, Optional
+
 
 class DeploymentConfig(BaseModel):
     """Model deployment configuration model"""
@@ -30,4 +32,14 @@ class DeploymentConfig(BaseModel):
     deployment_id: Optional[str] = Field(default=None)
     endpoint: Optional[str] = Field(default=None)
     status_info: Dict[str, Any] = Field(default_factory=dict)
-    
+
+
+# Listed in the UI so the roadmap is visible; not implemented.
+PLANNED_TARGETS = {
+    "aws_sagemaker": "AWS SageMaker",
+    "azure_ml": "Azure Machine Learning",
+    "gcp_vertex_ai": "Google Cloud Vertex AI",
+    "hf_inference_endpoints": "Hugging Face Inference Endpoints",
+    "edge": "Edge device",
+    "cloud": "Cloud",
+}

@@ -656,8 +656,8 @@ def _optimization() -> dict[str, Any]:
 
 
 def _deployment() -> dict[str, Any]:
+    from backend.core.ml.serving.config import PLANNED_TARGETS
     from backend.core.ml.serving.config import DeploymentConfig as C
-    from backend.core.pipeline_engine.handlers.deployment_handler import PLANNED_TARGETS
 
     targets = [_opt("local", "This machine (Docker)"), _opt("kubernetes", "Kubernetes (manifests, optional kubectl apply)")]
     k8s = {"deployment_target": ["kubernetes"]}

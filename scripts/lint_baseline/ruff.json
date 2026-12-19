@@ -83,7 +83,6 @@
  },
  "backend/src/backend/core/ml/serving/config.py": {
   "D100": 1,
-  "I001": 1,
   "UP006": 2,
   "UP035": 1,
   "UP045": 3
