@@ -1,0 +1,134 @@
+"""Data sources (d21 "DataSources"): the provider catalog, the project's storage connections with a live status,
+and Hugging Face Hub search, details and import.
+
+HTTP only: the work is in ``core/data_sources`` (``DataSourceService``). Hub calls are proxied through the polite HTTP
+client and not stored; an import is a background job recorded in ``dataset_imports``.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from backend.api.schemas.common import JobAccepted
+from backend.api.schemas.data_sources import (
+    DATA_SOURCE_PROVIDERS_EXAMPLE,
+    HUB_FILTERS_EXAMPLE,
+    HUB_SEARCH_EXAMPLE,
+    STORAGE_CONNECTIONS_EXAMPLE,
+    DataSourceProvider,
+    HubFilter,
+    HubImportRequest,
+    HubItemDetails,
+    HubSearchPage,
+    StorageConnection,
+)
+from backend.core import auth
+from backend.core.data_sources import (
+    DataSourceError,
+    DataSourceNotFoundError,
+    DataSourceService,
+    HubUnreachableError,
+    ProviderUnavailableError,
+)
+from backend.core.datasets.store import DatasetError
+from backend.core.identity import Principal
+from backend.dependencies.data import get_data_source_service
+
+router = APIRouter(prefix="/data-sources", tags=["data sources"])
+MAX_RESULTS = 50
+
+
+def _example(value: Any) -> dict[int | str, dict[str, Any]]:
+    return {200: {"content": {"application/json": {"example": value}}}}
+
+
+def _http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, DataSourceNotFoundError):
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    if isinstance(exc, ProviderUnavailableError):
+        return HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(exc))
+    if isinstance(exc, HubUnreachableError):
+        return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
+
+
+@router.get("/providers", response_model=list[DataSourceProvider], responses=_example(DATA_SOURCE_PROVIDERS_EXAMPLE))
+async def list_providers() -> list[dict[str, Any]]:
+    """Hubs and storage kinds with their availability (only the Hugging Face Hub, S3 and local folders are built)."""
+    return DataSourceService.providers()
+
+
+@router.get("/connections", response_model=list[StorageConnection], responses=_example(STORAGE_CONNECTIONS_EXAMPLE))
+async def list_connections(
+    project_id: str = Depends(auth.current_project), service: DataSourceService = Depends(get_data_source_service)
+) -> list[dict[str, Any]]:
+    """The project's storage connections, each checked now."""
+    return await service.connections(project_id)
+
+
+@router.get("/{provider_id}/filters", response_model=list[HubFilter], responses=_example(HUB_FILTERS_EXAMPLE))
+async def list_filters(
+    provider_id: str,
+    q: str | None = Query(None, description="search text"),
+    type: Literal["datasets", "models"] = Query("datasets"),
+    project_id: str = Depends(auth.current_project),
+    service: DataSourceService = Depends(get_data_source_service),
+) -> list[dict[str, Any]]:
+    """Filter chips of the hub; those matching the kinds of data the project holds are suggested."""
+    try:
+        return await service.filters(provider_id, type, project_id)
+    except DataSourceError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/{provider_id}/search", response_model=HubSearchPage, responses=_example(HUB_SEARCH_EXAMPLE))
+async def search(
+    provider_id: str,
+    q: str = Query("", description="search text"),
+    type: Literal["datasets", "models"] = Query("datasets"),
+    sort: str = Query("downloads", description="one of the provider's sort_options values"),
+    filters: str | None = Query(None, description="comma-separated HubFilter ids"),
+    limit: int = Query(20, ge=1, le=MAX_RESULTS),
+    cursor: str | None = Query(None, description="from next_cursor"),
+    project_id: str = Depends(auth.current_project),
+    service: DataSourceService = Depends(get_data_source_service),
+) -> dict[str, Any]:
+    """Hub search results with downloads, licence and a usability assessment; imported ones say so."""
+    chosen = [f for f in (filters or "").split(",") if f]
+    try:
+        return await service.search(provider_id, project_id, q.strip(), type, sort, chosen, limit, cursor)
+    except DataSourceError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/{provider_id}/details", response_model=HubItemDetails)
+async def item_details(
+    provider_id: str,
+    ref: str = Query(..., description="e.g. 'eye-research/aptos-2019-blindness'"),
+    service: DataSourceService = Depends(get_data_source_service),
+) -> dict[str, Any]:
+    """Configs, splits, columns and Parquet size of a Hub dataset, for the Import dialog."""
+    try:
+        return await service.details(provider_id, ref)
+    except DataSourceError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{provider_id}/imports", response_model=JobAccepted, status_code=status.HTTP_202_ACCEPTED)
+async def start_import(
+    provider_id: str,
+    body: HubImportRequest,
+    project_id: str = Depends(auth.current_project),
+    principal: Principal = Depends(auth.current_principal),
+    service: DataSourceService = Depends(get_data_source_service),
+) -> dict[str, Any]:
+    """Import a Hub dataset's Parquet files as a new dataset, or as the next version of ``dataset_id``; follow the
+    job at GET /jobs/{job_id}."""
+    try:
+        return await service.start_import(
+            provider_id, project_id, body.model_dump(), principal.user_id or principal.subject
+        )
+    except (DataSourceError, DatasetError) as exc:
+        raise _http_error(exc) from exc

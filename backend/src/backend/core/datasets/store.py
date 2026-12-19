@@ -17,6 +17,7 @@ import stat
 import time
 import uuid
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -200,6 +201,45 @@ class DatasetStore:
 
     def writer(self, filename: str, project_id: str = DEFAULT_PROJECT) -> DatasetWriter:
         return DatasetWriter(self, filename, project_id)
+
+    def create(
+        self, name: str, project_id: str, build: Callable[[Path], Path], extra: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Store data made by the platform (a Hub import, labels saved from a labeling task) as a dataset.
+
+        ``build`` writes into the empty folder it is given and returns the file or folder inside it that holds the
+        data. With a ``name`` the project already has, the result is the next version of that dataset. ``extra`` is
+        kept in the metadata (provenance). The size cap of uploads applies. Returns the metadata with ``version``.
+        """
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        try:
+            data = build(folder).resolve()
+            if not data.is_relative_to(folder.resolve()) or data == folder.resolve() or not data.exists():
+                raise DatasetError("The new dataset's data must be a file or folder inside its own folder")
+            size, files = _size(data)
+            if size > self.max_bytes:
+                raise DatasetTooLargeError(f"The data is larger than the {self.max_bytes // 2**20} MB limit")
+            if files == 0:
+                raise DatasetError("The new dataset has no files")
+            meta = {
+                "id": dataset_id,
+                "name": safe_filename(name),
+                "path": str(data),
+                "kind": _kind(data),
+                "size_bytes": size,
+                "files": files,
+                "created_at": time.time(),
+                "project_id": project_id,
+                **(extra or {}),
+            }
+            (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        version = next((m.get("version") for m in self.list(project_id) if m["id"] == dataset_id), None)
+        return {**meta, "version": version}
 
     def _dir(self, dataset_id: str) -> Path:
         if not ID_RE.match(dataset_id) or not (self.root / dataset_id / META_FILE).is_file():

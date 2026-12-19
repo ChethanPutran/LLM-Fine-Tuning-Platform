@@ -51,6 +51,18 @@ def _tables(db: Path) -> set[str]:
         return {r[0] for r in conn.execute("select name from sqlite_master where type='table'")}
 
 
+def _head() -> str:
+    """The newest Alembic revision (each branch adds its own, so the test does not name one)."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    from backend.core.pipeline_engine.run_store import MIGRATIONS
+
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS))
+    return str(ScriptDirectory.from_config(config).get_current_head())
+
+
 @pytest.mark.asyncio
 async def test_a_store_made_before_migrations_is_stamped_and_upgraded(tmp_path: Path) -> None:
     db = tmp_path / "runs.db"
@@ -68,7 +80,7 @@ async def test_a_store_made_before_migrations_is_stamped_and_upgraded(tmp_path: 
     await store.start()
     assert {"alembic_version", "pipeline_steps", "step_metrics", "step_logs", "run_artifacts", "users", "api_tokens", "projects", "project_members", "lineage_edges", "jobs", "registered_models", "model_versions"} <= _tables(db)
     with sqlite3.connect(db) as conn:
-        assert conn.execute("select version_num from alembic_version").fetchone()[0] == "0012"
+        assert conn.execute("select version_num from alembic_version").fetchone()[0] == _head()
     assert [r["execution_id"] for r in await store.list(5)] == ["old"]
     await store.close()
     with sqlite3.connect(db) as conn:  # a run saved by the old code: snapshot only

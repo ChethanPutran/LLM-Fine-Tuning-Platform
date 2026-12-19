@@ -30,6 +30,8 @@ from backend.api.routes import secrets as secrets_routes
 from backend.api.routes import compute as compute_routes
 from backend.api.routes import sdk as sdk_routes
 from backend.api.routes import bundles as bundles_routes
+from backend.api.routes import labeling as labeling_routes
+from backend.api.routes import data_sources as data_sources_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -39,6 +41,9 @@ from backend.core.workspace.store import reset_workspace_store
 from backend.core.registry.store import reset_registry_store
 from backend.core.audit.store import reset_audit_store
 from backend.core.secrets.store import reset_secret_store
+from backend.core.labeling import reset_labeling_store
+from backend.core.data_sources import reset_data_source_store
+from backend.dependencies.data import shutdown_background_jobs
 from backend.core.compute.samples import reset_sample_store, run_sampler
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
@@ -104,6 +109,9 @@ async def lifespan(app: FastAPI):
     await reset_registry_store()
     await reset_audit_store()
     await reset_secret_store()
+    await shutdown_background_jobs()
+    await reset_labeling_store()
+    await reset_data_source_store()
     await reset_sample_store()
     logger.info("Application shutdown complete")
 
@@ -158,6 +166,8 @@ app.include_router(secrets_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(compute_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(labeling_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(data_sources_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.

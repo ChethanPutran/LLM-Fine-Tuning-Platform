@@ -826,7 +826,7 @@ Deep view of a dataset version: samples, statistics with histograms, quality che
 
 Browse public hubs and connected storage, search Hugging Face datasets with license and fit notes, and import one as a new dataset version.
 
-**Still planned (2026-12-19):** no Hub search/import service or storage-connection registry (ISS-0098).
+**Implemented (2026-12-19):** every route below is real (`api/routes/data_sources.py`, `core/data_sources/`, schemas in `api/schemas/data_sources.py`; d11 §4.3.1). The Hugging Face Hub is proxied through `PoliteHttpClient`; an import is a background job (follow it at `GET /jobs/{job_id}`) that stores the dataset viewer's Parquet files as a dataset version and is recorded in `dataset_imports`. Connections are read and checked live; there is no route to add one. Limits: ISS-0148 to ISS-0153.
 
 **Uses today**
 
@@ -856,7 +856,7 @@ Browse public hubs and connected storage, search Hugging Face datasets with lice
 
 Label images of an unlabelled dataset in an uncertainty-ordered queue, with model suggestions, labeler agreement, export and saving as a dataset version.
 
-**Still planned (2026-12-19):** no labeling subsystem (ISS-0098).
+**Implemented (2026-12-19):** every route below is real (`api/routes/labeling.py`, `core/labeling/`, schemas in `api/schemas/labeling.py`; d11 §8.1), plus `GET /labeling-tasks/{task_id}/items/{item_id}/content` (`?thumb=`), which serves the item's image or a table row as JSON (`LabelingItem.content_url`, `LabelingQueueItem.thumbnail_url`). Items come from an image folder or a CSV/Parquet table; `LabelingItem.width` and `height` are null for table rows. Agreement is Cohen's kappa (mean over labeler pairs). Suggestions are null unless the task names a loadable Model Studio classifier. Saving a version is a background job. Limits: ISS-0145 to ISS-0147, ISS-0151, ISS-0154.
 
 **Uses today**
 

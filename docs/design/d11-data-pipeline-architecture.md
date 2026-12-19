@@ -188,6 +188,28 @@ Every import records source, revision/commit, licence string and retrieval time 
 
 Use **fsspec** (`s3fs`, `gcsfs`, `adlfs`, HTTP) behind the connector. Credentials are project-scoped secrets resolved at job start (d17), never stored in pipeline JSON. Supports listing with glob, object version pinning (S3 version ids, GCS generations) for "link" mode, and incremental re-import (only new objects since last version).
 
+### 4.3.1 Built: Hugging Face import and storage connections (2026-12-19)
+
+`core/data_sources/` (routes `/data-sources`, d21 "DataSources"; tables `storage_connections` and `dataset_imports` of
+D22 §3.2, revision 0014) builds the first connector without the full `Connector` protocol:
+
+- **Providers** are a static catalog. Only what is built is `available`: the Hugging Face Hub, and S3 and local folders
+  as storage kinds whose connections can be checked. Kaggle, Zenodo and Google Cloud Storage are listed `coming_soon`.
+- **Hub search, filters and details** proxy the Hub's public APIs (`/api/datasets`, `/api/models`, and the dataset
+  viewer's `/info`, `/size`, `/parquet`) through `PoliteHttpClient` (public addresses only, timeouts, 2 requests a
+  second). Nothing is cached. The assessment comes from the licence and the gated flag. Filter chips are suggested when
+  the project already holds data of their modality.
+- **Import** is a background job. It downloads the Parquet files the dataset viewer lists for one config and the chosen
+  splits (never a loading script, so no remote code runs), checks the upload size cap before and during the download,
+  and stores `<name>/<split>/<file>.parquet` with `DatasetStore.create`: a new table dataset, or the next version of
+  the dataset named in the request. The provenance (`imported_from`) and a `dataset_imports` row record it, and the
+  search marks the results the project has imported.
+- **Connections** name a URI, an access mode and an optional secret (`ACCESS_KEY_ID:SECRET_ACCESS_KEY`, read through
+  the secret store, which logs the read). Each one is checked when the list is read: S3 with `HeadBucket` on the
+  artifact store's endpoint, local folders with access checks. There is no route to add one yet (ISS-0148).
+
+Limits: ISS-0148 to ISS-0153.
+
 ### 4.4 Scrapers become a connector
 
 The current `SourceScraper` classes already have the right shape (search, fetch, quota, progress). Wrap `Collector` as `ScrapeConnector`:
@@ -299,6 +321,36 @@ Decision: integrate an existing tool or build one.
 | Hybrid | Build only light in-grid labelling (class label, tag, accept/reject a pre-label) natively; integrate Label Studio for everything else | Two UIs |
 
 Recommendation: **hybrid**. Native quick labelling in the dataset grid (**Straightforward**), plus a `label` node that creates a Label Studio project from a dataset version, syncs tasks via its API, and imports completed annotations as a new version (**Substantial engineering**, mainly identity mapping, sync and webhooks). Offer CVAT as a second connector later for video/3D. Model-assisted pre-labelling uses a platform-registered model through Label Studio's ML backend. Label quality: compute inter-annotator agreement and run confident-learning style checks (e.g. cleanlab) to flag likely label errors (**Straightforward** to integrate).
+
+### 8.1 Built: native labeling tasks (2026-12-19)
+
+The first step of the hybrid is built in `core/labeling/` (routes `/labeling-tasks`, d21 "Labeling"; tables of D22
+§3.2, revision 0014). It is a native labeling queue, not the Label Studio integration; Label Studio is reached through
+the export.
+
+- **Tasks** sit on one version of a dataset of `core/datasets`. Images (an image folder or a folder of images) give one
+  item per file, whose id is the dataset explorer's sample id; CSV/Parquet tables give one item per row (`r_<n>`).
+  The items are read once, when the task is created (`labeling_items`, at most 100,000), with the image size.
+- **Queue:** per labeler, open items in position order, then the items they skipped (oldest skip first). Positions are
+  `sequential` (dataset order), `random` (a stable shuffle seeded by the task id) or `uncertainty`.
+- **Suggestions:** a task may name a trained Model Studio classifier for its kind of item (`suggestion_model`, a path
+  under `RUNTIME_PATH` or `INPUT_PATH_ROOTS`). It must load, or the task is refused. A background job scores every item;
+  the class probabilities are cached on the item, and `uncertainty` order puts the least confident items first (active
+  learning). Without a model, suggestions are null and `uncertainty` is refused.
+- **Annotations:** one per labeler and item (a new one replaces it), a class from the task and boxes in pixels (with
+  the box tool). Only the author can undo one.
+- **Agreement:** Cohen's kappa per pair of labelers over the items both labelled; with more labelers, the mean of the
+  pairs (Light's kappa). Pairs with undefined kappa (chance agreement 1) are left out. Rated on Cicchetti's scale.
+  Disagreements are the items given more than one distinct label.
+- **Export:** Label Studio JSON (choices plus `rectanglelabels` in percent), CSV (one row per annotation), COCO (only
+  with the box tool: COCO has no image-level labels).
+- **New dataset version:** a background job writes the labelled items, with disagreements resolved by `exclude`,
+  `majority` or `first`, as an image folder `<label>/<file>` (plus `boxes.jsonl`) or as the table with a label column.
+  It is stored with `DatasetStore.create` under the source dataset's name, so it becomes that dataset's next version,
+  with the task in its provenance (`produced_by_labeling`).
+
+Background jobs (`core/background_jobs.py`) record their progress in the run store's `jobs` table, so `GET /jobs/{id}`
+follows them; they are not orchestrator steps and cannot be paused (ISS-0151). Limits: ISS-0145 to ISS-0147, ISS-0154.
 
 ## 9. Splitting
 
