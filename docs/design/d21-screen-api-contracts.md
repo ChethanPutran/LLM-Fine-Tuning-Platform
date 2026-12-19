@@ -46,7 +46,10 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints were registered as planned; 112 remain planned after the data and training, Model Studio, Home and build, and Evaluate and ship backends (2026-12-19).
+- 190 new endpoints were registered as planned; PLANNED_COUNT remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
+  - Workspace and admin: 23 routes are implemented (audit log, secrets, team invites, compute
+    backends/machines/utilization/queue, `/sdk`, bundle export); 13 admin routes stay planned (compute costs and
+    machine registration, bundle import, plugins, classroom).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -1640,7 +1643,15 @@ Export the current project (graphs, recipes, dataset versions, run records, mode
 | `GET /jobs/{job_id}` | Progress of export and import jobs (status, progress, message). |
 | `GET /projects` | Project name in the subtitle and the target project choice on import. |
 
-**New (planned)**
+**New (implemented)**: the four export routes are served by `api/routes/bundles.py` from `core/bundles/`. A bundle is
+a zip with `manifest.json` (every item's files and SHA-256), `signature.json` (HMAC-SHA256 of the manifest, key
+derived from `SECRETS_KEY` or its key file) and the items: model graphs (working copy and metadata), dataset uploads
+(metadata only by default, or the files) and run records (stored snapshots). Builds run on a thread pool and are
+kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` is the export id (follow it with
+`GET /bundles/exports/{id}`). Import (`POST /bundles/imports`, `.../apply`) stays planned, and recipes, models and
+comments are not bundled (ISS-0085).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

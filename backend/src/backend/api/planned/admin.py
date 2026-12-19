@@ -1657,39 +1657,6 @@ planned(
 )
 planned(
     router,
-    "GET",
-    "/bundles/export-preview",
-    screen="Bundle",
-    summary="What an export of the current project would contain: groups, items, sizes, per-item options and the default file name.",
-    response=BundleExportPreview,
-)
-planned(
-    router,
-    "POST",
-    "/bundles/exports",
-    screen="Bundle",
-    summary="'Export…': build the bundle with the chosen items and options.",
-    response=BundleExportAccepted,
-    request=BundleExportRequest,
-    status_code=202,
-)
-planned(
-    router,
-    "GET",
-    "/bundles/exports/{export_id}",
-    screen="Bundle",
-    summary="An export's state and, once ready, its file details.",
-    response=BundleExport,
-)
-planned(
-    router,
-    "GET",
-    "/bundles/exports/{export_id}/download",
-    screen="Bundle",
-    summary="Download the .mwbundle file.",
-)
-planned(
-    router,
     "POST",
     "/bundles/imports",
     screen="Bundle",
