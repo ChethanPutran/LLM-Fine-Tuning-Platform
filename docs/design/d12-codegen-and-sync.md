@@ -403,6 +403,25 @@ Parse-back result: the `if` statement is outside the subset, so it becomes custo
 
 Stated plainly, as the spec requires: arbitrary Python cannot always be represented visually. Data-dependent control flow, Python-level state, dynamic module creation in `forward`, metaprogramming, and calls into unregistered code have no faithful graph form. The platform's answer is that such code still runs and is still versioned, validated at its boundaries (declared or dry-run-inferred signatures) and exported unchanged; it is shown as an opaque custom node whose source is one click away.
 
+### 6.7 Implementation status (2026-12-19)
+
+`POST /model-studio/code-sync` is built with the standard library's `ast`, not libcst (ISS-0035 stays open; ISS-0178):
+
+- `core/model_studio/code_sync.py` reads the class codegen emitted for the definition: members from `__init__`
+  (`self.<id> = ...`), dataflow from `forward`, one statement per node; `y = x` only renames a value.
+- `core/model_studio/code_match.py` renders each component's member and call templates with placeholder inputs and
+  compares syntax trees: placeholders match any variable (that gives the edges), literals may differ (the parameter is
+  found by keyword, value or position and takes the edited value), everything else must be identical. The new
+  parameters are rendered again and must reproduce the edited code exactly, so a partial match never changes a node
+  silently. The node's current component is tried first, then the library.
+- A statement nothing reproduces (a loop, a functional call with no component, a member built from a class of the
+  file) becomes a custom-code region: an `external` node (§8 note) wired to the graph values it reads, with
+  `x-external.kind = "code"` and the source lines; the region is returned in `custom_nodes`.
+- The result is the working copy with the changes (not saved), the GraphDiff-style changes and the validator report.
+  409 when `base_content_hash` is not the working copy's hash; 422 for syntax errors or a changed `forward` signature.
+- Code is parsed, never executed. Custom nodes lower to a module that raises, so the graph validates but cannot train
+  until they are replaced (the sandboxed runner, ISS-0122, is still missing).
+
 ## 7. Custom forward functions and custom modules
 
 - **Custom module node**: a user class (`class GatedMix(nn.Module)`) in `custom/`, declared ports ([d09](d09-graph-ir.md) §8). Codegen imports it and calls it like any component.
@@ -467,6 +486,27 @@ def trace_with_fallback(model: nn.Module, registry) -> fx.GraphModule:
 **Weights binding**: because node ids follow module paths, the generated module's `state_dict()` keys equal the original's for fully visual imports. Imports record a `weights` binding (`artifact: hf://…` or an uploaded `safetensors`) plus a key map for any renamed paths. The importer verifies fidelity in the sandbox by loading the same weights into the original and the generated module and comparing outputs on random inputs (`torch.testing.assert_close`), and reports the result in the import dialog.
 
 **Limits**: fx unrolls Python loops over non-`ModuleList` iterables and evaluates Python conditions at trace time, baking in one branch. The importer detects this (comparing traced graphs at two different example sizes, and checking for `torch.fx` warnings about control flow) and marks the affected module as `external` instead of emitting a silently specialised graph.
+
+### 8.1 Implementation status (2026-12-19)
+
+`core/model_import/` (ISS-0175) imports torchvision, timm (when installed) and Hugging Face models:
+
+- `builders` builds the model on the meta device: torchvision and timm by name, Hugging Face from `config.json`
+  fetched through `PoliteHttpClient` (`hub`). A config with `auto_map` or an architecture transformers does not ship
+  is refused (`trust_remote_code` code is never run here, whatever the request says).
+- `tracer` runs the model once on meta tensors: forward hooks on *units* (a library layer, an attention block, a
+  module that owns weights directly) and a `TorchFunctionMode` for tensor functions between them. `torch.fx` is not
+  used: it cannot trace most Hugging Face forwards.
+- `mapping` maps a unit to a component only when the component rebuilds it exactly (weights then bind by name);
+  `graph` turns the trace into MGIR. Everything else becomes an opaque `core.external.Module{1..4}@1` node
+  (`core/model_studio/external.py`) carrying its weight count and recorded output shape (`-1` = B, `-2` = T), so
+  shape inference continues after it.
+- `analyse` sizes the graph with the validator and counts bindable weights; with a target graph its head is
+  replaced. The analysis is stored for 24 h in `model_import_analyses`.
+- The import job downloads the checkpoint (size cap, polite client), creates the graph (or a revision of the target)
+  and writes the bound weights as safetensors next to the graph (`imports/<job>.safetensors`); a torch checkpoint is
+  read with `weights_only=True`. Gaps: no Python-file source, no pause/stop of the job, only `model.safetensors` on
+  the Hub (ISS-0181).
 
 ## 9. Exporting a standalone project
 
