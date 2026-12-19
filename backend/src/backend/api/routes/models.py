@@ -189,7 +189,11 @@ def _export_folder(artifact_name: str | None, model_name: str, version: int) -> 
     """A new folder under the model storage for one export (the name is cleaned; a suffix keeps it unique)."""
     wanted = artifact_name or f"{model_name}-v{version}"
     safe = "".join(c if c.isalnum() or c in SAFE_NAME_CHARS else "_" for c in wanted).strip(".") or "export"
-    return (Path(settings.MODEL_STORAGE_PATH) / "exports" / f"{safe}-{uuid.uuid4().hex[:8]}").resolve()
+    root = (Path(settings.MODEL_STORAGE_PATH) / "exports").resolve()
+    folder = (root / f"{safe}-{uuid.uuid4().hex[:8]}").resolve()
+    if not folder.is_relative_to(root):
+        raise HTTPException(status_code=400, detail="The export name must stay inside the exports folder")
+    return folder
 
 
 @router.post("/{model_name}/versions/{version}/exports", response_model=JobAccepted, status_code=202)
