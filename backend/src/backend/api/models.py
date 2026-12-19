@@ -110,10 +110,16 @@ class DecodeRequest(RequestBase):
 
 class ExecutePipelineRequest(RequestBase):
     config: PipelineConfig = Field(
-        ..., description="Pipeline execution configuration"
+        default_factory=PipelineConfig,
+        description="Pipeline execution configuration (may be left out when pipeline_id names a saved pipeline)",
     )
     priority: JobPriority = Field(
         JobPriority.NORMAL, description="Execution priority"
+    )
+    pipeline_id: str | None = Field(
+        None,
+        description="saved pipeline (/pipelines/definitions) the run belongs to; with an empty pipeline_json its "
+        "stored document is run",
     )
 
 

@@ -83,6 +83,7 @@ class ExecutionContext:
         self.failed_nodes: list[str] = []
         self.node_results: dict[str, Any] = {}
         self.errors: dict[str, str] = {}
+        self.pipeline_id: str | None = None  # the saved pipeline (/pipelines/definitions) the run was started from
         self.retry_counts: dict[str, int] = {}
         self.result: dict[str, Any] | None = None
         self.project_id: str = DEFAULT_PROJECT  # the project the run belongs to (ISS-0045)
@@ -635,6 +636,7 @@ class PipelineOrchestrator:
         return {
             "execution_id": str(ctx.execution_id),
             "pipeline_name": ctx.pipeline.name,
+            "pipeline_id": ctx.pipeline_id,
             "project_id": ctx.project_id,
             "run_number": ctx.run_number,
             "status": ctx.status,
@@ -825,6 +827,7 @@ class PipelineOrchestrator:
         user_id: str | None = None,
         priority: JobPriority = JobPriority.NORMAL,
         project_id: str = DEFAULT_PROJECT,
+        pipeline_id: str | None = None,
     ) -> dict[str, Any]:
         optimization_result = self.pipeline_optimizer.optimize(pipeline)
         pipeline = optimization_result.pipeline
@@ -850,6 +853,7 @@ class PipelineOrchestrator:
         execution_context.execution_plan = optimization_result.execution_plan
         execution_context.generated_code_path = generated_code["path"]
         execution_context.project_id = project_id
+        execution_context.pipeline_id = pipeline_id
         execution_context.run_number = await self._next_run_number(project_id)
         for node in pipeline.nodes.values():  # the run's jobs belong to its project (ISS-0046)
             job_metadata = getattr(node.job, "metadata", None)
