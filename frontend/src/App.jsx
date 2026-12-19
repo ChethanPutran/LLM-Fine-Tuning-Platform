@@ -11,6 +11,7 @@ import { WebSocketProvider } from './context/WebSocketContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import './App.css';
 import { isProjectChosen } from './services/project.js';
+import { ComingSoon } from './components/ui';
 
 // One chunk per page, loaded on first visit (ISS-0010).
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -24,11 +25,9 @@ const Overview = lazy(() => import('./pages/Overview'));
 const Compute = lazy(() => import('./pages/Compute'));
 const Team = lazy(() => import('./pages/Team'));
 const Secrets = lazy(() => import('./pages/Secrets'));
-const Plugins = lazy(() => import('./pages/Plugins'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const ApiSdk = lazy(() => import('./pages/ApiSdk'));
 const Bundles = lazy(() => import('./pages/Bundles'));
-const Classroom = lazy(() => import('./pages/Classroom'));
 const Templates = lazy(() => import('./pages/Templates'));
 const Automations = lazy(() => import('./pages/Automations'));
 const DataPipelines = lazy(() => import('./pages/DataPipelines'));
@@ -54,7 +53,6 @@ const Checkpoints = lazy(() => import('./pages/Runs/Checkpoints'));
 const FailedRun = lazy(() => import('./pages/Runs/FailedRun'));
 const Lineage = lazy(() => import('./pages/Runs/Lineage'));
 const Compare = lazy(() => import('./pages/Runs/Compare'));
-const Federated = lazy(() => import('./pages/Federated'));
 
 const APPEARANCE_KEY = 'modelwright.appearance';
 
@@ -141,17 +139,17 @@ function App() {
                 <Route path="/runs/:executionId/failure" element={<FailedRun />} />
                 <Route path="/lineage" element={<Lineage />} />
                 <Route path="/compare" element={<Compare />} />
-                <Route path="/federated" element={<Federated />} />
+                <Route path="/federated" element={<ComingSoon title="Federated learning" />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/access" element={<Access />} />
                 <Route path="/compute" element={<Compute />} />
                 <Route path="/team" element={<Team />} />
                 <Route path="/secrets" element={<Secrets />} />
-                <Route path="/plugins" element={<Plugins />} />
+                <Route path="/plugins" element={<ComingSoon title="Plugins" />} />
                 <Route path="/audit" element={<AuditLog />} />
                 <Route path="/sdk" element={<ApiSdk />} />
                 <Route path="/bundles" element={<Bundles />} />
-                <Route path="/classroom" element={<Classroom />} />
+                <Route path="/classroom" element={<ComingSoon title="Classroom" />} />
                 <Route path="/templates" element={<Templates />} />
                 <Route path="/automations" element={<Automations />} />
                 <Route path="/data-pipelines" element={<DataPipelines />} />

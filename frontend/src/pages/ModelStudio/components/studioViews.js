@@ -4,12 +4,12 @@ import PackageOverview from './views/PackageOverview.jsx';
 import ComponentLibrary from './views/ComponentLibrary.jsx';
 import TensorInspector from './views/TensorInspector.jsx';
 import GraphDiff from './views/GraphDiff.jsx';
-import AssistantPanel from './views/AssistantPanel.jsx';
+import AssistantPlanned from './views/AssistantPlanned.jsx';
 
 export const VIEWS = [
   { key: 'package', label: 'Package overview', View: PackageOverview },
   { key: 'components', label: 'Component library', View: ComponentLibrary },
   { key: 'inspect', label: 'Tensor inspector', View: TensorInspector, needsGraph: true },
   { key: 'diff', label: 'Compare revisions', View: GraphDiff, needsGraph: true },
-  { key: 'assistant', label: 'Assistant', View: AssistantPanel },
+  { key: 'assistant', label: 'Assistant', View: AssistantPlanned },
 ];
