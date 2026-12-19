@@ -10,7 +10,7 @@ import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
 import { formatSentDay } from '../../utils/format';
 import { NewTokenDialog, NewTokenShown, TokenTable } from '../Access/tokens';
-import { cancelInvite, loadTeam, resendInvite, sendInvite } from './api';
+import { cancelInvite, inviteText, loadTeam, resendInvite, sendInvite } from './api';
 import InviteDialog from './InviteDialog';
 import MembersTable from './MembersTable';
 import { roleLabel } from './roles';
@@ -77,7 +77,7 @@ export default function Team() {
                 <Typography sx={{ fontSize: 12 }} noWrap>{v.email}</Typography>
                 <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{roleLabel(roles, v.role)} · sent {formatSentDay(v.sent_at)}</Typography>
               </Box>
-              <Button size="small" variant="outlined" sx={small} onClick={() => act(() => resendInvite(v.id), `Invite to ${v.email} sent again.`)}>Resend</Button>
+              <Button size="small" variant="outlined" sx={small} onClick={() => act(() => resendInvite(v.id), (r) => inviteText(`New invite link for ${v.email}`, r))}>Resend</Button>
               <Button size="small" variant="outlined" sx={{ ...small, color: 'error.main' }} onClick={() => act(() => cancelInvite(v.id), `Invite to ${v.email} cancelled.`)}>Cancel</Button>
             </Box>
           ))}
@@ -101,7 +101,7 @@ export default function Team() {
 
       <InviteDialog
         open={inviting} roles={roles} onClose={() => setInviting(false)}
-        onSend={(body) => { setInviting(false); act(() => sendInvite(body), `Invite sent to ${body.email}.`); }}
+        onSend={(body) => { setInviting(false); act(() => sendInvite(body), (r) => inviteText(`Invite created for ${body.email}`, r)); }}
       />
       <NewTokenDialog
         open={creatingToken} roles={roles.map((r) => r.id)} roleHelp={Object.fromEntries(roles.map((r) => [r.id, r.description]))}

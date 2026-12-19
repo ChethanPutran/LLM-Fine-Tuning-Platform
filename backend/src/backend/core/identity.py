@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -51,11 +52,18 @@ ROLE_DESCRIPTIONS: dict[Role, str] = {
 ROLE_PREFIX = "llm-platform:"
 MAX_TOKEN_DAYS = 3650
 LAST_USED_EVERY = timedelta(minutes=1)
+INVITE_DAYS = 14
+INVITE_TOKEN_PREFIX = "mwi_"
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PROJECT_ID = re.compile(r"^(default|p_[0-9a-f]{12})$")  # how often a token's last_used_at is written
 
 
 class IdentityError(ValueError):
     """A request to the identity store that cannot be honoured (unknown role, user, token)."""
+
+
+class InviteConflictError(IdentityError):
+    """The email already belongs to a user or has a pending invite."""
 
 
 def rank(role: str) -> int:
@@ -143,6 +151,23 @@ class ProjectMember(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class InviteRow(Base):
+    """An invitation of an email address with a role (d21 Team, migration 0012). Only the token's hash is kept."""
+
+    __tablename__ = "invites"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    role: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    token_hash: Mapped[str] = mapped_column(String(80), unique=True)
+    invited_by_id: Mapped[str] = mapped_column(String(255))
+    invited_by_name: Mapped[str] = mapped_column(String(255))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
 class ApiToken(Base):
     __tablename__ = "api_tokens"
 
@@ -180,6 +205,22 @@ def user_dict(user: User) -> dict[str, Any]:
         "disabled": user.disabled,
         "created_at": _iso(user.created_at),
         "last_seen_at": _iso(user.last_seen_at),
+    }
+
+
+def invite_dict(invite: InviteRow) -> dict[str, Any]:
+    expires = _aware(invite.expires_at)
+    status = invite.status
+    if status == "pending" and expires is not None and expires <= datetime.now(UTC):
+        status = "expired"
+    return {
+        "id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "status": status,
+        "invited_by": {"id": invite.invited_by_id, "name": invite.invited_by_name, "kind": "user"},
+        "sent_at": _aware(invite.sent_at),
+        "expires_at": expires,
     }
 
 
@@ -388,6 +429,100 @@ class IdentityStore:
             token_id=token.id,
             email=user.email,
         )
+
+    # --- invites ---------------------------------------------------------------------------------------------------
+
+    async def list_invites(self) -> list[dict[str, Any]]:
+        """Invites that are pending or expired (newest first); accepted and cancelled ones are history."""
+        await self.ready()
+        async with self._session() as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(InviteRow).where(InviteRow.status == "pending").order_by(InviteRow.sent_at.desc())
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        return [invite_dict(r) for r in rows]
+
+    async def create_invite(self, email: str, role: Role, invited_by: tuple[str, str]) -> tuple[str, dict[str, Any]]:
+        """A new invite and its one-time token (returned once). ``invited_by`` is (user id, name)."""
+        from backend.core.auth import hash_token
+
+        email = email.strip().lower()
+        if not EMAIL.match(email):
+            raise IdentityError(f"{email!r} is not an email address")
+        if parse_role(role) is None:
+            raise IdentityError(f"Unknown role {role!r}; choose one of {', '.join(ROLES)}")
+        await self.ready()
+        token = INVITE_TOKEN_PREFIX + secrets.token_urlsafe(32)
+        now = datetime.now(UTC)
+        async with self._session() as session, session.begin():
+            users = (await session.execute(select(User))).scalars().all()
+            if any((u.email or "").lower() == email for u in users):
+                raise InviteConflictError(f"A user with {email} already exists")
+            pending = (
+                await session.execute(select(InviteRow).where(InviteRow.email == email, InviteRow.status == "pending"))
+            ).scalars()
+            if any((_aware(p.expires_at) or now) > now for p in pending):
+                raise InviteConflictError(f"{email} already has a pending invite; resend it instead")
+            invite = InviteRow(
+                id=f"inv_{secrets.token_hex(3)}",
+                email=email,
+                role=role,
+                status="pending",
+                token_hash=hash_token(token),
+                invited_by_id=invited_by[0],
+                invited_by_name=invited_by[1],
+                sent_at=now,
+                expires_at=now + timedelta(days=INVITE_DAYS),
+            )
+            session.add(invite)
+        return token, invite_dict(invite)
+
+    async def resend_invite(self, invite_id: str) -> tuple[str, dict[str, Any]]:
+        """A new token and validity period for a pending or expired invite; the old link stops working."""
+        from backend.core.auth import hash_token
+
+        await self.ready()
+        token = INVITE_TOKEN_PREFIX + secrets.token_urlsafe(32)
+        now = datetime.now(UTC)
+        async with self._session() as session, session.begin():
+            invite = await session.get(InviteRow, invite_id)
+            if invite is None or invite.status != "pending":
+                raise IdentityError(f"No open invite {invite_id}")
+            invite.token_hash, invite.sent_at, invite.expires_at = hash_token(token), now, now + timedelta(days=INVITE_DAYS)
+        return token, invite_dict(invite)
+
+    async def cancel_invite(self, invite_id: str) -> dict[str, Any]:
+        await self.ready()
+        async with self._session() as session, session.begin():
+            invite = await session.get(InviteRow, invite_id)
+            if invite is None or invite.status != "pending":
+                raise IdentityError(f"No open invite {invite_id}")
+            invite.status = "cancelled"
+        return invite_dict(invite)
+
+    async def accept_invite(self, token: str, name: str) -> tuple[str, dict[str, Any]]:
+        """Create the invited user (a local user with the invite's role and email) and their first API token."""
+        from backend.core.auth import hash_token
+
+        await self.ready()
+        async with self._session() as session:
+            invite = (
+                await session.execute(select(InviteRow).where(InviteRow.token_hash == hash_token(token)))
+            ).scalar_one_or_none()
+        if invite is None or invite_dict(invite)["status"] != "pending":
+            raise IdentityError("This invite link is not valid (unknown, used, cancelled or expired)")
+        user = await self.create_user(name, parse_role(invite.role) or "viewer", invite.email)
+        secret, _ = await self.create_token(str(user["id"]), "invite", None, None)
+        async with self._session() as session, session.begin():
+            row = await session.get(InviteRow, invite.id)
+            if row is not None:
+                row.status, row.accepted_user_id = "accepted", str(user["id"])
+        return secret, user
 
     # --- projects --------------------------------------------------------------------------------------------------
 

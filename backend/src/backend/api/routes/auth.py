@@ -5,16 +5,20 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from backend.api.planned.admin import Invite, InviteRequest
 from backend.core import auth, oidc
+from backend.core.audit.events import annotate
+from backend.core.config import settings
 from backend.core.identity import (
     MAX_TOKEN_DAYS,
     ROLE_DESCRIPTIONS,
     ROLE_LABELS,
     ROLES,
     IdentityError,
+    InviteConflictError,
     Principal,
     Role,
     get_identity_store,
@@ -83,7 +87,7 @@ async def list_tokens(
 
 @router.post("/tokens", status_code=status.HTTP_201_CREATED)
 async def create_token(
-    body: CreateTokenRequest, principal: Principal = Depends(auth.current_principal)
+    body: CreateTokenRequest, request: Request, principal: Principal = Depends(auth.current_principal)
 ) -> dict[str, Any]:
     """Returns the token once, in ``token``; only its hash is stored."""
     owner = await _own_user_id(principal)
@@ -95,20 +99,47 @@ async def create_token(
     except IdentityError as exc:
         raise _bad_request(exc) from exc
     logger.info("API token %s (%s) created for user %s by %s", record["id"], record["role"], owner, principal.subject)
+    annotate(
+        request,
+        resource_id=record["id"],
+        resource_label=record["name"],
+        summary=f"{record['name']} · {record['role']}",
+        context={"role": record["role"], "user_id": owner},
+    )
     return {**record, "token": secret}
 
 
 @router.delete("/tokens/{token_id}")
-async def revoke_token(token_id: str, principal: Principal = Depends(auth.current_principal)) -> dict[str, Any]:
+async def revoke_token(
+    token_id: str, request: Request, principal: Principal = Depends(auth.current_principal)
+) -> dict[str, Any]:
     store = get_identity_store()
     token = await store.token(token_id)
     if token is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such token")
+    annotate(request, resource_label=token["name"])
     if token["user_id"] != await _own_user_id(principal):
         auth.require(principal, "admin")
     record = await store.revoke_token(token_id)
     logger.info("API token %s revoked by %s", token_id, principal.subject)
     return record
+
+
+def _annotate_user_change(request: Request, before: dict[str, Any], after: dict[str, Any]) -> None:
+    """Audit details of a user update: a role change, or disabling (``user_disabled``), with before and after."""
+    changes: dict[str, tuple[str | None, str | None]] = {}
+    if before["role"] != after["role"]:
+        changes["role"] = (before["role"], after["role"])
+    if before["disabled"] != after["disabled"]:
+        changes["disabled"] = (str(before["disabled"]).lower(), str(after["disabled"]).lower())
+    role_part = f": {before['role']} → {after['role']}" if "role" in changes else ""
+    annotate(
+        request,
+        action="user_disabled" if after["disabled"] and not before["disabled"] else None,
+        resource_label=after["name"],
+        summary=f"{after['name']}{role_part}" + (" · disabled" if after["disabled"] else ""),
+        changes=changes,
+    )
 
 
 @router.get("/users")
@@ -119,7 +150,7 @@ async def list_users(principal: Principal = Depends(auth.current_principal)) -> 
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 async def create_user(
-    body: CreateUserRequest, principal: Principal = Depends(auth.current_principal)
+    body: CreateUserRequest, request: Request, principal: Principal = Depends(auth.current_principal)
 ) -> dict[str, Any]:
     """A local user or service account; it signs in with tokens an admin creates for it."""
     auth.require(principal, "admin")
@@ -128,12 +159,13 @@ async def create_user(
     except IdentityError as exc:
         raise _bad_request(exc) from exc
     logger.info("User %s (%s) created by %s", user["subject"], user["role"], principal.subject)
+    annotate(request, resource_id=user["id"], resource_label=user["name"], summary=f"{user['name']} · {user['role']}")
     return user
 
 
 @router.patch("/users/{user_id}")
 async def update_user(
-    user_id: str, body: UpdateUserRequest, principal: Principal = Depends(auth.current_principal)
+    user_id: str, body: UpdateUserRequest, request: Request, principal: Principal = Depends(auth.current_principal)
 ) -> dict[str, Any]:
     """Change a role or disable a user (their tokens stop working). OIDC users get their role from the provider."""
     auth.require(principal, "admin")
@@ -141,9 +173,87 @@ async def update_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Admins cannot demote or disable themselves"
         )
+    before = await get_identity_store().user(user_id)
     try:
         user = await get_identity_store().update_user(user_id, body.role, body.disabled)
     except IdentityError as exc:
         raise _bad_request(exc) from exc
+    if before is not None:
+        _annotate_user_change(request, before, user)
     logger.info("User %s updated by %s: %s", user_id, principal.subject, body.model_dump(exclude_none=True))
     return user
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str = Field(..., min_length=8, max_length=256, description="the token of the invite link")
+    name: str = Field(..., min_length=1, max_length=255, description="the new user's name")
+
+
+def _accept_url(request: Request, token: str) -> str:
+    """The invite link: the API's accept endpoint with the one-time token (there is no accept screen yet)."""
+    base = str(request.base_url).rstrip("/") + settings.API_V1_PREFIX
+    return f"{base}/auth/invites/accept?token={token}"
+
+
+@router.get("/invites", response_model=list[Invite])
+async def list_invites(principal: Principal = Depends(auth.current_principal)) -> list[Invite]:
+    """Open invites (pending, or expired and not yet resent or cancelled)."""
+    auth.require(principal, "admin")
+    return [Invite.model_validate(i) for i in await get_identity_store().list_invites()]
+
+
+@router.post("/invites", response_model=Invite, status_code=status.HTTP_201_CREATED)
+async def create_invite(
+    body: InviteRequest, request: Request, principal: Principal = Depends(auth.current_principal)
+) -> Invite:
+    """Invite an email address with a role. There is no mail sender: the response's accept_url is the link to send."""
+    auth.require(principal, "admin")
+    try:
+        token, invite = await get_identity_store().create_invite(
+            body.email, body.role, (principal.user_id or principal.subject, principal.name)
+        )
+    except InviteConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except IdentityError as exc:
+        raise _bad_request(exc) from exc
+    annotate(request, resource_id=invite["id"], resource_label=invite["email"], summary=f"{invite['email']} · {invite['role']}")
+    logger.info("Invite %s (%s) created by %s", invite["id"], invite["role"], principal.subject)
+    return Invite.model_validate({**invite, "accept_url": _accept_url(request, token)})
+
+
+@router.post("/invites/accept", status_code=status.HTTP_201_CREATED)
+async def accept_invite(body: AcceptInviteRequest) -> dict[str, Any]:
+    """Open (the invitee has no token yet): create the invited user and return their first API token, once."""
+    try:
+        token, user = await get_identity_store().accept_invite(body.token, body.name)
+    except IdentityError as exc:
+        raise _bad_request(exc) from exc
+    logger.info("Invite accepted: user %s (%s)", user["id"], user["role"])
+    return {"user": user, "token": token}
+
+
+@router.post("/invites/{invite_id}/resend", response_model=Invite)
+async def resend_invite(
+    invite_id: str, request: Request, principal: Principal = Depends(auth.current_principal)
+) -> Invite:
+    """A new link and validity period; the previous link stops working."""
+    auth.require(principal, "admin")
+    try:
+        token, invite = await get_identity_store().resend_invite(invite_id)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    annotate(request, resource_label=invite["email"], summary=f"{invite['email']} · resent")
+    return Invite.model_validate({**invite, "accept_url": _accept_url(request, token)})
+
+
+@router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_invite(
+    invite_id: str, request: Request, principal: Principal = Depends(auth.current_principal)
+) -> Response:
+    auth.require(principal, "admin")
+    try:
+        invite = await get_identity_store().cancel_invite(invite_id)
+    except IdentityError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    annotate(request, resource_label=invite["email"], summary=f"{invite['email']} · invite cancelled")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

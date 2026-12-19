@@ -8,12 +8,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from backend.api.planned.home_build import ProjectCandidate, ProjectDetail, ProjectOverview
 from backend.controllers.workspace_controller import WorkspaceController
 from backend.core import auth
+from backend.core.audit.events import annotate
 from backend.core.identity import IdentityError, Principal, Role, get_identity_store
 from backend.core.project_templates import PROJECT_TEMPLATES, ProjectTemplate
 from backend.core.workspace.store import get_workspace_store
@@ -85,7 +86,7 @@ async def list_new_project_candidates(
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_project(
-    body: CreateProjectRequest, principal: Principal = Depends(auth.current_principal)
+    body: CreateProjectRequest, request: Request, principal: Principal = Depends(auth.current_principal)
 ) -> dict[str, Any]:
     """Developers and above may create projects; the creator becomes the project's admin."""
     auth.require(principal, "write")
@@ -96,6 +97,7 @@ async def create_project(
     except IdentityError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     logger.info("Project %s (%s) created by %s", project["id"], project["name"], principal.subject)
+    annotate(request, resource_id=project["id"], resource_label=project["name"])
     return {**project, "role": "admin"}
 
 
@@ -180,7 +182,11 @@ async def list_candidates(
 
 @router.put("/{project_id}/members/{user_id}")
 async def set_member(
-    project_id: str, user_id: str, body: MemberRequest, principal: Principal = Depends(auth.current_principal)
+    project_id: str,
+    user_id: str,
+    body: MemberRequest,
+    request: Request,
+    principal: Principal = Depends(auth.current_principal),
 ) -> dict[str, Any]:
     """Add a user to the project or change their role there (project admins)."""
     await _require_project_role(principal, project_id, "admin")
@@ -189,6 +195,9 @@ async def set_member(
     except IdentityError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     logger.info("Project %s: %s is now %s (by %s)", project_id, user_id, body.role, principal.subject)
+    user = await get_identity_store().user(user_id)
+    name = user["name"] if user else user_id
+    annotate(request, resource_label=name, summary=f"{name} · {body.role}")
     return member
 
 

@@ -160,13 +160,14 @@ class PipelineOrchestrator:
             for job_type, node_type in JOB_TYPE_TO_NODE_TYPE.items()
         }
 
+        from backend.core.secrets.runtime import with_secrets
         from backend.core.storage.step_artifacts import with_artifacts
 
         for node_type, handler in self.handlers.items():
-            self.pipeline_executor.register_node_handler(node_type, with_artifacts(handler.execute))
+            self.pipeline_executor.register_node_handler(node_type, with_artifacts(with_secrets(handler.execute)))
         for job_type, handler in worker_handler_aliases.items():
             for worker in self.async_executor.workers:
-                worker.register_handler(job_type, with_artifacts(handler.execute))
+                worker.register_handler(job_type, with_artifacts(with_secrets(handler.execute)))
 
         logger.info("Registered %d job handlers", len(self.handlers))
 
@@ -859,6 +860,7 @@ class PipelineOrchestrator:
             job_metadata = getattr(node.job, "metadata", None)
             if isinstance(job_metadata, dict):
                 job_metadata["project_id"] = project_id
+                job_metadata["run_number"] = execution_context.run_number
         self.active_executions[execution_id] = execution_context
         await self._persist_run(execution_id, force=True)
 

@@ -94,6 +94,16 @@ class Settings(BaseSettings):
     # Postgres: postgresql+asyncpg://user:password@host:5432/llm_platform
     RUN_STORE_URL: str = ""
 
+    # Audit log (d17 §13): events older than this are removed when the store starts.
+    AUDIT_RETENTION_DAYS: int = Field(default=365, ge=1)
+
+    # Project secrets (d17 §8): the key that encrypts their data keys, url-safe base64 of 32 random bytes
+    # (python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"). Empty = a key file
+    # under RUNTIME_PATH/keys is created (laptop mode). Changing it makes stored secrets unreadable.
+    SECRETS_KEY: str = ""
+    # Rotate secrets every this many days (the Secrets screen marks them due and overdue); 0 = no rotation policy.
+    SECRET_ROTATION_DAYS: int = Field(default=0, ge=0)
+
     # ---------------------------------------------------------
     # Data collection
     # ---------------------------------------------------------
