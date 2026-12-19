@@ -30,6 +30,8 @@ from backend.api.routes import secrets as secrets_routes
 from backend.api.routes import compute as compute_routes
 from backend.api.routes import sdk as sdk_routes
 from backend.api.routes import bundles as bundles_routes
+from backend.api.routes import monitoring as monitoring_routes
+from backend.api.routes import rollouts as rollouts_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -40,6 +42,9 @@ from backend.core.registry.store import reset_registry_store
 from backend.core.audit.store import reset_audit_store
 from backend.core.secrets.store import reset_secret_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
+from backend.core.monitoring import reset_monitoring_store, run_collector
+from backend.core.rollouts import reset_rollout_store
+from backend.dependencies.ship import build_collector
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -72,6 +77,9 @@ async def lifespan(app: FastAPI):
     
     # Machine utilisation history for the Compute screen (one sample every 5 minutes).
     app.state.utilization_sampler = asyncio.create_task(run_sampler(orchestrator))
+    # Deployment metrics, drift, alerts and rollout steps (core/monitoring/collector.py); 0 seconds = off.
+    if settings.MONITORING_INTERVAL_SECONDS > 0:
+        app.state.metrics_collector = asyncio.create_task(run_collector(build_collector))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -86,11 +94,12 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down Modelwright...")
     
-    sampler = getattr(app.state, "utilization_sampler", None)
-    if sampler is not None:
-        sampler.cancel()
-        with suppress(asyncio.CancelledError):
-            await sampler
+    for task_name in ("utilization_sampler", "metrics_collector"):
+        task = getattr(app.state, task_name, None)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
@@ -105,6 +114,8 @@ async def lifespan(app: FastAPI):
     await reset_audit_store()
     await reset_secret_store()
     await reset_sample_store()
+    await reset_monitoring_store()
+    await reset_rollout_store()
     logger.info("Application shutdown complete")
 
 
@@ -158,6 +169,8 @@ app.include_router(secrets_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(compute_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(monitoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(rollouts_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.

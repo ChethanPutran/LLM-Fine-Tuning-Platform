@@ -173,7 +173,7 @@ def action_for(method: str, path: str) -> Action:
         return "read"  # marking one's own notifications read changes nothing anyone else sees
     if path.startswith("/settings"):
         return "admin"
-    if path.startswith("/deployment"):
+    if path.startswith("/deployment") or path.startswith("/rollouts"):
         return "deploy"
     if path.startswith("/secrets"):
         return "deploy"  # maintainers and above manage secrets (d17 §9)

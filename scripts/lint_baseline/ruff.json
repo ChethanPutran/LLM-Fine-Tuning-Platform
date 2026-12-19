@@ -30,7 +30,6 @@
  },
  "backend/src/backend/core/config.py": {
   "D100": 1,
-  "F401": 1,
   "T201": 8,
   "UP006": 1,
   "UP035": 1,
