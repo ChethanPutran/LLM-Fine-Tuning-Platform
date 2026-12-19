@@ -94,7 +94,8 @@ class OnboardingChecklist(Contract):
         None, description="the two-minute product tour ('New here?' card); null hides the button"
     )
     dismissed: bool = Field(
-        False, description="the caller skipped the first-run page (POST /onboarding/dismiss); it no longer opens by itself"
+        False,
+        description="the caller skipped the first-run page (POST /onboarding/dismiss); it no longer opens by itself",
     )
     dismissed_at: datetime | None = Field(None, description="when the caller skipped it")
 

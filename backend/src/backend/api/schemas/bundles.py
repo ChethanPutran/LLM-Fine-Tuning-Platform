@@ -246,4 +246,3 @@ class BundleImportApply(Contract):
         description="by item key; items not listed use default_resolution"
     )
     rename_to: dict[str, str] | None = Field(None, description="optional new names for 'rename'")
-
