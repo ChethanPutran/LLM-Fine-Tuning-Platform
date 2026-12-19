@@ -7,6 +7,7 @@ from typing import Any
 
 DEMO_USER_SUBJECT = "system:demo-data"
 DEMO_USER_NAME = "Demo data"
+MODEL_NAME = "shapes-classifier"  # the demo model in the registry
 
 
 @dataclass
