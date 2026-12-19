@@ -8,7 +8,9 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from backend.api.planned.common import JobAccepted
 from backend.api.planned.studio import (
+    AttentionMap,
     CustomComponent,
     CustomComponentInput,
     CustomComponentTestRequest,
@@ -21,6 +23,8 @@ from backend.api.planned.studio import (
     GraphDiff,
     GraphReplyInput,
     GraphRun,
+    Inspection,
+    InspectionRequest,
     LiveRoom,
 )
 from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
@@ -34,6 +38,7 @@ from backend.core.model_studio.custom_components import (
     CustomComponentError,
     CustomComponentNotFoundError,
 )
+from backend.core.model_studio.inspector import InspectionError, InspectionNotFoundError
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
@@ -402,6 +407,63 @@ async def live_room(
         return await controller.live_room(graph_id, _author(request))
     except GraphNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.post("/{graph_id}/inspections", response_model=JobAccepted, status_code=202)
+async def start_inspection(
+    graph_id: str,
+    body: InspectionRequest,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """'Run One Batch': run one batch of a dataset through the graph and record per-node tensor statistics. The
+    job id is the inspection id; poll GET .../inspections/{id}."""
+    try:
+        return await controller.start_inspection(graph_id, body.model_dump(), current_project(request))
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InspectionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections", response_model=list[Inspection])
+async def list_inspections(
+    graph_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> list[dict[str, Any]]:
+    """The graph's inspections, latest first."""
+    try:
+        return await controller.list_inspections(graph_id)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections/{inspection_id}", response_model=Inspection)
+async def get_inspection(
+    graph_id: str, inspection_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.get_inspection(graph_id, inspection_id)
+    except (GraphNotFoundError, InspectionNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections/{inspection_id}/attention", response_model=AttentionMap)
+async def get_attention(
+    graph_id: str,
+    inspection_id: str,
+    node: str = Query(..., description="node id"),
+    head: int = Query(0, ge=0, description="head index"),
+    sample: int = Query(0, ge=0, description="sample index in the batch"),
+    query: Literal["cls", "mean"] = Query("cls", description="query token"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Attention map of one head for one sample of an attention node, pooled to at most 12 x 12."""
+    try:
+        return await controller.inspection_attention(graph_id, inspection_id, node, head, sample, query)
+    except (GraphNotFoundError, InspectionNotFoundError, LookupError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InspectionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @graphs_router.get("/{graph_id}/code")

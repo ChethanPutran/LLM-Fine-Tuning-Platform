@@ -571,11 +571,22 @@ Run one batch from a dataset through a graph revision and inspect each node's ou
 | `GET /datasets` | dataset picker ('fundus-2025-clean') |
 | `GET /pipelines/artifacts` | optional checkpoint picker: model artifacts trained from this graph |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/inspector.py`; the
+four routes below, plus `GET /model-graphs/{graph_id}/inspections` (latest first). As built: the batch runs in a thread
+started by the API (an asyncio task kept by the controller), not as a pipeline job, so there is no memory reservation
+and no stop (ISS-0124); an inspection left unfinished by a restart reads as failed. Records are
+`graphs/<id>/inspections/<id>/inspection.json` with the attention weights as `.npy` next to it; the dataset must be an
+upload of the same project (table: numeric features standardised, last column dropped; image folder, `split` = a sub
+folder); `checkpoint` is a trained graph model folder under the readable roots (its weights and standardisation are
+used). Only nodes lowered to a module are recorded (inline ops such as add or reshape have none); edges join recorded
+nodes through them. `position` is null (the screen lays the graph out); `note` on attention maps is null; `query=cls`
+reads the first token's row, and the CLS token is dropped from the grid when the rest form a square.
+
+| Endpoint | Purpose | Response | Backend notes |
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | New core/model_studio/inspect.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
+| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | core/model_studio/inspector.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}` | Status and per-node results of an inspection | Inspection | Reads the stored result; status from the job while running. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}/attention` | Attention map of one head for one sample of an attention node | AttentionMap | Reads stored attention weights; pools the patch grid to at most 12x12 for display. 404 if the node has no attention weights. |
 

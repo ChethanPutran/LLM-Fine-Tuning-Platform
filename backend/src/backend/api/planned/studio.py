@@ -1261,45 +1261,6 @@ planned(
     response=CodeSyncResult,
     request=CodeSyncRequest,
 )
-planned(
-    router,
-    "POST",
-    "/model-graphs/{graph_id}/inspections",
-    screen="TensorInspector",
-    summary="'Run One Batch': run one batch through the graph and record per-node tensor statistics",
-    request=InspectionRequest,
-    status_code=202,
-)
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/inspections",
-    screen="TensorInspector",
-    summary="NEW: the graph's inspections, latest first (the inspector opens on the latest)",
-    response=list[Inspection],
-)
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/inspections/{inspection_id}",
-    screen="TensorInspector",
-    summary="Status and per-node results of an inspection",
-    response=Inspection,
-)
-planned(
-    router,
-    "GET",
-    "/model-graphs/{graph_id}/inspections/{inspection_id}/attention",
-    screen="TensorInspector",
-    summary="Attention map of one head for one sample of an attention node",
-    response=AttentionMap,
-    query={
-        "node": "str - node id",
-        "head": "int - head index",
-        "sample": "int - sample index in the batch",
-        "query": "Literal['cls','mean'] - query token, default cls",
-    },
-)
 # The conversation of the Assistant design: a goal, the drafted pipeline (two steps accepted, one with a problem), a
 # question about the red step and the proposed fix.
 ASSISTANT_CONVERSATION_EXAMPLE: dict[str, Any] = {

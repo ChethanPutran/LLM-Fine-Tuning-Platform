@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any
 
 from backend.core.config import settings
@@ -16,6 +17,12 @@ from backend.core.model_studio.diff import diff_packages
 from backend.core.model_studio.dryrun import dry_run
 from backend.core.model_studio.export import export_project
 from backend.core.model_studio.graph_runs import TRAINING_STEP_TYPE, graph_runs
+from backend.core.model_studio.inspector import (
+    InspectionError,
+    InspectionStore,
+    attention_map,
+    run_inspection,
+)
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
@@ -34,6 +41,8 @@ class ModelStudioController:
         self.store = store or ModelGraphStore(settings.MODEL_STORAGE_PATH / "graphs")
         self._comments: GraphCommentStore | None = None
         self.custom_store = custom.CustomComponentStore(settings.MODEL_STORAGE_PATH / "components")
+        self.dataset_store: Any = None  # the uploads store, made on first use (its constructor creates the folder)
+        self._inspection_tasks: dict[str, asyncio.Task[None]] = {}
 
     @property
     def comments(self) -> GraphCommentStore:
@@ -168,6 +177,108 @@ class ModelStudioController:
         await self.graph_project(graph_id)  # an unknown graph is a 404, not an empty list
         snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
         return graph_runs(snapshots, graph_id, revision)
+
+    # ---- tensor inspector --------------------------------------------------------------------------------------
+
+    def _datasets(self) -> Any:
+        if self.dataset_store is None:
+            from backend.core.datasets.store import DatasetStore
+
+            self.dataset_store = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)
+        return self.dataset_store
+
+    @property
+    def inspections(self) -> InspectionStore:
+        return InspectionStore(self.store)
+
+    def _prepare_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """Check the request and store the queued record; raises InspectionError with what to change."""
+        from backend.core.datasets.store import DatasetError
+        from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+
+        if not 1 <= request["batch_size"] <= MODEL_STUDIO.max_inspection_batch:
+            raise InspectionError(f"batch_size must be between 1 and {MODEL_STUDIO.max_inspection_batch}")
+        try:
+            dataset = self._datasets().get(request["dataset_id"])
+        except DatasetError as exc:
+            raise InspectionError(f"Unknown dataset '{request['dataset_id']}'; upload it on the Datasets page") from exc
+        if dataset.get("project_id", DEFAULT_PROJECT) != project_id:
+            raise InspectionError(f"Unknown dataset '{request['dataset_id']}'; upload it on the Datasets page")
+        if request.get("checkpoint"):
+            try:
+                check_input_path(request["checkpoint"], "checkpoint")
+            except ArtifactResolutionError as exc:
+                raise InspectionError(str(exc)) from exc
+        revision = request.get("revision") or self.store.get(graph_id)["revision"]
+        entry = self.store.revision_entry(graph_id, revision)
+        return self.inspections.new(
+            graph_id,
+            {
+                "revision": revision,
+                "revision_number": entry["number"],
+                "dataset_id": request["dataset_id"],
+                "dataset_name": dataset.get("name"),
+                "dataset_path": dataset["path"],
+                "split": request.get("split"),
+                "batch_size": request["batch_size"],
+                "seed": request["seed"],
+                "checkpoint": request.get("checkpoint"),
+                "project_id": project_id,
+            },
+        )
+
+    def _inspect_sync(self, graph_id: str, record: dict[str, Any]) -> None:
+        store = self.inspections
+        record["status"] = "running"
+        store.write(graph_id, record)
+        try:
+            package = ModelPackage.model_validate(self.store.revision(graph_id, record["revision"]))
+            result = run_inspection(
+                package,
+                Path(record["dataset_path"]),
+                record["split"],
+                record["batch_size"],
+                record["seed"],
+                store.folder(graph_id, record["id"]),
+                Path(record["checkpoint"]) if record["checkpoint"] else None,
+            )
+            record.update(status="completed", **result)
+        except InspectionError as exc:
+            record.update(status="failed", error=str(exc))
+        except Exception as exc:  # a background job: every failure becomes the inspection's state
+            logger.exception("Inspection %s of %s failed", record["id"], graph_id)
+            record.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+        store.write(graph_id, record)
+
+    async def start_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """Queue one batch through the graph; it runs in a thread, off the event loop. Returns ``{job_id}``."""
+        record = await asyncio.to_thread(self._prepare_inspection, graph_id, request, project_id)
+        task = asyncio.create_task(asyncio.to_thread(self._inspect_sync, graph_id, record))
+        self._inspection_tasks[record["id"]] = task
+        task.add_done_callback(lambda _: self._inspection_tasks.pop(record["id"], None))
+        return {"job_id": record["id"], "execution_id": None}
+
+    @staticmethod
+    def _inspection_view(record: dict[str, Any]) -> dict[str, Any]:
+        hidden = ("dataset_path", "seed", "checkpoint", "project_id")
+        return {k: v for k, v in record.items() if k not in hidden}
+
+    async def list_inspections(self, graph_id: str) -> list[dict[str, Any]]:
+        records = await asyncio.to_thread(self.inspections.list, graph_id, set(self._inspection_tasks))
+        return [self._inspection_view(r) for r in records]
+
+    async def get_inspection(self, graph_id: str, inspection_id: str) -> dict[str, Any]:
+        record = await asyncio.to_thread(self.inspections.get, graph_id, inspection_id, set(self._inspection_tasks))
+        return self._inspection_view(record)
+
+    async def inspection_attention(
+        self, graph_id: str, inspection_id: str, node: str, head: int, sample: int, query: str
+    ) -> dict[str, Any]:
+        record = await self.get_inspection(graph_id, inspection_id)
+        if not (record["nodes"].get(node) or {}).get("has_attention"):  # also keeps the name out of file paths
+            raise LookupError(f"Node '{node}' has no attention weights in this inspection")
+        folder = self.inspections.folder(graph_id, inspection_id)
+        return await asyncio.to_thread(attention_map, folder, node, head, sample, query)
 
     # ---- custom components ---------------------------------------------------------------------------------
 

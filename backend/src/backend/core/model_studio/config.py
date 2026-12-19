@@ -35,6 +35,7 @@ class ModelStudioConfig(BaseModel):
     custom_test_max_elements: int = Field(
         default=10_000_000, ge=1, description="Largest test input (elements per port)"
     )
+    max_inspection_batch: int = Field(default=64, ge=1, description="Largest batch the tensor inspector runs")
     max_custom_source_chars: int = Field(
         default=20_000, ge=100, description="Longest __init__ or forward source of a custom component"
     )

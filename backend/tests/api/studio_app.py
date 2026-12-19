@@ -16,6 +16,7 @@ import pytest
 from fastapi import FastAPI, Request, Response
 
 from backend.api.routes import model_studio as routes
+from backend.core.datasets.store import DatasetStore
 from backend.core.identity import Principal
 from backend.core.model_studio.custom_components import CustomComponentStore
 from backend.core.model_studio.store import ModelGraphStore
@@ -59,6 +60,7 @@ def studio_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
         return await call_next(request)
 
     monkeypatch.setattr(routes._controller, "store", ModelGraphStore(tmp_path / "graphs"))
+    monkeypatch.setattr(routes._controller, "dataset_store", DatasetStore(tmp_path / "uploads", 2**24))
     monkeypatch.setattr(routes._controller, "custom_store", CustomComponentStore(tmp_path / "components"))
     app.include_router(routes.studio_router, prefix="/api/v1")
     app.include_router(routes.graphs_router, prefix="/api/v1")
