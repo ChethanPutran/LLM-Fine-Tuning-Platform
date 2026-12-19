@@ -18,7 +18,7 @@ Rule: contains no product concepts (no "model", "dataset", "deployment"). Anythi
 ## L2 `engines`: ML implementations, pure libraries
 | Module | Purpose | Notes |
 |---|---|---|
-| `core/lm` | corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving for language models | |
+| `core/engines/ml` | corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving for language models | |
 | `core/engines/model_studio` | graph IR, components, validator, codegen, graph trainer/eval/optimize | `lm <-> model_studio` is circular (see item 3) |
 | `core/engines/data_collection` | scrapers, polite HTTP, collector | |
 | `core/engines/datasets`, `core/engines/model_import` | data and model ingestion | |

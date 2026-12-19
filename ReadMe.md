@@ -64,7 +64,7 @@ modular system with:
 - Data collection via **web scraping** (generic web scraper + book scraper) or file
   upload, with a factory pattern for adding sources.
 - **Preprocessing**: text cleaning/normalization, deduplication and filtering
-  (`core/lm/preprocess.py`).
+  (`core/engines/ml/modalities/text/preprocess.py`).
 - Retrieval-Augmented Generation (RAG) prototype using **FAISS** dense vector search
   with sentence-transformers embeddings.
 
@@ -100,7 +100,7 @@ modular system with:
 │   │   ├── core/
 │   │   │   ├── data_collection/    # Web/book scrapers + factory
 │   │   │   ├── datasets/           # Dataset loading abstraction
-│   │   │   ├── preprocessing/      # preprocessing config (work in core/lm/preprocess.py)
+│   │   │   ├── preprocessing/      # preprocessing config (work in core/engines/ml/modalities/text/preprocess.py)
 │   │   │   ├── tokenization/       # BPE / WordPiece / SentencePiece + factory
 │   │   │   ├── models/             # BERT / BART / GPT / ViT / VLM wrappers + factory
 │   │   │   ├── finetuning/         # PEFT strategies (LoRA, prefix, adapter, full) + tasks

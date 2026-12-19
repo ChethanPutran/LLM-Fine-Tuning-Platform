@@ -230,7 +230,7 @@ It is kept explicitly separate from DDP: different run type, different failure s
 
 | Option | Strengths | Weaknesses |
 |---|---|---|
-| **Generated FastAPI server** (current `core/lm/serving.py` approach) | Simple, works today, any model, easy to customise | No dynamic batching, manual scaling |
+| **Generated FastAPI server** (current `core/engines/ml/serving/deploy.py` approach) | Simple, works today, any model, easy to customise | No dynamic batching, manual scaling |
 | Ray Serve | Python-native, autoscaling, model composition; fits the Ray backend | Requires Ray in serving |
 | NVIDIA Triton Inference Server | High performance, multi-framework (ONNX, TensorRT, PyTorch), dynamic batching | Operational complexity; NVIDIA-centric. **[verify: product rebranding/positioning within NVIDIA Dynamo in 2025]** |
 | vLLM (and SGLang) | State of the art for LLM serving | LLM-only |
@@ -240,7 +240,7 @@ It is kept explicitly separate from DDP: different run type, different failure s
 
 **Recommendation:** deployment *targets* are plugins.
 
-- Ship the generated FastAPI server (generalised from `core/lm/serving.py`, with the signature taken from MGIR) as the default.
+- Ship the generated FastAPI server (generalised from `core/engines/ml/serving/deploy.py`, with the signature taken from MGIR) as the default.
 - Ship Ray Serve for scale-out.
 - Add vLLM as the target for LLM-family graphs (it replaces the current `/generate` server for those).
 - Add Triton for ONNX/TensorRT exports.

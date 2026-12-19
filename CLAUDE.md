@@ -40,6 +40,9 @@ backend/.venv/bin/python scripts/lint_ratchet.py ruff
 backend/.venv/bin/python scripts/lint_ratchet.py mypy
 backend/.venv/bin/python scripts/lint_ratchet.py format-new --staged
 
+# Module READMEs: regenerate the facts block of every core package README (CI runs --check)
+python3 scripts/module_readmes.py
+
 # PR description check (same as CI)
 python3 scripts/check_pr_body.py --file body.md
 
@@ -221,6 +224,11 @@ var/                            runtime output (git-ignored), see Configuration
   `api/schemas/<area>.py` and removes the `planned` call.
 - **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →
   artifact resolver → stage catalog → frontend API map → tests).
+- **A data type, task or training backend:** register it in `core/engines/ml/modalities/__init__.py`, `core/engines/ml/tasks/`
+  or `core/engines/ml/backends.py` (docs/architecture/modality-generalization.md). The training and featurize stages read
+  their options from these registries; an unbuilt one is registered with `available=False` and shows as "coming soon".
+- **A package:** put it in the folder of the lowest layer it can live in (`core/README.md`), then run
+  `python3 scripts/module_readmes.py` to create its README and refresh the generated facts of the others.
 - **A setting on the Settings screen:** add the field to `core/platform/settings_catalog.py` (only settings the code reads); the
   screen renders the catalog and needs no change.
 - **A deployment target:** until implemented, list it in `PLANNED_TARGETS` (it shows as "coming soon" and fails clearly

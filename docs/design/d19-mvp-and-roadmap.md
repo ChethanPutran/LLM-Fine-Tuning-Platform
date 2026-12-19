@@ -19,7 +19,7 @@ What carries forward:
 | Pipeline engine (DAG, scheduler, controls, artifact auto-wiring) | Workflow graph runtime (build dataset → train → evaluate → deploy) |
 | Stage catalog served by backend | Seed of the plugin manifest system ([d18](d18-api-and-plugins.md)) |
 | Redis orchestration (streams, leases, heartbeats) | Job queue and event bus until/unless replaced by Ray/K8s ([d14](d14-distributed-orchestration.md)) |
-| `core/lm` modules | The "LM" training program and text data nodes |
+| `core/engines/ml` modules | The "LM" training program and text data nodes |
 | Docker deployer | First `deployment_target`, generalised beyond `/generate` |
 | Frontend dashboard (runs, history, logs) | Run views for all run types |
 

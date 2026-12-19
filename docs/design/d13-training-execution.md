@@ -2,7 +2,7 @@
 
 Purpose: define how a model graph, a training recipe and a run spec become a running training job, on one CPU up to many GPUs, with standard and custom training loops.
 
-Status: draft. Slice 1 implemented 2026-12-18 in `core/engines/model_studio/trainer.py` (`train_graph`): a fixed supervised program (not yet the `TrainingProgram` abstraction of §3) that trains a saved Model Studio graph with one input and one output on tabular files (CSV, Parquet, JSONL; numeric features standardised on the training split) or an image folder (`root/<class>/<image>`, resized to the graph's `[C, H, W]`). Classification uses cross-entropy, regression MSE. AdamW or SGD, cosine or constant schedule, gradient clipping, early stopping on validation loss with the best weights kept, pause and stop through `RunHooks` (§4). The output folder holds the generated `model.py`, the trained `graph.json` revision, `weights.safetensors`, `spec.json` (input preprocessing and class names) and `metrics.json`. The training stage runs it when the model family is `graph` (`TrainingHandler._train_graph`). Downstream (ISS-0037, 2026-12-18): `core/engines/model_studio/graph_runtime.py` loads such a folder and preprocesses raw rows or images exactly as training did. It imports no `backend` code, so the deployment image copies it. `evaluate.py` scores a table or image folder; on the training dataset it scores only the held-out rows, repeating the split from `seed` and `validation_split` in `metrics.json`. `optimize.py` applies int8 dynamic quantization (saved as a quantized state dict loaded with `weights_only=True`, no pickle), L1 pruning or bf16. The evaluation, optimization and deployment handlers branch on `graph_runtime.is_graph_model`, and the model server for graphs exposes `POST /predict`. A training step now also offers its dataset as `data` to downstream steps. Not yet: the recipe/run-spec split (§2), custom losses, mixed precision, mid-run checkpoints and resume, multi-GPU.
+Status: draft. Slice 1 implemented 2026-12-18 in `core/engines/model_studio/trainer.py` (`train_graph`): a fixed supervised program (not yet the `TrainingProgram` abstraction of §3) that trains a saved Model Studio graph with one input and one output on tabular files (CSV, Parquet, JSONL; numeric features standardised on the training split) or an image folder (`root/<class>/<image>`, resized to the graph's `[C, H, W]`). Classification uses cross-entropy, regression MSE. AdamW or SGD, cosine or constant schedule, gradient clipping, early stopping on validation loss with the best weights kept, pause and stop through `RunHooks` (§4). The output folder holds the generated `model.py`, the trained `graph.json` revision, `weights.safetensors`, `spec.json` (input preprocessing and class names) and `metrics.json`. The training stage runs it when the model family is `graph` (`TrainingHandler._train_graph`). Downstream (ISS-0037, 2026-12-18): `core/engines/ml/runtime/graph_runtime.py` loads such a folder and preprocesses raw rows or images exactly as training did. It imports no `backend` code, so the deployment image copies it. `evaluate.py` scores a table or image folder; on the training dataset it scores only the held-out rows, repeating the split from `seed` and `validation_split` in `metrics.json`. `optimize.py` applies int8 dynamic quantization (saved as a quantized state dict loaded with `weights_only=True`, no pickle), L1 pruning or bf16. The evaluation, optimization and deployment handlers branch on `graph_runtime.is_graph_model`, and the model server for graphs exposes `POST /predict`. A training step now also offers its dataset as `data` to downstream steps. Not yet: the recipe/run-spec split (§2), custom losses, mixed precision, mid-run checkpoints and resume, multi-GPU.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (generated `nn.Module`), [d14-distributed-orchestration.md](d14-distributed-orchestration.md) (where jobs run), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md) (placement, checkpoint restart), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (metrics, checkpoints, reproducibility record), [d17-security-and-isolation.md](d17-security-and-isolation.md) (user code sandbox).
 
@@ -12,7 +12,7 @@ Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR), [d12-codegen-and-sync.md](d1
 
 What exists today (see [01-audit.md](01-audit.md)):
 
-- `backend/src/backend/core/lm/trainer.py` trains GPT-2-style or BERT-style language models with the Hugging Face `Trainer`. It handles causal and masked objectives, scratch and pretrained initialisation, and full and LoRA (PEFT) strategies.
+- `backend/src/backend/core/engines/ml/modalities/text/trainer.py` trains GPT-2-style or BERT-style language models with the Hugging Face `Trainer`. It handles causal and masked objectives, scratch and pretrained initialisation, and full and LoRA (PEFT) strategies.
 - Architecture, optimisation and device settings all sit in one dataclass, `LMTrainingParams`. It holds `n_layer`/`n_head`/`n_embd` next to `learning_rate`, `batch_size` and `device`. Spec constraint 6 (architecture separate from training configuration) is therefore not met.
 - `RunHooks` is the only interface between the training loop and the platform. It has two callables:
   - `report(progress_pct, message, metrics)`
@@ -20,7 +20,7 @@ What exists today (see [01-audit.md](01-audit.md)):
 
   A `TrainerCallback` (`Live`) calls `control()` in `on_step_end`. On "paused" it blocks in a sleep loop; on "stopped" it sets `control.should_training_stop`. It calls `report()` from `on_log`. The pipeline handlers (`training_handler.py`, `finetuning_handler.py`) build `RunHooks` from the run controls in `core/pipeline/engine/control.py`. When the shared-memory backend is active, those controls are mirrored to the Redis hash `pipeline:controls`.
 - The trainer always runs with `save_strategy="no"` and deletes its `checkpoints/` directory at the end. No checkpoint survives a run, so a crashed run cannot be resumed.
-- `core/features/training/config.py` declares fields the live path ignores: `optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_patience`, `save_total_limit`, `use_mlflow`, `distributed`, `n_gpu`.
+- `core/engines/ml/training/config.py` declares fields the live path ignores: `optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_patience`, `save_total_limit`, `use_mlflow`, `distributed`, `n_gpu`.
 - Training is single-process. The device is CPU, or one CUDA device if `torch.cuda.is_available()`; the GPU path has not been tested on a GPU. The loss history (`history`, capped at 200 entries) is returned in the final summary only. Live progress reaches the UI as text messages, not as a time series.
 
 The design below keeps `RunHooks` as the seed of a wider interface, keeps the HF `Trainer` path as one built-in program, and moves everything else behind three separate documents (graph, recipe, run spec) and one loop abstraction (`TrainingProgram`).
@@ -84,7 +84,7 @@ seeds: {global: 1234, data_order: 1234, deterministic: false}
 logging: {every_steps: 10, log_grad_norm: true, log_lr: true}
 ```
 
-All of these fields already exist in some form in `core/features/training/config.py` (`optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_*`, `save_total_limit`). The recipe replaces that file as the source of truth. The existing pipeline training stage becomes a thin adapter that builds a recipe from its current fields, so saved pipelines keep working.
+All of these fields already exist in some form in `core/engines/ml/training/config.py` (`optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_*`, `save_total_limit`). The recipe replaces that file as the source of truth. The existing pipeline training stage becomes a thin adapter that builds a recipe from its current fields, so saved pipelines keep working.
 
 ---
 
@@ -163,7 +163,7 @@ Design rules:
 | Program | Notes | Difficulty |
 |---|---|---|
 | `builtin.supervised` | Declarative losses from the recipe (`objective.losses`). Covers classification, regression, segmentation, seq2seq and multi-task with static weights. | Straightforward |
-| `builtin.hf_causal_lm`, `builtin.hf_masked_lm` | Ports the current `core/lm/trainer.py` behaviour (section 4) | Straightforward |
+| `builtin.hf_causal_lm`, `builtin.hf_masked_lm` | Ports the current `core/engines/ml/modalities/text/trainer.py` behaviour (section 4) | Straightforward |
 | `builtin.gan` | Args: `n_critic`, loss variant (non-saturating, hinge, WGAN-GP), EMA of the generator | Substantial engineering (stability defaults, GP double-backward under FSDP) |
 | `builtin.diffusion` | DDPM/v-prediction/epsilon objectives; noise schedule as program args; EMA; sampling-based eval hook. Could wrap the `diffusers` schedulers. | Substantial engineering |
 | `builtin.flow_matching` | Rectified flow / conditional flow matching objective; ODE sampler for eval | Substantial engineering |
@@ -216,7 +216,7 @@ def run(program, ctx, loaders, recipe):
 | `LMTrainingParams.n_layer/n_head/n_embd` | Become an MGIR graph template ("GPT-2 small-config") or a `pretrained_import` graph node ([d09](d09-graph-ir.md)). Removed from the recipe. |
 | `LMTrainingParams.device` | Moves to the run spec |
 | `history[-200:]` in the summary | Full metric stream to the tracker. The summary keeps final values only. |
-| `core/features/training/config.py` dead fields | Folded into the recipe schema and actually wired (fp16/bf16 → precision policy, `max_grad_norm` → clipping, early stopping → `EarlyStoppingCallback` for HF programs or Runner logic otherwise, `use_mlflow` → tracker interface) |
+| `core/engines/ml/training/config.py` dead fields | Folded into the recipe schema and actually wired (fp16/bf16 → precision policy, `max_grad_norm` → clipping, early stopping → `EarlyStoppingCallback` for HF programs or Runner logic otherwise, `use_mlflow` → tracker interface) |
 
 ### 4.2 Pause semantics
 
@@ -339,7 +339,7 @@ Difficulty: single-process checkpointing is Straightforward. Sharded and async c
 
 **What is built (single process, ISS-0002):**
 
-| | Language models (`core/lm/trainer.py`) | Graph models (`core/engines/model_studio/trainer.py`) |
+| | Language models (`core/engines/ml/modalities/text/trainer.py`) | Graph models (`core/engines/model_studio/trainer.py`) |
 |---|---|---|
 | Optimizer | `adamw`, `sgd`, `adafactor` → `TrainingArguments.optim` | `adamw`, `sgd` (adafactor is refused) |
 | Schedule | `cosine`, `linear`, `constant` after `warmup_ratio` | `cosine`, `linear`, `constant` |

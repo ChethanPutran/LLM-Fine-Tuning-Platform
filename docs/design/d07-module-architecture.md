@@ -38,7 +38,7 @@ backend/src/
     report.py                   # metrics, logs, progress to Redis streams + MLflow
     control.py                  # pause/stop polling (port of core/pipeline/engine/control.py)
   plugins_firstparty/
-    text_lm/                    # today's core/lm + core/engines/data_collection, repackaged
+    text_lm/                    # today's core/engines/ml + core/engines/data_collection, repackaged
     vision/ audio/ tabular/ ... # later
 ```
 
@@ -95,7 +95,7 @@ Data graphs use the generic graph endpoints (`/graphs?kind=data`) and run via `/
 
 **Migration notes:**
 
-- `core/lm/preprocess.py`, `core/lm/tokenizer.py` and `core/lm/corpus.py` become stages in the `text_lm` plugin.
+- `core/engines/ml/modalities/text/preprocess.py`, `core/engines/ml/modalities/text/tokenizer.py` and `core/engines/ml/modalities/text/corpus.py` become stages in the `text_lm` plugin.
 - `core/preprocessing/` and `core/tokenization/` config models become those stages' parameter schemas.
 - `core/engines/data_collection/` becomes the `web_text` connector (scrapers and their per-scraper pause/stop stay).
 - `POST /preprocessing/upload` is replaced by `/datasets/{d}/uploads`.
@@ -143,7 +143,7 @@ POST   /graphs/{g}/versions/{v}/inspect {dataset_version, n}  async
 
 **Migration notes:**
 
-- New package. `core/pipeline/engine/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
+- New package. `core/engines/runs/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
 - `core/models/` (GPT/BERT/BART/ViT/VLM classes) is not ported. Equivalent architectures come back as templates, and HF models come back through import.
 
 ## C. Tensor and graph validation (`backend/graph/validate/`)
@@ -268,8 +268,8 @@ POST /sweeps {base_spec, search_space, objective, budget}
 
 **Migration notes:**
 
-- `core/lm/trainer.py` becomes an `hf_causal_lm` / `hf_masked_lm` recipe template in the `text_lm` plugin. It must start honouring the checkpoint, scheduler and early-stopping fields that it ignores today.
-- `core/features/training/config.py` is mined for recipe fields.
+- `core/engines/ml/modalities/text/trainer.py` becomes an `hf_causal_lm` / `hf_masked_lm` recipe template in the `text_lm` plugin. It must start honouring the checkpoint, scheduler and early-stopping fields that it ignores today.
+- `core/engines/ml/training/config.py` is mined for recipe fields.
 - `core/finetuning/` (LoRA) becomes a recipe option (`adapters: lora`) for imported HF graphs.
 - `core/features/training/trainer.py`, `core/tasks/` and `core/rag/` are archived.
 
@@ -385,7 +385,7 @@ POST /runs/{id}/rerun
 - `eval/`: `EvalSuite {metrics[], slices[], dataset_version}`. Execution is an `eval` run; per-example predictions are stored as Parquet for slicing; worst-k examples are stored as previews.
 - `registry/`: `ModelVersion` over the MLflow registry, with stage/alias (`candidate`, `production`), signature (input/output tensors with shapes from MGIR), and links to the source run and graph version.
 - `export/`: `export` runs that produce `torch.export` (`.pt2`), ONNX (dynamo exporter), ExecuTorch (`.pte`) and TensorRT (later). An export target's op support is pre-checked by `graph/validate/devices.py`.
-- `deploy/`: targets are `docker` (generalising `core/lm/serving.py`: a generated FastAPI server from the model signature), `k8s` (Deployment + Service, or Ray Serve), and `edge` (artifact plus benchmark report). Batch inference is a `batch_infer` run over a dataset version, producing a dataset version.
+- `deploy/`: targets are `docker` (generalising `core/engines/ml/serving/deploy.py`: a generated FastAPI server from the model signature), `k8s` (Deployment + Service, or Ray Serve), and `edge` (artifact plus benchmark report). Batch inference is a `batch_infer` run over a dataset version, producing a dataset version.
 
 **Key data objects:** `EvalSuite`, `EvalResult`, `ModelVersion`, `ExportArtifact`, `Deployment {target, endpoint, state, resources}`.
 
@@ -402,9 +402,9 @@ POST /runs {kind: eval|batch_infer, ...}
 
 **Migration notes:**
 
-- `core/lm/evaluate.py` becomes LM metrics in `text_lm`.
-- `core/lm/optimize.py` (int8 dynamic quantisation, pruning, bf16) becomes `optimize` stages/runs.
-- `core/lm/serving.py` is generalised into `deploy/docker`.
+- `core/engines/ml/modalities/text/evaluate.py` becomes LM metrics in `text_lm`.
+- `core/engines/ml/optimization/optimize.py` (int8 dynamic quantisation, pruning, bf16) becomes `optimize` stages/runs.
+- `core/engines/ml/serving/deploy.py` is generalised into `deploy/docker`.
 - `core/features/deployment/onnx.py` is replaced.
 - The "coming soon" cloud targets in `GET /deployment/targets` stay disabled until implemented, consistent with the stage-catalog convention.
 

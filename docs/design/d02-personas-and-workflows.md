@@ -129,7 +129,7 @@ Each workflow is an acceptance scenario for v1 (see D01 §6). Steps list the mod
 1. **A:** Import a dataset from the HF Hub by name (FR-A-03), or upload a CSV of text + label. Split it stratified.
 2. **B:** Library → "Pretrained" → search `bert-base`-style or ViT checkpoints. Drop it as an **opaque pretrained node** (FR-B-12). Its ports (`input_ids`, `attention_mask` → `last_hidden_state`, `pooler_output`) are read from the model config.
 3. **B:** Attach a classification head visually (Dropout → Linear(num_labels)). Optionally expand the pretrained node to block level to freeze the first N blocks (V1).
-4. **E:** Recipe template "fine-tune classifier": LoRA on attention projections (FR-E-07; LoRA exists today for LMs in `core/lm/trainer.py`), lr warmup, mixed precision.
+4. **E:** Recipe template "fine-tune classifier": LoRA on attention projections (FR-E-07; LoRA exists today for LMs in `core/engines/ml/modalities/text/trainer.py`), lr warmup, mixed precision.
 5. **F:** Run on the team multi-GPU server with DDP ×4 through the run spec (FR-E-05).
 6. **G/H:** Slice error analysis by a metadata column, compare against a frozen-backbone baseline, register, deploy.
 

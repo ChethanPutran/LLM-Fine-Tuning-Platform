@@ -26,7 +26,7 @@ The repository is an LLM text pipeline platform (see [01-audit.md](01-audit.md))
 |---|---|
 | Stage pipeline (`core/pipeline/engine/`) with DAG validation, scheduler, pause/resume/stop | The **data/workflow graph** layer (module A and cross-module orchestration) |
 | Stage catalog served by `GET /pipelines/stages` (`stage_catalog.py`) | The seed of the **schema-driven component/plugin catalog** ([d18-api-and-plugins.md](d18-api-and-plugins.md)) |
-| `core/lm/*` (preprocess, tokenizer, trainer, evaluate, optimize, serving) | The first set of built-in **stages** and the reference "LM" template; no longer the whole product |
+| `core/engines/ml/*` (preprocess, tokenizer, trainer, evaluate, optimize, serving) | The first set of built-in **stages** and the reference "LM" template; no longer the whole product |
 | Redis/shared-memory worker pool (`core/pipeline/engine/orchestration/`, `core/pipeline/execution/`) | The **single-node executor**; Ray becomes the distributed executor ([d14-distributed-orchestration.md](d14-distributed-orchestration.md)) |
 | `reactflow` v11 already used in `PipelineVisualizer.jsx` | Upgraded to React Flow (xyflow) as the **shared graph editor framework** ([d10-visual-editor.md](d10-visual-editor.md)) |
 | In-memory/Redis job state | **Postgres** metadata + **S3-compatible** object storage ([d16-storage-and-experiments.md](d16-storage-and-experiments.md)) |
@@ -109,7 +109,7 @@ Priority: **M** = MVP, **V1** = v1, **L** = later. Difficulty labels follow the 
 | FR-A-04 | Users can register external storage (S3-compatible, GCS, Azure Blob, local/NFS path) as a read-only or read-write source, with credentials held in the secret store. | V1 | S |
 | FR-A-05 | The existing text scrapers (Wikipedia, arXiv, web, Gutenberg, Open Library) remain available as data-graph source nodes. | M | S (exists) |
 | FR-A-06 | Users can build a **data graph** visually (source → transform → split → sink) with typed ports, in the same editor framework as the model graph. | M | E |
-| FR-A-07 | The transform library covers text (existing `core/lm/preprocess.py` steps), image (resize, crop, normalise, colour), tabular (impute, encode, scale), time-series (window, resample, lag features). | M (text, image, tabular) / V1 | S |
+| FR-A-07 | The transform library covers text (existing `core/engines/ml/modalities/text/preprocess.py` steps), image (resize, crop, normalise, colour), tabular (impute, encode, scale), time-series (window, resample, lag features). | M (text, image, tabular) / V1 | S |
 | FR-A-08 | Augmentation nodes for image (torchvision v2 / Albumentations), text and audio. They can run offline (materialised) or online (in the training data loader). | V1 | E |
 | FR-A-09 | Train/validation/test split with random, stratified, group-aware and time-based strategies and a fixed seed. | M | S |
 | FR-A-10 | Every materialised dataset produces an immutable **dataset version** (content-addressed manifest + schema + split assignments + producing graph version). | M | E |
@@ -174,7 +174,7 @@ Priority: **M** = MVP, **V1** = v1, **L** = later. Difficulty labels follow the 
 | ID | Requirement | Prio | Diff |
 |---|---|---|---|
 | FR-E-01 | A **training recipe** editor, separate from the model graph: optimizer, LR, scheduler, loss (component or graph output), batch size, epochs/steps, gradient accumulation, mixed precision (fp16/bf16), gradient clipping, checkpoint policy, early stopping, seeds and determinism flags. | M | S |
-| FR-E-02 | Every recipe field is actually honoured by the trainer. The current `core/lm/trainer.py` ignores several of them (see audit); that is fixed as part of this requirement. | M | S |
+| FR-E-02 | Every recipe field is actually honoured by the trainer. The current `core/engines/ml/modalities/text/trainer.py` ignores several of them (see audit); that is fixed as part of this requirement. | M | S |
 | FR-E-03 | Loop types: standard supervised, LM (existing), and **custom loop**, where the user supplies a `training_step`/`fit` function with access to the model, optimizers, data loaders and logger. This covers GANs, RL-style and multi-optimizer setups. | M (standard, custom) | E |
 | FR-E-04 | Single CPU and single GPU execution. | M | S |
 | FR-E-05 | Multi-GPU and multi-node data parallel (DDP) and fully sharded (FSDP) through Ray Train launching torchrun-style process groups. | V1 | E |

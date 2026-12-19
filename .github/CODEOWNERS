@@ -1,0 +1,71 @@
+# Code owners (docs/architecture/team-ownership.md). Each section is one team; the repository has no GitHub teams
+# yet, so every path names the maintainer. Replace the handle per section when teams exist. Later lines win.
+
+*  @ChethanPutran
+
+# Platform
+/backend/src/backend/core/platform/  @ChethanPutran
+/scripts/  @ChethanPutran
+/.github/  @ChethanPutran
+/docker-compose.yml  @ChethanPutran
+/backend/pyproject.toml  @ChethanPutran
+/backend/uv.lock  @ChethanPutran
+
+# Identity and tenancy
+/backend/src/backend/core/tenancy/  @ChethanPutran
+/backend/src/backend/core/tenancy/audit/  @ChethanPutran
+/backend/src/backend/core/tenancy/identity/  @ChethanPutran
+/backend/src/backend/core/tenancy/preferences/  @ChethanPutran
+/backend/src/backend/core/tenancy/secrets/  @ChethanPutran
+/backend/src/backend/core/features/workspace/  @ChethanPutran
+
+# Data
+/backend/src/backend/core/engines/data_collection/  @ChethanPutran
+/backend/src/backend/core/engines/datasets/  @ChethanPutran
+/backend/src/backend/core/features/data_pipelines/  @ChethanPutran
+/backend/src/backend/core/features/data_sources/  @ChethanPutran
+/backend/src/backend/core/features/labeling/  @ChethanPutran
+/backend/src/backend/core/features/samples/  @ChethanPutran
+
+# ML and training
+/backend/src/backend/core/engines/ml/  @ChethanPutran
+/backend/src/backend/core/features/checkpoints/  @ChethanPutran
+/backend/src/backend/core/features/evaluation/  @ChethanPutran
+/backend/src/backend/core/features/reports/  @ChethanPutran
+/backend/src/backend/core/features/sweeps/  @ChethanPutran
+/backend/src/backend/core/features/training/  @ChethanPutran
+
+# Model Studio
+/backend/src/backend/core/engines/model_import/  @ChethanPutran
+/backend/src/backend/core/engines/model_studio/  @ChethanPutran
+
+# Pipeline engine
+/backend/src/backend/core/engines/runs/  @ChethanPutran
+/backend/src/backend/core/pipeline/compute/  @ChethanPutran
+/backend/src/backend/core/pipeline/engine/  @ChethanPutran
+/backend/src/backend/core/pipeline/execution/  @ChethanPutran
+/backend/src/backend/core/pipeline/step_resources/  @ChethanPutran
+/backend/src/backend/core/features/automations/  @ChethanPutran
+/backend/src/backend/core/features/stages/  @ChethanPutran
+
+# Serving and release
+/backend/src/backend/core/features/bundles/  @ChethanPutran
+/backend/src/backend/core/features/deployment/  @ChethanPutran
+/backend/src/backend/core/features/inference/  @ChethanPutran
+/backend/src/backend/core/features/monitoring/  @ChethanPutran
+/backend/src/backend/core/features/registry/  @ChethanPutran
+/backend/src/backend/core/features/rollouts/  @ChethanPutran
+
+# API and delivery
+/backend/src/backend/api/  @ChethanPutran
+/backend/src/backend/controllers/  @ChethanPutran
+/backend/src/backend/dependencies/  @ChethanPutran
+/backend/src/backend/main.py  @ChethanPutran
+/backend/src/backend/seed/  @ChethanPutran
+
+# Frontend
+/frontend/  @ChethanPutran
+
+# Architecture rules: changes need the owners of every layer
+/backend/.importlinter  @ChethanPutran
+/docs/architecture/  @ChethanPutran

@@ -41,7 +41,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 |---|---|---|---|---|---|---|
 | A1 | Local file upload API | Multipart/resumable upload into project storage | MVP | Straightforward | Partial: `POST /preprocessing/upload` (`api/routes/preprocessing.py`), text only, no resumable upload | A-01 |
 | A2 | Upload UI | Drag-drop files/folders with progress | MVP | Straightforward | Missing | A-01 |
-| A3 | Schema and modality detection | Infer modality, columns and types; editable typed schema | MVP | Substantial engineering | Partial: text formats (json, jsonl, csv, parquet, txt, directories) read in `core/lm/corpus.py`; no schema model | A-02 |
+| A3 | Schema and modality detection | Infer modality, columns and types; editable typed schema | MVP | Substantial engineering | Partial: text formats (json, jsonl, csv, parquet, txt, directories) read in `core/engines/ml/modalities/text/corpus.py`; no schema model | A-02 |
 | A4 | Modality-agnostic dataset abstraction | Typed records with per-modality loaders; one dataset API for all modalities | MVP | Substantial engineering | Missing (`core/engines/datasets/` is a legacy factory, unused by the live pipeline) | A-02 |
 | A5 | Hugging Face Hub import | Dataset by name/revision/config, streamed or materialised | MVP | Straightforward | Missing | A-03 |
 | A6 | Other public sources | torchvision/torchaudio built-ins, Kaggle, OpenML | v1 | Straightforward | Missing | A-03 |
@@ -49,13 +49,13 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | A8 | External storage connectors | S3-compatible, GCS, Azure Blob, NFS; credentials in secret store | v1 (S3 in MVP for internal storage) | Straightforward | Missing | A-04 |
 | A9 | Data graph editor (node canvas) | Typed-port node graph for data processing in the shared editor framework | MVP | Substantial engineering | Partial: stage list with dependencies in `frontend/src/pages/Dashboard/components/BuilderTab.jsx`, `StageBuilderPanel.jsx`; `PipelineVisualizer.jsx` already uses `reactflow` v11 | A-06 |
 | A10 | Data graph execution engine | DAG execution with caching of node outputs by input hash | MVP | Substantial engineering | Partial: `core/pipeline/engine/` (DAG validator, scheduler, executor, artifact resolver) runs coarse stages; no per-node caching by content hash | A-16 |
-| A11 | Text transforms | Normalise, strip URLs/citations, dedupe (exact + MinHash/LSH), language filter, keywords/entities, chunking | MVP (keep) | Straightforward | **Done**: `core/lm/preprocess.py` | A-07 |
-| A12 | Tokenizer training | BPE, WordPiece, Unigram | MVP (keep) | Straightforward | **Done**: `core/lm/tokenizer.py` | A-07 |
+| A11 | Text transforms | Normalise, strip URLs/citations, dedupe (exact + MinHash/LSH), language filter, keywords/entities, chunking | MVP (keep) | Straightforward | **Done**: `core/engines/ml/modalities/text/preprocess.py` | A-07 |
+| A12 | Tokenizer training | BPE, WordPiece, Unigram | MVP (keep) | Straightforward | **Done**: `core/engines/ml/modalities/text/tokenizer.py` | A-07 |
 | A13 | Image transforms | Resize, crop, normalise, colour, format conversion | MVP | Straightforward | Missing | A-07 |
 | A14 | Tabular transforms | Impute, encode, scale, feature derivation, filters | MVP | Straightforward | Missing | A-07 |
 | A15 | Time-series transforms | Resample, window, lag/rolling features | v1 | Straightforward | Missing | A-07 |
 | A16 | Augmentation (offline and online) | torchvision v2 / Albumentations / audio and text augmenters; usable in the loader | v1 | Substantial engineering | Missing | A-08 |
-| A17 | Splitting strategies | Random, stratified, group, time-based; seeded; train/val/test | MVP | Straightforward | Partial: train/validation only (`core/lm/preprocess.py`) | A-09 |
+| A17 | Splitting strategies | Random, stratified, group, time-based; seeded; train/val/test | MVP | Straightforward | Partial: train/validation only (`core/engines/ml/modalities/text/preprocess.py`) | A-09 |
 | A18 | Dataset versioning | Content-addressed manifest, schema, splits, producing graph revision | MVP | Substantial engineering | Missing | A-10 |
 | A19 | Dataset viewer | Paged per-modality sample views, column stats, label distribution | MVP (image, text, table) | Substantial engineering | Partial: `stats.json` written by preprocessing, not shown in UI | A-11 |
 | A20 | Quality checks | Missing values, duplicates, imbalance, schema violations, corrupt files | v1 | Substantial engineering | Partial: text duplicate removal only | A-12 |
@@ -89,7 +89,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | B17 | Edge shape/dtype annotations | Symbolic shape labels on edges; parameter count per node | MVP | Substantial engineering (depends on C) | Missing | B-09 |
 | B18 | Intermediate output inspection | Run a sample batch; tensor stats, histograms, image/attention previews per edge | v1 | Substantial engineering | Missing | B-10 |
 | B19 | `torch.fx` import | Trace modules into MGIR; untraceable parts become opaque nodes | v1 | Substantial engineering | Missing | B-11 |
-| B20 | Pretrained model nodes | HF/timm/torchvision as opaque nodes (MVP); block-level expansion (v1) | MVP / v1 | Substantial engineering | Partial: HF LMs can be fine-tuned by name (`core/lm/trainer.py`) but are not graph nodes | B-12 |
+| B20 | Pretrained model nodes | HF/timm/torchvision as opaque nodes (MVP); block-level expansion (v1) | MVP / v1 | Substantial engineering | Partial: HF LMs can be fine-tuned by name (`core/engines/ml/modalities/text/trainer.py`) but are not graph nodes | B-12 |
 | B21 | Architecture visualisation and export | Collapse/expand hierarchy, minimap, SVG/PNG | MVP | Straightforward | Missing | B-13 |
 | B22 | Graph versioning and visual diff | Immutable revisions; added/removed/changed nodes highlighted | v1 | Substantial engineering | Missing | B-14 |
 | B23 | Templates | ResNet, U-Net, GPT block, ViT, VAE, DCGAN expanding into editable graphs | v1 | Straightforward | Missing | B-15 |
@@ -134,15 +134,15 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
-| E1 | Training recipe object | Separate, versioned entity: loss, optimizer, LR, scheduler, precision, accumulation, clipping, checkpointing, early stopping, seeds | MVP | Straightforward | Partial: fields in `core/features/training/config.py`, `core/finetuning/config.py`; architecture is mixed into training config (audit) | E-01 |
-| E2 | LR, batch size, epochs/steps, accumulation, seed | Basic hyperparameters | MVP | Straightforward | **Done** for LMs: `core/lm/trainer.py` | E-01 |
-| E3 | Optimizer and scheduler choice | Library of optimizers and schedulers; plugin extensible | MVP | Straightforward | Partial: config fields exist, not honoured by `core/lm/trainer.py` | E-02 |
+| E1 | Training recipe object | Separate, versioned entity: loss, optimizer, LR, scheduler, precision, accumulation, clipping, checkpointing, early stopping, seeds | MVP | Straightforward | Partial: fields in `core/engines/ml/training/config.py`, `core/engines/ml/training/finetuning_config.py`; architecture is mixed into training config (audit) | E-01 |
+| E2 | LR, batch size, epochs/steps, accumulation, seed | Basic hyperparameters | MVP | Straightforward | **Done** for LMs: `core/engines/ml/modalities/text/trainer.py` | E-01 |
+| E3 | Optimizer and scheduler choice | Library of optimizers and schedulers; plugin extensible | MVP | Straightforward | Partial: config fields exist, not honoured by `core/engines/ml/modalities/text/trainer.py` | E-02 |
 | E4 | Mixed precision, gradient clipping | fp16/bf16 autocast, clip-norm | MVP | Straightforward | Partial: fields exist; bf16 used in optimize stage only | E-02 |
-| E5 | Checkpointing | Periodic + best, sharded for FSDP, to object storage | MVP | Substantial engineering (sharded) | Partial: `save_strategy="no"` in `core/lm/trainer.py` | E-02 |
+| E5 | Checkpointing | Periodic + best, sharded for FSDP, to object storage | MVP | Substantial engineering (sharded) | Partial: `save_strategy="no"` in `core/engines/ml/modalities/text/trainer.py` | E-02 |
 | E6 | Early stopping | On any logged metric | MVP | Straightforward | Partial: field exists, ignored | E-02 |
 | E7 | Losses as components | Built-in and custom losses; multi-loss weighting | MVP | Straightforward | Missing | E-01 |
 | E8 | Standard supervised loop | Generic trainer for any MGIR model + dataset + loss | MVP | Substantial engineering | Missing (LM-only trainer) | E-03 |
-| E9 | LM loop (causal/masked) | Existing trainer kept as a loop type | MVP (keep) | Straightforward | **Done**: `core/lm/trainer.py` | E-03 |
+| E9 | LM loop (causal/masked) | Existing trainer kept as a loop type | MVP (keep) | Straightforward | **Done**: `core/engines/ml/modalities/text/trainer.py` | E-03 |
 | E10 | Custom training loop | User-supplied step/fit function with a context API (model, optimizers, loaders, logger, accelerator) | MVP | Substantial engineering | Missing | E-03 |
 | E11 | Callbacks | EMA, sample logging, gradient stats; plugin extensible | v1 | Straightforward | Missing | E-03 |
 | E12 | Pause/resume/stop | At step boundaries; resume from checkpoint | MVP | Substantial engineering | Partial: pause/stop for LM training via controls (`core/pipeline/engine/control.py`); resume after process loss missing | E-09 |
@@ -152,7 +152,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | E16 | Multi-node DDP | Ray Train across nodes | v1 | Substantial engineering | Missing | E-05 |
 | E17 | FSDP | Fully sharded with auto-wrap policies derived from MGIR subgraphs | v1 | Substantial engineering | Missing | E-05 |
 | E18 | Tensor and pipeline parallelism | Through DeepSpeed/Megatron-style or PyTorch DTensor/pipelining for supported families | Later | Substantial engineering; **automatic** partitioning of arbitrary user graphs is **Research** | Missing | E-06 |
-| E19 | Fine-tuning modes | Full, frozen subgraphs, LoRA/PEFT on any linear/attention node | MVP | Straightforward | **Done** for LMs (full, LoRA): `core/lm/trainer.py`; generalisation missing | E-07 |
+| E19 | Fine-tuning modes | Full, frozen subgraphs, LoRA/PEFT on any linear/attention node | MVP | Straightforward | **Done** for LMs (full, LoRA): `core/engines/ml/modalities/text/trainer.py`; generalisation missing | E-07 |
 | E20 | Hyperparameter sweeps | Grid/random/Bayesian via Optuna or Ray Tune | v1 | Straightforward | Missing | E-08 |
 | E21 | Federated learning module | Flower-based run type, simulation first | Later | Substantial engineering | Missing | E-10 |
 | E22 | Heterogeneous synchronous training | Mixed devices in one training group with load balancing | Later | **Research** | Missing | F-10 |
@@ -186,7 +186,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
 | G1 | Run history, step logs, progress | List runs, per-step status and logs | MVP (keep) | Straightforward | **Done**: `frontend/.../HistoryTab.jsx`, `PipelineRunsTab.jsx`, `ExecutionLogsTab.jsx`; `GET /pipelines/executions/{id}/logs` | G-01 |
-| G2 | Final metrics | Loss, perplexity, samples | MVP (keep) | Straightforward | **Done** for LMs: `core/lm/evaluate.py` | G-01 |
+| G2 | Final metrics | Loss, perplexity, samples | MVP (keep) | Straightforward | **Done** for LMs: `core/engines/ml/modalities/text/evaluate.py` | G-01 |
 | G3 | Persistent run metadata store | Postgres for runs, params, lineage (replacing in-memory/Redis state) | MVP | Substantial engineering | Missing (audit: no persistent DB) | G-01, NFR-F-02 |
 | G4 | Tracking interface + MLflow backend | Platform API for metrics/params/artefacts; MLflow behind it | MVP | Straightforward | Partial: `use_mlflow` flag exists, not connected | G-01 |
 | G5 | Live metric charts | Streamed over the existing WebSocket (`frontend/src/context/WebSocketContext.jsx`) | MVP | Straightforward | Missing | G-02 |
@@ -204,16 +204,16 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
-| H1 | LM evaluation | Loss, perplexity, token accuracy, samples | MVP (keep) | Straightforward | **Done**: `core/lm/evaluate.py` | H-01 |
+| H1 | LM evaluation | Loss, perplexity, token accuracy, samples | MVP (keep) | Straightforward | **Done**: `core/engines/ml/modalities/text/evaluate.py` | H-01 |
 | H2 | Classification/regression metric packs | Accuracy, F1, AUROC, confusion matrix; MAE, RMSE, R² | MVP | Straightforward | Missing | H-01 |
 | H3 | Other task packs | Detection/segmentation (mAP, IoU), generative (FID, CLIP score), forecasting (MAPE), retrieval | v1 | Straightforward (via torchmetrics etc.) | Missing | H-01 |
 | H4 | Per-sample predictions and error analysis | Predictions table, slicing, worst-k, confusion drill-down | v1 | Substantial engineering | Missing | H-02 |
 | H5 | Model comparison | Several versions on one eval dataset version | v1 | Straightforward | Missing | H-03 |
 | H6 | Model registry | Versions, stages, model cards, lineage | v1 | Straightforward (MLflow registry behind interface) | Missing | H-04 |
-| H7 | Optimisation passes | int8 dynamic quantisation, L1 pruning, bf16, with before/after size and latency | MVP (keep, generalise) | Straightforward | **Done** for LMs: `core/lm/optimize.py` | H-05 |
+| H7 | Optimisation passes | int8 dynamic quantisation, L1 pruning, bf16, with before/after size and latency | MVP (keep, generalise) | Straightforward | **Done** for LMs: `core/engines/ml/optimization/optimize.py` | H-05 |
 | H8 | Export: state dict + code, HF format | | MVP | Straightforward | Partial: HF and torch formats work for LMs | H-05 |
 | H9 | Export: ONNX, TorchScript, `torch.export` | | MVP (ONNX) / v1 | Straightforward to Substantial | Partial: legacy untested `core/features/deployment/onnx.py` | H-05 |
-| H10 | Docker API deployment | Generated FastAPI server, build, run, list, remove | MVP | Substantial engineering (generalising) | **Done** for LMs: `core/lm/serving.py` (`/generate`, `/fill-mask`) | H-06 |
+| H10 | Docker API deployment | Generated FastAPI server, build, run, list, remove | MVP | Substantial engineering (generalising) | **Done** for LMs: `core/engines/ml/serving/deploy.py` (`/generate`, `/fill-mask`) | H-06 |
 | H11 | Generic request/response schema | Derived from model input/output ports and dataset schema | MVP | Substantial engineering | Missing | H-06 |
 | H12 | Batch inference | Over a dataset version, output as new dataset version | v1 | Straightforward | Missing | H-07 |
 | H13 | Kubernetes serving (KServe or Ray Serve) | Autoscaled serving on the cluster | v1 | Substantial engineering | Missing (listed "coming soon" in UI) | H-09 |
@@ -261,7 +261,7 @@ These items are labelled **Research**. Each needs a time-boxed spike and a fallb
 | `core/pipeline/engine/*` | A9, A10, F9, X10, C1 | Keep; generalise from "stages" to typed data-graph nodes; persist state in Postgres |
 | `core/pipeline/engine/stage_catalog.py` + `GET /pipelines/stages` | B3, B4, X6 | Generalise into the component manifest service |
 | `core/pipeline/engine/code_generator.py` | D1 (approach only) | Keep for pipeline scripts; model codegen is new |
-| `core/lm/*` | A11, A12, E9, E19, H1, H7, H10 | Keep as built-in stages/loop types and the LM template |
+| `core/engines/ml/*` | A11, A12, E9, E19, H1, H7, H10 | Keep as built-in stages/loop types and the LM template |
 | `core/engines/data_collection/*` | A7 | Keep as source nodes |
 | `core/pipeline/engine/orchestration/*`, `core/pipeline/execution/*` | F1, F2, F7 | Keep as local executor behind F3 |
 | `frontend/.../PipelineVisualizer.jsx` (reactflow v11) | A9, B1 | Migrate to `@xyflow/react`; the shared editor framework grows from here |
