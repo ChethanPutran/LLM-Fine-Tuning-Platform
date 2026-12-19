@@ -5,8 +5,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import socket
 from typing import Any
+
+from backend.core.compute.join import JOIN_TOKEN_ENV
 
 from .coordinator import DistributedOrchestrationCoordinator
 from .models import OrchestrationTask, TaskPriority
@@ -65,7 +68,9 @@ async def run_pipeline_worker(worker_id: str) -> None:
     from .pipeline_bridge import build_pipeline_worker
 
     store = SharedMemoryStore()
-    worker = build_pipeline_worker(store=store, worker_id=worker_id or socket.gethostname())
+    worker = build_pipeline_worker(
+        store=store, worker_id=worker_id or socket.gethostname(), join_token=os.environ.get(JOIN_TOKEN_ENV) or None
+    )
     await worker.start()
 
 

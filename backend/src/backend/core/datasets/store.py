@@ -201,6 +201,35 @@ class DatasetStore:
     def writer(self, filename: str, project_id: str = DEFAULT_PROJECT) -> DatasetWriter:
         return DatasetWriter(self, filename, project_id)
 
+    def adopt(self, name: str, source: Path, project_id: str) -> dict[str, Any]:
+        """Store an already unpacked and checked file or folder (a bundle import) as a new dataset named ``name``;
+        ``source`` is moved into the store. A name the project has makes the next version, as with uploads."""
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        safe = safe_filename(name)
+        final = folder / (safe if source.is_file() else Path(safe).stem or "dataset")
+        try:
+            shutil.move(str(source), final)
+            size, files = _size(final)
+            if size > self.max_bytes:
+                raise DatasetTooLargeError(f"The dataset is larger than the {self.max_bytes // 2**20} MB limit")
+            meta = {
+                "id": dataset_id,
+                "name": safe,
+                "path": str(final.resolve()),
+                "kind": _kind(final),
+                "size_bytes": size,
+                "files": files,
+                "created_at": time.time(),
+                "project_id": project_id,
+            }
+            (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return meta
+
     def _dir(self, dataset_id: str) -> Path:
         if not ID_RE.match(dataset_id) or not (self.root / dataset_id / META_FILE).is_file():
             raise DatasetError(f"Unknown dataset {dataset_id!r}")

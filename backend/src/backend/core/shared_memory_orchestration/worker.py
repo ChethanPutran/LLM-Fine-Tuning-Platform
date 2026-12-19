@@ -12,6 +12,9 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from backend.core.compute.join import HEARTBEAT_KEY as JOIN_HEARTBEAT_KEY
+from backend.core.compute.join import token_hash, wait_for_verdict
+
 from .models import OrchestrationEvent, OrchestrationTask, TaskState, WorkerHeartbeat
 from .shared_memory import SharedMemoryStore
 
@@ -35,6 +38,7 @@ class SharedMemoryWorker:
         machine_id: str | None = None,
         heartbeat_interval_seconds: int = 5,
         lease_timeout_seconds: int = 30,
+        join_token: str | None = None,
     ) -> None:
         self.store = store or SharedMemoryStore()
         self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
@@ -44,6 +48,8 @@ class SharedMemoryWorker:
         self._running = False
         self._handlers: dict[str, TaskHandler] = {}
         self._active_tasks = 0
+        # Hash of the one-time registration token, sent in heartbeats until the API accepts it (core/compute/join).
+        self._join_hash = token_hash(join_token) if join_token else None
 
     def register_handler(self, name: str, handler: TaskHandler) -> None:
         self._handlers[name] = handler
@@ -54,6 +60,9 @@ class SharedMemoryWorker:
         self._running = True
         heartbeat_task = asyncio.create_task(self._heartbeat_loop(), name=f"heartbeat-{self.worker_id}")
         try:
+            if self._join_hash is not None:
+                await wait_for_verdict(self.store, self._join_hash)
+                self._join_hash = None
             while self._running:
                 reclaimed = await self.store.claim_stale_tasks(self.worker_id, self.lease_timeout_seconds * 1000)
                 if reclaimed:
@@ -89,6 +98,8 @@ class SharedMemoryWorker:
                 except (OSError, RuntimeError) as exc:
                     logger.warning("Could not read this machine's hardware for the heartbeat: %s", exc)
             metadata: dict[str, Any] = {"consumer_group": self.store.consumer_group, **machine}
+            if self._join_hash is not None:
+                metadata[JOIN_HEARTBEAT_KEY] = self._join_hash
             heartbeat = WorkerHeartbeat(
                 worker_id=self.worker_id,
                 machine_id=self.machine_id,
