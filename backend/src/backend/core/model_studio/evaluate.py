@@ -2,6 +2,9 @@
 
 When the dataset is the one the model was trained on (same resolved path and row count), only the held-out
 validation rows are scored, using the training split's seed; otherwise every row is scored.
+
+For classifiers the result also lists every wrong prediction (``mistakes``: sample id, image file or row, true and
+predicted class, confidence), most confident first, which the evaluation step stores beside its report.
 """
 
 from __future__ import annotations
@@ -37,7 +40,8 @@ def _tabular(gm: graph_runtime.GraphModel, path: Path) -> tuple[np.ndarray, list
     return x, frame[target].tolist()
 
 
-def _images(gm: graph_runtime.GraphModel, root: Path) -> tuple[np.ndarray, list[Any]]:
+def _images(gm: graph_runtime.GraphModel, root: Path) -> tuple[np.ndarray, list[Any], list[str]]:
+    """The images, their labels and their paths relative to ``root``."""
     from PIL import Image
 
     items = _image_files(root)
@@ -47,7 +51,7 @@ def _images(gm: graph_runtime.GraphModel, root: Path) -> tuple[np.ndarray, list[
     for f, _ in items:
         with Image.open(f) as img:
             images.append(graph_runtime.image_array(img, gm.spec["image_size"]))
-    return np.stack(images), [label for _, label in items]
+    return np.stack(images), [label for _, label in items], [f.relative_to(root).as_posix() for f, _ in items]
 
 
 def _targets(gm: graph_runtime.GraphModel, labels: list[Any]) -> np.ndarray:
@@ -110,6 +114,24 @@ def _regression_metrics(out: Any, y: Any) -> dict[str, Any]:
     }
 
 
+def _mistakes(logits: Any, y: Any, classes: list[str], ids: list[int], files: list[str] | None) -> list[dict[str, Any]]:
+    """Wrong predictions, most confident first: what the Evaluation screen's 'hardest mistakes' lists."""
+    probs = logits.softmax(dim=-1)
+    confidence, pred = probs.max(dim=-1)
+    wrong = (pred != y).nonzero().flatten().tolist()
+    found = [
+        {
+            "sample_id": str(ids[i]),
+            "file": files[i] if files else None,
+            "true_class": classes[int(y[i])],
+            "predicted_class": classes[int(pred[i])],
+            "confidence": round(float(confidence[i]), 4),
+        }
+        for i in wrong
+    ]
+    return sorted(found, key=lambda m: -float(m["confidence"]))
+
+
 def evaluate_graph_model(
     model_path: str,
     dataset_path: str,
@@ -122,8 +144,9 @@ def evaluate_graph_model(
     gm = graph_runtime.load(model_path)
     path = Path(dataset_path)
     report(15, f"Reading {path.name}")
+    files: list[str] | None = None
     if path.is_dir():
-        x, labels = _images(gm, path)
+        x, labels, files = _images(gm, path)
     elif path.suffix.lower() in TABULAR_SUFFIXES and path.is_file():
         x, labels = _tabular(gm, path)
     else:
@@ -131,10 +154,13 @@ def evaluate_graph_model(
 
     trained = graph_runtime.training_metrics(model_path)
     split = "all"
+    ids = list(range(len(x)))  # a sample's id: its row number, or its image's place in the folder listing
     if trained.get("dataset_path") == str(path.resolve()) and trained.get("dataset_rows") == len(x):
         val_idx, _ = split_indices(len(x), float(trained.get("validation_split", 0)), int(trained.get("seed", 0)))
         if len(val_idx):
             x, labels, split = x[val_idx], [labels[i] for i in val_idx], "validation"
+            ids = [int(i) for i in val_idx]
+            files = [files[i] for i in ids] if files else None
     y = torch.from_numpy(_targets(gm, labels))
 
     report(30, f"Scoring {len(x)} {'images' if gm.kind == 'image_folder' else 'rows'} ({split})")
@@ -144,6 +170,7 @@ def evaluate_graph_model(
     details: dict[str, Any] = {}
     if gm.task == "classification":
         metrics, details = _classification_metrics(out, y, gm.classes)
+        details["mistakes"] = _mistakes(out, y, gm.classes, ids, files)
     else:
         metrics = _regression_metrics(out, y)
     metrics.update({"evaluated_samples": len(x), "samples_per_second": round(len(x) / max(seconds, 1e-6), 1)})

@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from backend.api.planned.base import Contract, Page, planned
-from backend.api.planned.common import JobAccepted, ModelVersionSummary, fundus_tile
+from backend.api.planned.common import ModelVersionSummary, fundus_tile
 
 router = APIRouter()
 
@@ -299,7 +299,7 @@ class BatchInferenceSummary(Contract):
     runtime_label: str | None = Field(None, description="e.g. 'CPU, int8'")
     unit: Literal["images", "rows", "prompts"]
     processed: int
-    total: int
+    total: int | None = Field(None, description="inputs to process; None while a running job has not reported it")
     progress: float = Field(description="0..100")
     rows_per_second: float | None = Field(None)
     eta_seconds: float | None = Field(None)
@@ -505,7 +505,9 @@ class DeploymentDetail(Contract):
     routes: list[str] = Field(description="e.g. ['POST /predict']")
     api_key_required: bool
     health: DeploymentHealth
-    traffic_24h: DeploymentTraffic
+    traffic_24h: DeploymentTraffic | None = Field(
+        None, description="None until the model server keeps request counters (ISS-0114)"
+    )
     usage: dict[str, str] = Field(description="snippets keyed by language ('curl','python'), from serving.usage")
     input_kind: Literal["image_folder", "tabular", "text"] = Field(description="drives the Try-it input (file vs JSON)")
     candidate_version: int | None = Field(
@@ -647,7 +649,9 @@ class DeploymentSummary(Contract):
     target_short_label: str | None = Field(
         None, description="list label of the target, e.g. 'Docker', 'Kubernetes manifest'"
     )
-    status: Literal["healthy", "degraded", "starting", "stopped", "failed"]
+    status: Literal["healthy", "degraded", "starting", "stopped", "failed", "unknown"] = Field(
+        description="'unknown' when Docker cannot be asked or a Kubernetes deployment's readiness is not queried"
+    )
     replicas_ready: int
     replicas_desired: int
     endpoint: str | None = Field(None, description="e.g. http://localhost:49213")
@@ -1113,8 +1117,8 @@ class ExportFormatCatalog(Contract):
         "default_format": "onnx",
     }
     model_kind: Literal["graph", "language_model"]
-    parameters: int
-    input_spec: str = Field(description="e.g. 'image float32 [B, 3, 224, 224]'")
+    parameters: int | None = Field(None, description="None when the weights file does not say")
+    input_spec: str | None = Field(None, description="e.g. 'image float32 [B, 3, 224, 224]'")
     formats: list[ExportFormat]
     default_format: str
 
@@ -1260,7 +1264,7 @@ class ModelCard(Contract):
     }
     model_name: str
     version: int
-    stage: str = Field(description="ModelVersionSummary.stage")
+    stage: str | None = Field(None, description="ModelVersionSummary.stage; None when the version has none")
     owner: str | None = Field(None, description="user display name")
     updated_by: str | None = Field(None)
     updated_at: datetime | None = Field(None)
@@ -1606,7 +1610,7 @@ class ReproducibilityRecord(Contract):
         "seed": 42,
     }
     code_version: str | None = Field(None, description="git commit of the platform")
-    environment: str = Field(description="e.g. 'torch 2.6 · CPU'")
+    environment: str | None = Field(None, description="e.g. 'torch 2.6 · CPU'; None when not recorded")
     data_hash: str | None = Field(None, description="sha256 of the training dataset")
     seed: int | None = Field(None)
 
@@ -1987,145 +1991,9 @@ MODELS_EXAMPLE: list[dict[str, Any]] = [
 planned(
     router,
     "GET",
-    "/models",
-    screen="Models",
-    summary="Registered models of the current project with version count and the production/staging version",
-    response=list[RegisteredModelSummary],
-    example=MODELS_EXAMPLE,
-)
-planned(
-    router,
-    "POST",
-    "/models",
-    screen="Models",
-    summary="Register a model (name, task, description) or register a first version from an artifact",
-    response=RegisteredModel,
-    request=RegisteredModelCreate,
-    status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/models/{model_name}",
-    screen="Models",
-    summary="One model: task, class count, source graph and its versions (newest first)",
-    response=RegisteredModel,
-)
-planned(
-    router,
-    "POST",
-    "/models/{model_name}/versions",
-    screen="Models",
-    summary="Register a new version from a run output (model_uri must be an artifact of the project's runs)",
-    response=ModelVersionSummary,
-    request=ModelVersionCreate,
-    status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/models/{model_name}/versions/{version}",
-    screen="Models",
-    summary="One version: summary, confusion matrix of its latest evaluation, reproducibility record",
-    response=ModelVersionDetail,
-)
-planned(
-    router,
-    "PATCH",
-    "/models/{model_name}/versions/{version}",
-    screen="Models",
-    summary="Promote or archive a version (Promote v4...) and edit its description",
-    response=ModelVersionSummary,
-    request=ModelVersionUpdate,
-)
-planned(
-    router,
-    "GET",
-    "/evaluation/reports",
-    screen="Evaluation",
-    summary="Evaluation reports of the current project, newest first",
-    response=Page[EvaluationReportSummary],
-    query={
-        "model_uri": "str (optional) - only reports of this model",
-        "limit": "int (default 50)",
-        "cursor": "str (optional)",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/evaluation/reports/{report_id}",
-    screen="Evaluation",
-    summary="Full report, optionally with deltas against a baseline report",
-    response=EvaluationReport,
-    query={"compare_to": "str (optional) - another report_id, or 'previous_version'"},
-)
-planned(
-    router,
-    "GET",
-    "/evaluation/reports/{report_id}/mistakes",
-    screen="Evaluation",
-    summary="Hardest mistakes (wrong predictions, most confident first) for the 'All 80' view",
-    response=Page[EvaluationMistake],
-    query={
-        "limit": "int (default 20)",
-        "cursor": "str (optional)",
-        "true_class": "str (optional)",
-        "predicted_class": "str (optional)",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/evaluation/reports/{report_id}/samples/{sample_id}/image",
-    screen="Evaluation",
-    summary="Thumbnail of an evaluated image (for mistakes tiles)",
-    query={"size": "int (optional, default 128) - longest side in px"},
-)
-planned(
-    router,
-    "GET",
     "/evaluation/reports/{report_id}/pdf",
     screen="Evaluation",
     summary="Export PDF of the report",
-)
-planned(
-    router,
-    "GET",
-    "/deployment/deployments",
-    screen="Deployments",
-    summary="Deployments of the current project with model, target, status and replica readiness",
-    response=list[DeploymentSummary],
-    example=DEPLOYMENTS_EXAMPLE,
-)
-planned(
-    router,
-    "GET",
-    "/deployment/deployments/{deployment_id}",
-    screen="Deployments",
-    summary=(
-        "One deployment: summary plus health, 24 h requests/errors, latency, route, auth and usage snippet;"
-        " deployment_id 'latest' = the most recently created deployment"
-    ),
-    response=DeploymentDetail,
-)
-planned(
-    router,
-    "POST",
-    "/deployment/deployments/{deployment_id}/restart",
-    screen="Deployments",
-    summary="Restart all replicas",
-    response=DeploymentSummary,
-    status_code=202,
-)
-planned(
-    router,
-    "POST",
-    "/deployment/deployments/{deployment_id}/predict",
-    screen="Deployments",
-    summary="'Try it': proxy one request to the model server's predict route with the stored API key",
-    response=DeploymentTryResponse,
-    request=DeploymentTryRequest,
 )
 planned(
     router,
@@ -2164,109 +2032,6 @@ planned(
     screen="Monitoring",
     summary="Replace the alert rules",
     response=list[AlertRule],
-)
-planned(
-    router,
-    "GET",
-    "/batch-inference/jobs",
-    screen="BatchInference",
-    summary="Batch inference jobs of the project, newest first (the list pane)",
-    response=Page[BatchJobListItem],
-    query={"limit": "int (default 50)", "cursor": "str (optional)"},
-    example=BATCH_JOBS_EXAMPLE,
-)
-planned(
-    router,
-    "GET",
-    "/batch-inference/jobs/{job_id}/summary",
-    screen="BatchInference",
-    summary="Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count",
-    response=BatchInferenceSummary,
-)
-planned(
-    router,
-    "GET",
-    "/batch-inference/jobs/{job_id}/predictions",
-    screen="BatchInference",
-    summary="Rows of predictions.jsonl (works while the job runs)",
-    response=Page[BatchPrediction],
-    example=BATCH_PREDICTIONS_EXAMPLE,
-    query={
-        "limit": "int (default 20, max 500)",
-        "cursor": "str (optional) - opaque line offset",
-        "max_confidence": "float (optional) - only rows below this confidence",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/models/{model_name}/versions/{version}/export-formats",
-    screen="Export",
-    summary="Formats with status for this model version, their option schema, a support check and size estimate",
-    response=ExportFormatCatalog,
-)
-planned(
-    router,
-    "POST",
-    "/models/{model_name}/versions/{version}/exports",
-    screen="Export",
-    summary="Start an export; result saved as an artifact",
-    response=JobAccepted,
-    request=ExportRequest,
-    status_code=202,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/artifacts/summary",
-    screen="Artifacts",
-    summary="Counts per category for the group list (avoids listing every artifact to count)",
-    response=ArtifactCategoryCounts,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/artifacts/entries",
-    screen="Artifacts",
-    summary="Artifacts of one category for the column view (second column), newest first",
-    response=list[ArtifactEntry],
-    query={"category": "str - one of the summary's categories", "q": "str (optional) - path, step or run"},
-    example=ARTIFACT_ENTRIES_EXAMPLE,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/artifacts/overview",
-    screen="Artifacts",
-    summary="One artifact for the preview pane: kind, producing step, storage, users, inputs and its files",
-    response=ArtifactOverview,
-    query={"uri": "str - the artifact's uri"},
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/artifacts/preview",
-    screen="Artifacts",
-    summary="The start of one file of an artifact (text and JSON), for the preview pane",
-    response=ArtifactFilePreview,
-    query={"uri": "str - the artifact's uri", "file": "str - path relative to the artifact"},
-)
-planned(
-    router,
-    "GET",
-    "/models/{model_name}/versions/{version}/card",
-    screen="ModelCard",
-    summary="Model card: editable sections plus generated facts and slice metrics",
-    response=ModelCard,
-)
-planned(
-    router,
-    "PUT",
-    "/models/{model_name}/versions/{version}/card",
-    screen="ModelCard",
-    summary="Save the editable sections (Edit)",
-    response=ModelCard,
-    request=ModelCardUpdate,
 )
 planned(
     router,

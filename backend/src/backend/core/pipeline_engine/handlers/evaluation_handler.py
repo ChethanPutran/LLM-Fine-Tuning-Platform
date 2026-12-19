@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.common.job_models import EvaluationJob
 from backend.core.config import settings
+from backend.core.evaluation.reports import write_mistakes
 from backend.core.lm.evaluate import evaluate_language_model
 from backend.core.model_studio.evaluate import evaluate_graph_model, headline
 from backend.core.model_studio.graph_runtime import is_graph_model
@@ -38,6 +39,10 @@ class EvaluationHandler(BaseHandler[EvaluationJob]):
             report_dir = Path(settings.DATA_STORAGE_PATH) / "evaluations"
             report_dir.mkdir(parents=True, exist_ok=True)
             report_path = (report_dir / f"{job.job_id}.json").resolve()
+            mistakes = result.pop("mistakes", None)
+            if mistakes is not None:  # every wrong prediction, beside the report (core/evaluation/reports.py)
+                result["mistakes_total"] = len(mistakes)
+                write_mistakes(report_path, mistakes)
             report_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
             mt = result["metrics"]
             result.update({"success": True, "report_path": str(report_path),

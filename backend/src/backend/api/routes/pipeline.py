@@ -32,10 +32,18 @@ from backend.api.planned.home_build import (
     PipelineDefinitionSummary,
     PipelineDefinitionWrite,
 )
+from backend.api.planned.ship import (
+    ARTIFACT_ENTRIES_EXAMPLE,
+    ArtifactCategoryCounts,
+    ArtifactEntry,
+    ArtifactFilePreview,
+    ArtifactOverview,
+)
 from backend.api.run_logs import LogEntryPage, LogSearchResult, StepLogSummary
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
+from backend.core.pipeline_engine import artifact_views
 from backend.core.pipeline_engine import templates as pipeline_templates
 from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
 from backend.core.projects import project_of
@@ -44,6 +52,7 @@ from backend.core.workspace.people import actor_of
 from backend.core.workspace.runs import last_run
 from backend.core.workspace.store import DefinitionNotFoundError, RevisionConflictError, get_workspace_store
 from backend.dependencies.controller import get_pipeline_controller
+from backend.dependencies.ship import get_run_store
 
 logger = logging.getLogger(__name__)
 
@@ -502,6 +511,62 @@ async def download_artifact(
         archive, filename=f"{path.name}.zip", media_type="application/zip",
         background=BackgroundTask(archive.unlink, missing_ok=True),
     )
+
+
+@router.get("/artifacts/summary", response_model=ArtifactCategoryCounts)
+async def get_artifact_summary(
+    http_request: HttpRequest, run_store: RunStore = Depends(get_run_store)
+) -> dict[str, Any]:
+    """Counts of the current project's artifacts per category, for the Artifacts screen's group list."""
+    from backend.core.identity import get_identity_store
+
+    project_id = current_project(http_request)
+    project = await get_identity_store().project(project_id)
+    return await artifact_views.summary(run_store, project_id, str((project or {}).get("name") or ""))
+
+
+@router.get(
+    "/artifacts/entries",
+    response_model=list[ArtifactEntry],
+    responses={200: {"content": {"application/json": {"example": ARTIFACT_ENTRIES_EXAMPLE}}}},
+)
+async def list_artifact_entries(
+    http_request: HttpRequest,
+    category: Literal[
+        "dataset", "tokenizer", "model", "checkpoint", "predictions", "report", "model_graph", "endpoint"
+    ] = Query(...),
+    q: str | None = Query(None, max_length=200, description="Matches path, step or run"),
+    run_store: RunStore = Depends(get_run_store),
+) -> list[dict[str, Any]]:
+    """One category's artifacts of the current project, newest first."""
+    return await artifact_views.entries(run_store, current_project(http_request), category, q)
+
+
+@router.get("/artifacts/overview", response_model=ArtifactOverview)
+async def get_artifact_overview(
+    http_request: HttpRequest,
+    uri: str = Query(..., min_length=1, max_length=4096),
+    run_store: RunStore = Depends(get_run_store),
+) -> dict[str, Any]:
+    """One artifact: kind, producing step, storage, what uses it, what it was made from and its top-level files."""
+    try:
+        return await artifact_views.overview(run_store, current_project(http_request), uri)
+    except artifact_views.ArtifactNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/artifacts/preview", response_model=ArtifactFilePreview)
+async def get_artifact_preview(
+    http_request: HttpRequest,
+    uri: str = Query(..., min_length=1, max_length=4096),
+    file: str = Query("", max_length=4096, description="Path relative to the artifact"),
+    run_store: RunStore = Depends(get_run_store),
+) -> dict[str, Any]:
+    """The start of one text or JSON file of an artifact."""
+    try:
+        return await artifact_views.preview(run_store, current_project(http_request), uri, file)
+    except artifact_views.ArtifactNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/lineage")

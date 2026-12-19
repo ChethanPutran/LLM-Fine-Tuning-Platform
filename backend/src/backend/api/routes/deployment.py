@@ -15,10 +15,20 @@ from backend.api.models import (
     StartDeploymentRequest,
     StatisticsResponse,
 )
+from backend.api.planned.ship import (
+    DEPLOYMENTS_EXAMPLE,
+    DeploymentDetail,
+    DeploymentSummary,
+    DeploymentTryRequest,
+    DeploymentTryResponse,
+)
 from backend.controllers.deployment_controller import DeploymentController
 from backend.core.auth import current_project
+from backend.core.deployment.deployments import DeploymentNotFoundError, DeploymentRequestError, Deployments
+from backend.core.lm.serving import DeploymentError
 from backend.core.projects import DEFAULT_PROJECT
 from backend.dependencies.controller import get_deployment_controller
+from backend.dependencies.ship import get_deployments
 
 logger = logging.getLogger(__name__)
 
@@ -228,3 +238,62 @@ async def remove_model_containers(
         return await asyncio.to_thread(get_deployer().remove, deployment_id, remove_image)
     except DeploymentError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+# ---------------------------------------------------------------- deployments (d21 Deployments)
+
+
+def _deployment_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, DeploymentNotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, DeploymentError):
+        return HTTPException(status_code=503, detail=str(exc))
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get(
+    "/deployments",
+    response_model=list[DeploymentSummary],
+    responses={200: {"content": {"application/json": {"example": DEPLOYMENTS_EXAMPLE}}}},
+)
+async def list_deployments(
+    http_request: Request, deployments: Deployments = Depends(get_deployments)
+) -> list[dict[str, Any]]:
+    """Deployments of the current project with model, target, status and replica readiness, newest first."""
+    return await deployments.list_deployments(current_project(http_request))
+
+
+@router.get("/deployments/{deployment_id}", response_model=DeploymentDetail)
+async def get_deployment(
+    deployment_id: str, http_request: Request, deployments: Deployments = Depends(get_deployments)
+) -> dict[str, Any]:
+    """One deployment: summary, health probe, routes, auth and usage snippet ('latest' = the newest one)."""
+    try:
+        return await deployments.detail(current_project(http_request), deployment_id)
+    except DeploymentNotFoundError as exc:
+        raise _deployment_error(exc) from exc
+
+
+@router.post("/deployments/{deployment_id}/restart", response_model=DeploymentSummary, status_code=202)
+async def restart_deployment(
+    deployment_id: str, http_request: Request, deployments: Deployments = Depends(get_deployments)
+) -> dict[str, Any]:
+    """Restart all replicas of a Docker deployment."""
+    try:
+        return await deployments.restart(current_project(http_request), deployment_id)
+    except (DeploymentNotFoundError, DeploymentRequestError, DeploymentError) as exc:
+        raise _deployment_error(exc) from exc
+
+
+@router.post("/deployments/{deployment_id}/predict", response_model=DeploymentTryResponse)
+async def try_deployment(
+    deployment_id: str,
+    body: DeploymentTryRequest,
+    http_request: Request,
+    deployments: Deployments = Depends(get_deployments),
+) -> dict[str, Any]:
+    """'Try it': send one request to the model server with the deployment's API key."""
+    try:
+        return await deployments.try_request(current_project(http_request), deployment_id, body.route, body.body)
+    except (DeploymentNotFoundError, DeploymentRequestError, DeploymentError) as exc:
+        raise _deployment_error(exc) from exc

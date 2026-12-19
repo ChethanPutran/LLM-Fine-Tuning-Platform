@@ -106,7 +106,7 @@ def _run_graph(
                     images.append(img.copy())
             _write(out, [{"file": str(f.relative_to(data))} for f in chunk], gm.predict_images(images, top_k))
             done = end
-            hooks.report(10 + 85 * done / total, f"{done}/{total} images", {"rows": done})
+            hooks.report(10 + 85 * done / total, f"{done}/{total} images", {"rows": done, "rows_available": total})
         return done, total, False
     if data.is_dir():
         raise BatchInferenceError("This model takes table rows: point the step at a CSV, Parquet or JSONL file")
@@ -122,7 +122,7 @@ def _run_graph(
             raise BatchInferenceError(f"Rows {start}-{end - 1}: {exc}") from exc
         _write(out, keys[start:end], preds)
         done = end
-        hooks.report(10 + 85 * done / total, f"{done}/{total} rows", {"rows": done})
+        hooks.report(10 + 85 * done / total, f"{done}/{total} rows", {"rows": done, "rows_available": total})
     return done, total, False
 
 
@@ -169,7 +169,7 @@ def _run_language_model(
             [{"prompt": p, "completion": c} for p, c in zip(prompts, completions, strict=True)],
         )
         done = end
-        hooks.report(10 + 85 * done / total, f"{done}/{total} prompts", {"rows": done})
+        hooks.report(10 + 85 * done / total, f"{done}/{total} prompts", {"rows": done, "rows_available": total})
     return done, total, False
 
 
