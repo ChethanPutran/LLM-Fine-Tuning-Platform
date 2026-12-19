@@ -1,4 +1,4 @@
-// Calls of the Import model screen (d21 "ImportModel"; contracts in api/planned/home_build.py).
+// Calls of the Import model screen (d21 "ImportModel"; contracts in api/schemas/model_import.py).
 import { apiService } from '../../services/api';
 
 export const listSources = () => apiService.request('/model-studio/import-sources');

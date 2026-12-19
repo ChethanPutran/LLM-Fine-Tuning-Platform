@@ -1,6 +1,6 @@
 // First-run page (redesign screen "Onboarding"): what hardware was found, the getting-started checklist and sample
 // projects that come with data and a ready pipeline. Checklist and samples come from the API. The projects home opens
-// it on a first run; "Skip for now" stops that for this user (services/onboarding.js).
+// it on a first run; "Skip for now" stops that for this user, on the server (POST /onboarding/dismiss).
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -10,11 +10,9 @@ import MediaCard from '../../components/ui/MediaCard.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
 import { isPreview } from '../../services/contractPreview.js';
 import { isProjectChosen, openProject } from '../../services/project.js';
-import { dismissOnboarding, onboardingUser } from '../../services/onboarding';
-import { apiService } from '../../services/api';
 import { pagePath } from '../../navigation/objectRoutes';
 import { errorText, runAction } from '../../utils/plannedAction';
-import { getChecklist, instantiateSample, listSamples } from './api';
+import { dismissOnboarding, getChecklist, instantiateSample, listSamples } from './api';
 
 // Sample card tints per modality key (presentation only).
 const TINTS = { vision: '#5E9BF0', tabular: '#6FBF8E', text: '#B08AD9', audio: '#F0A85E', time_series: '#7FB7C9' };
@@ -66,8 +64,7 @@ export default function Onboarding() {
   };
 
   const skip = async () => {
-    const me = await apiService.getMe().catch(() => null);
-    dismissOnboarding(onboardingUser(me));
+    await dismissOnboarding().catch(() => { /* not stored: the page may open again next session */ });
     navigate(isProjectChosen() ? '/overview' : '/projects');
   };
 

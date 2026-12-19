@@ -226,3 +226,40 @@ class GraphRun(Contract):
     dataset: str | None = Field(None, description="training data input (path or dataset id)")
     recipe_hash: str | None = Field(None, description="sha256 of the training step settings")
     metrics: dict[str, float] = Field(description="e.g. {'accuracy': 0.912}")
+
+
+class InstantiateModelTemplateRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "dataset_id": "ds_fundus_clean",
+        "task_id": "classification",
+        "num_classes": 5,
+        "size": None,
+        "name": "retina-resnet18",
+    }
+    dataset_id: str
+    task_id: str
+    num_classes: int | None = Field(None, description="default from the dataset")
+    size: str | None = Field(None, description="size option id if the template has several")
+    name: str | None = Field(None, description="graph name")
+
+
+class InstantiatedModel(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "package": {"name": "retina-resnet18"},
+        "summary": {
+            "parameters": 11200000,
+            "weights_bytes": 44800000,
+            "training_bytes_estimate": 1503238553,
+            "batch_example": 32,
+        },
+        "diagnostics": [],
+    }
+    package: dict[str, Any] = Field(description="MGIR package for POST /model-graphs")
+    summary: dict[str, Any] = Field(
+        description="validator summary (parameters, weights_bytes, training_bytes_estimate, batch_example)"
+    )
+    diagnostics: list[dict[str, Any]] = Field(description="validator diagnostics")
+
+
+InstantiateModelTemplateRequest.model_rebuild()
+InstantiatedModel.model_rebuild()

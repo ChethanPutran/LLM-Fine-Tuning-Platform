@@ -178,6 +178,34 @@ class ModelStudioController:
         snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
         return graph_runs(snapshots, graph_id, revision)
 
+    # ---- authoring: template sizing and code sync ----------------------------------------------------------------
+
+    async def instantiate_template(self, template_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """A template sized for a dataset of the project (InstantiatedModel); raises DatasetError for an unknown one."""
+        from backend.core.datasets.store import DatasetError
+        from backend.core.model_studio.instantiate import instantiate
+        from backend.core.projects import project_of
+
+        def work() -> dict[str, Any]:
+            meta = self._datasets().get(request["dataset_id"])
+            if project_of(meta) != project_id:
+                raise DatasetError(f"Unknown dataset {request['dataset_id']!r}")
+            return instantiate(
+                template_id, meta, request["task_id"], request.get("num_classes"), request.get("name"),
+                request.get("size"),
+            )
+
+        return await asyncio.to_thread(work)
+
+    @staticmethod
+    async def sync_code(request: dict[str, Any]) -> dict[str, Any]:
+        """Edited generated code read back into graph changes (CodeSyncResult); nothing is saved."""
+        from backend.core.model_studio.code_sync import sync
+
+        return await asyncio.to_thread(
+            sync, request["package"], request.get("definition"), request["files"], request["base_content_hash"]
+        )
+
     # ---- tensor inspector --------------------------------------------------------------------------------------
 
     def _datasets(self) -> Any:

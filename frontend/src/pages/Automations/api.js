@@ -1,4 +1,4 @@
-// Calls of the Automations screen (d21 "Automations"; contracts in api/planned/home_build.py).
+// Calls of the Automations screen (d21 "Automations"; contracts in api/schemas/automations.py).
 import { apiService } from '../../services/api';
 
 const path = (id) => `/automations/${encodeURIComponent(id)}`;

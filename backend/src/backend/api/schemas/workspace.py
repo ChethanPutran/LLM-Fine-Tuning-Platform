@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, ClassVar, Literal
 
 from pydantic import Field
@@ -83,6 +84,8 @@ class OnboardingChecklist(Contract):
             },
         ],
         "tour_url": "https://modelwright.dev/docs/tour",
+        "dismissed": False,
+        "dismissed_at": None,
     }
     steps: list[OnboardingStep]
     done: int
@@ -90,6 +93,10 @@ class OnboardingChecklist(Contract):
     tour_url: str | None = Field(
         None, description="the two-minute product tour ('New here?' card); null hides the button"
     )
+    dismissed: bool = Field(
+        False, description="the caller skipped the first-run page (POST /onboarding/dismiss); it no longer opens by itself"
+    )
+    dismissed_at: datetime | None = Field(None, description="when the caller skipped it")
 
 
 class OnboardingStep(Contract):

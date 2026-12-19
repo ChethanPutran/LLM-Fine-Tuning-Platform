@@ -9,8 +9,10 @@ import os
 from pathlib import Path
 from typing import Any
 
+from backend.core.automations import get_automation_store
 from backend.core.config import settings
 from backend.core.identity import Principal, get_identity_store
+from backend.core.preferences import get_preference_store
 from backend.core.projects import DEFAULT_PROJECT
 from backend.core.workspace import empty_states, notifications, onboarding, overview, search, sidebar
 from backend.core.workspace.store import get_workspace_store
@@ -19,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 # Runs read for the overview, activity, notifications and search (newest first).
 RUN_SCAN = 500
+AUTOMATION_RUN_SCAN = 100  # automation runs read for notifications
 # Run outputs whose size is added up for the overview's storage tile.
 ARTIFACT_SIZE_SCAN = 1000
 
@@ -144,7 +147,12 @@ class WorkspaceController:
         runs, reads = await asyncio.gather(
             self.runs(project_id), get_workspace_store().read_state(principal.subject, project_id)
         )
-        return notifications.from_runs(runs, project_id, reads)
+        # Not in the gather: two stores migrating the same database at once would race in Alembic.
+        automated = await get_automation_store().notified_runs(project_id, AUTOMATION_RUN_SCAN)
+        found = notifications.from_runs(runs, project_id, reads)
+        found += notifications.from_automation_runs(automated, project_id, reads)
+        found.sort(key=lambda n: (n["created_at"], n["id"]), reverse=True)
+        return found
 
     async def search(self, project_id: str, q: str, scope: str, limit: int) -> list[dict[str, Any]]:
         runs, definitions, graphs, datasets, members = await asyncio.gather(
@@ -159,11 +167,19 @@ class WorkspaceController:
         )
 
     async def onboarding(self, principal: Principal, project_id: str) -> dict[str, Any]:
-        """Done: the caller can open a project besides the default one; this project has a dataset; it has a run."""
+        """Done: the caller can open a project besides the default one; this project has a dataset; it has a run.
+        ``dismissed``: the caller skipped the first-run page (stored per user, ISS-0130)."""
         projects, datasets, runs = await asyncio.gather(
             get_identity_store().projects_for(principal),
             self.datasets(project_id),
             self._count("count_runs", project_id),
         )
+        # Not in the gather: two stores migrating the same database at once would race in Alembic.
+        dismissed_at = await get_preference_store().onboarding_dismissed_at(principal.subject)
         own = any(p["id"] != DEFAULT_PROJECT for p in projects)
-        return onboarding.checklist(own, bool(datasets), runs > 0)
+        return onboarding.checklist(own, bool(datasets), runs > 0, dismissed_at)
+
+    async def dismiss_onboarding(self, principal: Principal, project_id: str) -> dict[str, Any]:
+        """Remember that the caller skipped the first-run page; returns the checklist."""
+        await get_preference_store().dismiss_onboarding(principal.subject)
+        return await self.onboarding(principal, project_id)

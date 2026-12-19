@@ -1,4 +1,4 @@
-// Calls of the Model Studio sub-screens (d21 "Model Studio"; contracts in backend/src/backend/api/planned/studio.py).
+// Calls of the Model Studio sub-screens (d21 "Model Studio"; contracts in backend/src/backend/api/schemas, the still-planned ones in api/planned/studio.py).
 // Planned endpoints answer with their contract example, marked as preview data (services/contractPreview.js).
 import { apiService } from '../../services/api.jsx';
 

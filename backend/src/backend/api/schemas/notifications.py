@@ -53,7 +53,16 @@ class Notification(Contract):
         "created_at": "2026-12-18T08:03:00Z",
     }
     id: str
-    kind: Literal["run_finished", "run_failed", "sweep_finished", "export_ready", "drift_warning", "mention"]
+    kind: Literal[
+        "run_finished",
+        "run_failed",
+        "sweep_finished",
+        "export_ready",
+        "drift_warning",
+        "mention",
+        "automation_finished",
+        "automation_failed",
+    ]
     category: Literal["mention", "alert", "info"] = Field(description="drives the filter chips")
     severity: Literal["success", "warning", "error", "info"]
     title: str

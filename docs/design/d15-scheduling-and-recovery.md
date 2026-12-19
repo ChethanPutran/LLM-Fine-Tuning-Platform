@@ -326,3 +326,29 @@ productive cost, budget alerts and enforcement (ISS-0185).
 5. Introduce the scheduler service, absorbing the coordinator: priority classes, quotas, and gang admission for single-node multi-GPU.
 6. Add the calibration job, preemption, release pause and cost metering.
 7. Add multi-node gangs via Ray/KubeRay with fault-tolerant restart; elastic restarts for interruptible pools.
+
+## 10. Automations (implemented 2026-12-19)
+
+Automations start runs without a person (d21 "Automations", ISS-0176). They are rules, not a job scheduler: a fired
+action submits an ordinary run through the orchestrator, which then schedules it like any other.
+
+- **Package** `core/automations/`: `catalog` (types and form fields), `cron` (five-field UTC cron, next times, words),
+  `steps` (checking a step against the catalog, summaries), `store` (tables `automations`, `automation_runs`, Alembic
+  0017), `platform` (the protocol over runs, saved pipelines, datasets and the registry;
+  `controllers/automation_platform.py` implements it), `engine`, `service`, `scheduler`.
+- **Triggers**: `schedule` (fires when a cron time falls between the last check and now; missed times while the server
+  was down fire once), `run_completed` (a run of a saved pipeline ended with the chosen outcome since the last check),
+  `dataset_change` (a newer version of the dataset, by upload name, with at least `min_new_rows` more rows or files;
+  checked on its cron).
+- **Conditions**: `no_active_run` (of a pipeline), `quality_checks_pass` (the exact checks of the dataset explorer).
+- **Actions**: `run_pipeline` starts the saved pipeline as the project; the run record stays `running` and the actions
+  after it run when the pipeline run ends: `promote_if_better` registers the run's model as a new version and promotes
+  it when its evaluation metric is at least production's (loss-like metrics: at most), else `kept_for_review`;
+  `notify` makes the finished run appear in the project's in-app notifications.
+- **Scheduler**: a task started in the API lifespan ticks every 60 s: it advances `running` records whose pipeline
+  run ended, then checks every enabled automation and records `last_checked_at` / `last_fired_at`. Resuming a paused
+  automation moves `last_checked_at` to now, so schedules missed while paused do not fire. "Run now" evaluates the
+  conditions and actions immediately, whatever the trigger.
+- **Not yet** (ISS-0180): metric and webhook triggers, a labelled-share condition, email or chat notification
+  channels, a service-account identity for `run_as`. With several API replicas each would tick; the scheduler belongs
+  in the coordinator once there is more than one API process.

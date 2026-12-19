@@ -38,6 +38,10 @@ from backend.api.routes import checkpoints as checkpoints_routes
 from backend.api.routes import sweeps as sweeps_routes
 from backend.api.routes import monitoring as monitoring_routes
 from backend.api.routes import rollouts as rollouts_routes
+from backend.api.routes import automations as automations_routes
+from backend.api.routes import model_import as model_import_routes
+from backend.api.routes import model_studio_authoring as model_studio_authoring_routes
+from backend.api.routes import sample_projects as sample_projects_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -61,6 +65,10 @@ from backend.dependencies.training import get_sweep_service, shutdown_sweep_serv
 from backend.core.monitoring import reset_monitoring_store, run_collector
 from backend.core.rollouts import reset_rollout_store
 from backend.dependencies.ship import build_collector
+from backend.core.automations import reset_automation_store, run_scheduler
+from backend.core.model_import import reset_import_analysis_store
+from backend.core.preferences import reset_preference_store
+from backend.dependencies.studio import get_automation_service
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -104,6 +112,8 @@ async def lifespan(app: FastAPI):
     # Deployment metrics, drift, alerts and rollout steps (core/monitoring/collector.py); 0 seconds = off.
     if settings.MONITORING_INTERVAL_SECONDS > 0:
         app.state.metrics_collector = asyncio.create_task(run_collector(build_collector))
+    # Automations: check triggers and finish runs whose pipeline run ended (core/automations/scheduler.py).
+    app.state.automation_scheduler = asyncio.create_task(run_scheduler(get_automation_service().engine))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -128,6 +138,8 @@ async def lifespan(app: FastAPI):
     await shutdown_sweep_service()
     for task_name in ("utilization_sampler", "metrics_collector"):
         task = getattr(app.state, task_name, None)
+    for name in ("utilization_sampler", "automation_scheduler"):
+        task = getattr(app.state, name, None)
         if task is not None:
             task.cancel()
             with suppress(asyncio.CancelledError):
@@ -156,6 +168,9 @@ async def lifespan(app: FastAPI):
     await reset_project_settings_store()
     await reset_monitoring_store()
     await reset_rollout_store()
+    await reset_automation_store()
+    await reset_import_analysis_store()
+    await reset_preference_store()
     logger.info("Application shutdown complete")
 
 
@@ -217,6 +232,10 @@ app.include_router(checkpoints_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(monitoring_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(rollouts_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_studio_authoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_import_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sample_projects_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(automations_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
 app.include_router(planned_routes.router, prefix=settings.API_V1_PREFIX)

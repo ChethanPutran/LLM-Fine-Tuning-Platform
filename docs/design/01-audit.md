@@ -69,7 +69,7 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 | Component library | Partial | 40 core components (35 layers and ops, 5 losses): Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Losses: cross-entropy, MSE, L1, Huber, BCE-with-logits, used through an objective graph. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud |
 | Branching, merging and residual connections; reusable subgraphs | Done | Branching, merging and residuals work. Definitions are reusable subgraphs: group a selection, edit, reuse from the palette, expand; validated with the instance's arguments and incoming types; generated as their own `nn.Module` classes |
 | Tensor shape inspection and intermediate outputs | Done | Every edge shows its inferred shape (symbolic and at example sizes). The tensor inspector runs one batch of an uploaded dataset through a revision and records each module's output and parameter statistics, histograms and per-head attention maps (`core/model_studio/inspector.py`, 2026-12-19; limits in ISS-0124) |
-| Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
+| Import existing models | Partial | Hugging Face (and torchvision or timm when installed) models import as graphs (2026-12-19, `core/model_import/`): built on the meta device from the config, library layers become components, attention blocks and unmapped parts opaque `external` nodes, weights bound where nodes map exactly (ISS-0175). No Python-file import (sandbox, ISS-0181); graphs with external nodes cannot train until they are replaced |
 | Custom Python/PyTorch components | Partial | Write, test and register per project (`core/model_studio/custom_components.py`, 2026-12-19): the test runs one forward pass in a limited child process and checks the declared shape rule (d17 §4.4). Registered components are listed in the catalog but cannot be used in graphs yet (ISS-0123); no T1 sandbox (ISS-0122) |
 | Comments on graph nodes | Done | Threads pinned to node uids with replies, @mentions and resolve, per graph and project (`core/model_studio/comments.py`, 2026-12-19). Live co-editing (presence, cursors, shared edits) is missing (ISS-0121) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004). Revisions record their number and author; `GET /model-graphs/{id}/diff` compares two revisions (nodes by uid, settings, wiring, size) and `/runs` lists the runs that trained each revision (2026-12-19) |
@@ -82,7 +82,7 @@ Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the bui
 
 ## Module D: Code generation and synchronization (about 20%)
 
-One-way MGIR → readable PyTorch (`model.py` with `build_model()`), deterministic, only non-default arguments emitted; checked against PyTorch for parameter counts and output shapes on every template. Missing: libcst emission and ruff formatting (ISS-0035), standalone project export, code → graph parsing and synchronisation.
+One-way MGIR → readable PyTorch (`model.py` with `build_model()`), deterministic, only non-default arguments emitted; checked against PyTorch for parameter counts and output shapes on every template. Code → graph (2026-12-19, `core/model_studio/code_sync.py`, ISS-0178): an edited `model.py` is parsed with `ast` and matched against the component templates; changed parameters, rewiring and new layers become graph changes, other code becomes custom-code (`external`) nodes. Missing: libcst emission and ruff formatting (ISS-0035), standalone project export.
 
 ## Module E: Training Studio (about 30%)
 
@@ -125,6 +125,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Model and dataset versioning | Missing |
 | Project bundles (export and import) | Partial: signed `.mwbundle` export of graphs, dataset uploads and run records, and import with signature and hash checks, a preview against the project and keep / replace / rename per item (`core/bundles/`); only bundles signed by the same platform key import; no recipes, models or comments (ISS-0085, ISS-0187, ISS-0188) |
 | MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
+| Automations (scheduled and event-driven runs) | Partial: schedule, finished-run and new-dataset-version triggers, run/promote/notify actions, a scheduler in the API lifespan (2026-12-19, `core/automations/`, ISS-0176); no metric or webhook triggers, in-app notifications only (ISS-0180) |
 
 ## Module H: Evaluation and deployment (about 40%)
 

@@ -88,9 +88,23 @@ What the stores do not record is returned as null or left out, never estimated: 
 store behind them; overview `gpu_hours_month` (now nullable), `models`, `production_model`; activity and notification
 actors (ISS-0102, ISS-0103).
 
-**Still planned:** `POST /model-studio/templates/{id}/instantiate` (sizing a template's head and input for a dataset
-does not exist, ISS-0107), `GET /sample-projects` and its instantiate (no sample data ships, ISS-0107), ImportModel (ISS-0109) and
-Automations (no subsystem, ISS-0109).
+**Implemented (2026-12-19, studio and home)**, models in `api/schemas/` (`model_studio.py`, `code_sync.py`,
+`model_import.py`, `sample_projects.py`, `automations.py`, `workspace.py`), tables in Alembic 0017:
+
+- TaskWizard `POST /model-studio/templates/{id}/instantiate` (`core/model_studio/instantiate.py`: head width and
+  table inputs read from the dataset, validated; no size options yet, ISS-0184).
+- Onboarding `GET /sample-projects` and `POST /sample-projects/{id}/instantiate` (`core/samples/`: generated data, a
+  sized graph and a saved pipeline; `job_id` is null because nothing is downloaded) and the new
+  `POST /onboarding/dismiss` (`dismissed`, `dismissed_at` on `OnboardingChecklist`, table `user_preferences`,
+  ISS-0179).
+- ImportModel `GET /model-studio/import-sources`, `POST /model-studio/imports/analyses`, `POST /model-studio/imports`
+  (`core/model_import/`, table `model_import_analyses`; ISS-0175, gaps in ISS-0181).
+- Automations: all ten routes (`core/automations/`, tables `automations` and `automation_runs`, scheduler in the
+  lifespan; ISS-0176, disabled types in ISS-0180).
+- CodeView `POST /model-studio/code-sync` (`core/model_studio/code_sync.py`, ISS-0178; `report` is the validator
+  report, ISS-0183).
+
+Nothing in this section is still planned: the `/data-pipelines` routes are implemented too (see the DataPipeline section).
 
 **Implemented (2026-12-19, wave 2):** all ten DataPipeline routes (`/data-pipelines` steps, list, create, get, update,
 delete, yaml, previews, preview files, builds) over `core/data_pipelines/` (d11 §5.5); contracts in
@@ -522,7 +536,7 @@ Show the graph next to the generated model.py, highlight the code of the selecte
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | New core/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
+| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | Implemented with `ast` (`core/model_studio/code_sync.py`, ISS-0178); originally proposed: core/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
 
 **Open questions**
 
