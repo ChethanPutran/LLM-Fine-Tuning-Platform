@@ -40,7 +40,8 @@ class Modality:
     # (inputs, targets, DataSpec). See modalities/data.py.
     accepts: Callable[[Path], bool] | None = None
     load_dataset: Callable[..., Any] | None = None
-    # Raw data -> what a trainer reads (the featurize stage): (dataset_path, output_dir, **options) -> {"output_path", "stats"}.
+    # Raw data -> what a trainer reads (the featurize stage): (dataset_path, output_dir, config: FeaturizeConfig,
+    # report) -> {"output_path", "stats", "summary"}. Each featurizer reads its own fields of the config.
     featurize: Callable[..., dict[str, Any]] | None = None
 
     def require(self, hook: str) -> Any:

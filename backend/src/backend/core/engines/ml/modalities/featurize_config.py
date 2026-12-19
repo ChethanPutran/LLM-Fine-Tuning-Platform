@@ -9,6 +9,8 @@ class FeaturizeConfig(BaseModel):
     )
     dataset_path: str = Field(default="", description="Raw data: a file or folder, or an upstream step's output")
     output_path: str = Field(default="", description="Output folder (empty = under the data folder)")
+    # Time series (modality "timeseries"); a new featurizer adds its fields below, and the catalog shows them with
+    # showWhen {"modality": [...]}.
     target_column: str = Field(default="", description="Column to predict (empty = the last numeric column)")
     time_column: str = Field(
         default="", description="Column that orders the rows (empty = rows are already in time order)"

@@ -27,25 +27,10 @@ class FeaturizeHandler(BaseHandler[FeaturizeJob]):
             ).resolve()
             result: dict[str, Any] = await self._run_with_progress(
                 job,
-                lambda report: featurize(
-                    c.dataset_path,
-                    out_dir,
-                    target_column=c.target_column,
-                    time_column=c.time_column,
-                    window_size=c.window_size,
-                    horizon=c.horizon,
-                    stride=c.stride,
-                    report=lambda p, m: report(p, m),
-                ),
+                lambda report: featurize(c.dataset_path, out_dir, c, report=lambda p, m: report(p, m)),
             )
-            st = result["stats"]
-            result.update(
-                {
-                    "success": True,
-                    "dataset_path": result["output_path"],
-                    "summary": f"{st['rows']} windows of {st['window_size']} steps, predicting {st['horizon']} ahead",
-                }
-            )
+            result.setdefault("summary", f"Featurized {c.modality} data")
+            result.update({"success": True, "dataset_path": result["output_path"]})
             job.result = result
             await self._mark_completed(job, result)
             return result

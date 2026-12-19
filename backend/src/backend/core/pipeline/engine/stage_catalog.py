@@ -274,6 +274,7 @@ def _featurize() -> dict[str, Any]:
     from backend.core.engines.ml.modalities.featurize_config import FeaturizeConfig as C
 
     modalities = [MODALITIES.get(n) for n in MODALITIES]
+    ts = {"modality": ["timeseries"]}  # each featurizer's fields show only for its modality
     return {
         "id": "featurize",
         "name": "Featurize",
@@ -290,13 +291,21 @@ def _featurize() -> dict[str, Any]:
                 helperText="Text is featurized by the Tokenization step",
             ),
             _field("dataset_path", "Input Data", "artifact", accept=["raw_data", "clean_data"], helperText=UPSTREAM_DATA),
-            _field("target_column", "Column to predict", "text", placeholder="empty = the last numeric column"),
-            _field("time_column", "Time column", "text", placeholder="empty = rows are already in time order"),
-            _field("window_size", "Window (steps)", "number", min=2, max=4096, default=_default(C, "window_size")),
-            _field("horizon", "Horizon (steps ahead)", "number", min=1, max=1024, default=_default(C, "horizon")),
+            _field(
+                "target_column", "Column to predict", "text", placeholder="empty = the last numeric column", showWhen=ts
+            ),
+            _field(
+                "time_column", "Time column", "text", placeholder="empty = rows are already in time order", showWhen=ts
+            ),
+            _field(
+                "window_size", "Window (steps)", "number", min=2, max=4096, default=_default(C, "window_size"), showWhen=ts
+            ),
+            _field(
+                "horizon", "Horizon (steps ahead)", "number", min=1, max=1024, default=_default(C, "horizon"), showWhen=ts
+            ),
         ],
         "advancedFields": [
-            _field("stride", "Stride", "number", min=1, max=4096, default=_default(C, "stride")),
+            _field("stride", "Stride", "number", min=1, max=4096, default=_default(C, "stride"), showWhen=ts),
         ],
     }
 
