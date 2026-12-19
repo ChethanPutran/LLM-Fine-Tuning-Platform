@@ -96,6 +96,8 @@ def test_featurize_is_a_catalog_stage_wired_to_training() -> None:
     modality = next(f for f in stage["fields"] if f["key"] == "modality")
     enabled = {o["value"] for o in modality["options"] if not o.get("disabled")}
     assert enabled == {"timeseries"}
+    window = next(f for f in stage["fields"] if f["key"] == "window_size")
+    assert window["showWhen"] == {"modality": ["timeseries"]}  # each featurizer's fields show for its modality only
     assert any(i["stage"] == "featurize" for g in stage_palette() for i in g["items"])
     assert NODE_OUTPUTS[NodeType.FEATURIZE.value]["data"] == "output_path"
     assert INPUT_FIELDS["featurize"][0][0] == "config.dataset_path"
