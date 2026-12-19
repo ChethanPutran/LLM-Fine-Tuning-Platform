@@ -9,7 +9,17 @@ from uuid import uuid4
 
 import pytest
 
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.pipeline_engine.run_store import MIGRATIONS, RunStore
+
+
+def _head() -> str | None:
+    """The newest Alembic revision of the run store (so the test follows new revisions)."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS))
+    return ScriptDirectory.from_config(config).get_current_head()
 
 
 def _url(path: Path) -> str:

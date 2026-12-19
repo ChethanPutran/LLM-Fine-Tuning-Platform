@@ -20,7 +20,8 @@ from backend.core.compute.service import machines
 logger = logging.getLogger(__name__)
 
 SAMPLE_EVERY_SECONDS = 300
-RETENTION_DAYS = 7
+# Two calendar months: the cost report of this month and the last one needs the GPU samples (core/compute/costs).
+RETENTION_DAYS = 62
 Metric = Literal["gpu", "cpu", "memory", "vram"]
 _COLUMN = {"gpu": "gpu_percent", "cpu": "cpu_percent", "memory": "memory_percent", "vram": "vram_percent"}
 
@@ -89,6 +90,17 @@ class SampleStore:
             session.add_all(rows)
             await session.execute(delete(MachineSample).where(MachineSample.at < at - timedelta(days=RETENTION_DAYS)))
         return len(rows)
+
+    async def gpu_sample_times(self, start: datetime, end: datetime) -> list[datetime]:
+        """Sorted times in [start, end) at which some machine reported a GPU (the cost report's GPU evidence)."""
+        await self.ready()
+        async with self._session() as session:
+            rows = await session.execute(
+                select(MachineSample.at)
+                .where(MachineSample.at >= start, MachineSample.at < end, MachineSample.gpu_percent.is_not(None))
+                .order_by(MachineSample.at)
+            )
+            return [_aware(at) for at in rows.scalars()]
 
     async def series(self, metric: Metric, hours: int) -> list[dict[str, Any]]:
         """Per machine, the samples of the last ``hours`` for one metric; machines without that metric (no GPU for

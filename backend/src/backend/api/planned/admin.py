@@ -129,60 +129,6 @@ class AssignmentSummary(Contract):
     due_at: datetime
 
 
-class BundleImportApply(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "resolutions": {"model_graph:vit-retina": "rename"},
-        "rename_to": {"model_graph:vit-retina": "vit-retina-imported"},
-    }
-    resolutions: dict[str, Literal["keep", "replace", "rename"]] = Field(
-        description="by item key; items not listed use default_resolution"
-    )
-    rename_to: dict[str, str] | None = Field(None, description="optional new names for 'rename'")
-
-
-class BundleImportItem(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "key": "dataset_version:fundus-2025-clean@v3",
-        "kind": "dataset_version",
-        "label": "fundus-2025-clean@v3",
-        "status": "new",
-        "existing_label": None,
-        "default_resolution": "keep",
-    }
-    key: str
-    kind: str
-    label: str
-    status: Literal["new", "identical", "exists_other_version", "name_clash"]
-    existing_label: str | None = Field(None)
-    default_resolution: Literal["keep", "replace", "rename"]
-
-
-class BundleImportPreview(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "import_id": "bi_77aa10",
-        "source_project_name": "Vision experiments",
-        "signature_valid": True,
-        "hashes_valid": True,
-        "items": [
-            {
-                "key": "model_graph:vit-retina",
-                "kind": "model_graph",
-                "label": "vit-retina · rev 42",
-                "status": "exists_other_version",
-                "existing_label": "vit-retina · rev 40",
-                "default_resolution": "keep",
-            }
-        ],
-        "expires_at": "2026-12-19T11:00:00Z",
-    }
-    import_id: str
-    source_project_name: str
-    signature_valid: bool
-    hashes_valid: bool
-    items: list[BundleImportItem]
-    expires_at: datetime = Field(description="the uploaded file is kept until then")
-
-
 class Classroom(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "project_id": "p_9e8d7c6b5a40",
@@ -219,39 +165,6 @@ class ClassroomBundlePublish(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {"export_id": "bx_5e21c0", "title": "Assignment 3 starter"}
     export_id: str
     title: str
-
-
-class ComputeCostReport(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "month": "2026-12",
-        "currency": "USD",
-        "total": 412.0,
-        "budget": 600.0,
-        "basis": "GPU hours × machine rate; local machines at electricity cost.",
-        "by_project": [
-            {"project_id": "p_1a2b3c4d5e6f", "project_name": "Vision experiments", "amount": 214.0, "gpu_hours": 96.5},
-            {"project_id": "p_2b3c4d5e6f70", "project_name": "Churn tabular", "amount": 96.0, "gpu_hours": 40.2},
-            {"project_id": "p_9e8d7c6b5a40", "project_name": "Tiny GPT course", "amount": 71.0, "gpu_hours": 31.0},
-            {"project_id": "p_3c4d5e6f7081", "project_name": "Sensor forecasting", "amount": 31.0, "gpu_hours": 12.4},
-        ],
-    }
-    month: str = Field(description="YYYY-MM")
-    currency: str = Field(description="ISO 4217")
-    total: float
-    budget: float | None = Field(None)
-    basis: str = Field(description="how cost is computed, shown under the chart")
-    by_project: list[ProjectCost]
-
-
-class MachineRegistration(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "command": "REDIS_URL=redis://***@10.0.4.2:6379/0 MW_JOIN_TOKEN=mwj_9c… python -m backend.core.shared_memory_orchestration.runner pipeline-worker",
-        "token_expires_at": "2026-12-18T12:42:00Z",
-        "instructions": "Run this on the new machine from a checkout with the backend installed.",
-    }
-    command: str = Field(description="shell command to run on the new machine")
-    token_expires_at: datetime
-    instructions: str
 
 
 class Plugin(Contract):
@@ -330,19 +243,6 @@ class PluginUpdate(Contract):
     approve_permissions: list[str] | None = Field(None, description="permission ids to approve")
 
 
-class ProjectCost(Contract):
-    EXAMPLE: ClassVar[dict[str, Any]] = {
-        "project_id": "p_1a2b3c4d5e6f",
-        "project_name": "Churn tabular",
-        "amount": 96.0,
-        "gpu_hours": 40.2,
-    }
-    project_id: str
-    project_name: str
-    amount: float
-    gpu_hours: float
-
-
 class StudentProgress(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "user_id": "u_51ab02",
@@ -388,9 +288,6 @@ BundleExportAccepted.model_rebuild()
 BundleExportPreview.model_rebuild()
 BundleExportRequest.model_rebuild()
 BundleGroup.model_rebuild()
-BundleImportApply.model_rebuild()
-BundleImportItem.model_rebuild()
-BundleImportPreview.model_rebuild()
 BundleItem.model_rebuild()
 BundleItemChoice.model_rebuild()
 BundleItemOption.model_rebuild()
@@ -398,13 +295,11 @@ Classroom.model_rebuild()
 ClassroomBundle.model_rebuild()
 ClassroomBundlePublish.model_rebuild()
 ComputeBackend.model_rebuild()
-ComputeCostReport.model_rebuild()
 GpuSpec.model_rebuild()
 Invite.model_rebuild()
 InviteRequest.model_rebuild()
 Machine.model_rebuild()
 MachineHardware.model_rebuild()
-MachineRegistration.model_rebuild()
 MachineUsage.model_rebuild()
 MachineUtilizationSeries.model_rebuild()
 Plugin.model_rebuild()
@@ -414,7 +309,6 @@ PluginKind.model_rebuild()
 PluginPermission.model_rebuild()
 PluginSource.model_rebuild()
 PluginUpdate.model_rebuild()
-ProjectCost.model_rebuild()
 QueueEntry.model_rebuild()
 SdkClient.model_rebuild()
 SdkInfo.model_rebuild()
@@ -639,24 +533,6 @@ PLUGINS_EXAMPLE: dict[str, Any] = {
 
 planned(
     router,
-    "POST",
-    "/compute/machines/registrations",
-    screen="Compute",
-    summary="'Register Machine…': returns the command a new machine runs to join the shared worker queue.",
-    response=MachineRegistration,
-    status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/compute/costs",
-    screen="Compute",
-    summary="This month's compute cost by project, against the workspace budget.",
-    response=ComputeCostReport,
-    query={"month": "str - YYYY-MM, default current month"},
-)
-planned(
-    router,
     "GET",
     "/plugins",
     screen="Plugins",
@@ -682,25 +558,6 @@ planned(
     summary="Enable or disable a plugin, and approve the permissions its manifest asks for.",
     response=Plugin,
     request=PluginUpdate,
-)
-planned(
-    router,
-    "POST",
-    "/bundles/imports",
-    screen="Bundle",
-    summary="'Import': upload a bundle and get the preview (signature check plus new, other-version and clashing items).",
-    response=BundleImportPreview,
-    status_code=201,
-)
-planned(
-    router,
-    "POST",
-    "/bundles/imports/{import_id}/apply",
-    screen="Bundle",
-    summary="Apply the import with a keep, replace or rename choice for each item.",
-    response=JobAccepted,
-    request=BundleImportApply,
-    status_code=202,
 )
 planned(
     router,

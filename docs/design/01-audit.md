@@ -105,10 +105,10 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
 | Resource estimation | Partial: fixed memory figures per job type |
 | Scheduling, allocation and release | Done (memory based) |
-| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 7 days) and a cross-project step queue on the Compute screen (`core/compute`); not tracked per run |
+| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 62 days) and a cross-project step queue on the Compute screen (`core/compute`); not tracked per run |
 | Failed or disconnected workers, checkpoint recovery | Missing |
-| Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing |
-| Cost tracking | Missing |
+| Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing (a remote machine can join the shared Redis queue with a one-time registration token, `core/compute/join.py`; no node agent, ISS-0186) |
+| Cost tracking | Partial: monthly GPU-hours and cost per project from step durations and GPU utilisation samples, one rate, a budget figure (`core/compute/costs.py`, `GET /compute/costs`); no per-machine rates, no usage records, no budget enforcement (ISS-0185) |
 
 ## Module G: Experiment management (about 20%)
 
@@ -123,6 +123,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Hyperparameter comparison | Missing |
 | Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); the model registry shows the seed and device graph training records; no code version, environment or data hash (ISS-0093, ISS-0111) |
 | Model and dataset versioning | Missing |
+| Project bundles (export and import) | Partial: signed `.mwbundle` export of graphs, dataset uploads and run records, and import with signature and hash checks, a preview against the project and keep / replace / rename per item (`core/bundles/`); only bundles signed by the same platform key import; no recipes, models or comments (ISS-0085, ISS-0187, ISS-0188) |
 | MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
 
 ## Module H: Evaluation and deployment (about 40%)

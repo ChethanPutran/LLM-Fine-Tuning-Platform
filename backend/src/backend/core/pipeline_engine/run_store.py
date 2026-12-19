@@ -903,6 +903,20 @@ class RunStore:
                 for row in (await session.execute(query)).scalars()
             ]
 
+    async def runs_between(self, start: datetime, end: datetime) -> builtins.list[dict[str, Any]]:
+        """Snapshots of every project's runs that were active in [start, end) (started before ``end`` and not ended
+        before ``start``), for the compute cost report."""
+        query = select(PipelineRun).where(
+            PipelineRun.started_at.is_not(None),
+            PipelineRun.started_at < end,
+            (PipelineRun.ended_at.is_(None)) | (PipelineRun.ended_at >= start),
+        )
+        async with self._session() as session:
+            return [
+                {**row.snapshot, "status": row.status, "project_id": row.project_id, "ended_at": _iso(row.ended_at)}
+                for row in (await session.execute(query)).scalars()
+            ]
+
     async def count_runs(self, project_id: str) -> int:
         """How many runs the project has stored (the sidebar's Runs count)."""
         query = select(func.count()).select_from(PipelineRun).where(PipelineRun.project_id == project_id)

@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # its node is reclaimed by another worker.
     SHARED_MEMORY_LEASE_SECONDS: int = 30
 
+    # Compute cost report (d21 "Compute", ISS-0083): GPU-hours are priced at this rate (0 = no rate: costs are 0),
+    # in this ISO 4217 currency, against this monthly budget (0 = no budget).
+    COMPUTE_GPU_HOUR_RATE: float = Field(default=0.0, ge=0)
+    COMPUTE_CURRENCY: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    COMPUTE_MONTHLY_BUDGET: float = Field(default=0.0, ge=0)
+
     # ---------------------------------------------------------
     # Database
     # ---------------------------------------------------------

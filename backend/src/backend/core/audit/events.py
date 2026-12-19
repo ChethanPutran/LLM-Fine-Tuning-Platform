@@ -38,6 +38,8 @@ ACTION_LABELS: dict[str, str] = {
     "deployment_created": "deployed",
     "deployment_deleted": "removed deployment",
     "bundle_exported": "exported bundle",
+    "bundle_imported": "imported bundle",
+    "machine_registered": "registered machine",
     "resource_deleted": "deleted",
 }
 
@@ -52,6 +54,7 @@ RESOURCE_TYPE_LABELS: dict[str, str] = {
     "model": "Models",
     "deployment": "Deployments",
     "bundle": "Bundles",
+    "machine": "Machines",
 }
 
 OUTCOMES = ("success", "denied", "failed")
@@ -100,6 +103,8 @@ RULES: tuple[AuditRule, ...] = (
     _rule("DELETE", f"/deployment/containers/{_ID}", "deployment_deleted", "deployment"),
     _rule("DELETE", f"/model-graphs/{_ID}", "resource_deleted", "model"),
     _rule("POST", "/bundles/exports", "bundle_exported", "bundle"),
+    _rule("POST", f"/bundles/imports/{_ID}/apply", "bundle_imported", "bundle"),
+    _rule("POST", "/compute/machines/registrations", "machine_registered", "machine"),
 )
 
 

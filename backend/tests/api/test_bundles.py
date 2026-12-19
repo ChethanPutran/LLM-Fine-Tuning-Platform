@@ -128,4 +128,3 @@ def test_exports_are_per_project_and_choices_are_checked(client: TestClient) -> 
         "/api/v1/bundles/exports", json={"groups": [], "items": [{"key": "model_graph:nope", "included": True}]}
     )
     assert bad.status_code == 422
-    assert client.post("/api/v1/bundles/imports").status_code in (422, 501)  # import stays planned

@@ -147,6 +147,6 @@ def test_queue_route_and_admin_only(client: TestClient, monkeypatch: pytest.Monk
     dev = client.post("/api/v1/auth/users", json={"name": "Dev", "role": "developer"}, headers=admin).json()
     dev_token = client.post("/api/v1/auth/tokens", json={"name": "t", "user_id": dev["id"]}, headers=admin).json()
     as_dev = {"Authorization": f"Bearer {dev_token['token']}"}
-    for path in ("backends", "machines", "utilization", "queue"):
+    for path in ("backends", "machines", "utilization", "queue", "costs"):
         assert client.get(f"/api/v1/compute/{path}", headers=as_dev).status_code == 403
-    assert client.get("/api/v1/compute/costs", headers=admin).status_code == 501  # still planned
+    assert client.post("/api/v1/compute/machines/registrations", headers=as_dev).status_code == 403

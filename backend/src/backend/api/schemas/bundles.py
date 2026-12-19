@@ -192,3 +192,58 @@ class BundleItemOption(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {"id": "metadata_only", "label": "Metadata only"}
     id: str
     label: str
+
+
+class BundleImportItem(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "key": "dataset_version:fundus-2025-clean@v3",
+        "kind": "dataset_version",
+        "label": "fundus-2025-clean@v3",
+        "status": "new",
+        "existing_label": None,
+        "default_resolution": "keep",
+    }
+    key: str
+    kind: str
+    label: str
+    status: Literal["new", "identical", "exists_other_version", "name_clash"]
+    existing_label: str | None = Field(None)
+    default_resolution: Literal["keep", "replace", "rename"]
+
+
+class BundleImportPreview(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "import_id": "bi_77aa10",
+        "source_project_name": "Vision experiments",
+        "signature_valid": True,
+        "hashes_valid": True,
+        "items": [
+            {
+                "key": "model_graph:vit-retina",
+                "kind": "model_graph",
+                "label": "vit-retina · rev 42",
+                "status": "exists_other_version",
+                "existing_label": "vit-retina · rev 40",
+                "default_resolution": "keep",
+            }
+        ],
+        "expires_at": "2026-12-19T11:00:00Z",
+    }
+    import_id: str
+    source_project_name: str
+    signature_valid: bool
+    hashes_valid: bool
+    items: list[BundleImportItem]
+    expires_at: datetime = Field(description="the uploaded file is kept until then")
+
+
+class BundleImportApply(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "resolutions": {"model_graph:vit-retina": "rename"},
+        "rename_to": {"model_graph:vit-retina": "vit-retina-imported"},
+    }
+    resolutions: dict[str, Literal["keep", "replace", "rename"]] = Field(
+        description="by item key; items not listed use default_resolution"
+    )
+    rename_to: dict[str, str] | None = Field(None, description="optional new names for 'rename'")
+

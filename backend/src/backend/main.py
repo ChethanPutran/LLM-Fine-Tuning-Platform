@@ -44,6 +44,9 @@ from backend.core.secrets.store import reset_secret_store
 from backend.core.labeling import reset_labeling_store
 from backend.core.data_sources import reset_data_source_store
 from backend.dependencies.data import shutdown_background_jobs
+from backend.core.bundles.import_store import reset_import_store
+from backend.core.compute.join import run_redeemer
+from backend.core.compute.registration_store import reset_registration_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
@@ -77,6 +80,8 @@ async def lifespan(app: FastAPI):
     
     # Machine utilisation history for the Compute screen (one sample every 5 minutes).
     app.state.utilization_sampler = asyncio.create_task(run_sampler(orchestrator))
+    # Answers the join tokens of new worker machines (shared-memory mode only; returns at once otherwise).
+    app.state.join_redeemer = asyncio.create_task(run_redeemer(orchestrator))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -91,11 +96,12 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down Modelwright...")
     
-    sampler = getattr(app.state, "utilization_sampler", None)
-    if sampler is not None:
-        sampler.cancel()
-        with suppress(asyncio.CancelledError):
-            await sampler
+    for name in ("utilization_sampler", "join_redeemer"):
+        background = getattr(app.state, name, None)
+        if background is not None:
+            background.cancel()
+            with suppress(asyncio.CancelledError):
+                await background
 
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
@@ -108,6 +114,8 @@ async def lifespan(app: FastAPI):
     await reset_workspace_store()
     await reset_registry_store()
     await reset_audit_store()
+    await reset_registration_store()
+    await reset_import_store()
     await reset_secret_store()
     await shutdown_background_jobs()
     await reset_labeling_store()

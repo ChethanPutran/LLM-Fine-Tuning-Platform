@@ -287,6 +287,14 @@ Controls are recorded in Postgres (an audit trail: who paused what, when) and pu
 
 Difficulty: metering and budgets on platform-managed allocations are Straightforward. Cloud billing reconciliation (matching provider invoices, including storage and egress) is Substantial engineering and probably out of MVP scope.
 
+**Built (2026-12-19), a first step:** `GET /compute/costs?month=YYYY-MM` (`core/compute/costs.py`) reports GPU-hours
+and cost per project without a usage table. GPU-hours are the wall-clock time inside the month of model steps
+(training, fine-tuning, evaluation, optimization, batch inference, graph training) that ran while some machine
+reported a GPU in the 5-minute utilisation samples (`machine_samples`, now kept 62 days), one GPU per step. One rate
+(`COMPUTE_GPU_HOUR_RATE`), a currency and a monthly budget figure come from the settings. Missing compared with this
+section: per-node rates, allocation-based usage records, attribution of a step to the machine that ran it, wasted vs
+productive cost, budget alerts and enforcement (ISS-0185).
+
 ---
 
 ## 8. Capability classification summary

@@ -42,6 +42,7 @@ class AuditActionOption(Contract):
         "deployment_deleted",
         "bundle_exported",
         "bundle_imported",
+        "machine_registered",
         "resource_deleted",
     ]
     label: str = Field(description="text of the action chip")

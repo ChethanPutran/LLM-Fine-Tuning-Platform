@@ -129,6 +129,52 @@ class UtilizationPoint(Contract):
     value: float = Field(description="percent")
 
 
+class ProjectCost(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "project_id": "p_1a2b3c4d5e6f",
+        "project_name": "Churn tabular",
+        "amount": 96.0,
+        "gpu_hours": 40.2,
+    }
+    project_id: str
+    project_name: str
+    amount: float
+    gpu_hours: float
+
+
+class ComputeCostReport(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "month": "2026-12",
+        "currency": "USD",
+        "total": 412.0,
+        "budget": 600.0,
+        "basis": "GPU hours × machine rate; local machines at electricity cost.",
+        "by_project": [
+            {"project_id": "p_1a2b3c4d5e6f", "project_name": "Vision experiments", "amount": 214.0, "gpu_hours": 96.5},
+            {"project_id": "p_2b3c4d5e6f70", "project_name": "Churn tabular", "amount": 96.0, "gpu_hours": 40.2},
+            {"project_id": "p_9e8d7c6b5a40", "project_name": "Tiny GPT course", "amount": 71.0, "gpu_hours": 31.0},
+            {"project_id": "p_3c4d5e6f7081", "project_name": "Sensor forecasting", "amount": 31.0, "gpu_hours": 12.4},
+        ],
+    }
+    month: str = Field(description="YYYY-MM")
+    currency: str = Field(description="ISO 4217")
+    total: float
+    budget: float | None = Field(None)
+    basis: str = Field(description="how cost is computed, shown under the chart")
+    by_project: list[ProjectCost]
+
+
+class MachineRegistration(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "command": "REDIS_URL=redis://***@10.0.4.2:6379/0 MW_JOIN_TOKEN=mwj_9c… python -m backend.core.shared_memory_orchestration.runner pipeline-worker",
+        "token_expires_at": "2026-12-18T12:42:00Z",
+        "instructions": "Run this on the new machine from a checkout with the backend installed.",
+    }
+    command: str = Field(description="shell command to run on the new machine")
+    token_expires_at: datetime
+    instructions: str
+
+
 COMPUTE_MACHINES_EXAMPLE: list[dict[str, Any]] = [
     {
         "id": "workstation",
