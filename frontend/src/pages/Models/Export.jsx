@@ -148,7 +148,9 @@ function ExportDialog({ name, version, data, onClose }) {
       <Box sx={{ p: '16px 20px 12px', borderBottom: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: '2px' }}>
         <Box component="h2" sx={{ m: 0, fontSize: 15, fontWeight: 700, lineHeight: 'normal' }}>{`Export ${name} v${version}`}</Box>
         <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
-          {`${keyLabel(data.model_kind)} model · ${(data.parameters / 1e6).toFixed(1)} M parameters · input ${data.input_spec}`}
+          {[`${keyLabel(data.model_kind)} model`,
+            data.parameters != null && `${(data.parameters / 1e6).toFixed(1)} M parameters`,
+            data.input_spec && `input ${data.input_spec}`].filter(Boolean).join(' · ')}
         </Box>
       </Box>
       <Box sx={{ display: 'flex', minHeight: 420 }}>

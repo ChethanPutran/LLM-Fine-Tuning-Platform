@@ -1,7 +1,7 @@
 """Who touches Docker for deployments: this process, or the deploy runner (ISS-0028).
 
 ``get_deployer()`` returns the local implementation unless ``DEPLOY_RUNNER_URL`` is set, in which case every call goes
-to the runner over HTTP with ``DEPLOY_RUNNER_TOKEN``. Both expose the same four operations.
+to the runner over HTTP with ``DEPLOY_RUNNER_TOKEN``. Both expose the same operations.
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ class Deployer(Protocol):
 
     def remove(self, deployment_id: str, remove_image: bool = False) -> dict[str, Any]: ...
 
+    def restart(self, deployment_id: str) -> dict[str, Any]: ...
+
 
 class LocalDeployer:
     """This process uses the Docker socket itself (development; SECURITY.md)."""
@@ -88,6 +90,11 @@ class LocalDeployer:
         from backend.core.lm.serving import undeploy
 
         return undeploy(deployment_id, remove_image)
+
+    def restart(self, deployment_id: str) -> dict[str, Any]:
+        from backend.core.lm.serving import restart
+
+        return restart(deployment_id)
 
 
 class RunnerDeployer:
@@ -164,6 +171,10 @@ class RunnerDeployer:
     def remove(self, deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
         query = "?remove_image=true" if remove_image else ""
         with self._request("DELETE", f"/deployments/{deployment_id}{query}") as response:
+            return dict(json.loads(response.read()))
+
+    def restart(self, deployment_id: str) -> dict[str, Any]:
+        with self._request("POST", f"/deployments/{deployment_id}/restart") as response:
             return dict(json.loads(response.read()))
 
 

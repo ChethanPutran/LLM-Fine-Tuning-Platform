@@ -135,8 +135,14 @@ function DeploymentDetail({ deploymentId, listPreview, onChanged }) {
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
         <Tile label="Health" value={`● ${HEALTH_LABEL[h.status] || statusLabel(h.status)}`} color={HEALTH_COLOR[h.status]}
               hint={`${h.path} ${ageText(h)}`} onClick={monitoring} />
-        <Tile label={`Requests, ${windowLabel(t.window)}`} value={t.requests.toLocaleString('en-US')} hint={`${formatPercent(t.error_rate)} errors`} onClick={monitoring} />
-        <Tile label="Latency p50 / p95" value={`${t.latency_p50_ms ?? '—'} / ${t.latency_p95_ms ?? '—'} ms`} hint={data.runtime_label} onClick={monitoring} />
+        {t ? (
+          <>
+            <Tile label={`Requests, ${windowLabel(t.window)}`} value={t.requests.toLocaleString('en-US')} hint={`${formatPercent(t.error_rate)} errors`} onClick={monitoring} />
+            <Tile label="Latency p50 / p95" value={`${t.latency_p50_ms ?? '—'} / ${t.latency_p95_ms ?? '—'} ms`} hint={data.runtime_label} onClick={monitoring} />
+          </>
+        ) : (
+          <Tile label="Requests" value="—" hint="not recorded by the model server yet" />
+        )}
         <Tile label="Replicas" value={`${s.replicas_ready} / ${s.replicas_desired}`} hint="containers ready" />
       </Box>
 

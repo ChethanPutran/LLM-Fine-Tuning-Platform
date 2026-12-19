@@ -227,6 +227,21 @@ def pipeline_kind(steps: list[dict[str, Any]]) -> str:
     return "data" if types and types <= DATA_STEP_TYPES else "model"
 
 
+# Short variant notes of outputs, by optimization type (core/lm/optimize.py SUPPORTED).
+OPTIMIZATION_TAGS = {"quantization": "int8", "pruning": "pruned", "half_precision": "bf16", "onnx": "onnx"}
+
+
+def artifact_tag(step_type: str, settings: dict[str, Any] | None) -> str | None:
+    """A short note on how an output differs from its kind ('int8', 'LoRA'), from the step's settings."""
+    settings = settings or {}
+    if step_type == "optimization":
+        kind = str(settings.get("optimization_type") or "").lower().replace("-", "_")
+        return OPTIMIZATION_TAGS.get(kind, kind or None)
+    if step_type == "model_finetuning" and str(settings.get("strategy_type") or "").lower() == "lora":
+        return "LoRA"
+    return None
+
+
 def artifact_label(uri: str) -> str:
     """An artifact's name for cards and lists: the last part of its path or URL ('dep-7f3a', 'fundus@v3')."""
     return uri.rstrip("/").rsplit("/", 1)[-1] or uri
@@ -653,9 +668,86 @@ class RunStore:
                     "location": _location(art.uri),
                     "uri": art.uri,
                     "started_at": _iso(run.started_at),
+                    "run_number": run.run_number,
+                    "tag": artifact_tag(
+                        step.type,
+                        next(
+                            (
+                                s.get("settings")
+                                for s in (run.snapshot or {}).get("steps") or []
+                                if s.get("node_id") == art.node_id
+                            ),
+                            None,
+                        ),
+                    ),
                 }
                 for art, step, run in (await session.execute(query)).all()
             ]
+
+    async def steps(
+        self,
+        step_types: Sequence[str] | None = None,
+        project_id: str | None = None,
+        job_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """Stored steps, newest run first: the step's snapshot plus ``execution_id``, ``run_number``, ``project_id``,
+        ``pipeline_name`` and ``run_started_at`` of its run. Filters by step type, project and job id."""
+        query = select(PipelineStep, PipelineRun).join(
+            PipelineRun, PipelineRun.execution_id == PipelineStep.execution_id
+        )
+        if step_types:
+            query = query.where(PipelineStep.type.in_(list(step_types)))
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
+        if job_id is not None:
+            query = query.where(PipelineStep.job_id == job_id)
+        query = query.order_by(PipelineRun.started_at.desc(), PipelineStep.node_id).limit(limit)
+        async with self._session() as session:
+            return [_step_view(step, run) for step, run in (await session.execute(query)).all()]
+
+    async def artifact_steps(self, uri: str, project_id: str | None = None) -> list[dict[str, Any]]:
+        """The steps that recorded ``uri`` as an output (newest run first), in the shape ``steps`` returns."""
+        query = (
+            select(PipelineStep, PipelineRun)
+            .join(PipelineRun, PipelineRun.execution_id == PipelineStep.execution_id)
+            .join(
+                RunArtifact,
+                (RunArtifact.execution_id == PipelineStep.execution_id) & (RunArtifact.node_id == PipelineStep.node_id),
+            )
+            .where(RunArtifact.uri == uri)
+            .order_by(PipelineRun.started_at.desc())
+        )
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
+        async with self._session() as session:
+            rows = (await session.execute(query)).all()
+        seen: set[tuple[str, str]] = set()  # a step may record one path under two output keys
+        found = []
+        for step, run in rows:
+            if (step.execution_id, step.node_id) not in seen:
+                seen.add((step.execution_id, step.node_id))
+                found.append(_step_view(step, run))
+        return found
+
+    async def artifact_counts(self, project_id: str | None = None) -> dict[str, int]:
+        """Number of distinct artifacts per category (``_output_kind``) among the project's stored runs."""
+        query = (
+            select(PipelineStep.type, RunArtifact.kind, RunArtifact.uri)
+            .join(
+                PipelineStep,
+                (PipelineStep.execution_id == RunArtifact.execution_id) & (PipelineStep.node_id == RunArtifact.node_id),
+            )
+            .join(PipelineRun, PipelineRun.execution_id == RunArtifact.execution_id)
+            .distinct()
+        )
+        if project_id is not None:
+            query = query.where(PipelineRun.project_id == project_id)
+        counts: dict[str, set[str]] = {}
+        async with self._session() as session:
+            for step_type, kind, uri in (await session.execute(query)).all():
+                counts.setdefault(_output_kind(step_type, kind), set()).add(uri)
+        return {category: len(uris) for category, uris in counts.items()}
 
     async def artifact_uri(self, uri: str, project_id: str | None = None) -> str | None:
         """The stored URI of an artifact a run of ``project_id`` recorded, or None: callers open what the store holds,
@@ -900,6 +992,28 @@ class RunStore:
                 await session.execute(delete(model).where(model.execution_id == execution_id))
             result = await session.execute(delete(PipelineRun).where(PipelineRun.execution_id == execution_id))
         return bool(result.rowcount)
+
+
+def _step_view(step: PipelineStep, run: PipelineRun) -> dict[str, Any]:
+    """A stored step: its snapshot in the run, the step row's state, and the run it belongs to."""
+    steps: list[dict[str, Any]] = (run.snapshot or {}).get("steps") or []
+    snapshot: dict[str, Any] = next((s for s in steps if str(s.get("node_id")) == step.node_id), {})
+    return {
+        **snapshot,
+        "node_id": step.node_id,
+        "name": step.name,
+        "type": step.type,
+        "status": step.status,
+        "job_id": step.job_id,
+        "summary": step.summary,
+        "error": step.error,
+        "execution_id": run.execution_id,
+        "run_number": run.run_number,
+        "project_id": run.project_id,
+        "pipeline_name": run.pipeline_name,
+        "run_started_at": _iso(run.started_at),
+        "run_status": run.status,
+    }
 
 
 def _job_view(row: JobRecord) -> dict[str, Any]:

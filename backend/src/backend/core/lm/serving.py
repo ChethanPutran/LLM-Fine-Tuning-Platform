@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 LABEL = "llm-platform.deployment"
 CONTAINER_PORT = 8000
 BUILD_LOG_INTERVAL_SECONDS = 5  # report a build log line at least this often
+RESTART_TIMEOUT_SECONDS = 10  # how long a container may take to stop before Docker kills it
 
 SERVER_PY = r"""
 import json, os, time
@@ -542,9 +543,20 @@ def list_deployments() -> list[dict[str, Any]]:
                 "status": c.status,
                 "image": (c.image.tags or [c.image.id])[0],
                 "endpoint": f"http://localhost:{port}" if port else None,
+                "started_at": (c.attrs.get("State") or {}).get("StartedAt"),
             }
         )
     return out
+
+
+def restart(deployment_id: str) -> dict[str, Any]:
+    """Restart every container of a deployment (the Deployments screen's Restart)."""
+    client = _client()
+    restarted = []
+    for c in client.containers.list(all=True, filters={"label": f"{LABEL}={deployment_id}"}):
+        c.restart(timeout=RESTART_TIMEOUT_SECONDS)
+        restarted.append(c.name)
+    return {"deployment_id": deployment_id, "restarted_containers": restarted}
 
 
 def undeploy(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:

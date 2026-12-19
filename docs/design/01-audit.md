@@ -121,7 +121,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`); no retention service or promote (ISS-0094) |
 | Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/training/recipes.py`); no estimate (ISS-0096) |
 | Hyperparameter comparison | Missing |
-| Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); no code version, environment or data hash (ISS-0093) |
+| Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); the model registry shows the seed and device graph training records; no code version, environment or data hash (ISS-0093, ISS-0111) |
 | Model and dataset versioning | Missing |
 | MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
 
@@ -130,8 +130,8 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Item | Status |
 |---|---|
 | LM evaluation | Done |
-| Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view |
-| Model registry | Missing |
+| Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view ; evaluation reports keep every wrong prediction of a classifier and serve reports, mistakes and thumbnails at `/evaluation/reports` (no slices or leakage check, ISS-0112) |
+| Model registry | Done: registered models and versions per project with stage (staging, production, archived), lineage to the producing run, metrics from the newest evaluation report, model card and export through the optimization stage (`core/registry/`, `/models`; ISS-0110, ISS-0116) |
 | Export formats | Partial: Hugging Face and torch formats work; graph models export to ONNX from the optimization stage, checked with onnxruntime, and deploy; no ONNX for language models |
 | API deployment (Docker) | Done |
 | Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/inference/batch.py`); pause, stop with partial output, step stats |

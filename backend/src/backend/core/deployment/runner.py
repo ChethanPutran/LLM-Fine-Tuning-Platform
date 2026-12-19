@@ -179,6 +179,15 @@ async def remove(deployment_id: str, remove_image: bool = False) -> dict[str, An
     return await asyncio.to_thread(undeploy, deployment_id, remove_image)
 
 
+@app.post("/deployments/{deployment_id}/restart")
+async def restart(deployment_id: str) -> dict[str, Any]:
+    from backend.core.lm.serving import restart
+
+    if not DEPLOYMENT_ID.match(deployment_id):
+        raise HTTPException(status_code=422, detail="Invalid deployment id")
+    return await asyncio.to_thread(restart, deployment_id)
+
+
 def main(argv: list[str] | None = None) -> None:
     import uvicorn
 
