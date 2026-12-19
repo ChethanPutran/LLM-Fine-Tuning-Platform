@@ -1,0 +1,200 @@
+"""Run screens (d21 "Runs", "Lineage", "FailedRun", "Checkpoints"): one run's detail, reproducibility record,
+comparison, audit bundle, failure analysis and checkpoints, built from the orchestrator and the run store.
+
+The views are computed in ``core/pipeline_engine/run_insights.py``; these routes find the run, keep it in the request's
+project (a run of another project is a 404, as an unknown one) and validate the answer against the screen contracts.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Request as HttpRequest
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+from backend.api.planned.data_train import (
+    CheckpointList,
+    FailureAnalysis,
+    RunComparison,
+    RunDetail,
+    RunRecord,
+)
+from backend.api.routes.datasets import get_dataset_controller
+from backend.api.routes.pipeline import _execution_in_project
+from backend.controllers.pipeline_controller import PipelineController
+from backend.controllers.recipe_controller import get_recipe_controller
+from backend.core.auth import current_project
+from backend.core.pipeline_engine import run_insights
+from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.dependencies.controller import get_pipeline_controller
+
+router = APIRouter(prefix="/pipelines", tags=["runs"], dependencies=[Depends(_execution_in_project)])
+
+LATEST = "latest"
+HISTORY_LIMIT = 200  # runs searched for the previous run of a pipeline and for 'latest'
+DEFAULT_TOLERANCE = 0.005
+
+
+def _orchestrator(controller: PipelineController) -> PipelineOrchestrator:
+    orchestrator: PipelineOrchestrator = controller.orchestrator
+    return orchestrator
+
+
+async def _run(execution_id: str, project_id: str, controller: PipelineController) -> dict[str, Any]:
+    """The run's snapshot in the request's project; 404 for an unknown run or one of another project."""
+    snapshot = await _orchestrator(controller).execution_snapshot(execution_id)
+    if snapshot is None or str(snapshot.get("project_id") or "default") != project_id:
+        raise HTTPException(status_code=404, detail=f"Execution {execution_id} not found")
+    return snapshot
+
+
+async def _history(project_id: str, controller: PipelineController) -> list[dict[str, Any]]:
+    return await _orchestrator(controller).list_executions_with_history(limit=HISTORY_LIMIT, project_id=project_id)
+
+
+def _in_allowed_roots(path: str) -> bool:
+    real = os.path.realpath(path)
+    return any(real.startswith(str(root).rstrip(os.sep) + os.sep) for root in allowed_input_roots())
+
+
+@router.get("/executions/{execution_id}", response_model=RunDetail, response_model_by_alias=True)
+async def get_run(
+    execution_id: str, http_request: HttpRequest, controller: PipelineController = Depends(get_pipeline_controller)
+) -> dict[str, Any]:
+    """One run's snapshot with its number, previous run of the same pipeline, origin and per-step epoch and ETA."""
+    project_id = current_project(http_request)
+    snapshot = await _run(execution_id, project_id, controller)
+    previous = run_insights.previous_run(snapshot, await _history(project_id, controller))
+    origin = await get_recipe_controller().origin_of(str(snapshot.get("execution_id")), project_id)
+    return run_insights.run_detail(snapshot, previous, origin)
+
+
+@router.get("/executions/{execution_id}/record", response_model=RunRecord)
+async def get_run_record(
+    execution_id: str, http_request: HttpRequest, controller: PipelineController = Depends(get_pipeline_controller)
+) -> dict[str, Any]:
+    """What the run was made from, with the reproducibility checks the platform can make."""
+    snapshot = await _run(execution_id, current_project(http_request), controller)
+    store = get_dataset_controller().store
+
+    def build() -> dict[str, Any]:
+        return run_insights.run_record(snapshot, store.find_by_path, os.path.exists)
+
+    return await asyncio.to_thread(build)
+
+
+@router.get("/executions/{execution_id}/compare", response_model=RunComparison)
+async def compare_run(
+    execution_id: str,
+    http_request: HttpRequest,
+    other: str = Query(..., min_length=1, description="execution id of the other run"),
+    tolerance: float = Query(DEFAULT_TOLERANCE, ge=0, le=1),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Final metrics of this run against another run of the project, with a within-tolerance verdict."""
+    project_id = current_project(http_request)
+    snapshot = await _run(execution_id, project_id, controller)
+    return run_insights.compare_runs(snapshot, await _run(other, project_id, controller), tolerance)
+
+
+@router.get("/executions/{execution_id}/audit-bundle")
+async def get_audit_bundle(
+    execution_id: str,
+    http_request: HttpRequest,
+    include_artifacts: bool = Query(False, description="also include the run's local output files"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> FileResponse:
+    """A zip of the run snapshot, record, lineage of its outputs, metrics, log and a sha256 of every member."""
+    project_id = current_project(http_request)
+    snapshot = await _run(execution_id, project_id, controller)
+    orchestrator = _orchestrator(controller)
+    store = orchestrator.run_store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Run history is not available (the run store did not start)")
+    run_id = str(snapshot.get("execution_id"))
+    outputs = sorted(run_insights.produced_paths(snapshot))
+    lineage = [await orchestrator.lineage(uri, project_id, "up", 20) for uri in outputs]
+    record = await asyncio.to_thread(
+        run_insights.run_record, snapshot, get_dataset_controller().store.find_by_path, os.path.exists
+    )
+    documents = {
+        "run": snapshot,
+        "record": record,
+        "metrics": await store.metrics(run_id),
+        "lineage": lineage,
+    }
+    log_text = "\n".join(await store.logs(run_id)) + "\n"
+    paths = [p for p in outputs if include_artifacts and os.path.exists(p) and _in_allowed_roots(p)]
+    try:
+        archive = await asyncio.to_thread(run_insights.write_audit_bundle, documents, log_text, paths)
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    return FileResponse(
+        archive,
+        filename=f"audit-{run_id[:8]}.zip",
+        media_type="application/zip",
+        background=BackgroundTask(archive.unlink, missing_ok=True),
+    )
+
+
+async def _failure(snapshot: dict[str, Any], node_id: str | None, controller: PipelineController) -> dict[str, Any]:
+    step = run_insights.find_step(snapshot, node_id) if node_id else run_insights.failed_step(snapshot)
+    if step is None:
+        raise HTTPException(status_code=404, detail=f"Step {node_id} not found" if node_id else "No step failed")
+    if run_insights.step_status(step.get("status")) != "failed":
+        raise HTTPException(status_code=409, detail=f"Step {step.get('node_id')} did not fail")
+    store = _orchestrator(controller).run_store
+    lines: list[dict[str, Any]] = []
+    if store is not None:
+        lines = await store.last_log_entries(
+            str(snapshot.get("execution_id")), str(step.get("node_id")), run_insights.LOG_EXCERPT_LINES
+        )
+    return run_insights.failure_analysis(snapshot, step, lines)
+
+
+@router.get("/executions/{execution_id}/failure", response_model=FailureAnalysis)
+async def get_run_failure(
+    execution_id: str, http_request: HttpRequest, controller: PipelineController = Depends(get_pipeline_controller)
+) -> dict[str, Any]:
+    """Failure analysis of the run's first failed step."""
+    snapshot = await _run(execution_id, current_project(http_request), controller)
+    return await _failure(snapshot, None, controller)
+
+
+@router.get("/executions/{execution_id}/nodes/{node_id}/failure", response_model=FailureAnalysis)
+async def get_step_failure(
+    execution_id: str,
+    node_id: str,
+    http_request: HttpRequest,
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Failure analysis of one failed step: its error, last log lines, where it stopped and the run's step strip."""
+    snapshot = await _run(execution_id, current_project(http_request), controller)
+    return await _failure(snapshot, node_id, controller)
+
+
+@router.get("/executions/{execution_id}/checkpoints", response_model=CheckpointList)
+async def get_checkpoints(
+    execution_id: str,
+    http_request: HttpRequest,
+    node_id: str | None = Query(None, description="training step; default the run's last training step"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+) -> dict[str, Any]:
+    """Checkpoints of a run's training step; ``latest`` means the project's newest run with a training step."""
+    project_id = current_project(http_request)
+    if execution_id == LATEST:
+        runs = [r for r in await _history(project_id, controller) if run_insights.has_training_step(r)]
+        if not runs:
+            raise HTTPException(status_code=404, detail="No run of this project has a training step yet")
+        snapshot = await _run(str(runs[0]["execution_id"]), project_id, controller)
+    else:
+        snapshot = await _run(execution_id, project_id, controller)
+    step = run_insights.training_step(snapshot, node_id)
+    if step is None:
+        raise HTTPException(status_code=404, detail="The run has no such training step")
+    return await asyncio.to_thread(run_insights.checkpoint_list, snapshot, step)

@@ -1170,6 +1170,18 @@ class PipelineOrchestrator:
         stored = await self.run_store.get(str(execution_id))
         return str(stored.get("project_id") or DEFAULT_PROJECT) if stored else None
 
+    async def execution_snapshot(self, execution_id: str) -> dict[str, Any] | None:
+        """One run as ``/pipelines/executions`` lists it: live from memory, else from the run store; None if unknown."""
+        try:
+            ctx = self.active_executions.get(_to_uuid(execution_id))
+        except ValueError:
+            return None
+        if ctx is not None:
+            return self._execution_entry(ctx)
+        if self.run_store is None:
+            return None
+        return await self.run_store.get(str(execution_id))
+
     # ==================== Notifications ====================
 
     async def _emit_execution_update(

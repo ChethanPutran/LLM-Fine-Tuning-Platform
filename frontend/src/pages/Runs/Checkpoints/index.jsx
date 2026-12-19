@@ -163,7 +163,7 @@ export default function Checkpoints() {
             <Box component="span" sx={lab}>Kept</Box>
             <span>{`${r.kept} · ${size(r.kept_bytes)}`}</span>
             <Box component="span" sx={lab}>Pruned</Box>
-            <span>{`${r.pruned} · ${size(r.freed_bytes)} freed`}</span>
+            <span>{r.pruned != null ? `${r.pruned} · ${size(r.freed_bytes)} freed` : 'not recorded'}</span>
             {r.typical_size_bytes != null && <><Box component="span" sx={lab}>Each checkpoint</Box><span>{`~ ${formatBytes(r.typical_size_bytes)}`}</span></>}
             <Box component="span" sx={lab}>Includes</Box>
             <span>{r.includes.map((k) => INCLUDES[k] || k).join(', ')}</span>

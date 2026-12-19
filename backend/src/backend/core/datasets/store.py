@@ -229,5 +229,20 @@ class DatasetStore:
             meta["version"] = f"v{count[key]}"
         return sorted(out, key=lambda m: m.get("created_at", 0), reverse=True)
 
+    def find_by_path(self, path: str) -> dict[str, Any] | None:
+        """The dataset (with its ``version``) whose folder holds ``path``, or None for a path outside the store."""
+        try:
+            relative = Path(path).resolve().relative_to(self.root.resolve())
+        except (OSError, ValueError):
+            return None
+        if not relative.parts:
+            return None
+        try:
+            meta = self.get(relative.parts[0])
+        except (DatasetError, OSError, ValueError):
+            return None
+        same = (m for m in self.list(project_of(meta)) if m["id"] == meta["id"])
+        return {**meta, "version": next((m.get("version") for m in same), None)}
+
     def delete(self, dataset_id: str) -> None:
         shutil.rmtree(self._dir(dataset_id))

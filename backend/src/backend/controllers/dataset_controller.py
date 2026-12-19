@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
 from backend.core.config import settings
+from backend.core.datasets import explorer
 from backend.core.datasets.store import DatasetError, DatasetStore
 from backend.core.pipeline_engine.artifact_files import describe
 from backend.core.projects import DEFAULT_PROJECT, project_of
@@ -15,6 +17,8 @@ from backend.core.projects import DEFAULT_PROJECT, project_of
 logger = logging.getLogger(__name__)
 
 CHUNK_BYTES = 1 << 20
+# The explorer's list answers (``list`` is a method name in the class, so the builtin is named here).
+Records = list[dict[str, Any]]
 
 
 class AsyncReadable(Protocol):
@@ -59,3 +63,67 @@ class DatasetController:
         """Delete a dataset; with ``project_id``, one of another project is reported as unknown (ISS-0045)."""
         await self._get(dataset_id, project_id)
         await run_in_threadpool(self.store.delete, dataset_id)
+
+    # ------------------------------------------------------------ explorer (d21 "Datasets", "DatasetExplorer")
+
+    async def _version(self, dataset_id: str, project_id: str, version: str | None) -> dict[str, Any]:
+        """The upload of ``version`` of the dataset (default the upload ``dataset_id`` names), in the project."""
+        versions = await run_in_threadpool(explorer.family, self.store, dataset_id, project_id)
+        return explorer.pick_version(versions, dataset_id, version)
+
+    async def summary(self, dataset_id: str, project_id: str) -> dict[str, Any]:
+        def work() -> dict[str, Any]:
+            versions = explorer.family(self.store, dataset_id, project_id)
+            return explorer.summary(versions, explorer.pick_version(versions, dataset_id, None))
+
+        return await run_in_threadpool(work)
+
+    async def statistics(self, dataset_id: str, project_id: str, version: str | None) -> dict[str, Any]:
+        meta = await self._version(dataset_id, project_id, version)
+        return await run_in_threadpool(explorer.dataset_statistics, meta)
+
+    async def quality(self, dataset_id: str, project_id: str, version: str | None) -> Records:
+        meta = await self._version(dataset_id, project_id, version)
+        return await run_in_threadpool(explorer.quality_checks, meta)
+
+    async def quality_items(
+        self, dataset_id: str, project_id: str, check_id: str, version: str | None
+    ) -> Records:
+        meta = await self._version(dataset_id, project_id, version)
+        return await run_in_threadpool(explorer.check_items, meta, check_id)
+
+    async def versions(self, dataset_id: str, project_id: str) -> Records:
+        def work() -> Records:
+            return explorer.version_list(explorer.family(self.store, dataset_id, project_id))
+
+        return await run_in_threadpool(work)
+
+    async def samples(
+        self, dataset_id: str, project_id: str, version: str | None, label: str | None
+    ) -> Records:
+        meta = await self._version(dataset_id, project_id, version)
+        return await run_in_threadpool(explorer.samples, meta, label)
+
+    async def sample_file(self, dataset_id: str, project_id: str, sample_id: str, version: str | None) -> Path:
+        meta = await self._version(dataset_id, project_id, version)
+        return await run_in_threadpool(explorer.sample_file, meta, sample_id)
+
+    async def thumbnail(self, file: Path, longest_side: int) -> tuple[bytes, str]:
+        return await run_in_threadpool(explorer.thumbnail, file, longest_side)
+
+    async def version_diff(
+        self, dataset_id: str, project_id: str, version: str, against: str | None
+    ) -> dict[str, Any]:
+        def work() -> dict[str, Any]:
+            versions = explorer.family(self.store, dataset_id, project_id)
+            newer = explorer.pick_version(versions, dataset_id, version)
+            if against:
+                older = explorer.pick_version(versions, dataset_id, against)
+            else:
+                position = versions.index(newer)
+                if position + 1 >= len(versions):
+                    raise DatasetError(f"Version {version} is the first version; pass against=<version>")
+                older = versions[position + 1]
+            return explorer.version_diff(newer, older)
+
+        return await run_in_threadpool(work)

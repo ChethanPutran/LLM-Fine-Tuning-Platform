@@ -20,6 +20,8 @@ from backend.api.routes import model_studio as model_studio_routes
 from backend.api.routes import datasets as datasets_routes
 from backend.api.routes import auth as auth_routes
 from backend.api.routes import projects as projects_routes
+from backend.api.routes import recipes as recipes_routes
+from backend.api.routes import runs as runs_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -116,6 +118,8 @@ app.include_router(evaluation_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(batch_inference_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_graph_step_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
+app.include_router(runs_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(recipes_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)

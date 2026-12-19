@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, Literal
 
 from fastapi import APIRouter
@@ -177,7 +177,7 @@ class CheckpointList(Contract):
     retention: CheckpointListRetention
     storage_used_bytes: int
     project_quota_bytes: int | None = Field(None)
-    project_used_bytes: int
+    project_used_bytes: int | None = Field(None, description="null when project-wide checkpoint usage is not tracked")
     promote_target: CheckpointPromoteTarget | None = Field(
         None, description="Registry model the best checkpoint would be promoted to, and the version it would get"
     )
@@ -192,8 +192,8 @@ class CheckpointListRetention(Contract):
     policy: CheckpointRetentionPolicy
     kept: int
     kept_bytes: int
-    pruned: int
-    freed_bytes: int
+    pruned: int | None = Field(None, description="null when pruned checkpoints are not recorded")
+    freed_bytes: int | None = Field(None, description="null when pruned checkpoints are not recorded")
     typical_size_bytes: int | None = Field(None)
     includes: list[Literal["weights", "optimizer", "rng", "scheduler"]]
     policy_label: str | None = Field(None, description="The policy in words ('best 3 by val_acc + last')")
@@ -601,7 +601,7 @@ class FailureRun(Contract):
 class FailureRunStep(Contract):
     node_id: str
     name: str
-    status: Literal["pending", "running", "completed", "failed", "skipped", "cancelled"]
+    status: Literal["pending", "running", "paused", "completed", "failed", "skipped", "cancelled"]
     note: str | None = Field(
         None,
         description="short line under the name ('cached', the dataset version); the failed step's comes from failed_at",
@@ -1493,150 +1493,6 @@ class RecipeFormSection(Contract):
     chart: Literal["lr_schedule"] | None = Field(None, description="A chart drawn under the fields from the estimate")
 
 
-def _opts(*pairs: tuple[Any, str]) -> list[dict[str, Any]]:
-    return [{"value": v, "label": label, "description": None, "available": True} for v, label in pairs]
-
-
-def _field(key: str, label: str, control: str, **extra: Any) -> dict[str, Any]:
-    """One field of the recipe form example, with the optional parts left empty."""
-    base: dict[str, Any] = {"options": None, "switch_key": None, "prefix": None, "suffix": None, "width": None}
-    return {"key": key, "label": label, "control": control, **base, "decimals": None, **extra}
-
-
-# The form of the example recipe (GET /recipes/{recipe_id}/form): the training settings grouped as the editor shows them.
-RECIPE_FORM_EXAMPLE: list[dict[str, Any]] = [
-    {
-        "title": "Optimisation",
-        "full_width": False,
-        "chart": "lr_schedule",
-        "fields": [
-            _field("optimizer", "Optimizer", "select", options=_opts(("adamw", "AdamW"), ("sgd", "SGD"))),
-            _field("learning_rate", "Learning rate", "number"),
-            _field("weight_decay", "Weight decay", "number"),
-            _field(
-                "scheduler",
-                "Scheduler",
-                "picker",
-                options=_opts(("cosine", "Cosine · warmup 500 steps"), ("linear", "Linear · warmup 500 steps")),
-            ),
-        ],
-    },
-    {
-        "title": "Batch",
-        "full_width": False,
-        "chart": None,
-        "fields": [
-            _field("batch_size", "Batch size", "number", width=70, suffix="per device"),
-            _field(
-                "gradient_accumulation_steps", "Grad accumulation", "number", width=70, suffix="→ effective batch 64"
-            ),
-            _field("num_epochs", "Epochs", "number", width=70, suffix="≈ 4,140 steps"),
-            _field(
-                "mixed_precision",
-                "Precision",
-                "segmented",
-                options=_opts(("no", "fp32"), ("fp16", "fp16"), ("bf16", "bf16")),
-            ),
-        ],
-    },
-    {
-        "title": "Regularisation",
-        "full_width": False,
-        "chart": None,
-        "fields": [
-            _field(
-                "grad_clip",
-                "Gradient clipping",
-                "number",
-                switch_key="grad_clip_enabled",
-                width=60,
-                decimals=1,
-                suffix="max norm",
-            ),
-            _field(
-                "early_stopping_patience",
-                "Early stopping",
-                "number",
-                switch_key="early_stopping",
-                prefix="patience",
-                width=40,
-                suffix="on val_acc ↑",
-            ),
-            _field("label_smoothing", "Label smoothing", "number", width=60),
-        ],
-    },
-    {
-        "title": "Checkpointing",
-        "full_width": False,
-        "chart": None,
-        "fields": [
-            _field(
-                "checkpoint_every",
-                "Save",
-                "segmented",
-                options=_opts(("epoch", "Every epoch"), ("steps", "Every N steps")),
-            ),
-            _field("keep_best", "Keep", "number", prefix="best", width=40, suffix="by val_acc, plus last"),
-            _field("resume_on_failure", "Resume on failure", "switch", suffix="from latest checkpoint"),
-        ],
-    },
-    {
-        "title": "Reproducibility",
-        "full_width": False,
-        "chart": None,
-        "fields": [
-            _field("seed", "Seed", "number", width=70, suffix="Python, NumPy, torch, data loader"),
-            _field("deterministic", "Deterministic", "switch", suffix="about 12% slower when on"),
-        ],
-    },
-    {
-        "title": "Loop",
-        "full_width": False,
-        "chart": None,
-        "fields": [
-            _field(
-                "training_loop",
-                "Training loop",
-                "segmented",
-                options=_opts(("standard", "Standard supervised"), ("custom", "Custom loop")),
-            ),
-            _field(
-                "loss", "Loss", "picker", options=_opts(("cross_entropy", "Cross-entropy · class weights from data"))
-            ),
-        ],
-    },
-    {
-        "title": "Distributed strategy",
-        "full_width": True,
-        "chart": None,
-        "fields": [
-            _field(
-                "distributed_strategy",
-                "Distributed strategy",
-                "cards",
-                options=[
-                    {"value": "single", "label": "Single GPU", "description": "1× RTX 4090", "available": True},
-                    {"value": "ddp", "label": "DDP", "description": "data parallel, 1–8 GPUs", "available": True},
-                    {
-                        "value": "fsdp",
-                        "label": "FSDP",
-                        "description": "sharded params and optimizer",
-                        "available": True,
-                    },
-                    {"value": "tensor", "label": "Tensor parallel", "description": "coming soon", "available": False},
-                    {
-                        "value": "pipeline",
-                        "label": "Pipeline parallel",
-                        "description": "coming soon",
-                        "available": False,
-                    },
-                ],
-            ),
-        ],
-    },
-]
-
-
 class RecipeRunRequest(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {"compute_target_id": "gpu-box-1", "evaluate": True}
     compute_target_id: str | None = Field(None, description="null = scheduler decides")
@@ -1794,7 +1650,9 @@ class RunDetail(Contract):
     number: int = Field(description="per-project run number ('Run #12')")
     pipeline_name: str
     project_id: str
-    status: Literal["pending", "running", "paused", "completed", "failed", "cancelled"]
+    status: Literal["pending", "running", "paused", "completed", "failed", "cancelled", "interrupted"] = Field(
+        description="'interrupted': the server stopped while the run was going"
+    )
     started_at: datetime | None = Field(None)
     ended_at: datetime | None = Field(None)
     started_by: RunDetailStartedBy | None = Field(None)
@@ -1887,18 +1745,20 @@ class RunRecord(Contract):
     run_number: int
     inputs: list[RunRecordInputsItem]
     seeds: list[RunRecordValue] = Field(description="global, data_loader, cuda, in display order")
-    deterministic: bool
-    cudnn_benchmark: bool
-    hardware: str
+    deterministic: bool | None = Field(None, description="null when the run did not record it")
+    cudnn_benchmark: bool | None = Field(None, description="null when the run did not record it")
+    hardware: str | None = Field(None, description="null when the run did not record it")
     software: list[RunRecordValue] = Field(description="python, torch, torchvision, cuda, driver, in display order")
     started_by: RunRecordStartedBy | None = Field(None)
-    started_at: datetime
+    started_at: datetime | None = Field(None)
     checks: list[ReproducibilityCheck]
     reruns: list[RunRecordRerunsItem]
 
 
 class RunRecordInputsItem(Contract):
-    kind: Literal["model_graph", "recipe", "dataset", "container_image", "package_lock", "code_commit"]
+    kind: Literal["model_graph", "recipe", "dataset", "container_image", "package_lock", "code_commit", "path"] = Field(
+        description="'path': a file or folder given by path that is not an uploaded dataset"
+    )
     label: str
     ref: str
     sha256: str | None = Field(None)
@@ -2465,112 +2325,6 @@ def _hit(ref: str, text: str, downloads: int | None, size: int, lic: str, level:
 _GB = 1024**3
 
 
-def _check(
-    cid: str, title: str, method: str, status: str, count: int, value_label: str | None = None
-) -> dict[str, Any]:
-    """One quality check of the example dataset version."""
-    return {
-        "id": cid,
-        "title": title,
-        "method": method,
-        "status": status,
-        "count": count,
-        "summary": f"{value_label or count} {title.lower()}",
-        "has_items": count > 0,
-        "value_label": value_label,
-    }
-
-
-# The quality checks of fundus-2025-clean v3 (GET /datasets/{id}/quality).
-DATASET_QUALITY_EXAMPLE = [
-    _check("unreadable", "Corrupt or unreadable files", "every file decoded", "good", 0),
-    _check("near_duplicates", "Near-duplicates", "perceptual hash distance ≤ 4", "review", 41),
-    _check("label_noise", "Label noise estimate", "confident learning, 5-fold", "review", 261, "3.1%"),
-    _check("leakage", "Leakage train ↔ test", "near-duplicate and patient-id checks", "good", 0),
-    _check("missing_labels", "Missing labels", "labels.csv covers every image", "good", 0),
-]
-
-
-def _version(version: str, day: int, count: int, note: str, parent: str | None) -> dict[str, Any]:
-    """One version of the example dataset."""
-    return {
-        "version": version,
-        "created_at": f"2026-12-{day:02d}T09:12:00Z",
-        "item_count": count,
-        "note": note,
-        "is_current": parent == "v2",
-        "produced_by": None if parent is None else DatasetSummary.EXAMPLE["produced_by"],
-        "sha256": "c07e5a12b4d9...",
-        "parent_version": parent,
-    }
-
-
-# Newest first (GET /datasets/{id}/versions).
-DATASET_VERSIONS_EXAMPLE = [
-    _version("v3", 14, 8412, "current", "v2"),
-    _version("v2", 9, 7244, "bad files removed", "v1"),
-    _version("v1", 2, 7244, "raw import", None),
-]
-
-
-# The Datasets screen's dataset: an uploaded image folder with three versions. These are the default examples of
-# GET /datasets/{id}, /statistics, /quality and /versions; the explorer's dataset (ds_8f21) keeps the models' examples.
-_FUNDUS_DAY = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
-DATASETS_SUMMARY_EXAMPLE = {
-    "id": "ds_2c7e",
-    "name": "fundus",
-    "path": "/app/var/data/uploads/ds_2c7e/fundus",
-    "kind": "image_folder",
-    "size_bytes": int(8.2 * _GB),
-    "files": 35126,
-    "created_at": _FUNDUS_DAY.timestamp(),
-    "project_id": "retina",
-    "modality": "image",
-    "item_count": 35126,
-    "class_count": 5,
-    "class_noun": "classes",
-    "current_version": "v3",
-    "produced_by": None,
-    "used_by_runs": 9,
-}
-_FUNDUS_CLASSES = [("No DR", 25810), ("Mild", 2443), ("Moderate", 5292), ("Severe", 873), ("Proliferative", 708)]
-DATASETS_STATISTICS_EXAMPLE = {
-    **DatasetStatistics.EXAMPLE,
-    "classes": [{"name": n, "count": c, "share": round(c / 35126, 3)} for n, c in _FUNDUS_CLASSES],
-    "imbalance_ratio": 36.5,
-    "balance_note": None,
-    "warnings": ["Imbalanced: “No DR” is 73%. Consider class weights or resampling."],
-    "splits": {
-        "items": [
-            {"name": "train", "count": 28100, "share": 0.8},
-            {"name": "validation", "count": 3513, "share": 0.1},
-            {"name": "test", "count": 3513, "share": 0.1},
-        ],
-        "strategy": "Stratified by class · grouped by patient, so one patient's two eyes never cross splits.",
-    },
-}
-DATASETS_QUALITY_EXAMPLE = [
-    {
-        **_check("leakage", "No train/test leakage", "perceptual hash", "good", 0),
-        "summary": "No train/test leakage (perceptual hash)",
-    },
-    {
-        **_check("labels", "Labels", "every label in the class list", "good", 0),
-        "summary": "All labels in the 5 known classes",
-    },
-    _check("near_duplicates", "Near-duplicates", "perceptual hash distance ≤ 4", "review", 14),
-    {
-        **_check("unreadable", "Unreadable files", "every file decoded", "failed", 3),
-        "summary": "3 unreadable files skipped",
-    },
-]
-DATASETS_VERSIONS_EXAMPLE = [
-    {**_version("v3", 12, 35126, "current", "v2"), "is_current": True},
-    {**_version("v2", 10, 35129, "bad files removed", "v1"), "is_current": False},
-    _version("v1", 9, 35140, "raw import", None),
-]
-
-
 # The first page of results for 'diabetic retinopathy' (GET /data-sources/{provider_id}/search).
 HUB_SEARCH_EXAMPLE = {
     "query": "diabetic retinopathy",
@@ -2637,83 +2391,6 @@ HUB_SEARCH_EXAMPLE = {
     "total": 23,
 }
 
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}",
-    screen="Datasets",
-    summary="One dataset with its version and item/class counts (extends the existing Dataset model; the list endpoint returns the same extended model)",
-    response=DatasetSummary,
-    example=DATASETS_SUMMARY_EXAMPLE,
-    examples={"ds_8f21": DatasetSummary.EXAMPLE},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/statistics",
-    screen="Datasets",
-    summary="Class balance, splits, image-size and brightness summaries of one version",
-    response=DatasetStatistics,
-    example=DATASETS_STATISTICS_EXAMPLE,
-    examples={"ds_8f21": DatasetStatistics.EXAMPLE},
-    query={"version": "str - version id; default the current version"},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/quality",
-    screen="Datasets",
-    summary="Quality checks of one version (leakage, unknown labels, near-duplicates, unreadable files, label noise, missing labels)",
-    response=list[DatasetQualityCheck],
-    example=DATASETS_QUALITY_EXAMPLE,
-    examples={"ds_8f21": DATASET_QUALITY_EXAMPLE},
-    query={"version": "str - version id; default current"},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/quality/{check_id}/items",
-    screen="Datasets",
-    summary="The samples behind a check ('Review' near-duplicates, 'Show' unreadable files)",
-    response=Page[DatasetSampleRef],
-    query={"version": "str - version id", "limit": "int - page size, default 50", "cursor": "str - opaque"},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/versions",
-    screen="Datasets",
-    summary="Versions of a dataset, newest first (version picker 'v3 (current)')",
-    response=list[DatasetVersion],
-    example=DATASETS_VERSIONS_EXAMPLE,
-    examples={"ds_8f21": DATASET_VERSIONS_EXAMPLE},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/samples",
-    screen="DatasetExplorer",
-    summary="Samples tab: paged items of a version, filterable by label",
-    response=Page[DatasetSampleRef],
-    query={"version": "str", "label": "str - class name filter", "limit": "int - default 60", "cursor": "str"},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/samples/{sample_id}/content",
-    screen="DatasetExplorer",
-    summary="Bytes of one sample (image), with an optional thumbnail size",
-    query={"version": "str", "thumb": "int - longest side in px; omit for the original"},
-)
-planned(
-    router,
-    "GET",
-    "/datasets/{dataset_id}/versions/{version}/diff",
-    screen="DatasetExplorer",
-    summary="Rows added/removed and schema changes against another version ('+1,204 rows −36 rows schema: + camera')",
-    response=DatasetVersionDiff,
-    query={"against": "str - version id; default the parent version"},
-)
 planned(
     router,
     "GET",
@@ -2877,74 +2554,12 @@ planned(
 )
 planned(
     router,
-    "GET",
-    "/recipes",
-    screen="TrainingRecipe",
-    summary="Saved recipes of the current project",
-    response=list[RecipeSummary],
-)
-planned(
-    router,
-    "POST",
-    "/recipes",
-    screen="TrainingRecipe",
-    summary="Create a recipe",
-    response=Recipe,
-    request=RecipeWrite,
-    status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/recipes/{recipe_id}",
-    screen="TrainingRecipe",
-    summary="Recipe with settings, YAML text, bindings and edits since last run",
-    response=Recipe,
-)
-planned(
-    router,
-    "PUT",
-    "/recipes/{recipe_id}",
-    screen="TrainingRecipe",
-    summary="Save (from the form: settings; from the YAML tab: yaml). Creates a new revision",
-    response=Recipe,
-    request=RecipeWrite,
-)
-planned(
-    router,
-    "GET",
-    "/recipes/{recipe_id}/form",
-    screen="TrainingRecipe",
-    summary="The editor's form: the training settings grouped in sections, with controls, options and hints for this recipe",
-    response=list[RecipeFormSection],
-    example=RECIPE_FORM_EXAMPLE,
-)
-planned(
-    router,
     "POST",
     "/recipes/{recipe_id}/estimate",
     screen="TrainingRecipe",
     summary="Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit",
     response=RecipeEstimate,
     request=RecipeEstimateRequest,
-)
-planned(
-    router,
-    "POST",
-    "/recipes/{recipe_id}/run",
-    screen="TrainingRecipe",
-    summary="Run ▸: start a training pipeline from the recipe's current revision",
-    response=ExecutionAccepted,
-    request=RecipeRunRequest,
-    status_code=202,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}",
-    screen="Runs",
-    summary="One run's snapshot (same shape as an /executions list entry) with run number, starter, previous run and per-step ETA and memory",
-    response=RunDetail,
 )
 planned(
     router,
@@ -3000,18 +2615,6 @@ planned(
 )
 planned(
     router,
-    "GET",
-    "/pipelines/executions/{execution_id}/checkpoints",
-    screen="Checkpoints",
-    summary=(
-        "All checkpoints of a run's training step with metrics, size, state and the retention summary;"
-        " execution_id 'latest' means the project's most recent run with a training step (the sidebar's Checkpoints)"
-    ),
-    response=CheckpointList,
-    query={"node_id": "str - training step; default the run's only training step"},
-)
-planned(
-    router,
     "PUT",
     "/checkpoints/retention",
     screen="Checkpoints",
@@ -3036,47 +2639,6 @@ planned(
     response=ModelVersionSummary,
     request=CheckpointPromoteRequest,
     status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/record",
-    screen="Lineage",
-    summary="Reproducibility record of a run with checks and earlier re-runs",
-    response=RunRecord,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/compare",
-    screen="Lineage",
-    summary="Final metrics of this run against another (re-run diff table and tolerance verdict)",
-    response=RunComparison,
-    query={"other": "str - execution id", "tolerance": "float - default 0.005"},
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/audit-bundle",
-    screen="Lineage",
-    summary="'Export Audit Bundle…': zip of run record, lineage graph, logs, metrics and hashes (no weights by default)",
-    query={"include_artifacts": "bool - also include model files (size-capped like artifact downloads)"},
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/failure",
-    screen="FailedRun",
-    summary="Failure analysis of the run's first failed step (as the per-step route), for a link to a failed run",
-    response=FailureAnalysis,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/executions/{execution_id}/nodes/{node_id}/failure",
-    screen="FailedRun",
-    summary="Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes",
-    response=FailureAnalysis,
 )
 planned(
     router,
