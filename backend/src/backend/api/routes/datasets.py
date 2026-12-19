@@ -4,11 +4,22 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
+from backend.api.planned.base import Page
+from backend.api.planned.data_train import (
+    DatasetQualityCheck,
+    DatasetSampleRef,
+    DatasetStatistics,
+    DatasetSummary,
+    DatasetVersion,
+    DatasetVersionDiff,
+)
 from backend.controllers.dataset_controller import DatasetController
 from backend.core.auth import current_project
+from backend.core.datasets.explorer import SampleNotFoundError
 from backend.core.datasets.store import KIND_LABELS, KIND_SHORT_LABELS, DatasetError, DatasetTooLargeError
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -88,3 +99,147 @@ async def delete_dataset(
     except DatasetError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- explorer (d21 "Datasets", "DatasetExplorer")
+
+DEFAULT_SAMPLE_PAGE = 60
+DEFAULT_ITEM_PAGE = 50
+MAX_PAGE = 500
+
+
+def _page(items: list[dict[str, Any]], cursor: str | None, limit: int) -> Page[DatasetSampleRef]:
+    """One page of ``items``; the cursor is the offset of the page's first item."""
+    if cursor is not None and not cursor.isdigit():
+        raise HTTPException(status_code=422, detail="Invalid cursor")
+    start = int(cursor or 0)
+    end = start + limit
+    return Page[DatasetSampleRef](
+        items=[DatasetSampleRef(**i) for i in items[start:end]], next_cursor=str(end) if end < len(items) else None
+    )
+
+
+def _missing(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/{dataset_id}", response_model=DatasetSummary)
+async def get_dataset(
+    dataset_id: str, request: Request, controller: DatasetController = Depends(get_dataset_controller)
+) -> dict[str, Any]:
+    """One dataset with its item and class counts and its current (newest) version."""
+    try:
+        return await controller.summary(dataset_id, current_project(request))
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+
+
+@router.get("/{dataset_id}/statistics", response_model=DatasetStatistics)
+async def get_dataset_statistics(
+    dataset_id: str,
+    request: Request,
+    version: str | None = Query(None, description="version id; default the version dataset_id names"),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> dict[str, Any]:
+    """Class balance and image size and brightness summaries of one version."""
+    try:
+        return await controller.statistics(dataset_id, current_project(request), version)
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+
+
+@router.get("/{dataset_id}/quality", response_model=list[DatasetQualityCheck])
+async def get_dataset_quality(
+    dataset_id: str,
+    request: Request,
+    version: str | None = Query(None),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> list[dict[str, Any]]:
+    """The quality checks that can be computed exactly for the version's kind."""
+    try:
+        return await controller.quality(dataset_id, current_project(request), version)
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+
+
+@router.get("/{dataset_id}/quality/{check_id}/items", response_model=Page[DatasetSampleRef])
+async def get_quality_items(
+    dataset_id: str,
+    check_id: str,
+    request: Request,
+    version: str | None = Query(None),
+    limit: int = Query(DEFAULT_ITEM_PAGE, ge=1, le=MAX_PAGE),
+    cursor: str | None = Query(None),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> Page[DatasetSampleRef]:
+    """The samples behind a check (exact duplicates, unreadable files)."""
+    try:
+        items = await controller.quality_items(dataset_id, current_project(request), check_id, version)
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+    return _page(items, cursor, limit)
+
+
+@router.get("/{dataset_id}/versions", response_model=list[DatasetVersion])
+async def get_dataset_versions(
+    dataset_id: str, request: Request, controller: DatasetController = Depends(get_dataset_controller)
+) -> list[dict[str, Any]]:
+    """Versions of the dataset (uploads of the same file name in the project), newest first."""
+    try:
+        return await controller.versions(dataset_id, current_project(request))
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+
+
+@router.get("/{dataset_id}/samples", response_model=Page[DatasetSampleRef])
+async def get_dataset_samples(
+    dataset_id: str,
+    request: Request,
+    version: str | None = Query(None),
+    label: str | None = Query(None, description="class name filter"),
+    limit: int = Query(DEFAULT_SAMPLE_PAGE, ge=1, le=MAX_PAGE),
+    cursor: str | None = Query(None),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> Page[DatasetSampleRef]:
+    """Samples of a version (images of an image folder, else its files), optionally of one label."""
+    try:
+        items = await controller.samples(dataset_id, current_project(request), version, label)
+    except DatasetError as exc:
+        raise _missing(exc) from exc
+    return _page(items, cursor, limit)
+
+
+@router.get("/{dataset_id}/samples/{sample_id}/content", response_model=None)
+async def get_sample_content(
+    dataset_id: str,
+    sample_id: str,
+    request: Request,
+    version: str | None = Query(None),
+    thumb: int | None = Query(None, ge=1, description="longest side in px; omit for the original"),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> Response:
+    """The bytes of one sample, or a PNG thumbnail of an image."""
+    try:
+        file = await controller.sample_file(dataset_id, current_project(request), sample_id, version)
+        if thumb is None:
+            return FileResponse(file, filename=file.name)
+        data, media_type = await controller.thumbnail(file, thumb)
+    except (DatasetError, SampleNotFoundError) as exc:
+        raise _missing(exc) from exc
+    return Response(content=data, media_type=media_type)
+
+
+@router.get("/{dataset_id}/versions/{version}/diff", response_model=DatasetVersionDiff, response_model_by_alias=True)
+async def get_version_diff(
+    dataset_id: str,
+    version: str,
+    request: Request,
+    against: str | None = Query(None, description="version id; default the parent version"),
+    controller: DatasetController = Depends(get_dataset_controller),
+) -> dict[str, Any]:
+    """Rows (records, or files of a folder) added, removed and changed, and column changes, against another
+    version."""
+    try:
+        return await controller.version_diff(dataset_id, current_project(request), version, against)
+    except DatasetError as exc:
+        raise _missing(exc) from exc

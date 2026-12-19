@@ -581,6 +581,13 @@ class RunStore:
             lines = list((await session.execute(query)).scalars())
         return lines[:cap], len(lines) > cap
 
+    async def last_log_entries(self, execution_id: str, node_id: str | None, limit: int) -> list[dict[str, Any]]:
+        """The step's last ``limit`` log lines, oldest first (the failure screen's excerpt)."""
+        query = self._log_query(execution_id, node_id, None).order_by(StepLog.id.desc()).limit(limit)
+        async with self._session() as session:
+            rows = list((await session.execute(query)).scalars())
+        return [_log_entry(r) for r in reversed(rows)]
+
     async def log_summary(self, execution_id: str) -> list[dict[str, Any]]:
         """Per step (``node_id`` None for run-level lines): line, warning and error counts."""
         level = func.lower(StepLog.level)

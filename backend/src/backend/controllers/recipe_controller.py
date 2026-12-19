@@ -1,0 +1,213 @@
+"""Training recipes: request -> recipe store, and a recipe -> a training pipeline run through the orchestrator."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from backend.common.enums import JobPriority
+from backend.core.config import settings as app_settings
+from backend.core.datasets.store import DatasetError
+from backend.core.model_studio.store import GraphNotFoundError
+from backend.core.training import recipes
+from backend.core.training.recipes import RecipeError, RecipeStore
+
+logger = logging.getLogger(__name__)
+
+TRAIN_NODE_ID = "train"
+EVALUATE_NODE_ID = "evaluate"
+
+
+class RecipeController:
+    def __init__(self, store: RecipeStore | None = None) -> None:
+        self.store = store or RecipeStore(app_settings.MODEL_STORAGE_PATH / "recipes")
+
+    # ------------------------------------------------------------ bindings
+
+    @staticmethod
+    def _dataset(dataset_id: str, project_id: str) -> dict[str, Any]:
+        from backend.api.routes.datasets import get_dataset_controller
+        from backend.core.projects import project_of
+
+        store = get_dataset_controller().store
+        try:
+            meta = store.get(dataset_id)
+        except DatasetError as exc:
+            raise RecipeError(f"Unknown dataset {dataset_id!r}") from exc
+        if project_of(meta) != project_id:
+            raise RecipeError(f"Unknown dataset {dataset_id!r}")
+        version = next((m.get("version") for m in store.list(project_id) if m["id"] == dataset_id), None)
+        return {**meta, "version": version}
+
+    @staticmethod
+    def _graph(graph_id: str, project_id: str) -> dict[str, Any]:
+        from backend.api.routes.model_studio import get_model_studio_controller
+
+        store = get_model_studio_controller().store
+        try:
+            if store.project(graph_id) != project_id:
+                raise RecipeError(f"Model graph {graph_id!r} is not in this project")
+            graph: dict[str, Any] = store.get(graph_id)
+        except GraphNotFoundError as exc:
+            raise RecipeError(f"Unknown model graph {graph_id!r}") from exc
+        return graph
+
+    def _bindings(self, body: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """The write's bindings, checked: the dataset and graph exist in the project, a given version matches."""
+        bindings = {k: body.get(k) for k in recipes.BINDING_FIELDS}
+        if bindings["dataset_id"]:
+            dataset = self._dataset(bindings["dataset_id"], project_id)
+            wanted = bindings["dataset_version"]
+            if wanted and wanted != dataset.get("version"):
+                raise RecipeError(
+                    f"Dataset {bindings['dataset_id']} is version {dataset.get('version')}, not {wanted}; "
+                    "each upload is its own version, so bind the upload of the version you want"
+                )
+            bindings["dataset_version"] = dataset.get("version")
+        elif bindings["dataset_version"]:
+            raise RecipeError("dataset_version needs a dataset_id")
+        if bindings["model_graph_id"]:
+            self._graph(bindings["model_graph_id"], project_id)
+        return bindings
+
+    @staticmethod
+    def _settings(body: dict[str, Any], current: dict[str, Any] | None) -> dict[str, Any]:
+        if body.get("settings") is not None and body.get("yaml") is not None:
+            raise RecipeError("Send either settings or yaml, not both")
+        if body.get("yaml") is not None:
+            return recipes.validate_settings(recipes.settings_from_yaml(str(body["yaml"])))
+        if body.get("settings") is not None:
+            return recipes.validate_settings(dict(body["settings"]))
+        return dict(current or {})
+
+    # ------------------------------------------------------------ views
+
+    def view(self, record: dict[str, Any]) -> dict[str, Any]:
+        """A stored recipe as the ``Recipe`` contract: names of its bindings, YAML and edits since the last run."""
+        graph_name = None
+        if record.get("model_graph_id"):
+            try:
+                graph_name = self._graph(record["model_graph_id"], record["project_id"])["name"]
+            except RecipeError:
+                graph_name = None  # deleted since: the id is still shown
+        dataset_name = None
+        if record.get("dataset_id"):
+            try:
+                dataset_name = self._dataset(record["dataset_id"], record["project_id"])["name"]
+            except RecipeError:
+                dataset_name = None
+        runs = record.get("runs") or []
+        return {
+            "id": record["id"],
+            "name": record["name"],
+            "revision": record["revision"],
+            "sha256": record["sha256"],
+            "model_graph_id": record.get("model_graph_id"),
+            "model_graph_name": graph_name,
+            "graph_revision": record.get("graph_revision"),
+            "model_name": record.get("model_name"),
+            "dataset_id": record.get("dataset_id"),
+            "dataset_name": dataset_name,
+            "dataset_version": record.get("dataset_version"),
+            "settings": record.get("settings") or {},
+            "yaml": recipes.settings_yaml(record.get("settings") or {}),
+            "edits_since_last_run": recipes.edits_since_last_run(record),
+            "last_execution_id": runs[-1]["execution_id"] if runs else None,
+            "updated_at": record["updated_at"],
+        }
+
+    # ------------------------------------------------------------ operations
+
+    async def list_recipes(self, project_id: str) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self.store.list, project_id)
+
+    async def get(self, recipe_id: str, project_id: str) -> dict[str, Any]:
+        record = await asyncio.to_thread(self.store.get, recipe_id, project_id)
+        return await asyncio.to_thread(self.view, record)
+
+    async def create(self, body: dict[str, Any], project_id: str) -> dict[str, Any]:
+        def work() -> dict[str, Any]:
+            settings = self._settings(body, None)
+            record = self.store.create(str(body["name"]), settings, self._bindings(body, project_id), project_id)
+            return self.view(record)
+
+        return await asyncio.to_thread(work)
+
+    async def save(self, recipe_id: str, body: dict[str, Any], project_id: str) -> dict[str, Any]:
+        def work() -> dict[str, Any]:
+            current = self.store.get(recipe_id, project_id)
+            settings = self._settings(body, current.get("settings"))
+            record = self.store.save(
+                recipe_id, project_id, str(body["name"]), settings, self._bindings(body, project_id)
+            )
+            return self.view(record)
+
+        return await asyncio.to_thread(work)
+
+    async def form(self, recipe_id: str, project_id: str) -> list[dict[str, Any]]:
+        record = await asyncio.to_thread(self.store.get, recipe_id, project_id)
+        return await asyncio.to_thread(recipes.recipe_form, record.get("settings") or {})
+
+    def pipeline_json(self, record: dict[str, Any], evaluate: bool) -> dict[str, Any]:
+        """A training pipeline from the recipe's current revision: a training step, and an evaluation of its model on
+        the same dataset when ``evaluate``."""
+        config: dict[str, Any] = dict(record.get("settings") or {})
+        if record.get("model_graph_id"):
+            config["model_graph"] = record["model_graph_id"]
+            if record.get("graph_revision"):
+                config["graph_revision"] = record["graph_revision"]
+        if record.get("model_name"):
+            config["model_name"] = record["model_name"]
+        dataset_path = None
+        if record.get("dataset_id"):
+            dataset_path = self._dataset(record["dataset_id"], record["project_id"])["path"]
+            config["dataset_path"] = dataset_path
+        nodes = [{"id": TRAIN_NODE_ID, "name": "Train", "type": "training", "config": config}]
+        edges = []
+        if evaluate:
+            nodes.append(
+                {
+                    "id": EVALUATE_NODE_ID,
+                    "name": "Evaluate",
+                    "type": "evaluation",
+                    "config": {"dataset_path": dataset_path} if dataset_path else {},
+                }
+            )
+            edges.append({"source": TRAIN_NODE_ID, "target": EVALUATE_NODE_ID})
+        return {
+            "name": record["name"],
+            "description": f"Recipe {record['id']} revision {record['revision']}",
+            "nodes": nodes,
+            "edges": edges,
+        }
+
+    async def run(self, recipe_id: str, project_id: str, evaluate: bool, user_id: str | None) -> str:
+        """Start the recipe's training pipeline; returns the execution id and records the run on the recipe."""
+        from backend.controllers.pipeline_controller import PipelineController
+        from backend.dependencies import controller as controller_deps
+
+        record = await asyncio.to_thread(self.store.get, recipe_id, project_id)
+        if not record.get("dataset_id"):
+            raise RecipeError("Bind a dataset to the recipe before running it")
+        pipeline_json = await asyncio.to_thread(self.pipeline_json, record, evaluate)
+        result = await PipelineController(controller_deps.get_orchestrator()).execute_pipeline_definition(
+            pipeline_json=pipeline_json, user_id=user_id, priority=JobPriority.NORMAL, project_id=project_id
+        )
+        execution_id = str(result["execution_id"])
+        await asyncio.to_thread(self.store.add_run, recipe_id, project_id, execution_id)
+        logger.info("Started run %s from recipe %s revision %s", execution_id, recipe_id, record["revision"])
+        return execution_id
+
+    async def origin_of(self, execution_id: str, project_id: str) -> dict[str, Any] | None:
+        return await asyncio.to_thread(self.store.origin_of, execution_id, project_id)
+
+
+_controller: RecipeController | None = None
+
+
+def get_recipe_controller() -> RecipeController:
+    global _controller  # one controller per process; settings are read on first use
+    if _controller is None:
+        _controller = RecipeController()
+    return _controller

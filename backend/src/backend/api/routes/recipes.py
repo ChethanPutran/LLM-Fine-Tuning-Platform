@@ -1,0 +1,96 @@
+"""Training recipes (d21 "TrainingRecipe"): saved training configurations, their editor form, and Run.
+
+The models are the screen contracts (``api/planned/data_train.py``); the logic is in ``controllers/recipe_controller.py``
+and ``core/training/recipes.py``. Recipes belong to the request's project; one of another project is a 404.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from backend.api.planned.data_train import (
+    ExecutionAccepted,
+    Recipe,
+    RecipeFormSection,
+    RecipeRunRequest,
+    RecipeSummary,
+    RecipeWrite,
+)
+from backend.controllers.recipe_controller import get_recipe_controller
+from backend.core.auth import current_principal, current_project
+from backend.core.training.recipes import RecipeError, RecipeNotFoundError
+
+router = APIRouter(prefix="/recipes", tags=["recipes"])
+
+
+def _not_found(recipe_id: str) -> HTTPException:
+    return HTTPException(status_code=404, detail=f"Recipe {recipe_id} not found")
+
+
+@router.get("", response_model=list[RecipeSummary])
+async def list_recipes(request: Request) -> list[dict[str, Any]]:
+    """Saved recipes of the current project, most recently saved first."""
+    return [
+        {k: r.get(k) for k in ("id", "name", "revision", "model_graph_id", "dataset_id", "updated_at")}
+        for r in await get_recipe_controller().list_recipes(current_project(request))
+    ]
+
+
+@router.post("", response_model=Recipe, status_code=201)
+async def create_recipe(body: RecipeWrite, request: Request) -> dict[str, Any]:
+    """Create a recipe from settings (or YAML) and its bindings; empty settings mean the stage defaults."""
+    try:
+        return await get_recipe_controller().create(body.model_dump(), current_project(request))
+    except RecipeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{recipe_id}", response_model=Recipe)
+async def get_recipe(recipe_id: str, request: Request) -> dict[str, Any]:
+    """A recipe with its settings, YAML, bindings and edits since its last run."""
+    try:
+        return await get_recipe_controller().get(recipe_id, current_project(request))
+    except RecipeNotFoundError as exc:
+        raise _not_found(recipe_id) from exc
+
+
+@router.put("/{recipe_id}", response_model=Recipe)
+async def save_recipe(recipe_id: str, body: RecipeWrite, request: Request) -> dict[str, Any]:
+    """Save from the form (settings) or the YAML tab (yaml); changed settings or bindings make a new revision."""
+    try:
+        return await get_recipe_controller().save(recipe_id, body.model_dump(), current_project(request))
+    except RecipeNotFoundError as exc:
+        raise _not_found(recipe_id) from exc
+    except RecipeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{recipe_id}/form", response_model=list[RecipeFormSection])
+async def get_recipe_form(recipe_id: str, request: Request) -> list[dict[str, Any]]:
+    """The editor's form: the training stage catalog's fields that apply to this recipe, in sections."""
+    try:
+        return await get_recipe_controller().form(recipe_id, current_project(request))
+    except RecipeNotFoundError as exc:
+        raise _not_found(recipe_id) from exc
+
+
+@router.post("/{recipe_id}/run", response_model=ExecutionAccepted, status_code=202)
+async def run_recipe(recipe_id: str, body: RecipeRunRequest, request: Request) -> dict[str, Any]:
+    """Start a training pipeline (with an evaluation step when ``evaluate``) from the recipe's current revision."""
+    if body.compute_target_id is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Compute targets are not implemented yet; omit compute_target_id and the scheduler decides",
+        )
+    principal = current_principal(request)
+    try:
+        execution_id = await get_recipe_controller().run(
+            recipe_id, current_project(request), body.evaluate, principal.user_id
+        )
+    except RecipeNotFoundError as exc:
+        raise _not_found(recipe_id) from exc
+    except (RecipeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"execution_id": execution_id}
