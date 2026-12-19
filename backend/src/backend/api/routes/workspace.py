@@ -1,0 +1,161 @@
+"""Workspace routes of the current project (X-Project-Id): sidebar, empty states, activity, notifications, search.
+
+Contracts: d21 "Sidebar", "EmptyStates", "Overview", "Notifications" and "CommandPalette" (models in
+``api/planned/home_build.py``). Everything is derived from the stores; only notification read state is written.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from backend.api.planned.base import Page
+from backend.api.planned.home_build import (
+    ACTIVITY_EXAMPLE,
+    NOTIFICATIONS_EXAMPLE,
+    SEARCH_EXAMPLE,
+    ActivityEvent,
+    Notification,
+    NotificationCounts,
+    NotificationUpdate,
+    OnboardingChecklist,
+    ProjectEmptyStates,
+    SearchGroup,
+    SidebarSummary,
+)
+from backend.controllers.workspace_controller import WorkspaceController
+from backend.core.auth import current_principal, current_project
+from backend.core.workspace import notifications as notification_rules
+from backend.core.workspace.overview import page
+from backend.core.workspace.store import get_workspace_store
+
+router = APIRouter(tags=["workspace"])
+
+_controller = WorkspaceController()
+NotificationFilter = Literal["all", "mentions", "alerts"]
+PAGE_LIMIT_MAX = 100
+SEARCH_LIMIT_MAX = 20
+
+
+def get_workspace_controller() -> WorkspaceController:
+    return _controller
+
+
+@router.get("/workspace/sidebar", response_model=SidebarSummary)
+async def get_sidebar(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> SidebarSummary:
+    """Counts next to the sidebar items that have a store behind them (others are left out), the compute line and
+    the executor line."""
+    return SidebarSummary.model_validate(await controller.sidebar(current_project(request)))
+
+
+@router.get("/workspace/empty-states", response_model=ProjectEmptyStates)
+async def get_empty_states(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> ProjectEmptyStates:
+    return ProjectEmptyStates.model_validate(await controller.empty_states(current_project(request)))
+
+
+def _example(value: object) -> dict[int | str, dict[str, object]]:
+    """A whole response as the operation's example in /docs (the design's data)."""
+    return {200: {"content": {"application/json": {"example": value}}}}
+
+
+@router.get(
+    "/activity",
+    response_model=Page[ActivityEvent],
+    responses=_example({"items": ACTIVITY_EXAMPLE, "next_cursor": "ev_790"}),
+)
+async def get_activity(
+    request: Request,
+    limit: int = Query(20, ge=1, le=PAGE_LIMIT_MAX),
+    cursor: str | None = Query(None),
+    controller: WorkspaceController = Depends(get_workspace_controller),
+) -> Page[ActivityEvent]:
+    """The project's activity, newest first: runs started, finished and failed, datasets uploaded."""
+    return Page[ActivityEvent].model_validate(await controller.activity(current_project(request), limit, cursor))
+
+
+@router.get(
+    "/notifications",
+    response_model=Page[Notification],
+    responses=_example({"items": NOTIFICATIONS_EXAMPLE, "next_cursor": "n_3270"}),
+)
+async def list_notifications(
+    request: Request,
+    filter_name: NotificationFilter = Query("all", alias="filter"),
+    unread_only: bool = Query(False),
+    limit: int = Query(20, ge=1, le=PAGE_LIMIT_MAX),
+    cursor: str | None = Query(None),
+    controller: WorkspaceController = Depends(get_workspace_controller),
+) -> Page[Notification]:
+    """The caller's notifications in the current project, newest first."""
+    found = await controller.notifications(current_principal(request), current_project(request))
+    chosen = notification_rules.matching(found, filter_name, unread_only)
+    return Page[Notification].model_validate(page(chosen, limit, cursor))
+
+
+@router.get("/notifications/counts", response_model=NotificationCounts)
+async def notification_counts(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> NotificationCounts:
+    found = await controller.notifications(current_principal(request), current_project(request))
+    return NotificationCounts.model_validate(notification_rules.counts(found))
+
+
+@router.patch("/notifications/{notification_id}", response_model=Notification)
+async def update_notification(
+    notification_id: str,
+    body: NotificationUpdate,
+    request: Request,
+    controller: WorkspaceController = Depends(get_workspace_controller),
+) -> Notification:
+    """Mark one read or unread (for the caller only)."""
+    principal, project_id = current_principal(request), current_project(request)
+    found = await controller.notifications(principal, project_id)
+    item = next((n for n in found if n["id"] == notification_id), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail=f"No notification {notification_id!r} in this project")
+    await get_workspace_store().set_read(principal.subject, project_id, [notification_id], body.read)
+    return Notification.model_validate({**item, "read": body.read})
+
+
+@router.post("/notifications/read-all", response_model=NotificationCounts)
+async def read_all_notifications(
+    request: Request,
+    filter_name: NotificationFilter = Query("all", alias="filter"),
+    controller: WorkspaceController = Depends(get_workspace_controller),
+) -> NotificationCounts:
+    """Mark every unread notification (of one filter) read; returns the new counts."""
+    principal, project_id = current_principal(request), current_project(request)
+    found = await controller.notifications(principal, project_id)
+    unread = notification_rules.matching(found, filter_name, unread_only=True)
+    await get_workspace_store().set_read(principal.subject, project_id, [n["id"] for n in unread], True)
+    marked = {n["id"] for n in unread}
+    return NotificationCounts.model_validate(
+        notification_rules.counts([{**n, "read": n["read"] or n["id"] in marked} for n in found])
+    )
+
+
+@router.get("/search", response_model=list[SearchGroup], responses=_example(SEARCH_EXAMPLE))
+async def search(
+    request: Request,
+    q: str = Query("", max_length=200),
+    scope: Literal["all", "actions", "runs", "people"] = Query("all"),
+    limit: int = Query(5, ge=1, le=SEARCH_LIMIT_MAX),
+    controller: WorkspaceController = Depends(get_workspace_controller),
+) -> list[SearchGroup]:
+    """Grouped quick-open results in the current project."""
+    groups = await controller.search(current_project(request), q, scope, limit)
+    return [SearchGroup.model_validate(g) for g in groups]
+
+
+@router.get("/onboarding", response_model=OnboardingChecklist)
+async def get_onboarding(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> OnboardingChecklist:
+    """Getting-started checklist for the caller, with what is already done."""
+    checklist = await controller.onboarding(current_principal(request), current_project(request))
+    return OnboardingChecklist.model_validate(checklist)

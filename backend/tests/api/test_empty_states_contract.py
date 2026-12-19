@@ -1,11 +1,9 @@
 """The planned empty-states contract (d21 "EmptyStates"): one entry per empty-able screen, buttons the UI can route."""
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from backend.api.planned.home_build import EmptyStateAction, EmptyStateCopy, ProjectEmptyStates
-from backend.main import app
 
 
 def test_example_covers_each_screen_once_with_one_primary_action_first() -> None:
@@ -31,9 +29,3 @@ def test_action_target_outside_the_known_screens_is_rejected() -> None:
 def test_unknown_area_is_rejected() -> None:
     with pytest.raises(ValidationError):
         EmptyStateCopy.model_validate({**EmptyStateCopy.EXAMPLE, "area": "sweeps"})
-
-
-def test_route_answers_501_until_implemented() -> None:
-    response = TestClient(app).get("/api/v1/workspace/empty-states")
-    assert response.status_code == 501
-    assert response.json()["detail"].startswith("Planned for the EmptyStates screen")

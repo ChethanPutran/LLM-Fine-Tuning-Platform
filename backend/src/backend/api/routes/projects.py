@@ -8,12 +8,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from backend.api.planned.home_build import ProjectCandidate, ProjectDetail, ProjectOverview
+from backend.controllers.workspace_controller import WorkspaceController
 from backend.core import auth
 from backend.core.identity import IdentityError, Principal, Role, get_identity_store
 from backend.core.project_templates import PROJECT_TEMPLATES, ProjectTemplate
+from backend.core.workspace.store import get_workspace_store
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +57,32 @@ async def list_project_templates(principal: Principal = Depends(auth.current_pri
     return PROJECT_TEMPLATES
 
 
+CANDIDATE_LIMIT_MAX = 100
+
+
+@router.get("/candidates", response_model=list[ProjectCandidate])
+async def list_new_project_candidates(
+    q: str = Query("", max_length=255),
+    limit: int = Query(20, ge=1, le=CANDIDATE_LIMIT_MAX),
+    principal: Principal = Depends(auth.current_principal),
+) -> list[ProjectCandidate]:
+    """Enabled users the caller can add to a project they create (name or email prefix); [] with auth off."""
+    auth.require(principal, "write")
+    if not auth.auth_enabled():
+        return []
+    needle = q.strip().lower()
+    users = await get_identity_store().list_users()
+    found = [
+        ProjectCandidate(id=u["id"], name=u["name"], email=u["email"])
+        for u in users
+        if not u["disabled"]
+        and u["email"]
+        and u["id"] != principal.user_id
+        and (not needle or u["name"].lower().startswith(needle) or u["email"].lower().startswith(needle))
+    ]
+    return found[:limit]
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_project(
     body: CreateProjectRequest, principal: Principal = Depends(auth.current_principal)
@@ -68,6 +97,30 @@ async def create_project(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     logger.info("Project %s (%s) created by %s", project["id"], project["name"], principal.subject)
     return {**project, "role": "admin"}
+
+
+@router.get("/{project_id}", response_model=ProjectDetail)
+async def get_project(project_id: str, principal: Principal = Depends(auth.current_principal)) -> ProjectDetail:
+    """One project with the caller's role and its member count (everyone is in the default project)."""
+    await _require_project_role(principal, project_id, "viewer")
+    store = get_identity_store()
+    project = await store.project(project_id)
+    role = await store.project_role(principal, project_id)
+    if project is None or role is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such project")
+    members = await WorkspaceController.members(project_id)
+    return ProjectDetail.model_validate({**project, "role": role, "member_count": len(members), "notes": None})
+
+
+@router.get("/{project_id}/overview", response_model=ProjectOverview)
+async def get_project_overview(
+    project_id: str,
+    metric: str | None = Query(None, max_length=64),
+    principal: Principal = Depends(auth.current_principal),
+) -> ProjectOverview:
+    """KPI tiles, the headline metric per run and the newest runs, from the project's stored runs and datasets."""
+    await _require_project_role(principal, project_id, "viewer")
+    return ProjectOverview.model_validate(await WorkspaceController().overview(project_id, metric))
 
 
 @router.patch("/{project_id}")
@@ -94,6 +147,7 @@ async def delete_project(project_id: str, principal: Principal = Depends(auth.cu
         "runs": len(await get_orchestrator().list_executions_with_history(limit=1, project_id=project_id)),
         "model graphs": len(await get_model_studio_controller().list_graphs(project_id)),
         "datasets": len(await get_dataset_controller().list(project_id)),
+        "saved pipelines": await get_workspace_store().count_definitions(project_id),
     }
     remaining = [kind for kind, count in left.items() if count]
     if remaining:

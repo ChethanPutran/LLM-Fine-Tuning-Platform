@@ -22,11 +22,13 @@ from backend.api.routes import auth as auth_routes
 from backend.api.routes import projects as projects_routes
 from backend.api.routes import recipes as recipes_routes
 from backend.api.routes import runs as runs_routes
+from backend.api.routes import workspace as workspace_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
 from backend.core.auth import TokenAuthMiddleware
 from backend.core.identity import reset_identity_store
+from backend.core.workspace.store import reset_workspace_store
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -78,6 +80,7 @@ async def lifespan(app: FastAPI):
     # Cleanup resources
     await cleanup_resources(app)
     await reset_identity_store()
+    await reset_workspace_store()
     logger.info("Application shutdown complete")
 
 
@@ -124,6 +127,7 @@ app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(general_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(projects_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(workspace_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.

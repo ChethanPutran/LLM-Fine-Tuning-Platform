@@ -1,0 +1,169 @@
+"""Gathers what the workspace screens summarise (runs, datasets, graphs, saved pipelines, members) from their stores
+and hands it to ``core/workspace``: the sidebar, empty states, project overview, activity, notifications and search."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+from backend.core.config import settings
+from backend.core.identity import Principal, get_identity_store
+from backend.core.projects import DEFAULT_PROJECT
+from backend.core.workspace import empty_states, notifications, onboarding, overview, search, sidebar
+from backend.core.workspace.store import get_workspace_store
+
+logger = logging.getLogger(__name__)
+
+# Runs read for the overview, activity, notifications and search (newest first).
+RUN_SCAN = 500
+# Run outputs whose size is added up for the overview's storage tile.
+ARTIFACT_SIZE_SCAN = 1000
+
+
+def _local_size(paths: list[str]) -> int:
+    """Bytes under the given local files and folders, each counted once (S3 outputs are not sized; ISS-0102)."""
+    roots = sorted({os.path.normpath(p) for p in paths if p and "://" not in p})
+    kept: list[str] = []
+    for root in roots:
+        if not any(root == k or root.startswith(k + os.sep) for k in kept):
+            kept.append(root)
+    total = 0
+    for root in kept:
+        path = Path(root)
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+            elif path.is_dir():
+                total += sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+        except OSError as exc:
+            logger.warning("Could not size %s: %s", root, exc)
+    return total
+
+
+class WorkspaceController:
+    """Read-only summaries of one project; the stores stay the source of truth."""
+
+    @staticmethod
+    def _orchestrator() -> Any:
+        from backend.dependencies.controller import get_orchestrator
+
+        return get_orchestrator()
+
+    async def runs(self, project_id: str, limit: int = RUN_SCAN) -> list[dict[str, Any]]:
+        runs: list[dict[str, Any]] = await self._orchestrator().list_executions_with_history(
+            limit=limit, project_id=project_id
+        )
+        return runs
+
+    @staticmethod
+    async def datasets(project_id: str) -> list[dict[str, Any]]:
+        from backend.api.routes.datasets import get_dataset_controller
+
+        return await get_dataset_controller().list(project_id)
+
+    @staticmethod
+    async def graphs(project_id: str) -> list[dict[str, Any]]:
+        from backend.api.routes.model_studio import get_model_studio_controller
+
+        return await get_model_studio_controller().list_graphs(project_id)
+
+    @staticmethod
+    async def members(project_id: str) -> list[dict[str, Any]]:
+        """The project's members; everyone (enabled) is in the default project with their platform role."""
+        store = get_identity_store()
+        if project_id != DEFAULT_PROJECT:
+            return await store.members(project_id)
+        return [
+            {"user_id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"]}
+            for u in await store.list_users()
+            if not u["disabled"]
+        ]
+
+    async def _count(self, name: str, project_id: str) -> int:
+        store = self._orchestrator().run_store
+        if store is None:
+            return 0
+        count: int = await getattr(store, name)(project_id)
+        return count
+
+    # --- screens ---------------------------------------------------------------------------------------------------
+
+    async def sidebar(self, project_id: str) -> dict[str, Any]:
+        """Counts next to the sidebar items that have a store behind them, and the compute and executor lines."""
+        import psutil
+
+        from backend.core.execution.gpus import gpu_devices
+
+        datasets, graphs, definitions, runs, artifacts, gpus = await asyncio.gather(
+            self.datasets(project_id),
+            self.graphs(project_id),
+            get_workspace_store().count_definitions(project_id),
+            self._count("count_runs", project_id),
+            self._count("count_artifacts", project_id),
+            asyncio.to_thread(gpu_devices),
+        )
+        live = self._orchestrator().list_executions(limit=len(self._orchestrator().active_executions) or 1)
+        backend = settings.ORCHESTRATION_BACKEND
+        return {
+            "counts": {
+                "datasets": len(datasets),
+                "builder": definitions,
+                "studio": len(graphs),
+                "runs": runs,
+                "artifacts": artifacts,
+            },
+            "status": sidebar.compute_status(psutil.cpu_count(), gpus, backend),
+            "executor": sidebar.executor_status(backend, settings.PIPELINE_WORKERS, sidebar.running_steps(live)),
+        }
+
+    async def empty_states(self, project_id: str) -> dict[str, Any]:
+        project = await get_identity_store().project(project_id)
+        name = project["name"] if project else project_id
+        return empty_states.project_empty_states(name, await self._count("count_runs", project_id))
+
+    async def overview(self, project_id: str, metric: str | None) -> dict[str, Any]:
+        store = self._orchestrator().run_store
+        runs, datasets, artifact_count = await asyncio.gather(
+            self.runs(project_id), self.datasets(project_id), self._count("count_artifacts", project_id)
+        )
+        outputs = await store.artifacts(limit=ARTIFACT_SIZE_SCAN, project_id=project_id) if store is not None else []
+        output_bytes = await asyncio.to_thread(_local_size, [a["uri"] for a in outputs])
+        dataset_bytes = sum(int(d.get("size_bytes") or 0) for d in datasets)
+        return overview.project_overview(runs, artifact_count, dataset_bytes + output_bytes, metric)
+
+    async def activity(self, project_id: str, limit: int, cursor: str | None) -> dict[str, Any]:
+        project, runs, datasets = await asyncio.gather(
+            get_identity_store().project(project_id), self.runs(project_id), self.datasets(project_id)
+        )
+        return overview.page(overview.activity(project, runs, datasets), limit, cursor)
+
+    async def notifications(self, principal: Principal, project_id: str) -> list[dict[str, Any]]:
+        runs, reads = await asyncio.gather(
+            self.runs(project_id), get_workspace_store().read_state(principal.subject, project_id)
+        )
+        return notifications.from_runs(runs, project_id, reads)
+
+    async def search(self, project_id: str, q: str, scope: str, limit: int) -> list[dict[str, Any]]:
+        runs, definitions, graphs, datasets, members = await asyncio.gather(
+            self.runs(project_id),
+            get_workspace_store().list_definitions(project_id),
+            self.graphs(project_id),
+            self.datasets(project_id),
+            self.members(project_id),
+        )
+        return search.search(
+            q, scope, limit, runs=runs, definitions=definitions, graphs=graphs, datasets=datasets, members=members
+        )
+
+    async def onboarding(self, principal: Principal, project_id: str) -> dict[str, Any]:
+        """Done: the caller can open a project besides the default one; this project has a dataset; it has a run."""
+        projects, datasets, runs = await asyncio.gather(
+            get_identity_store().projects_for(principal),
+            self.datasets(project_id),
+            self._count("count_runs", project_id),
+        )
+        own = any(p["id"] != DEFAULT_PROJECT for p in projects)
+        return onboarding.checklist(own, bool(datasets), runs > 0)
