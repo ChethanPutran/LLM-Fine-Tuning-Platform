@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.api.studio_app import studio_app
 
 from backend.core import auth
 from backend.core.config import settings
+
+from .studio_app import studio_app
 
 URL = "/api/v1/model-studio/custom-components"
 OTHER = {"X-Project-Id": "p_other"}

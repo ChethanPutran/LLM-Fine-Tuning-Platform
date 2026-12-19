@@ -7,7 +7,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.api.studio_app import seed_runs, studio_app, template
+
+from .studio_app import seed_runs, studio_app, template
 
 OTHER = {"X-Project-Id": "p_other"}
 

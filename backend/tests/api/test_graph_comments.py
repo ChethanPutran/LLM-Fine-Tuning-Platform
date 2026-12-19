@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.api.studio_app import studio_app, template
+
+from .studio_app import studio_app, template
 
 RAVI = {"X-User": "ravi"}
 OTHER = {"X-Project-Id": "p_other"}
