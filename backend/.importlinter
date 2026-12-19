@@ -10,6 +10,10 @@ root_package = backend
 include_external_packages = False
 
 
+
+
+
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
@@ -31,16 +35,12 @@ forbidden_modules =
     backend.core.project_templates
     backend.core.secrets
     backend.core.audit
-    backend.core.workspace
     backend.core.preferences
     backend.core.ml
     backend.core.model_studio
     backend.core.data_collection
     backend.core.datasets
-    backend.core.inference
     backend.core.model_import
-    backend.core.labeling
-    backend.core.samples
     backend.core.pipeline_engine
     backend.core.shared_memory_orchestration
     backend.core.execution
@@ -54,6 +54,10 @@ forbidden_modules =
     backend.core.automations
     backend.core.bundles
     backend.core.step_resources
+    backend.core.workspace
+    backend.core.samples
+    backend.core.labeling
+    backend.core.inference
     backend.core.reports
     backend.core.data_pipelines
     backend.core.data_sources
@@ -78,17 +82,13 @@ source_modules =
     backend.core.project_templates
     backend.core.secrets
     backend.core.audit
-    backend.core.workspace
     backend.core.preferences
 forbidden_modules =
     backend.core.ml
     backend.core.model_studio
     backend.core.data_collection
     backend.core.datasets
-    backend.core.inference
     backend.core.model_import
-    backend.core.labeling
-    backend.core.samples
     backend.core.pipeline_engine
     backend.core.shared_memory_orchestration
     backend.core.execution
@@ -102,6 +102,10 @@ forbidden_modules =
     backend.core.automations
     backend.core.bundles
     backend.core.step_resources
+    backend.core.workspace
+    backend.core.samples
+    backend.core.labeling
+    backend.core.inference
     backend.core.reports
     backend.core.data_pipelines
     backend.core.data_sources
@@ -114,12 +118,6 @@ forbidden_modules =
     backend.seed
     backend.config
 allow_indirect_imports = True
-ignored_imports =
-    backend.core.workspace.definitions -> backend.core.pipeline_engine.control
-    backend.core.workspace.definitions -> backend.core.pipeline_engine.stage_catalog
-    backend.core.workspace.overview -> backend.core.pipeline_engine.metric_series
-    backend.core.workspace.runs -> backend.core.pipeline_engine.metric_series
-    backend.core.workspace.sidebar -> backend.core.execution.gpus
 
 [importlinter:contract:3]
 name = engines does not import higher layers
@@ -129,10 +127,7 @@ source_modules =
     backend.core.model_studio
     backend.core.data_collection
     backend.core.datasets
-    backend.core.inference
     backend.core.model_import
-    backend.core.labeling
-    backend.core.samples
 forbidden_modules =
     backend.core.pipeline_engine
     backend.core.shared_memory_orchestration
@@ -147,6 +142,10 @@ forbidden_modules =
     backend.core.automations
     backend.core.bundles
     backend.core.step_resources
+    backend.core.workspace
+    backend.core.samples
+    backend.core.labeling
+    backend.core.inference
     backend.core.reports
     backend.core.data_pipelines
     backend.core.data_sources
@@ -159,14 +158,6 @@ forbidden_modules =
     backend.seed
     backend.config
 allow_indirect_imports = True
-ignored_imports =
-    backend.core.inference.jobs -> backend.core.deployment.deployments
-    backend.core.inference.jobs -> backend.core.pipeline_engine.run_store
-    backend.core.inference.jobs -> backend.core.registry.model_files
-    backend.core.inference.jobs -> backend.core.registry.store
-    backend.core.labeling.suggestions -> backend.core.pipeline_engine.artifact_resolver
-    backend.core.samples.catalog -> backend.core.pipeline_engine.templates
-    backend.core.samples.service -> backend.core.pipeline_engine.templates
 
 [importlinter:contract:4]
 name = engine does not import higher layers
@@ -186,6 +177,10 @@ forbidden_modules =
     backend.core.automations
     backend.core.bundles
     backend.core.step_resources
+    backend.core.workspace
+    backend.core.samples
+    backend.core.labeling
+    backend.core.inference
     backend.core.reports
     backend.core.data_pipelines
     backend.core.data_sources
@@ -199,14 +194,9 @@ forbidden_modules =
     backend.config
 allow_indirect_imports = True
 ignored_imports =
-    backend.core.pipeline_engine.artifact_views -> backend.core.registry.model_files
+    backend.core.pipeline_engine.job_builder -> backend.config.config_provider
     backend.core.pipeline_engine.job_builder -> backend.core.data_pipelines.config
-    backend.core.pipeline_engine.orchestrator -> backend.api.websocket
     backend.core.pipeline_engine.run_insights -> backend.core.checkpoints
-    backend.core.pipeline_engine.stage_catalog -> backend.core.deployment.config
-    backend.core.pipeline_engine.stage_catalog -> backend.core.training.config
-    backend.core.pipeline_engine.stage_catalog -> backend.core.training.finetuning_config
-    backend.core.shared_memory_orchestration.pipeline_bridge -> backend.api.websocket
 
 [importlinter:contract:5]
 name = features does not import higher layers
@@ -221,6 +211,10 @@ source_modules =
     backend.core.automations
     backend.core.bundles
     backend.core.step_resources
+    backend.core.workspace
+    backend.core.samples
+    backend.core.labeling
+    backend.core.inference
     backend.core.reports
     backend.core.data_pipelines
     backend.core.data_sources

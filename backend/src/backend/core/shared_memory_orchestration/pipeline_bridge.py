@@ -280,7 +280,7 @@ class SharedMemoryNodeDispatcher:
 
     async def _apply_stage_event(self, event: dict[str, Any]) -> None:
         """A worker's step progress: update the API's job, then report it like a local step would."""
-        from backend.api.websocket import manager
+        from backend.core.pipeline_engine.connections import manager
         from backend.core.pipeline_engine.handlers import base_handler
 
         job_id, data = str(event.get("job_id")), event.get("data") or {}
@@ -298,7 +298,7 @@ class SharedMemoryNodeDispatcher:
 
     async def _forward_progress(self) -> None:
         """Relay worker progress messages to this process's WebSocket clients."""
-        from backend.api.websocket import manager
+        from backend.core.pipeline_engine.connections import manager
 
         while True:
             pubsub = self.store.redis.pubsub()

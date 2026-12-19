@@ -1,4 +1,4 @@
-"""Run a stored model over a dataset and write its predictions (core/inference/batch.py)."""
+"""Run a stored model over a dataset and write its predictions (core/ml/inference/batch.py)."""
 
 import logging
 from pathlib import Path
@@ -6,7 +6,7 @@ from typing import Any
 
 from backend.common.job_models import BatchInferenceJob
 from backend.core.config import settings
-from backend.core.inference.batch import run_batch_inference
+from backend.core.ml.inference.batch import run_batch_inference
 from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 

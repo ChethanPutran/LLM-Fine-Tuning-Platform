@@ -1,11 +1,11 @@
-# backend/src/backend/core/training/config.py
+# backend/src/backend/core/ml/training/config.py
 
-from pydantic import BaseModel, Field
-from typing import Dict, Any, Literal, Optional, List
-from dataclasses import dataclass, field        # ← added `field`
+from dataclasses import dataclass, field  # ← added `field`
 from enum import Enum
+from typing import Any, Dict, List, Literal, Optional
 
 import torch
+from pydantic import BaseModel, Field
 
 
 class OptimizerType(str, Enum):

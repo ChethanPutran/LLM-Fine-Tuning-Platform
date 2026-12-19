@@ -21,8 +21,8 @@ from backend.api.schemas.batch_inference import (
 )
 from backend.controllers.batch_inference_controller import BatchInferenceController
 from backend.core.auth import current_project
-from backend.core.inference.config import BatchInferenceConfig
 from backend.core.inference.jobs import BatchJobNotFoundError, BatchJobs
+from backend.core.ml.inference.config import BatchInferenceConfig
 from backend.core.pipeline_engine.control import controls, step_scope
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.ship import get_batch_jobs, page_offset

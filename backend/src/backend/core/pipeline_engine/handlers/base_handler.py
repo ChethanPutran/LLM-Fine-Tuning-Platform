@@ -9,8 +9,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from typing import Any, Generic, TypeVar
 
-from backend.api.websocket import manager
 from backend.common.job_models import BaseJob
+from backend.core.pipeline_engine.connections import manager
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, append_point, metric_point
 
 logger = logging.getLogger(__name__)

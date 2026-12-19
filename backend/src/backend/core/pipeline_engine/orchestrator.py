@@ -10,7 +10,6 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.api.websocket import manager
 from backend.common.enums import ExecutionEvent, JobPriority, JobStatus, NodeType
 from backend.common.job_models import BaseJob
 from backend.core.config import settings
@@ -19,6 +18,7 @@ from backend.core.execution.async_executor import AsyncExecutor
 from backend.core.execution.resource_manager import ResourceManager
 from backend.core.pipeline_engine.builder import PipelineBuilder
 from backend.core.pipeline_engine.code_generator import PipelineCodeGenerator
+from backend.core.pipeline_engine.connections import manager
 from backend.core.pipeline_engine.control import (
     controls,
     execution_key,

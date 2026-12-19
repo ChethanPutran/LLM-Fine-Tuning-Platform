@@ -61,7 +61,7 @@ backend/src/backend/
   core/data_collection/        scrapers, polite HTTP client, collector, progress tracker
   core/shared_memory_orchestration/  Redis-backed multi-worker execution
   stage config models           next to the implementation (source of defaults and limits): core/ml/modalities/text/{preprocessing,tokenization}_config.py,
-                               core/ml/optimization/config.py, core/training/{config,finetuning_config}.py, core/evaluation/config.py, core/data_collection/config.py
+                               core/ml/optimization/config.py, core/ml/training/{config,finetuning_config}.py, core/evaluation/config.py, core/data_collection/config.py
 frontend/src/
   services/api.jsx             the only place that calls the backend
   constants/pipelineStages.js  stage id -> API calls; definitions are LOADED from GET /pipelines/stages

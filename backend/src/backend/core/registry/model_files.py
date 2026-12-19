@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.ml.runtime import graph_runtime
+from backend.core.storage.sizes import folder_size
 
 logger = logging.getLogger(__name__)
 
 # Short names of optimization formats (optimization.json "format"), for tags and labels.
 OPTIMIZATION_LABELS = {"quantized_state_dict": "int8", "pruned": "pruned", "half_precision": "bf16", "onnx": "onnx"}
 LM_WEIGHTS = "model.safetensors"
-MAX_SIZE_SCAN_FILES = 10_000
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -28,21 +28,6 @@ def _json(path: Path) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def folder_size(path: Path) -> int | None:
-    """Bytes of a file or folder; None when it is not on this machine."""
-    if path.is_file():
-        return path.stat().st_size
-    if not path.is_dir():
-        return None
-    total = 0
-    for i, file in enumerate(path.rglob("*")):
-        if i >= MAX_SIZE_SCAN_FILES:
-            break
-        if file.is_file() and not file.is_symlink():
-            total += file.stat().st_size
-    return total
 
 
 def _safetensors_parameters(path: Path) -> int | None:

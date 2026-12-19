@@ -51,6 +51,13 @@
  "backend/src/backend/core/logging_config.py": {
   "no-untyped-def": 1
  },
+ "backend/src/backend/core/ml/training/config.py": {
+  "type-arg": 1
+ },
+ "backend/src/backend/core/ml/training/finetuning_config.py": {
+  "assignment": 1,
+  "no-untyped-def": 1
+ },
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
  },
@@ -74,13 +81,6 @@
  },
  "backend/src/backend/core/tasks/tasks.py": {
   "no-untyped-def": 5
- },
- "backend/src/backend/core/training/config.py": {
-  "type-arg": 1
- },
- "backend/src/backend/core/training/finetuning_config.py": {
-  "assignment": 1,
-  "no-untyped-def": 1
  },
  "backend/src/backend/main.py": {
   "no-untyped-def": 9

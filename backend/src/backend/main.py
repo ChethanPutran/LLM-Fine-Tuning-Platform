@@ -1,77 +1,87 @@
 # app/main.py
 
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-import asyncio
-from contextlib import asynccontextmanager, suppress
-from datetime import datetime
-from backend.api.routes import data_collection, deployment, finetuning, general as general_router, optimization, pipeline, preprocessing, settings as settings_router
-from backend.api.routes import batch_inference as batch_inference_routes
-from backend.api.routes import model_graph_steps as model_graph_step_routes
-from backend.api.routes import evaluation as evaluation_routes
-from backend.core.config import settings
-from backend.core.exceptions import PlatformException
-from backend.core.logging_config import setup_logging
-from backend.api.routes import (
-    training
-)
-from backend.api.routes import tokenization
-from backend.api.routes import model_studio as model_studio_routes
-from backend.api.routes import datasets as datasets_routes
-from backend.api.routes import auth as auth_routes
-from backend.api.routes import projects as projects_routes
-from backend.api.routes import recipes as recipes_routes
-from backend.api.routes import runs as runs_routes
-from backend.api.routes import workspace as workspace_routes
-from backend.api.routes import models as models_routes
-from backend.api.routes import audit as audit_routes
-from backend.api.routes import secrets as secrets_routes
-from backend.api.routes import compute as compute_routes
-from backend.api.routes import sdk as sdk_routes
-from backend.api.routes import bundles as bundles_routes
-from backend.api.routes import labeling as labeling_routes
-from backend.api.routes import data_sources as data_sources_routes
-from backend.api.routes import data_pipelines as data_pipelines_routes
-from backend.api.routes import checkpoints as checkpoints_routes
-from backend.api.routes import sweeps as sweeps_routes
-from backend.api.routes import monitoring as monitoring_routes
-from backend.api.routes import rollouts as rollouts_routes
-from backend.api.routes import automations as automations_routes
-from backend.api.routes import model_import as model_import_routes
-from backend.api.routes import model_studio_authoring as model_studio_authoring_routes
-from backend.api.routes import sample_projects as sample_projects_routes
+
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
+from backend.api.routes import audit as audit_routes
+from backend.api.routes import auth as auth_routes
+from backend.api.routes import automations as automations_routes
+from backend.api.routes import batch_inference as batch_inference_routes
+from backend.api.routes import bundles as bundles_routes
+from backend.api.routes import checkpoints as checkpoints_routes
+from backend.api.routes import compute as compute_routes
+from backend.api.routes import (
+    data_collection,
+    deployment,
+    finetuning,
+    optimization,
+    pipeline,
+    preprocessing,
+    tokenization,
+    training,
+)
+from backend.api.routes import data_pipelines as data_pipelines_routes
+from backend.api.routes import data_sources as data_sources_routes
+from backend.api.routes import datasets as datasets_routes
+from backend.api.routes import evaluation as evaluation_routes
+from backend.api.routes import general as general_router
+from backend.api.routes import labeling as labeling_routes
+from backend.api.routes import model_graph_steps as model_graph_step_routes
+from backend.api.routes import model_import as model_import_routes
+from backend.api.routes import model_studio as model_studio_routes
+from backend.api.routes import model_studio_authoring as model_studio_authoring_routes
+from backend.api.routes import models as models_routes
+from backend.api.routes import monitoring as monitoring_routes
+from backend.api.routes import projects as projects_routes
+from backend.api.routes import recipes as recipes_routes
+from backend.api.routes import rollouts as rollouts_routes
+from backend.api.routes import runs as runs_routes
+from backend.api.routes import sample_projects as sample_projects_routes
+from backend.api.routes import sdk as sdk_routes
+from backend.api.routes import secrets as secrets_routes
+from backend.api.routes import settings as settings_router
+from backend.api.routes import sweeps as sweeps_routes
+from backend.api.routes import workspace as workspace_routes
+from backend.api.websocket import router as websocket_router
 from backend.core import auth
-from backend.core.auth import TokenAuthMiddleware
-from backend.core.identity import reset_identity_store
-from backend.core.workspace.store import reset_workspace_store
-from backend.core.registry.store import reset_registry_store
 from backend.core.audit.store import reset_audit_store
-from backend.core.secrets.store import reset_secret_store
-from backend.core.labeling import reset_labeling_store
-from backend.core.data_sources import reset_data_source_store
-from backend.dependencies.data import shutdown_background_jobs
+from backend.core.auth import TokenAuthMiddleware
+from backend.core.automations import reset_automation_store, run_scheduler
 from backend.core.bundles.import_store import reset_import_store
+from backend.core.checkpoints.store import reset_project_settings_store
 from backend.core.compute.join import run_redeemer
 from backend.core.compute.registration_store import reset_registration_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
-from backend.core.checkpoints.store import reset_project_settings_store
+from backend.core.config import settings
+from backend.core.data_sources import reset_data_source_store
+from backend.core.exceptions import PlatformException
+from backend.core.identity import reset_identity_store
+from backend.core.labeling import reset_labeling_store
+from backend.core.logging_config import setup_logging
+from backend.core.model_import import reset_import_analysis_store
+from backend.core.monitoring import reset_monitoring_store, run_collector
+from backend.core.pipeline_engine.connections import manager as websocket_manager
+from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.preferences import reset_preference_store
+from backend.core.registry.store import reset_registry_store
+from backend.core.rollouts import reset_rollout_store
+from backend.core.secrets.store import reset_secret_store
 from backend.core.step_resources import reset_step_resource_store
 from backend.core.sweeps import reset_sweep_store
-from backend.dependencies.training import get_sweep_service, shutdown_sweep_service
-from backend.core.monitoring import reset_monitoring_store, run_collector
-from backend.core.rollouts import reset_rollout_store
-from backend.dependencies.ship import build_collector
-from backend.core.automations import reset_automation_store, run_scheduler
-from backend.core.model_import import reset_import_analysis_store
-from backend.core.preferences import reset_preference_store
-from backend.dependencies.studio import get_automation_service
-from backend.api.websocket import manager as websocket_manager, router as websocket_router
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.workspace.store import reset_workspace_store
 from backend.dependencies.controller import get_orchestrator
+from backend.dependencies.data import shutdown_background_jobs
+from backend.dependencies.ship import build_collector
+from backend.dependencies.studio import get_automation_service
+from backend.dependencies.training import get_sweep_service, shutdown_sweep_service
 
 # Setup logging
 logger = setup_logging(log_file=str(settings.LOG_PATH / "app.log"))
@@ -281,8 +291,8 @@ async def initialize_database(app: FastAPI):
     try:
         # Check if database is configured
         if hasattr(settings, 'DATABASE_URL') and settings.DATABASE_URL:
-            from sqlalchemy.ext.asyncio import create_async_engine
             from sqlalchemy import text
+            from sqlalchemy.ext.asyncio import create_async_engine
             
             # Create async engine
             engine = create_async_engine(

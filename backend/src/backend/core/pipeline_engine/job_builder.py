@@ -28,7 +28,7 @@ from backend.config.config_provider import (
     TrainingConfig,
 )
 from backend.core.data_pipelines.config import DataPipelineBuildConfig
-from backend.core.inference.config import BatchInferenceConfig
+from backend.core.ml.inference.config import BatchInferenceConfig
 from backend.core.model_studio.config import ModelGraphStageConfig
 
 Settings = dict[str, Any]

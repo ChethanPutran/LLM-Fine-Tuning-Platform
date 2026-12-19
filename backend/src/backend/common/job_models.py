@@ -20,7 +20,7 @@ from ..config.config_provider import (
     TrainingConfig,
 )
 from ..core.data_pipelines.config import DataPipelineBuildConfig
-from ..core.inference.config import BatchInferenceConfig
+from ..core.ml.inference.config import BatchInferenceConfig
 from ..core.model_studio.config import ModelGraphStageConfig
 from .enums import JobPriority, JobStatus, JobType, NodeType
 

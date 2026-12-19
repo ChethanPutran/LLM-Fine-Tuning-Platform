@@ -113,7 +113,7 @@ def _inside_roots(path: str) -> bool:
 
 
 def _files(path: Path) -> list[dict[str, Any]]:
-    from backend.core.registry.model_files import folder_size
+    from backend.core.storage.sizes import folder_size
 
     if not path.is_dir() or not _inside_roots(str(path)):
         return []

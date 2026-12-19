@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend.core.evaluation.reports import write_mistakes
-from backend.core.inference.batch import run_batch_inference
-from backend.core.inference.config import BatchInferenceConfig
+from backend.core.ml.inference.batch import run_batch_inference
+from backend.core.ml.inference.config import BatchInferenceConfig
 from backend.core.model_studio.evaluate import evaluate_graph_model
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph

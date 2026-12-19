@@ -143,3 +143,7 @@ Rules:
 - [ ] Step 3: re-home the `model_studio` trainer, evaluate and optimize onto the registries (tabular, image folder, classification, regression, GAN).
 - [ ] Step 4: generic `/predict` server contract, and `modality` and `task` fields in the stage configs and the catalog.
 - [ ] Step 5: audio, timeseries and video, each as its own adapter plus tasks.
+
+## Architecture (docs/architecture/migration-map.md)
+- [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/database`, WebSocket manager in the engine.
+- [ ] Clear the last 3 ignored imports in `.importlinter` (handler move, item 5), then the same-layer cycles (auth/identity).

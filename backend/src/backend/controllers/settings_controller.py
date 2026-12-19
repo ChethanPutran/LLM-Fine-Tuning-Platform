@@ -6,8 +6,8 @@ import os
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from backend.api.websocket import manager
 from backend.core.config import settings
+from backend.core.pipeline_engine.connections import manager
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.settings_catalog import mask_url_credentials, storage_locations
 

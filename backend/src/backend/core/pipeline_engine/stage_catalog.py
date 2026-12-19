@@ -270,7 +270,7 @@ GRAPH_FAMILY = "graph"
 
 
 def _training() -> dict[str, Any]:
-    from backend.core.training.config import TrainingConfig as C
+    from backend.core.ml.training.config import TrainingConfig as C
 
     lm = {"model_type": LM_FAMILIES}
     graph = {"model_type": [GRAPH_FAMILY]}
@@ -460,7 +460,7 @@ def _training() -> dict[str, Any]:
 
 
 def _finetuning() -> dict[str, Any]:
-    from backend.core.training.finetuning_config import FinetuningConfig as C
+    from backend.core.ml.training.finetuning_config import FinetuningConfig as C
 
     return {
         "id": "finetuning",
@@ -567,7 +567,7 @@ def _model_graph() -> dict[str, Any]:
 
 
 def _batch_inference() -> dict[str, Any]:
-    from backend.core.inference.config import BatchInferenceConfig as C
+    from backend.core.ml.inference.config import BatchInferenceConfig as C
 
     def num(key: str, label: str, **extra: Any) -> dict[str, Any]:
         info = C.model_fields[key]
@@ -656,7 +656,7 @@ def _optimization() -> dict[str, Any]:
 
 
 def _deployment() -> dict[str, Any]:
-    from backend.core.deployment.config import DeploymentConfig as C
+    from backend.core.ml.serving.config import DeploymentConfig as C
     from backend.core.pipeline_engine.handlers.deployment_handler import PLANNED_TARGETS
 
     targets = [_opt("local", "This machine (Docker)"), _opt("kubernetes", "Kubernetes (manifests, optional kubectl apply)")]

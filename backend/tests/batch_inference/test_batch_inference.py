@@ -14,8 +14,8 @@ from PIL import Image
 
 from backend.common.enums import NodeType
 from backend.common.job_models import BatchInferenceJob
-from backend.core.inference.batch import BatchInferenceError, run_batch_inference
-from backend.core.inference.config import BatchInferenceConfig
+from backend.core.ml.inference.batch import BatchInferenceError, run_batch_inference
+from backend.core.ml.inference.config import BatchInferenceConfig
 from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph

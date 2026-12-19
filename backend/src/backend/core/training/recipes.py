@@ -58,7 +58,7 @@ def setting_keys() -> set[str]:
 
 def validate_settings(settings: dict[str, Any]) -> dict[str, Any]:
     """Settings checked against the stage catalog's keys and the ``TrainingConfig`` limits."""
-    from backend.core.training.config import TrainingConfig
+    from backend.core.ml.training.config import TrainingConfig
 
     unknown = sorted(set(settings) - setting_keys())
     if unknown:
