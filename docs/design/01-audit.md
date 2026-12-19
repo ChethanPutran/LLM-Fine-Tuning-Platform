@@ -136,6 +136,9 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | API deployment (Docker) | Done |
 | Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/inference/batch.py`); pause, stop with partial output, step stats |
 | Kubernetes | Done: the `kubernetes` target builds the model server image (optionally pushed to `image_registry`) and writes a Deployment, Service and API-key Secret (`core/deployment/kubernetes.py`), hardened (non-root uid 10001, no privilege escalation, all capabilities dropped, no service-account token, probes on `/health`); `kubectl apply` only when `k8s_apply` is set. Not run against a live cluster yet |
+| Monitoring of deployed models | Partial: model servers count requests, errors, latency and predicted classes on `GET /metrics`; the API collects them per minute into `deployment_metric_buckets`, measures predicted-class drift (PSI against the newest evaluation report) and opens and resolves alerts from rules (`core/monitoring/`, d21 Monitoring); no input-feature drift (ISS-0167), Docker deployments only (ISS-0165) |
+| Staged rollouts (canary, A/B, blue-green) | Partial: the replicas forward a share of requests to a candidate container; stages advance after soak when guardrails pass and roll back automatically when they fail; completing promotes the version in the registry (`core/rollouts/`); no swap after completion (ISS-0170), no feedback guardrail (ISS-0168) |
+| PDF export of evaluation reports and model cards | Done: rendered on request with matplotlib's PDF backend (`core/reports/`; ISS-0174) |
 | Cloud targets (SageMaker, Azure ML, Vertex AI, HF Endpoints) and edge | Listed in the UI as "coming soon", not implemented |
 
 ## Architectural principles and constraints
