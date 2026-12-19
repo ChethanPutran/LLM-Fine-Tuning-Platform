@@ -147,4 +147,4 @@ Rules:
 ## Architecture (docs/architecture/migration-map.md)
 - [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/database`, WebSocket manager in the engine.
 - [x] `.importlinter` has no ignored imports (stage handlers in `core/stages`, configs moved down).
-- [ ] Same-layer cycles: `pipeline_engine` <-> `execution` / `shared_memory_orchestration` (extract the executor and run models), `deployment` <-> `registry`.
+- [x] Step A complete: no package cycles in `core/`, 10 import contracts, no ignored imports.

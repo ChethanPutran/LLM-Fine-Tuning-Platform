@@ -11,9 +11,9 @@ from uuid import UUID
 
 from backend.common.enums import ExecutionEvent, ExecutionStatus, NodeStatus
 from backend.core.pipeline_engine.artifact_resolver import resolve_job_inputs
+from backend.core.runs.models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
 
 from .control import PAUSED, STOPPED, controls, execution_key, node_key
-from .models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
 from .retry_handler import RetryHandler
 from .scheduler import FIFOScheduler, PipelineScheduler
 from .state_manager import PipelineStateManager

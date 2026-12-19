@@ -24,12 +24,11 @@ from typing import Any
 from backend.core.deployment.deployer import get_deployer
 from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError, usage
 from backend.core.pipeline_engine.run_store import RunStore
-from backend.core.registry.model_files import describe_model
+from backend.core.registry.model_files import DEPLOYMENT_STEP, describe_model, model_uri_of
 from backend.core.registry.store import RegistryStore
 
 logger = logging.getLogger(__name__)
 
-DEPLOYMENT_STEP = "model_deployment"
 LATEST = "latest"
 HEALTH_PATH = "/health"
 HEALTH_TIMEOUT_SECONDS = 3.0
@@ -55,13 +54,6 @@ class DeploymentNotFoundError(LookupError):
 
 class DeploymentRequestError(ValueError):
     """A request the deployment cannot serve, explained."""
-
-
-def model_uri_of(step: dict[str, Any]) -> str:
-    """The model a deployment (or batch, evaluation) step used: its setting, or the input wired from upstream."""
-    settings = step.get("settings") or {}
-    resolved = step.get("resolved_inputs") or {}
-    return str(settings.get("model_path") or resolved.get("config.model_path") or "")
 
 
 def _target(step: dict[str, Any]) -> str:

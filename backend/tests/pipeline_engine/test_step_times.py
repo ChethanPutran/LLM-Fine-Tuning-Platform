@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from backend.common.enums import NodeStatus, NodeType
-from backend.core.pipeline_engine.models import PipelineNode
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.runs.models import PipelineNode
 
 
 def _summary(node: PipelineNode) -> dict:

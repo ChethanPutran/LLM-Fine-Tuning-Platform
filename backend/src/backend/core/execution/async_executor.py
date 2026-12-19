@@ -1,18 +1,17 @@
 """Facade over the job queue and the pool of execution workers."""
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID
+
+from backend.core.runs.models import PipelineNode
 
 from ...common.enums import JobPriority, JobStatus, JobType, NodeType
 from ...common.job_models import BaseJob
-from ..pipeline_engine.models import PipelineNode
 from .job_queue import JobQueue
+from .ports import EventEmitter
 from .resource_manager import ResourceManager
 from .worker import Worker
-
-if TYPE_CHECKING:
-    from ..pipeline_engine.executor import PipelineExecutor
 
 
 class AsyncExecutor:
@@ -22,7 +21,7 @@ class AsyncExecutor:
     """
     
     def __init__(
-        self, pipeline_executor: "PipelineExecutor", resource_manager: ResourceManager, num_workers: int = 4
+        self, pipeline_executor: EventEmitter, resource_manager: ResourceManager, num_workers: int = 4
     ) -> None:
         self.pipeline_executor = pipeline_executor
         self.job_queue = JobQueue()

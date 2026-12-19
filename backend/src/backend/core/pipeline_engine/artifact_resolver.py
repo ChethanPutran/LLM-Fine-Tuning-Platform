@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from backend.utils.artifact_refs import parse_artifact_ref
 
 if TYPE_CHECKING:
-    from .models import Pipeline, PipelineNode
+    from backend.core.runs.models import Pipeline, PipelineNode
 
 logger = logging.getLogger(__name__)
 

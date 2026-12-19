@@ -3,7 +3,7 @@
 from collections import defaultdict, deque
 from typing import Any
 
-from .models import Pipeline
+from backend.core.runs.models import Pipeline
 
 
 class DAGValidationError(Exception):

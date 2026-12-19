@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 # Short names of optimization formats (optimization.json "format"), for tags and labels.
 OPTIMIZATION_LABELS = {"quantized_state_dict": "int8", "pruned": "pruned", "half_precision": "bf16", "onnx": "onnx"}
 LM_WEIGHTS = "model.safetensors"
+DEPLOYMENT_STEP = "model_deployment"  # the pipeline step type that deploys a model
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -133,3 +134,10 @@ def describe_model(model_path: str) -> dict[str, Any]:
             }
         )
     return facts
+
+
+def model_uri_of(step: dict[str, Any]) -> str:
+    """The model a deployment (or batch, evaluation) step used: its setting, or the input wired from upstream."""
+    settings = step.get("settings") or {}
+    resolved = step.get("resolved_inputs") or {}
+    return str(settings.get("model_path") or resolved.get("config.model_path") or "")

@@ -16,10 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.config import settings
-from backend.core.deployment.deployments import model_uri_of
 from backend.core.ml.inference.batch import PREDICTIONS_FILE
 from backend.core.pipeline_engine.run_store import RunStore, artifact_label
-from backend.core.registry.model_files import describe_model
+from backend.core.registry.model_files import describe_model, model_uri_of
 from backend.core.registry.store import RegistryStore
 
 logger = logging.getLogger(__name__)

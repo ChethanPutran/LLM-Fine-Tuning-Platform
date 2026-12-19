@@ -14,7 +14,7 @@ from botocore.exceptions import ClientError
 from backend.common.enums import NodeType
 from backend.common.job_models import PreprocessingJob, TrainingJob
 from backend.core.pipeline_engine.artifact_resolver import resolve_job_inputs
-from backend.core.pipeline_engine.models import Pipeline, PipelineEdge, PipelineNode
+from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
 from backend.core.storage import artifact_store, step_artifacts
 from backend.core.storage.artifact_store import MANIFEST, ArtifactStoreError, LocalArtifactStore, S3ArtifactStore
 

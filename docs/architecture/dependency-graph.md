@@ -38,6 +38,12 @@ Root causes (three, not nineteen):
    the common vocabulary of everyone above it.
 3. The engine imports API schemas.
 
+## Result of Step A
+
+All 19 circular pairs are gone and `core/` has no strongly connected package set. The three root causes were fixed as
+planned: handlers moved to `core/stages` (loaded by name), the run vocabulary to `core/runs`, the engine no longer imports `api`.
+`backend/.importlinter` has 10 contracts and no ignored imports; CI job `architecture` runs them.
+
 ## Target
 
 ```

@@ -32,7 +32,7 @@ from backend.common.job_models import (
 from backend.core.pipeline_engine.executor import NodeJobProxy, PipelineExecutor
 from backend.core.pipeline_engine.handlers import base_handler
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.pipeline_engine.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
+from backend.core.runs.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
 from backend.core.shared_memory_orchestration.models import TaskState
 from backend.core.shared_memory_orchestration.pipeline_bridge import (
     NODE_TASK_NAME,

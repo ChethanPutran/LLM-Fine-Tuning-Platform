@@ -5,9 +5,9 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.common.enums import NodeStatus
+from backend.core.runs.models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
 
 from .base import SchedulingStrategy
-from .models import Pipeline, PipelineNode, ResourceAvailability, SchedulingContext
 
 
 class FIFOScheduler(SchedulingStrategy):

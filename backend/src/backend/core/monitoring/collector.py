@@ -34,13 +34,13 @@ from backend.core.deployment.deployments import (
     Deployments,
     api_key_for,
     container_url,
-    model_uri_of,
 )
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.monitoring import alerts, drift
 from backend.core.monitoring.histogram import empty
 from backend.core.monitoring.scrape import CounterTracker, ScrapeError, fetch_metrics
 from backend.core.monitoring.store import MonitoringStore
+from backend.core.registry.model_files import model_uri_of
 
 logger = logging.getLogger(__name__)
 

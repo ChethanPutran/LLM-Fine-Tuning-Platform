@@ -19,8 +19,8 @@ from backend.core.model_studio.pin import parse_graph_ref, pin_model_graph
 from backend.core.model_studio.store import GraphNotFoundError, ModelGraphStore
 from backend.core.model_studio.templates import get_template
 from backend.core.pipeline_engine.artifact_resolver import resolve_job_inputs
-from backend.core.pipeline_engine.models import Pipeline, PipelineEdge, PipelineNode
 from backend.core.pipeline_engine.stage_catalog import stage_catalog
+from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
 
 FEATURES = 16
 

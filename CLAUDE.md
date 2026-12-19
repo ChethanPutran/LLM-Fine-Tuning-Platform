@@ -124,6 +124,7 @@ backend/
     core/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
     core/pipeline_engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
                                 handlers/ (BaseHandler, registry.py: loads core/stages by name)
+    core/runs/                  the pipeline/node/edge models shared by the engine and execution (no logic)
     core/stages/                one handler module per stage (features layer: may import the engine and the engines)
     core/ml/                    docs/architecture/modality-generalization.md. runtime/ (RunHooks, record readers,
                                 graph_runtime), serving/ (Docker deploy, candidates, metrics, server templates),

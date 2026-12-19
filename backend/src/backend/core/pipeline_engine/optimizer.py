@@ -6,8 +6,9 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend.core.runs.models import Pipeline, PipelineEdge
+
 from .dag_validator import DAGValidator
-from .models import Pipeline, PipelineEdge
 
 
 @dataclass

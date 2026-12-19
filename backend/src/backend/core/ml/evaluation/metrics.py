@@ -1,0 +1,29 @@
+"""What the evaluation metrics are called, which way is better, and which ones headline each task."""
+
+from __future__ import annotations
+
+# Display names, served with the data so the UI holds no copy (CLAUDE.md: backend-driven UI).
+METRIC_LABELS = {
+    "accuracy": "Accuracy",
+    "macro_f1": "Macro F1",
+    "loss": "Loss",
+    "rmse": "RMSE",
+    "mae": "MAE",
+    "mse": "MSE",
+    "r2": "R²",
+    "perplexity": "Perplexity",
+    "token_accuracy": "Token accuracy",
+}
+HIGHER_IS_BETTER = {"accuracy", "macro_f1", "r2", "token_accuracy"}
+HEADLINE_METRICS = {
+    "classification": ("accuracy", "macro_f1"),
+    "regression": ("rmse", "r2"),
+    "language_model": ("perplexity", "token_accuracy"),
+}
+TILE_METRICS = {
+    "classification": ("accuracy", "macro_f1", "loss"),
+    "regression": ("rmse", "mae", "r2"),
+    "language_model": ("perplexity", "token_accuracy", "loss"),
+}
+METRIC_DECIMALS = {"loss": 4, "perplexity": 2}
+DEFAULT_DECIMALS = 3

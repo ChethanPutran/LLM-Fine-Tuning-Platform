@@ -11,7 +11,7 @@ Priority 1 = needed to remove cycles (Step A). Priority 2 = layer grouping (Step
 | 2 | **done** `core/secrets` and `core/identity` imports of `pipeline_engine` | gone with the `core/database` split (they only needed `migrate` and `default_url`) | remove upward imports | | low |
 | 3 | **done** (see `modality-generalization.md` step 1): `lm/serving.py` imported `model_studio` | move graph-model serving to `model_studio/serving.py`; `lm` keeps LM serving. Image build selects by model kind | removes lm <-> model_studio | `deployment`, `inference` | medium (the server image copies `graph_runtime`; ambiguous: could also move shared helpers to a new `core/torch_common`; **decision needed**) |
 | 0 | **done** `pipeline_engine/run_store.py` mixed the shared SQL foundation with the run store (12 of the 28 upward imports) | `core/database/` (`base.py`: `Base`, `migrate`, `default_url`, `MIGRATIONS`; `migrations/`); `RunStore` and lineage stay in `pipeline_engine/run_store.py` | platform and tenancy stop importing the engine | 24 files | medium (Alembic path; tests for stamp and upgrade pass) |
-| 4 | `pipeline_engine/models.py`, `job_view.py` (run/job vocabulary) | new `core/runs/` (contracts only, no logic) | step_resources, checkpoints, inference, deployment, registry import vocabulary, not the engine | about 40 files | medium |
+| 4 | **done** `pipeline_engine/models.py` (`job_view.py` stayed: it is engine-internal) | new `core/runs/` (contracts only, no logic) | step_resources, checkpoints, inference, deployment, registry import vocabulary, not the engine | about 40 files | medium |
 | 5 | **done** `pipeline_engine/handlers/<stage>_handler.py` | `core/stages/<stage>.py` (features layer: a handler imports both the engine and the engine-layer packages, so it cannot live inside either); `registry.py` loads `backend.core.stages:build_node_handlers` by name | engine stops importing 25 packages | `registry.py`, 12 handlers, their tests | medium-high |
 | 6 | `api.schemas` imports from `pipeline_engine/base_handler.py`, `orchestrator.py` | move the shared schemas into `core/runs/` contracts; `api/schemas` re-exports (keeps API unchanged) | removes api <-> engine | 4 files | low |
 | 7 | `backend/config/*` stage defaults importing stage shells | read defaults through each stage's `config.py` via the catalog, not the reverse | removes config <-> engine | 2 files | low |
@@ -25,9 +25,15 @@ training, finetuning, deployment and inference moved to `core/ml`; `folder_size`
 `workspace`, `samples`, `labeling` and `inference` (job history) are classified as features, not tenancy or engines.
 Then: stage handlers to `core/stages` (item 5); checkpoint retention to `core/ml/training/retention.py`, `EvaluationConfig` to
 `core/ml/evaluation`, `DataPipelineBuildConfig` to `core/datasets`, and `job_builder` imports every stage config from its
-home, not the `backend.config` facade. The ignore list is empty. Remaining same-layer cycles (no contract forbids them):
-`pipeline_engine` with `execution` and `shared_memory_orchestration` (the engine's own submodules), and
-`deployment` <-> `registry`.
+home, not the `backend.config` facade. The ignore list is empty.
+
+Last round (same-layer cycles): the run vocabulary `pipeline_engine/models.py` moved to `core/runs/models.py`; `execution`
+depends on a `Protocol` (`execution/ports.py`) and not on the executor; the engine loads the Redis node dispatcher by name
+(`pipeline_engine/plugins.py`, like the handlers); `DEPLOYMENT_STEP` and `model_uri_of` moved into `registry/model_files.py`;
+the metric tables moved to `core/ml/evaluation/metrics.py` and `registry` reads evaluation reports through a protocol.
+
+**Step A is complete: the package graph under `core/` has no cycles** (checked with an SCC scan; the contracts in
+`backend/.importlinter` keep the layers and the five removed cycles from coming back).
 
 ## Step B: layer folders (optional)
 

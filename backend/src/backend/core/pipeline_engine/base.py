@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from typing import Any
 
-from .models import Pipeline
+from backend.core.runs.models import Pipeline
 
 
 class RetryStrategy(Enum):

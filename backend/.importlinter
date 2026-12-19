@@ -18,6 +18,7 @@ include_external_packages = False
 
 
 
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
@@ -38,6 +39,7 @@ forbidden_modules =
     backend.core.secrets
     backend.core.audit
     backend.core.preferences
+    backend.core.runs
     backend.core.ml
     backend.core.model_studio
     backend.core.data_collection
@@ -85,6 +87,7 @@ source_modules =
     backend.core.audit
     backend.core.preferences
 forbidden_modules =
+    backend.core.runs
     backend.core.ml
     backend.core.model_studio
     backend.core.data_collection
@@ -125,6 +128,7 @@ allow_indirect_imports = True
 name = engines does not import higher layers
 type = forbidden
 source_modules =
+    backend.core.runs
     backend.core.ml
     backend.core.model_studio
     backend.core.data_collection
@@ -240,4 +244,50 @@ forbidden_modules =
     backend.core.pipeline_engine
     backend.api
     backend.controllers
+allow_indirect_imports = True
+
+# Same-layer cycles removed in Step A; these keep them removed (layers alone do not forbid peers importing each other).
+
+[importlinter:contract:7]
+name = the run vocabulary imports no other core package
+type = forbidden
+source_modules =
+    backend.core.runs
+forbidden_modules =
+    backend.core.pipeline_engine
+    backend.core.execution
+    backend.core.shared_memory_orchestration
+    backend.core.registry
+    backend.core.deployment
+    backend.core.checkpoints
+allow_indirect_imports = True
+
+[importlinter:contract:8]
+name = execution does not import the pipeline engine
+type = forbidden
+source_modules =
+    backend.core.execution
+forbidden_modules =
+    backend.core.pipeline_engine
+    backend.core.shared_memory_orchestration
+allow_indirect_imports = True
+
+[importlinter:contract:9]
+name = the pipeline engine loads its Redis backend by name, never imports it
+type = forbidden
+source_modules =
+    backend.core.pipeline_engine
+forbidden_modules =
+    backend.core.shared_memory_orchestration
+    backend.core.stages
+allow_indirect_imports = True
+
+[importlinter:contract:10]
+name = registry does not import the features that read it (deployment, evaluation reports)
+type = forbidden
+source_modules =
+    backend.core.registry
+forbidden_modules =
+    backend.core.deployment
+    backend.core.evaluation
 allow_indirect_imports = True

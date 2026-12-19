@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections import Counter
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,16 +30,17 @@ from backend.core.pipeline_engine.dag_validator import DAGValidator
 from backend.core.pipeline_engine.executor import PipelineExecutor
 from backend.core.pipeline_engine.job_view import job_summary
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, headline_metric
-from backend.core.pipeline_engine.models import Pipeline, PipelineNode
 from backend.core.pipeline_engine.optimizer import PipelineOptimizer
+from backend.core.pipeline_engine.plugins import NodeDispatcher, load_named
 from backend.core.pipeline_engine.retry_handler import RetryHandler
 from backend.core.pipeline_engine.run_store import RunStore, pipeline_kind
 from backend.core.pipeline_engine.scheduler import PipelineScheduler, PriorityScheduler
 from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
 from backend.core.projects import DEFAULT_PROJECT, request_project
+from backend.core.runs.models import Pipeline, PipelineNode
 
-if TYPE_CHECKING:
-    from backend.core.shared_memory_orchestration.pipeline_bridge import SharedMemoryNodeDispatcher
+# The Redis-backed node dispatcher, loaded by name so the engine does not import its backend (plugins.py).
+SHARED_MEMORY_DISPATCHER = "backend.core.shared_memory_orchestration.pipeline_bridge:SharedMemoryNodeDispatcher"
 
 # Step types that pause/stop themselves and keep partial results.
 GRACEFUL_NODE_TYPES = {"data_ingestion"}
@@ -125,7 +126,7 @@ class PipelineOrchestrator:
         self._jobs: dict[UUID, BaseJob] = {}
         self._job_metadata: dict[UUID, dict[str, Any]] = {}
         self.active_jobs: dict[UUID, BaseJob] = {}
-        self.node_dispatcher: SharedMemoryNodeDispatcher | None = None
+        self.node_dispatcher: NodeDispatcher | None = None
         # Durable run history (ISS-0004); opened in start(). Saves are throttled per run while it runs.
         self.run_store: RunStore | None = None
         self._run_saved_at: dict[str, float] = {}
@@ -1306,12 +1307,8 @@ class PipelineOrchestrator:
 
     async def start(self) -> None:
         if settings.ORCHESTRATION_BACKEND == "shared_memory":
-            from backend.core.shared_memory_orchestration.pipeline_bridge import (
-                SharedMemoryNodeDispatcher,
-            )
-
             controls.enable_redis(settings.REDIS_URL)
-            self.node_dispatcher = SharedMemoryNodeDispatcher()
+            self.node_dispatcher = load_named(SHARED_MEMORY_DISPATCHER)()
             await self.node_dispatcher.start()
             self.pipeline_executor.set_node_dispatcher(self.node_dispatcher)
             logger.info("Pipeline nodes will run on shared-memory (Redis) workers")

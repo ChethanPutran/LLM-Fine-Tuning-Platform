@@ -11,7 +11,7 @@ from uuid import UUID
 from redis.asyncio import Redis as AsyncRedis
 
 from backend.common.enums import NodeStatus
-from backend.core.pipeline_engine.models import Pipeline, PipelineNode
+from backend.core.runs.models import Pipeline, PipelineNode
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +234,7 @@ class PipelineStateManager:
                 return None
 
             from backend.common.enums import NodeType
-            from backend.core.pipeline_engine.models import (
+            from backend.core.runs.models import (
                 NodeConfig,
                 Pipeline,
                 PipelineEdge,
@@ -355,7 +355,7 @@ class PipelineStateManager:
 
     async def _deserialize_pipeline(self, serialized: str) -> Pipeline:
         from backend.common.enums import NodeType
-        from backend.core.pipeline_engine.models import (
+        from backend.core.runs.models import (
             NodeConfig,
             Pipeline,
             PipelineEdge,

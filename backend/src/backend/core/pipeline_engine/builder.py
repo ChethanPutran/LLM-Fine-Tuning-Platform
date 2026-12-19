@@ -8,8 +8,15 @@ from typing import Any
 from uuid import uuid4
 
 from backend.common.enums import NodeType
-
-from .models import NodeConfig, NodePosition, Pipeline, PipelineEdge, PipelineNode, VisualEdge, VisualNode
+from backend.core.runs.models import (
+    NodeConfig,
+    NodePosition,
+    Pipeline,
+    PipelineEdge,
+    PipelineNode,
+    VisualEdge,
+    VisualNode,
+)
 
 # Node counts above which `_generate_tags` labels a pipeline "complex" or "medium".
 _COMPLEX_NODE_COUNT = 10

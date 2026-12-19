@@ -9,8 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from backend.common.enums import JobPriority
-
-from .models import Pipeline
+from backend.core.runs.models import Pipeline
 
 
 class PipelineCodeGenerator:

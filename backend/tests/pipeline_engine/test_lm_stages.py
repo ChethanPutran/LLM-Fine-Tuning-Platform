@@ -11,7 +11,7 @@ from backend.common.job_models import FinetuningJob, PreprocessingJob, TrainingJ
 from backend.core.ml.modalities.text.corpus import load_texts
 from backend.core.ml.modalities.text.preprocess import PreprocessOptions, chunk_words, clean_text, preprocess
 from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, resolve_job_inputs
-from backend.core.pipeline_engine.models import Pipeline, PipelineEdge, PipelineNode
+from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
 
 TOPIC_SENTENCES = [
     "Volcanoes form where magma from the mantle reaches the surface of the Earth.",

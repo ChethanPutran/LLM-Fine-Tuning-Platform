@@ -16,7 +16,7 @@ from backend.core.pipeline_engine.control import (
     scraper_key,
 )
 from backend.core.pipeline_engine.executor import PipelineExecutor
-from backend.core.pipeline_engine.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
+from backend.core.runs.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
 
 
 class _State:

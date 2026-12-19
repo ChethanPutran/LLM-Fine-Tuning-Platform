@@ -10,12 +10,12 @@ engine depends on the contract `() -> {node type: BaseHandler}` and `core/stages
 reverse (docs/architecture/module-boundaries.md). Tests and embedders can replace it with `set_handler_factory`.
 """
 
-import importlib
 from collections.abc import Callable
 from typing import Any
 
 from backend.common.enums import NodeType
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+from backend.core.pipeline_engine.plugins import load_named
 
 STAGE_HANDLER_FACTORY = "backend.core.stages:build_node_handlers"
 _factory: Callable[[], dict[str, BaseHandler[Any]]] | None = None
@@ -46,6 +46,5 @@ def build_node_handlers() -> dict[str, BaseHandler[Any]]:
     """Create one handler instance per pipeline node type."""
     if _factory is not None:
         return _factory()
-    module_name, _, attribute = STAGE_HANDLER_FACTORY.partition(":")
-    factory: Callable[[], dict[str, BaseHandler[Any]]] = getattr(importlib.import_module(module_name), attribute)
+    factory: Callable[[], dict[str, BaseHandler[Any]]] = load_named(STAGE_HANDLER_FACTORY)
     return factory()

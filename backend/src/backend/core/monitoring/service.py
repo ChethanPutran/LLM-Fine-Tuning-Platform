@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from backend.core.deployment.deployments import Deployments, model_uri_of
+from backend.core.deployment.deployments import Deployments
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.monitoring import alerts, drift, histogram
 from backend.core.monitoring.store import MonitoringStore
+from backend.core.registry.model_files import model_uri_of
 
 # window -> (length, point spacing) of the latency series
 WINDOWS: dict[str, tuple[timedelta, timedelta]] = {
