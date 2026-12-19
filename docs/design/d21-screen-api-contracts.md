@@ -189,6 +189,10 @@ Global quick-open: actions, runs, models, datasets and pages matching a query, w
 **Open questions**
 
 - 'Pages' group (e.g. 'Templates › Train a tabular model'): backend items are templates and reports; plain app pages (Settings, Datasets) are frontend routes. OK for the UI to add static page entries, or must page names come from the backend too?
+  Decided (2026-12-19): app pages are routes, so the palette's "Go to" group comes from the frontend's one list of
+  pages (`navigation/sections.js` `PAGES`: the sidebar rows plus `OTHER_PAGES`); `GET /search` returns only
+  project objects and actions. `frontend/tests/routeReachability.test.mjs` fails when a route in `App.jsx` is neither
+  in that list nor opened by a documented link (ISS-0131).
 - Keyboard shortcuts (⌘R) are a UI concern and not part of the response; confirm.
 - new_sweep depends on the Sweeps contract (other group).
 
