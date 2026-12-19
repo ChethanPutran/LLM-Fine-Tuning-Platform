@@ -17,6 +17,13 @@ class FeaturizeConfig(BaseModel):
     )
     window_size: int = Field(default=24, ge=2, le=4096, description="Past steps each row sees")
     horizon: int = Field(default=1, ge=1, le=1024, description="How many steps after the window to predict")
+    horizon_steps: int = Field(
+        default=1,
+        ge=1,
+        le=256,
+        description="Consecutive steps to predict from the horizon on (1 = one 'target' column; "
+        "more = columns target__h1..target__hN)",
+    )
     stride: int = Field(default=1, ge=1, le=4096, description="Steps between window starts")
     # Image (modality "image"): an image folder root/<class>/<image> in, uniform square PNGs out.
     image_size: int = Field(default=64, ge=8, le=1024, description="Side of the square every image is resized to, px")

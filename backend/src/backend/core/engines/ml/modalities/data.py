@@ -28,6 +28,7 @@ class DataSpec:
     classes: list[str] = field(default_factory=list)
     features: list[str] = field(default_factory=list)
     target: str = ""
+    targets: list[str] = field(default_factory=list)  # every target column when there are several (else empty)
     mean: list[float] = field(default_factory=list)
     std: list[float] = field(default_factory=list)
     image_size: list[int] = field(default_factory=list)  # [C, H, W]

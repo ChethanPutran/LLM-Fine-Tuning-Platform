@@ -182,7 +182,10 @@ class GraphModel:
                 }
                 for val, idx in zip(top.values, top.indices, strict=True)
             ]
-        return [{"value": float(v)} for v in outputs.reshape(len(outputs), -1)[:, 0]]
+        rows = outputs.reshape(len(outputs), -1)
+        if len(self.spec.get("targets") or []) > 1:  # several target columns, e.g. the next H steps of a forecast
+            return [{"value": float(row[0]), "values": [float(v) for v in row]} for row in rows]
+        return [{"value": float(v)} for v in rows[:, 0]]
 
     def predict_rows(self, rows: Sequence[Any], top_k: int = 3) -> list[dict[str, Any]]:
         return self.predictions(self.forward(self.tabular_array(rows)), top_k)

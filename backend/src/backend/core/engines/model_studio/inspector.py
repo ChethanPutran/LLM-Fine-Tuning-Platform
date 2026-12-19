@@ -120,7 +120,7 @@ def read_batch(
     if path.suffix.lower() not in TABULAR_SUFFIXES or not path.exists():
         raise InspectionError(f"Dataset not supported: {path.name} (CSV, Parquet, JSONL or an image folder)")
     frame = _read_table(path)
-    features = frame.drop(columns=[spec.get("target") or frame.columns[-1]])
+    features = frame.drop(columns=spec.get("targets") or [spec.get("target") or frame.columns[-1]])
     x = features.select_dtypes("number").to_numpy(dtype=np.float32)
     if x.shape[1] != features.shape[1]:
         raise InspectionError("Feature columns must be numeric; encode or drop the others")

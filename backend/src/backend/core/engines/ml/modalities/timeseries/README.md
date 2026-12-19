@@ -18,7 +18,7 @@ Time-series modality: a table ordered in time, turned into supervised windows th
 
 ### Used by other packages (its public interface)
 
-Nothing imports it directly (loaded by name or a leaf).
+`windows.is_window_table`
 
 ### Depends on
 
@@ -26,7 +26,7 @@ Nothing imports it directly (loaded by name or a leaf).
 
 ### Imported by
 
-No other backend package.
+`engines.model_studio`
 
 ### Settings read
 
@@ -34,6 +34,7 @@ None.
 
 ### Tests
 
+- `backend/tests/ml/test_forecasting.py`
 - `backend/tests/ml/test_timeseries.py`
 
 <!-- module-facts:end -->

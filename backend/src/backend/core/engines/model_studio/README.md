@@ -17,7 +17,7 @@ Model Studio: the MGIR graph format, component library, validation, code generat
 - `code_sync.py`: Edited generated code back to graph changes (d12 §6, ISS-0125): the reverse direction of ``codegen``.
 - `codegen.py`: MGIR → readable PyTorch (d12 §3-4), one-way for the MVP.
 - `comments.py`: Comment threads on a model graph (the CoEditing screen, d21), kept in ``comments.json`` next to the graph.
-- `component_packs.py`: Component packs beyond torch.nn (d09 §9): state-space, diffusion, VAE, graph neural network, vision transformer layers and metrics.
+- `component_packs.py`: Component packs beyond torch.nn (d09 §9): state-space, temporal convolution, diffusion, VAE, graph neural network, vision transformer layers and metrics.
 - `components.py`: Core component library (``mgir-core``), first set (d09 §9, d19 §2.3).
 - `config.py`: Model Studio limits and defaults (single source for the API and the validator).
 - `custom_components.py`: Custom components of a project (the ComponentLibrary screen, d21): drafts, tests and registration.
@@ -49,7 +49,7 @@ Model Studio: the MGIR graph format, component library, validation, code generat
 
 ### Depends on
 
-`engines.ml`, `engines.ml.modalities`, `engines.ml.modalities.image`, `engines.ml.modalities.tabular`, `engines.ml.optimization`, `engines.ml.runtime`, `engines.ml.tasks`, `platform.config`, `tenancy.projects`
+`engines.ml`, `engines.ml.modalities`, `engines.ml.modalities.image`, `engines.ml.modalities.tabular`, `engines.ml.modalities.timeseries`, `engines.ml.optimization`, `engines.ml.runtime`, `engines.ml.tasks`, `platform.config`, `tenancy.projects`
 
 ### Imported by
 
@@ -68,6 +68,7 @@ Model Studio: the MGIR graph format, component library, validation, code generat
 - `backend/tests/api/test_studio_home.py`
 - `backend/tests/api/test_workspace.py`
 - `backend/tests/batch_inference/test_batch_inference.py`
+- `backend/tests/ml/test_forecasting.py`
 - `backend/tests/ml/test_image_featurize.py`
 - `backend/tests/ml/test_registries.py`
 - `backend/tests/ml/test_timeseries.py`

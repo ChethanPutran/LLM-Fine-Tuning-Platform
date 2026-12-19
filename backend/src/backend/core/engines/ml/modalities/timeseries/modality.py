@@ -26,11 +26,15 @@ def featurize(
         time_column=config.time_column,
         window_size=config.window_size,
         horizon=config.horizon,
+        horizon_steps=config.horizon_steps,
         stride=config.stride,
         report=report,
     )
     st = result["stats"]
-    result["summary"] = f"{st['rows']} windows of {st['window_size']} steps, predicting {st['horizon']} ahead"
+    ahead = str(st["horizon"])
+    if st["horizon_steps"] > 1:
+        ahead = f"{st['horizon_steps']} steps from {st['horizon']}"
+    result["summary"] = f"{st['rows']} windows of {st['window_size']} steps, predicting {ahead} ahead"
     return result
 
 
