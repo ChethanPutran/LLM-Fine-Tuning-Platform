@@ -7,7 +7,7 @@
 import { Children } from 'react';
 import { Alert, Box } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { EmptyState, PageHeading, PreviewBadge, fullBleedSx } from './ui';
+import { EmptyState, PageHeading, fullBleedSx } from './ui';
 import useProjectEmptyStates from '../hooks/useProjectEmptyStates';
 import { emptyStatePath } from '../navigation/objectRoutes';
 
@@ -16,7 +16,7 @@ const AREA_ICON = { runs: 'runs', datasets: 'database', models: 'models', deploy
 
 export default function ProjectEmptyScreen({ area, title, art, toolbar, onAction = {}, children }) {
   const navigate = useNavigate();
-  const { project, current, others, preview, error } = useProjectEmptyStates(area);
+  const { project, current, others, error } = useProjectEmptyStates(area);
   const buttons = (copy, local) => copy.actions.map((a) => ({
     label: a.label,
     primary: a.primary,
@@ -28,7 +28,6 @@ export default function ProjectEmptyScreen({ area, title, art, toolbar, onAction
   return (
     <Box sx={{ ...fullBleedSx, flexDirection: 'column', bgcolor: 'background.paper' }}>
       <PageHeading title={title} subtitle={subtitle}>
-        <PreviewBadge show={preview} />
         {toolbar}
       </PageHeading>
       {(error || notices.length > 0) && (

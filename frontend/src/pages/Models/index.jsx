@@ -5,13 +5,12 @@ import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Divider, Menu, MenuItem, Typography } from '@mui/material';
 import { MONO_STACK } from '../../components/Theme';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Panel, ToolbarActions } from '../../components/ui';
 import MasterList from '../../components/ui/MasterList';
 import PageHeading from '../../components/ui/PageHeading';
 import ProjectEmptyScreen from '../../components/ProjectEmptyScreen';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { runAction, errorText } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { keyLabel } from '../../utils/metricFormat';
@@ -54,7 +53,7 @@ const Reproducibility = ({ record }) => (record ? (
 ) : null);
 
 
-function ModelDetail({ name, listPreview }) {
+function ModelDetail({ name }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [menu, setMenu] = useState(null);
@@ -115,7 +114,6 @@ function ModelDetail({ name, listPreview }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, lineHeight: 'normal' }}>
       <ToolbarActions>
-        <PreviewBadge show={listPreview || isPreview(model.data) || isPreview(detail.data)} />
         <Button variant="outlined" disabled={!uri} onClick={download}>Download</Button>
         <Button variant="outlined" disabled={!newest} onClick={(e) => setMenu(e.currentTarget)}>
           {newest ? `Promote v${newest}…` : 'Promote…'}
@@ -178,7 +176,6 @@ export default function Models() {
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       <MasterList
         title="Models"
         loading={list.loading}
@@ -188,7 +185,7 @@ export default function Models() {
         empty="No registered models yet."
       />
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <ModelDetail key={selected} name={selected} listPreview={isPreview(list.data)} />}
+      {selected && <ModelDetail key={selected} name={selected} />}
     </Box>
   );
 }

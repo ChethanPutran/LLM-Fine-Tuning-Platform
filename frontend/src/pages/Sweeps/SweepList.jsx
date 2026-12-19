@@ -1,9 +1,8 @@
 // The project's sweeps; opening one shows its trials.
 import { Alert, Box, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, StatusDot, ToolbarActions } from '../../components/ui';
+import { Panel, StatusDot } from '../../components/ui';
 import useApiData from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { formatTime } from '../../utils/format';
 import { listSweeps } from './api';
 import { STRATEGY, objectiveText } from './format';
@@ -13,7 +12,6 @@ export default function SweepList() {
   const sweeps = useApiData(listSweeps);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1280 }}>
-      <ToolbarActions><PreviewBadge show={isPreview(sweeps.data)} /></ToolbarActions>
       {sweeps.loading && <LinearProgress />}
       {sweeps.error && <Alert severity="error">{sweeps.error}</Alert>}
       <Panel title="Sweeps" bodySx={{ px: 0, pb: 0.5 }}>

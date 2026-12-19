@@ -2,14 +2,13 @@
 // contribution to the latest round, and its federated settings in the side pane; pause and stop.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
-import { DesignIcon, Panel, PreviewBadge, StatusDot, cardTableSx, cardHeadSx } from '../../components/ui';
+import { DesignIcon, Panel, StatusDot, cardTableSx, cardHeadSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import PageHeading from '../../components/ui/PageHeading';
 import ToolbarSelect from '../../components/ui/ToolbarSelect';
 import XYChart from '../../components/ui/XYChart';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
-import { isPreview } from '../../services/contractPreview';
 import { formatAgo } from '../../utils/format';
 import { controlJob, getContributions, getJob, getOptions, getRounds, listJobs, saveSettings } from './api';
 import SettingsPanel from './SettingsPanel';
@@ -63,7 +62,6 @@ export default function Federated() {
   const contributions = useApiData(() => jobId && round && getContributions(jobId, round), `fc|${jobId}|${round}`);
   const action = usePlannedAction();
 
-  const preview = [jobs, options, job, rounds, contributions].some((r) => isPreview(r.data));
   const act = async (name) => { if (await action.run(() => controlJob(jobId, name), `Federated job ${name === 'stop' ? 'stopped' : name === 'pause' ? 'paused' : 'resumed'}.`)) job.reload(); };
   const points = (rounds.data || []).filter((r) => r.global_accuracy != null).map((r) => ({ x: r.round, y: r.global_accuracy, tip: `Round ${r.round}: ${r.global_accuracy.toFixed(2)}` }));
 
@@ -79,7 +77,6 @@ export default function Federated() {
         tag={j.preview ? 'PREVIEW' : undefined}
         subtitle={`${j.model_label} · ${plural(j.sites.length, j.site_noun || 'site')} · coordinator on ${j.coordinator}`}
       >
-        <PreviewBadge show={preview} />
         {(jobs.data?.length || 0) > 1 && <ToolbarSelect ariaLabel="Federated job" value={jobId} onChange={setPicked} options={jobs.data.map((x) => ({ id: x.id, label: x.name }))} />}
         <StatusDot status={j.status} label={`${capital(j.status)} · round ${j.round} of ${total}`} sx={{ display: 'inline', fontWeight: 400, lineHeight: 'normal', '& > span': { display: 'inline-block', mr: '5px', verticalAlign: '1px' } }} />
         {LIVE.has(j.status) && (

@@ -3,7 +3,6 @@
 // empty list; the screen showing `area` already knows its list, so that one is not fetched again.
 import useApiData from './useApiData';
 import { apiService } from '../services/api';
-import { isPreview } from '../services/contractPreview';
 import { listRuns } from '../pages/Runs/api';
 import { listModels } from '../pages/Models/api';
 import { listDeployments } from '../pages/Deployments/api';
@@ -25,7 +24,6 @@ export default function useProjectEmptyStates(area) {
     project: copy.data ? { name: copy.data.project_name, label: copy.data.project_label } : null,
     current: areas.find((a) => a.area === area) || null,
     others: areas.filter((a) => a.area !== area && isEmpty(a.area)),
-    preview: isPreview(copy.data),
     loading: copy.loading,
     error: copy.error,
   };

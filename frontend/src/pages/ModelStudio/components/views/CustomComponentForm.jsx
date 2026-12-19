@@ -3,9 +3,8 @@
 // makes a tested draft available in the palette.
 import { useState } from 'react';
 import { Alert, Box, Button, InputBase, Link } from '@mui/material';
-import { isPreview } from '../../../../services/contractPreview';
 import { MONO_STACK } from '../../../../components/Theme';
-import { PLANNED_NOTICE, errorText, shapeText } from './viewUtils.js';
+import { errorText, shapeText } from './viewUtils.js';
 import {
   createCustomComponent, deleteCustomComponent, registerCustomComponent, testCustomComponent, updateCustomComponent,
 } from '../../api.js';
@@ -57,7 +56,7 @@ const testText = (t) =>
     ? `Test passed: ${Object.values(t.input_shapes || {}).map(shapeText).join(', ')} → ${Object.values(t.output_shapes || {}).map(shapeText).join(', ')} · ${t.parameters} params${t.matches_rule ? ', matches PyTorch' : ', does NOT match the shape rule'}`
     : `Test failed: ${t.error || 'shapes differ from the rule'}`;
 
-export default function CustomComponentForm({ component, categories, defaultCategory, onSaved, onDeleted, onPreview }) {
+export default function CustomComponentForm({ component, categories, defaultCategory, onSaved, onDeleted }) {
   const [form, setForm] = useState(() => toForm(component, defaultCategory));
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -71,11 +70,7 @@ export default function CustomComponentForm({ component, categories, defaultCate
     setNotice(null);
     return call()
       .then((r) => {
-        if (isPreview(r)) {
-          setNotice({ severity: 'warning', text: PLANNED_NOTICE });
-          onPreview?.();
-        }
-        return done?.(r, isPreview(r));
+        return done?.(r);
       })
       .catch((err) => setNotice({ severity: 'error', text: errorText(err) }))
       .finally(() => setBusy(null));
@@ -84,8 +79,8 @@ export default function CustomComponentForm({ component, categories, defaultCate
   const id = component?.id;
   // Run Test saves the draft first, so the test runs on what is in the form.
   const runTest = () =>
-    run('test', () => (id ? updateCustomComponent(id, body()) : createCustomComponent(body())), (saved, preview) => {
-      if (!preview && !id) onSaved(saved);
+    run('test', () => (id ? updateCustomComponent(id, body()) : createCustomComponent(body())), (saved) => {
+      if (!id) onSaved(saved);
       const target = id || saved?.id;
       if (target) return run('test', () => testCustomComponent(target), (r) => setTest(r));
       return null;
@@ -184,7 +179,7 @@ export default function CustomComponentForm({ component, categories, defaultCate
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         <Button variant="outlined" disabled={Boolean(busy) || !form.name} onClick={runTest}>Run Test</Button>
         {id && (
-          <Link component="button" underline="none" disabled={Boolean(busy)} sx={{ fontSize: 11, color: 'error.main' }} onClick={() => run('delete', () => deleteCustomComponent(id), (_, preview) => !preview && onDeleted(id))}>
+          <Link component="button" underline="none" disabled={Boolean(busy)} sx={{ fontSize: 11, color: 'error.main' }} onClick={() => run('delete', () => deleteCustomComponent(id), () => onDeleted(id))}>
             Delete
           </Link>
         )}
@@ -193,7 +188,7 @@ export default function CustomComponentForm({ component, categories, defaultCate
           variant="contained"
           disabled={Boolean(busy) || !id || !(test?.ok && test?.matches_rule) || component?.status === 'registered'}
           title={test?.ok ? '' : 'Run a passing test first'}
-          onClick={() => run('register', () => registerCustomComponent(id), (r, preview) => !preview && onSaved(r))}
+          onClick={() => run('register', () => registerCustomComponent(id), (r) => onSaved(r))}
           sx={{ px: '14px' }}
         >
           {component?.status === 'registered' ? 'Registered' : 'Register'}

@@ -1,10 +1,9 @@
 // The project's labeling tasks; opening one goes to its labeling workspace.
 import { Alert, Box, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Panel } from '../../components/ui';
 import MeterRow from '../../components/ui/MeterRow';
 import useApiData from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { formatTime } from '../../utils/format';
 import { listTasks } from './api';
 
@@ -13,7 +12,6 @@ export default function TaskList() {
   const tasks = useApiData(listTasks);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1280 }}>
-      <ToolbarActions><PreviewBadge show={isPreview(tasks.data)} /></ToolbarActions>
       {tasks.loading && <LinearProgress />}
       {tasks.error && <Alert severity="error">{tasks.error}</Alert>}
       <Panel title="Labeling tasks" bodySx={{ px: 0, pb: 0.5 }}>

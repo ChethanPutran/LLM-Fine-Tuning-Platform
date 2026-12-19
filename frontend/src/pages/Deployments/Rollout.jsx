@@ -4,12 +4,11 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { Panel, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
 import LineChart from '../../components/ui/LineChart';
 import ChartLegend from '../../components/ui/ChartLegend';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { runAction } from '../../utils/plannedAction';
 import { chartPoints, shortDeploymentId } from '../../utils/metricFormat';
 import { controlRollout, getDeployment, getRollout, getRolloutMetrics, listRollouts, startRollout } from './api';
@@ -55,12 +54,11 @@ const clockTicks = (points) => {
   return [...ticks, { t: points[points.length - 1].t, label: 'now' }];
 };
 
-function RolloutDetail({ rolloutId, listPreview }) {
+function RolloutDetail({ rolloutId }) {
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getRollout(rolloutId), [rolloutId]);
   const seriesLoader = useCallback(() => getRolloutMetrics(rolloutId, 'latency_p95_ms'), [rolloutId]);
   const { data, error, reload } = useApiData(loader);
-  const preview = isPreview(data);
   const series = useApiData(seriesLoader);
 
   const act = async (action, done) => {
@@ -73,7 +71,6 @@ function RolloutDetail({ rolloutId, listPreview }) {
   const live = s && (s.status === 'running' || s.status === 'paused');
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || preview || isPreview(series.data)} />
       {s && (
         <SegmentedControl variant="pill" ariaLabel="Strategy" value={s.strategy} options={STRATEGIES}
                           onChange={() => setNotice({ severity: 'info', text: 'The strategy is chosen when a rollout starts.' })} />
@@ -211,7 +208,7 @@ export default function Rollout() {
   return (
     <Box sx={{ minWidth: 0 }}>
       {list.error && <Alert severity="error">{list.error}</Alert>}
-      {selected && <RolloutDetail key={selected} rolloutId={selected} listPreview={isPreview(list.data)} />}
+      {selected && <RolloutDetail key={selected} rolloutId={selected} />}
       {!selected && list.data && <StartRollout deploymentId={deploymentId} onStarted={list.reload} />}
     </Box>
   );

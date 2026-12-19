@@ -6,13 +6,12 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Panel, PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { Panel, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import PageHeading from '../../components/ui/PageHeading';
 import ConfusionMatrix from '../../components/ui/ConfusionMatrix';
 import SliceTable from '../../components/ui/SliceTable';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { formatDelta, formatMetric, keyLabel } from '../../utils/metricFormat';
@@ -96,14 +95,13 @@ const LeakageNote = ({ check, unit }) => {
   );
 };
 
-function Report({ reportId, listPreview }) {
+function Report({ reportId }) {
   const [compare, setCompare] = useState('previous_version');
   const [matrixMode, setMatrixMode] = useState('counts');
   const [notice, setNotice] = useState(null);
   const navigate = useNavigate();
   const loader = useCallback(() => getReport(reportId, compare || undefined), [reportId, compare]);
   const { data, error } = useApiData(loader);
-  const preview = isPreview(data);
 
   const exportPdf = async () => {
     try {
@@ -119,7 +117,6 @@ function Report({ reportId, listPreview }) {
 
   const toolbar = (
     <ToolbarActions>
-      <PreviewBadge show={listPreview || preview} />
       <SegmentedControl
         variant="pill"
         ariaLabel="Compare with"
@@ -231,14 +228,13 @@ export default function Evaluation() {
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      {!selected && <ToolbarActions><PreviewBadge show={isPreview(list.data)} /></ToolbarActions>}
       {list.error && <Alert severity="error">{list.error}</Alert>}
       {!selected && !list.loading && !list.error && (
         <Typography variant="body2" color="text.secondary">
           No evaluation reports yet. Add an Evaluate step to a pipeline to create one.
         </Typography>
       )}
-      {selected && <Report key={selected} reportId={selected} listPreview={isPreview(list.data)} />}
+      {selected && <Report key={selected} reportId={selected} />}
     </Box>
   );
 }

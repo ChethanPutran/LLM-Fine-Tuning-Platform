@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { useParams } from 'react-router-dom';
-import { PageHeading, PreviewBadge, fullBleedSx } from '../../components/ui';
+import { PageHeading, fullBleedSx } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import CodeBlock from '../../components/ui/CodeBlock.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { errorText, runAction } from '../../utils/plannedAction';
 import * as api from './api';
 import DataGraph from './DataGraph.jsx';
@@ -53,17 +52,14 @@ export default function DataPipelineEditor() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [previewFlags, setPreviewFlags] = useState({});
 
   useEffect(() => {
     let cancelled = false;
-    const flag = (key, data) => !cancelled && setPreviewFlags((f) => ({ ...f, [key]: isPreview(data) }));
-    api.listSteps().then((s) => { if (!cancelled) { setSpecs(Array.isArray(s) ? s : []); flag('steps', s); } })
+    api.listSteps().then((s) => { if (!cancelled) setSpecs(Array.isArray(s) ? s : []); })
       .catch((e) => !cancelled && setNotice({ severity: 'error', text: errorText(e) }));
     api.getDataPipeline(id).then((p) => {
       if (cancelled) return;
       setPipeline(p);
-      flag('pipeline', p);
       // The last preview run on the pipeline is cached with it; it shows until a new one runs.
       if (p?.latest_preview) setPreview((cur) => cur ?? p.latest_preview);
       // Open on the step of the cached preview, else the last step.
@@ -77,7 +73,7 @@ export default function DataPipelineEditor() {
   useEffect(() => {
     if (view !== 'yaml') return undefined;
     let cancelled = false;
-    api.getYaml(id).then((y) => { if (!cancelled) { setYaml(y); setPreviewFlags((f) => ({ ...f, yaml: isPreview(y) })); } })
+    api.getYaml(id).then((y) => { if (!cancelled) setYaml(y); })
       .catch((e) => !cancelled && setYaml({ text: `# ${errorText(e)}` }));
     return () => { cancelled = true; };
   }, [view, id]);
@@ -99,7 +95,6 @@ export default function DataPipelineEditor() {
     try {
       const result = await api.runPreview(id, node.id, SAMPLE_ROWS);
       setPreview(result);
-      setPreviewFlags((f) => ({ ...f, preview: isPreview(result) }));
     } catch (e) {
       setNotice({ severity: 'error', text: errorText(e) });
     } finally {
@@ -125,7 +120,6 @@ export default function DataPipelineEditor() {
   return (
     <Box sx={{ ...fullBleedSx, flexDirection: 'column' }}>
       <PageHeading title={pipeline?.name || 'Data pipeline'} subtitle={pipeline ? subtitle : undefined}>
-        <PreviewBadge show={Object.values(previewFlags).some(Boolean)} />
         <SegmentedControl variant="pill" ariaLabel="View" value={view} options={VIEWS} onChange={setView} />
         {dirty && <Button variant="outlined" onClick={save} disabled={busy}>Save</Button>}
         <Button variant="outlined" onClick={runPreview} disabled={busy || !node}>{`Preview ${SAMPLE_ROWS} rows`}</Button>

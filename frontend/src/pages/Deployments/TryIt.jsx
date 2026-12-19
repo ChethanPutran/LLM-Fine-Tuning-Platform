@@ -4,8 +4,7 @@
 import { useState } from 'react';
 import { Alert, Box, Button, MenuItem, TextField, Typography } from '@mui/material';
 import { Panel } from '../../components/ui';
-import { isPreview } from '../../services/contractPreview';
-import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
+import { errorText } from '../../utils/plannedAction';
 import { tryDeployment } from './api';
 import { codeSx } from './codeSx';
 
@@ -39,7 +38,7 @@ export default function TryIt({ deploymentId, routes, inputKind, lastTry, childr
       const body = images ? { images: [await toBase64(file)] } : JSON.parse(json || '{}');
       const path = route.split(' ').pop();
       const reply = await tryDeployment(deploymentId, { route: path, body });
-      setResult(isPreview(reply) ? { notice: PLANNED_ACTION_TEXT } : { response: reply });
+      setResult({ response: reply });
     } catch (err) {
       setResult({ error: err instanceof SyntaxError ? `The JSON is not valid: ${err.message}` : errorText(err) });
     } finally {
@@ -77,7 +76,6 @@ export default function TryIt({ deploymentId, routes, inputKind, lastTry, childr
         <Button variant="contained" sx={{ height: 28, fontSize: 13 }} disabled={busy} onClick={send}>
           Send Request
         </Button>
-        {result?.notice && <Alert severity="info">{result.notice}</Alert>}
         {result?.error && <Alert severity="error">{result.error}</Alert>}
       </Panel>
       <Panel variant="card"

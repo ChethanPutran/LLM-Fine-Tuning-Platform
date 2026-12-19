@@ -7,8 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, Chip, CircularProgress, IconButton, Link, TextField, Tooltip, Typography } from '@mui/material';
 import { Send } from '@mui/icons-material';
 import ViewFrame from '../../../../components/ui/ViewFrame';
-import { isPreview } from '../../../../services/contractPreview';
-import { PLANNED_NOTICE, errorText, plural } from './viewUtils.js';
+import { errorText, plural } from './viewUtils.js';
 import { patchProposal, sendMessage, startConversation } from '../../api.js';
 
 const ACTION_TONE = { add: 'success.main', update: 'info.main', remove: 'error.main' };
@@ -75,7 +74,6 @@ export default function AssistantPanel({ onClose, pkg, graphId, selection }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState(null);
-  const [preview, setPreview] = useState(false);
   const end = useRef(null);
   const context = { kind: 'model_graph', pipeline: null, graph_id: graphId || null, dataset_ids: null };
 
@@ -86,7 +84,6 @@ export default function AssistantPanel({ onClose, pkg, graphId, selection }) {
         if (!alive) return;
         setConv(c);
         setMessages(c.messages || []);
-        setPreview(isPreview(c));
       })
       .catch((err) => alive && setNotice({ severity: 'error', text: errorText(err) }))
       .finally(() => alive && setBusy(false));
@@ -107,10 +104,6 @@ export default function AssistantPanel({ onClose, pkg, graphId, selection }) {
     setMessages((ms) => [...ms, { id: `local-${ms.length}`, role: 'user', text: t }]);
     sendMessage(conv.id, { text: t, context, focus_step: selection || null })
       .then((reply) => {
-        if (isPreview(reply)) {
-          setPreview(true);
-          setNotice({ severity: 'warning', text: `${PLANNED_NOTICE} The reply is the contract example.` });
-        }
         setMessages((ms) => [...ms, reply]);
       })
       .catch((err) => setNotice({ severity: 'error', text: errorText(err) }))
@@ -120,16 +113,12 @@ export default function AssistantPanel({ onClose, pkg, graphId, selection }) {
   const setStatus = (p, status) =>
     patchProposal(conv.id, p.id, { status, applied_step_ids: null })
       .then((r) => {
-        if (isPreview(r)) {
-          setNotice({ severity: 'warning', text: PLANNED_NOTICE });
-          return;
-        }
         setMessages((ms) => ms.map((m) => ({ ...m, proposals: (m.proposals || []).map((x) => (x.id === r.id ? r : x)) })));
       })
       .catch((err) => setNotice({ severity: 'error', text: errorText(err) }));
 
   return (
-    <ViewFrame panel width={400} onClose={onClose} title="Assistant" subtitle={`Proposals only, you approve · ${conv?.title || pkg.name}`} preview={preview}>
+    <ViewFrame panel width={400} onClose={onClose} title="Assistant" subtitle={`Proposals only, you approve · ${conv?.title || pkg.name}`}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         <Box sx={{ flex: 1, overflowY: 'auto', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {!messages.length && !busy && (

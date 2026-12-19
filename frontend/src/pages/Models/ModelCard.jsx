@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Link, TextField } from '@mui/material';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { Dot, PreviewBadge, ToolbarActions } from '../../components/ui';
+import { Dot, ToolbarActions } from '../../components/ui';
 import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import { MONO_STACK } from '../../components/Theme';
 import PageHeading from '../../components/ui/PageHeading';
@@ -11,7 +11,6 @@ import SliceTable from '../../components/ui/SliceTable';
 import { stateTone } from '../../components/ui/stateTone';
 import { TONE_COLOR, statusLabel } from '../../components/ui/status';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { runAction, errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
 import { saveBlob } from '../../utils/download';
 import { keyLabel } from '../../utils/metricFormat';
@@ -81,7 +80,6 @@ export default function ModelCard() {
   const [notice, setNotice] = useState(null);
   const loader = useCallback(() => getModelCard(modelName, version), [modelName, version]);
   const { data: card, error, reload } = useApiData(loader);
-  const preview = isPreview(card);
 
   const exportPdf = async () => {
     try {
@@ -100,7 +98,6 @@ export default function ModelCard() {
     // The design's page padding is 14 px x 24 px, against the shell's 18 px x 20 px.
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: '-4px', px: '4px', lineHeight: 'normal' }}>
       <ToolbarActions>
-        <PreviewBadge show={preview} />
         {card?.stage && (
           <Box component="span" sx={{ fontSize: 12, color: TONE_COLOR[stateTone(card.stage)] }}>
             <Dot color={TONE_COLOR[stateTone(card.stage)]} />{statusLabel(card.stage)}

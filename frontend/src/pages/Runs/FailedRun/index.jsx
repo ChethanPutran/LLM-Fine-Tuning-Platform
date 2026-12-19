@@ -2,7 +2,7 @@
 // cause and a log excerpt, the step's GPU memory over time, suggested fixes and the machine at failure.
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { DesignIcon, Panel, PreviewBadge, fullBleedSx, cardHeadSx } from '../../../components/ui';
+import { DesignIcon, Panel, fullBleedSx, cardHeadSx } from '../../../components/ui';
 import { MONO_STACK } from '../../../components/Theme';
 import ActionNotice from '../../../components/ui/ActionNotice';
 import PageHeading from '../../../components/ui/PageHeading';
@@ -10,7 +10,6 @@ import StepStrip from '../../../components/ui/StepStrip';
 import XYChart from '../../../components/ui/XYChart';
 import useApiData from '../../../hooks/useApiData';
 import usePlannedAction from '../../../hooks/usePlannedAction';
-import { isPreview } from '../../../services/contractPreview';
 import { formatDuration, formatStamp } from '../../../utils/format';
 import { getFailure, getResources, rerun } from '../api';
 import { secondsBetween } from '../time';
@@ -72,7 +71,6 @@ export default function FailedRun() {
         ].filter(Boolean).join(' · ') : null}
         beside={f && <Box component="span" sx={{ fontSize: 12, fontWeight: 600, color: 'error.main', lineHeight: 'normal' }}><Box component="span" sx={dot('error.main')} />Failed</Box>}
       >
-        <PreviewBadge show={isPreview(f) || isPreview(u)} />
         <Button variant="outlined" component={RouterLink} to="/dashboard?tab=logs">Open Full Logs</Button>
         <Button variant="outlined" disabled={!f} onClick={() => navigator.clipboard?.writeText(`${f.error_type}: ${f.message}`)}>Copy Error</Button>
         {primary && <Button variant="contained" disabled={action.busy} onClick={() => applyFix(primary)}>{primary.button_label || primary.title}</Button>}

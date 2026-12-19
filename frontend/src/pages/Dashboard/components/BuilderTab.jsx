@@ -21,7 +21,6 @@ import { peekBuilderPrefill, clearBuilderPrefill } from '../../../utils/builderP
 import { useSearchParams } from 'react-router-dom';
 import { CodeBlock, DesignIcon, fullBleedSx, smallButtonSx } from '../../../components/ui';
 import { alpha } from '@mui/material/styles';
-import { isPreview } from '../../../services/contractPreview';
 import { apiService } from '../../../services/api';
 import { STAGE_DEFINITIONS } from '../../../constants/pipelineStages';
 import { formatAgo } from '../../../utils/format';
@@ -98,7 +97,6 @@ export const BuilderTab = ({
   const [definition, setDefinition] = useState(null);
   const [definitionDirty, setDefinitionDirty] = useState(false);
   const [code, setCode] = useState(null);
-  const [preview, setPreview] = useState(false);
   useEffect(() => {
     if (!definitionId) return undefined;
     let alive = true;
@@ -106,7 +104,6 @@ export const BuilderTab = ({
       .then((d) => {
         if (!alive) return;
         setDefinition(d);
-        setPreview(isPreview(d));
         setDefinitionDirty(false);
       })
       .catch((err) => alive && notify(`Could not open the pipeline: ${err.message}`, 'error'));
@@ -132,7 +129,6 @@ export const BuilderTab = ({
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [assistantBusy, setAssistantBusy] = useState(false);
-  const [assistantPreview, setAssistantPreview] = useState(false);
   useEffect(() => {
     if (!conversationId) return undefined;
     let alive = true;
@@ -143,7 +139,6 @@ export const BuilderTab = ({
       if (!alive) return;
       setConversation(c);
       setMessages(c.messages || []);
-      setAssistantPreview(isPreview(c));
     }).catch((err) => alive && notify(`Could not open the assistant: ${err.message}`, 'error'));
     return () => {
       alive = false;
@@ -165,12 +160,11 @@ export const BuilderTab = ({
   const updateProposal = useCallback((next) => setMessages((ms) => ms.map((m) => ({
     ...m, proposals: (m.proposals || []).map((p) => (p.id === next.id ? next : p)),
   }))), []);
-  // Record a decision on a proposal; while the API is planned the decision is kept on this page.
+  // Record a decision on a proposal.
   const decide = useCallback(async (proposal, patch) => {
-    const local = { ...proposal, ...patch };
     try {
       const saved = await builderApi.patchProposal(conversation.id, proposal.id, patch);
-      updateProposal(isPreview(saved) ? local : saved);
+      updateProposal(saved);
     } catch (err) {
       notify(`Could not update the proposal: ${err.message}`, 'error');
     }
@@ -218,7 +212,6 @@ export const BuilderTab = ({
         dataset_ids: null,
       };
       const reply = await builderApi.sendMessage(conversation.id, { text, context, focus_step: null });
-      if (isPreview(reply)) setAssistantPreview(true);
       setMessages((ms) => [...ms, reply]);
     } catch (err) {
       notify(`The assistant could not answer: ${err.message}`, 'error');
@@ -630,7 +623,6 @@ export const BuilderTab = ({
         <BuilderToolbar
           title="Pipeline Canvas"
           subtitle={conversation?.title || 'Assistant'}
-          preview={assistantPreview}
           onValidate={handleValidate}
           onRun={handleRunGuarded}
           runDisabled={pipeline.length === 0 || isRunning || cascadeActive}
@@ -664,7 +656,6 @@ export const BuilderTab = ({
       <BuilderToolbar
         title={saved ? definition.name : 'Pipeline Canvas'}
         subtitle={saved ? `Pipeline · edited ${formatAgo(definition.updated_at, now)}` : `${pipeline.length} step${pipeline.length === 1 ? '' : 's'} · not saved`}
-        preview={preview}
         view={saved ? view : null}
         onView={setView}
         run={run}

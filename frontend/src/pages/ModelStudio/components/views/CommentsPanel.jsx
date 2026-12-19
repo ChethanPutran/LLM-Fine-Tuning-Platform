@@ -7,8 +7,7 @@ import { useTheme } from '@mui/material/styles';
 import InitialsAvatar from '../../../../components/ui/InitialsAvatar';
 import { MONO_STACK } from '../../../../components/Theme';
 import { formatTime } from '../../../../utils/format';
-import { isPreview } from '../../../../services/contractPreview';
-import { PLANNED_NOTICE, errorText } from './viewUtils.js';
+import { errorText } from './viewUtils.js';
 import { addComment, getRevisions, replyComment, resolveComment } from '../../api.js';
 import { useLoad } from './viewUtils.js';
 
@@ -67,14 +66,10 @@ export default function CommentsPanel({ graphId, definition, selection, onSelect
   const others = list.filter((c) => c !== current);
   const node = definition?.nodes?.find((n) => n.id === selection);
 
-  /** Run a write; a planned endpoint shows the notice instead of pretending it worked. Resolves to true on success. */
+  /** Run a write. Resolves to true on success. */
   const write = (call, apply) =>
     call()
       .then((r) => {
-        if (isPreview(r)) {
-          setNotice({ severity: 'warning', text: PLANNED_NOTICE });
-          return false;
-        }
         setNotice(null);
         apply(r);
         return true;

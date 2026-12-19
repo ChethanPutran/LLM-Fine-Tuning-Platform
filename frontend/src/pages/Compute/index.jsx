@@ -5,13 +5,12 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Typography,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { PageHeading, Panel, PreviewBadge, designPageSx } from '../../components/ui';
+import { PageHeading, Panel, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import CodeBlock from '../../components/ui/CodeBlock';
 import HorizontalBars from '../../components/ui/HorizontalBars';
 import LineChart from '../../components/ui/LineChart';
 import { seriesColor } from '../../components/ui/seriesColor';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
 import { formatTime } from '../../utils/format';
@@ -57,7 +56,6 @@ export default function Compute() {
   if (error) return <><WorkspaceSettingsPane active="compute" /><Alert severity="error">Could not load compute: {error}</Alert></>;
 
   const { backends, machines, utilization, costs, queue } = data;
-  const preview = [backends, machines, utilization, costs, queue].some(isPreview);
   const active = backends.find((b) => b.state === 'active');
   const planned = backends.filter((b) => b.state === 'coming_soon');
   const online = machines.filter((m) => m.status === 'online').length;
@@ -71,7 +69,6 @@ export default function Compute() {
         title="Compute"
         subtitle={[active?.label, `${online} ${online === 1 ? 'machine' : 'machines'} online`, lost ? `${lost} lost` : null].filter(Boolean).join(' · ')}
       >
-        <PreviewBadge show={preview} />
         {planned.map((b) => (
           <Typography key={b.id} sx={{ fontSize: 11, color: 'text.secondary' }} title={b.description} noWrap>
             {`${b.label} backend · coming soon`}

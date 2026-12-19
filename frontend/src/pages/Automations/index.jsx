@@ -1,11 +1,9 @@
 // Automations (redesign screen "Automations"): rules that run pipelines on a trigger. A source list of the project's
 // automations, and the selected one as WHEN → IF → THEN cards with its run history. Types and their fields come from
 // GET /automations/catalog.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
-import { PreviewBadge } from '../../components/ui';
 import PageHeading from '../../components/ui/PageHeading';
-import { isPreview } from '../../services/contractPreview.js';
 import { errorText, runAction } from '../../utils/plannedAction';
 import * as api from './api';
 import AutomationList from './AutomationList.jsx';
@@ -29,17 +27,15 @@ export default function Automations() {
   const [draft, setDraft] = useState(null);
   const [runs, setRuns] = useState({ items: [], error: null });
   const [pickers, setPickers] = useState({ datasets: [], pipelines: [] });
-  const [preview, setPreview] = useState({});
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
 
-  const markPreview = useCallback((key, data) => setPreview((p) => ({ ...p, [key]: isPreview(data) })), []);
   const fail = (err) => setNotice({ severity: 'error', text: errorText(err) });
 
   useEffect(() => {
     let cancelled = false;
-    api.getCatalog().then((c) => { if (!cancelled) { setCatalog(c); markPreview('catalog', c); } }).catch((e) => !cancelled && fail(e));
+    api.getCatalog().then((c) => { if (!cancelled) setCatalog(c); }).catch((e) => !cancelled && fail(e));
     Promise.allSettled([api.listDatasets(), api.listPipelines()]).then(([ds, pl]) => {
       if (cancelled) return;
       setPickers({
@@ -48,7 +44,7 @@ export default function Automations() {
       });
     });
     return () => { cancelled = true; };
-  }, [markPreview]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,24 +52,23 @@ export default function Automations() {
       .then((items) => {
         if (cancelled) return;
         setList({ items: Array.isArray(items) ? items : [], loaded: true });
-        markPreview('list', items);
         setSelectedId((id) => id ?? items?.[0]?.id ?? null);
       })
       .catch((e) => { if (!cancelled) { setList({ items: [], loaded: true }); fail(e); } });
     return () => { cancelled = true; };
-  }, [version, markPreview]);
+  }, [version]);
 
   useEffect(() => {
     if (!selectedId) return undefined;
     let cancelled = false;
     api.getAutomation(selectedId)
-      .then((a) => { if (!cancelled) { setDraft(a); markPreview('detail', a); } })
+      .then((a) => { if (!cancelled) setDraft(a); })
       .catch((e) => !cancelled && fail(e));
     api.listRuns(selectedId)
       .then((page) => { if (!cancelled) setRuns({ items: page?.items || [], error: null }); })
       .catch((e) => { if (!cancelled) setRuns({ items: [], error: errorText(e) }); });
     return () => { cancelled = true; };
-  }, [selectedId, markPreview]);
+  }, [selectedId]);
 
   const select = (id) => { setNotice(null); setSelectedId(id); };
 
@@ -105,7 +100,6 @@ export default function Automations() {
   const actionNotes = draft && catalog
     ? draft.actions.map((a) => catalog.actions.find((s) => s.id === a.type)?.description).filter(Boolean)
     : [];
-  const showPreview = Object.values(preview).some(Boolean);
 
   return (
     <Box sx={{ minWidth: 0 }}>
@@ -113,7 +107,6 @@ export default function Automations() {
         title={draft?.name || 'Automations'}
         subtitle={draft ? [draft.created_by && `Created by ${draft.created_by.name}`, draft.run_as && `runs as the ${draft.run_as}`].filter(Boolean).join(' · ') : ''}
       >
-        <PreviewBadge show={showPreview} />
         <Button variant="outlined" onClick={runNow} disabled={busy || !draft?.id}>Run Now</Button>
         <Button variant="outlined" onClick={duplicate} disabled={busy || !draft}>Duplicate</Button>
         <Button variant="contained" onClick={save} disabled={busy || !draft || !draft.name?.trim()}>Save</Button>

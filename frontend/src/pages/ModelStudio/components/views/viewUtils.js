@@ -1,13 +1,12 @@
 // Small helpers shared by the Model Studio sub-screens.
 import { useEffect, useState } from 'react';
-import { isPreview } from '../../../../services/contractPreview';
 
 // Planned-action text and error messages come from the shared helper (utils/plannedAction.js).
 export { errorText, PLANNED_ACTION_TEXT as PLANNED_NOTICE } from '../../../../utils/plannedAction';
 import { errorText } from '../../../../utils/plannedAction';
 
 /**
- * Load data with `fn` whenever `key` changes: `{data, error, loading, preview}`. A null `key` loads nothing.
+ * Load data with `fn` whenever `key` changes: `{data, error, loading}`. A null `key` loads nothing.
  * `fn` is read at that moment; `key` must capture everything it depends on.
  */
 export function useLoad(fn, key) {
@@ -29,7 +28,6 @@ export function useLoad(fn, key) {
     data: current ? state.data : null,
     error: current ? state.error : null,
     loading: key !== null && !current,
-    preview: current && isPreview(state.data),
     setData: (data) => setState((s) => ({ ...s, data })),
   };
 }

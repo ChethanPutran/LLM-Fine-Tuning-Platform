@@ -4,10 +4,9 @@
 import { useCallback, useState } from 'react';
 import { Alert, Box, Button, Dialog } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PreviewBadge, SegmentedControl, ToolbarActions } from '../../components/ui';
+import { SegmentedControl } from '../../components/ui';
 import { catalogDefaults } from '../../components/ui/catalogFields';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { runAction } from '../../utils/plannedAction';
 import { formatBytes } from '../../utils/format';
 import { keyLabel } from '../../utils/metricFormat';
@@ -214,7 +213,6 @@ export default function Export() {
                 backdrop: { sx: { bgcolor: 'rgba(30,30,35,0.28)' } },
                 paper: { sx: { bgcolor: 'transparent', boxShadow: 'none', border: 0, m: 0, mt: '70px', alignSelf: 'flex-start', overflow: 'visible', maxWidth: '92%', width: 722 } },
               }}>
-        <ToolbarActions><PreviewBadge show={isPreview(data)} /></ToolbarActions>
         {error && <Alert severity="error">{error}</Alert>}
         {data && <ExportDialog name={modelName} version={Number(version)} data={data} onClose={close} />}
       </Dialog>

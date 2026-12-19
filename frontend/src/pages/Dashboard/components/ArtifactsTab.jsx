@@ -14,12 +14,11 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiService } from '../../../services/api';
-import { isPreview } from '../../../services/contractPreview';
 import { useApiData } from '../../../hooks/useApiData';
 import { saveBlob } from '../../../utils/download';
 import { getArtifactSummary } from './artifactsApi';
 import ArtifactColumns from './ArtifactColumns';
-import { DesignIcon, PageHeading, PreviewBadge, SegmentedControl, ToolbarSearch } from '../../../components/ui';
+import { DesignIcon, PageHeading, SegmentedControl, ToolbarSearch } from '../../../components/ui';
 import { formatTime } from '../../../utils/format';
 
 const CATEGORY_COLOR = {
@@ -294,7 +293,6 @@ export const ArtifactsTab = () => {
   return (
     <>
       <PageHeading title="Artifacts" beside={extra}>
-        <PreviewBadge show={isPreview(s)} />
         <ToolbarSearch value={query} onChange={setQuery} placeholder="Path, step or run" ariaLabel="Search artifacts" />
       </PageHeading>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice.text}</Alert>}

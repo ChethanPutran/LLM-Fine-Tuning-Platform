@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Panel, PreviewBadge, cardHeadSx, cardTableSx, designPageSx, smallButtonSx } from '../../../components/ui';
+import { Panel, cardHeadSx, cardTableSx, designPageSx, smallButtonSx } from '../../../components/ui';
 import ActionNotice from '../../../components/ui/ActionNotice';
 import CheckList from '../../../components/ui/CheckList';
 import ComparisonTable from '../../../components/ui/ComparisonTable';
@@ -11,7 +11,6 @@ import KeyValueList from '../../../components/ui/KeyValueList';
 import PageHeading from '../../../components/ui/PageHeading';
 import useApiData from '../../../hooks/useApiData';
 import usePlannedAction from '../../../hooks/usePlannedAction';
-import { isPreview } from '../../../services/contractPreview';
 import { formatStamp } from '../../../utils/format';
 import { compareRuns, downloadAuditBundle, getLineage, getRecord, listArtifacts, rerun } from '../api';
 import { lineageChain, producingRun } from './chain';
@@ -52,7 +51,6 @@ export default function Lineage() {
     else setParams({ uri: n.uri });
   };
   const cmp = comparison.data;
-  const preview = [record, comparison].some((r) => isPreview(r.data));
 
   const recordRows = rec ? [
     ...rec.inputs.map((i) => [INPUT_LABEL[i.kind] || i.kind, inputValue(i), { mono: true }]),
@@ -71,7 +69,6 @@ export default function Lineage() {
         title={selected ? `Lineage · ${selected.label}` : 'Lineage'}
         subtitle={selected ? `Everything that produced the model${deployed ? ' now in production' : ''}` : null}
       >
-        <PreviewBadge show={preview} />
         <Button variant="outlined" disabled={!runId || action.busy} onClick={() => action.run(() => downloadAuditBundle(runId), null)}>
           Export Audit Bundle…
         </Button>

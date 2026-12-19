@@ -3,12 +3,10 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, LinearProgress, Stack, TextField, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PreviewBadge, ToolbarActions } from '../../components/ui';
 import ChoiceCard from '../../components/ui/ChoiceCard.jsx';
 import Stepper from '../../components/ui/Stepper.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes, formatCount } from '../../utils/format';
-import { errorText, PLANNED_ACTION_TEXT } from '../../utils/plannedAction';
+import { errorText } from '../../utils/plannedAction';
 import * as api from './api';
 
 const STEPS = ['Modality', 'Task', 'Data', 'Start from', 'Head and size'];
@@ -55,15 +53,13 @@ export default function TaskWizard() {
   const [choice, setChoice] = useState(initial.choice);
   const [head, setHead] = useState({ numClasses: '', name: '' });
   const [instance, setInstance] = useState(null);
-  const [flags, setFlags] = useState({});
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const flag = (key, data) => setFlags((f) => ({ ...f, [key]: isPreview(data) }));
 
   useEffect(() => {
     let cancelled = false;
-    api.listTasks().then((t) => { if (!cancelled) { setTasks(Array.isArray(t) ? t : []); setFlags((f) => ({ ...f, tasks: isPreview(t) })); } })
+    api.listTasks().then((t) => { if (!cancelled) setTasks(Array.isArray(t) ? t : []); })
       .catch((e) => { if (!cancelled) { setTasks([]); setNotice(errorText(e)); } });
     api.listDatasets().then((d) => { if (!cancelled) setDatasets(Array.isArray(d) ? d : []); }).catch(() => {});
     return () => { cancelled = true; };
@@ -84,7 +80,6 @@ export default function TaskWizard() {
         if (cancelled) return;
         const list = Array.isArray(t) ? t : [];
         setTemplates(list);
-        setFlags((f) => ({ ...f, templates: isPreview(t) }));
         setChoice((c) => ({ ...c, templateId: c.templateId ?? list[0]?.id ?? null }));
       })
       .catch((e) => { if (!cancelled) { setTemplates([]); setNotice(errorText(e)); } });
@@ -108,7 +103,6 @@ export default function TaskWizard() {
   const instantiate = async () => {
     const data = await api.instantiate(choice.templateId, body());
     setInstance(data);
-    flag('instance', data);
     return data;
   };
 
@@ -125,7 +119,6 @@ export default function TaskWizard() {
         return;
       }
       const built = await instantiate();
-      if (isPreview(built)) { setNotice(PLANNED_ACTION_TEXT); return; }
       const saved = await api.saveGraph(built.package);
       navigate(`/studio/models/${encodeURIComponent(saved.id)}`);
     } catch (e) {
@@ -148,8 +141,7 @@ export default function TaskWizard() {
 
   return (
     <Box>
-      <ToolbarActions><PreviewBadge show={Object.values(flags).some(Boolean)} /></ToolbarActions>
-      <Dialog
+            <Dialog
         open
         onClose={() => navigate(-1)}
         maxWidth={false}
@@ -180,7 +172,7 @@ export default function TaskWizard() {
             ))}
           </Box>
           <Stack spacing={1} sx={{ flexGrow: 1, p: '14px 18px', minWidth: 0 }} role="radiogroup" aria-label={STEPS[step]}>
-            {notice && <Alert severity={notice === PLANNED_ACTION_TEXT ? 'info' : 'error'} onClose={() => setNotice(null)}>{notice}</Alert>}
+            {notice && <Alert severity="error" onClose={() => setNotice(null)}>{notice}</Alert>}
             {step === 0 && (tasks || []).map((m) => (
               <ChoiceCard key={m.modality} title={m.label} description={m.tasks.map((t) => t.label).join(' · ')}
                           selected={choice.modality === m.modality}

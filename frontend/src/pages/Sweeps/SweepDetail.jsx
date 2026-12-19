@@ -3,13 +3,12 @@
 import { Alert, Box, Button, LinearProgress, Link, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { alpha } from '@mui/material/styles';
-import { Panel, PreviewBadge, StatTile, StatusDot, cardTableSx, cardHeadSx, designTileSx } from '../../components/ui';
+import { Panel, StatTile, StatusDot, cardTableSx, cardHeadSx, designTileSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import PageHeading from '../../components/ui/PageHeading';
 import XYChart from '../../components/ui/XYChart';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
-import { isPreview } from '../../services/contractPreview';
 import { DIRECTION, STRATEGY, decadeTicks, etaText, halfDecadeDomain, objectiveText, paramSummary, paramValue } from './format';
 import { controlSweep, getSweep, getTrials, trainBest } from './api';
 
@@ -74,7 +73,6 @@ export default function SweepDetail({ sweepId }) {
         title={`Sweep "${s.name}"`}
         subtitle={`${STRATEGY[s.strategy] || s.strategy} · ${DIRECTION[objective.direction]} ${objective.label} · ${s.max_trials} trials, ${s.parallel_trials} in parallel`}
       >
-        <PreviewBadge show={isPreview(s) || isPreview(trials.data)} />
         <StatusDot status={s.status} label={`${capital(s.status)} · ${started} of ${s.max_trials}`} sx={{ display: 'inline', fontWeight: 400, lineHeight: 'normal', '& > span': { display: 'inline-block', mr: '5px', verticalAlign: '1px' } }} />
         {LIVE.has(s.status) && (
           <>

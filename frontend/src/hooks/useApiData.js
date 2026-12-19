@@ -1,8 +1,7 @@
 // Load data for a screen: `load` is a memoised function (useCallback) that returns a promise, or null to load nothing.
 // The data is kept per `load`, so changing its dependencies reloads; `reload()` fetches again with the same function.
 // With a `key` (a string naming the request), `load` may be an inline function: the key, not the function, says
-// when to fetch again. Errors become readable text. A planned endpoint's contract example arrives like any other
-// response and is marked (services/contractPreview.js: isPreview).
+// when to fetch again. Errors become readable text.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../utils/plannedAction';
 

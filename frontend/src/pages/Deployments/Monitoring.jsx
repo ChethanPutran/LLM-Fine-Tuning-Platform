@@ -5,14 +5,13 @@ import {
   Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { DesignIcon, Panel, PreviewBadge, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
+import { DesignIcon, Panel, SegmentedControl, StatTile, ToolbarActions, designTileSx } from '../../components/ui';
 import { COMPACT_TABLE_SX } from '../../components/ui/tableStyles';
 import PageHeading from '../../components/ui/PageHeading';
 import LineChart from '../../components/ui/LineChart';
 import BarChart from '../../components/ui/BarChart';
 import ChartLegend from '../../components/ui/ChartLegend';
 import { useApiData } from '../../hooks/useApiData';
-import { isPreview } from '../../services/contractPreview';
 import { formatTime } from '../../utils/format';
 import { chartPoints, formatPercent, keyLabel, shortDeploymentId } from '../../utils/metricFormat';
 import { getDeployment, getMonitoring, listAlerts } from './api';
@@ -116,7 +115,6 @@ export default function Monitoring() {
     // The design's content padding is 16 px at the top, 2 px less than the shell's.
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, mt: '-2px', lineHeight: 'normal' }}>
       <ToolbarActions>
-        <PreviewBadge show={isPreview(dep.data) || isPreview(metrics.data) || isPreview(alerts.data)} />
         <SegmentedControl variant="pill" ariaLabel="Window" value={span} onChange={setSpan}
                           options={WINDOWS.map((w) => ({ id: w, label: spanLabel(w) }))} />
         <Button variant="outlined" onClick={() => navigate(`/deployments/${encodeURIComponent(deploymentId)}`)}>Deployment</Button>

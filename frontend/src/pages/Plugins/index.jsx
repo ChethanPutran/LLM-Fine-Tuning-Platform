@@ -2,10 +2,9 @@
 // Kinds (the filter tabs) and the platform plugin API version come from GET /plugins.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, TextField, Typography } from '@mui/material';
-import { Callout, PageHeading, PreviewBadge, compactInputSx, designPageSx } from '../../components/ui';
+import { Callout, PageHeading, compactInputSx, designPageSx } from '../../components/ui';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
 import SegmentedControl from '../../components/ui/SegmentedControl';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { runAction } from '../../utils/plannedAction';
 import { getPlugins, installPlugin, updatePlugin } from './api';
@@ -48,7 +47,6 @@ export default function Plugins() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, ...designPageSx(14, 18) }}>
       <WorkspaceSettingsPane active="plugins" />
       <PageHeading title="Plugins" subtitle={`Platform plugin API ${catalog.plugin_api_version} · ${catalog.items.length} installed`}>
-        <PreviewBadge show={isPreview(catalog)} />
         <TextField
           size="small" placeholder="Package name or wheel URL" value={source} sx={{ width: 240, ...compactInputSx }}
           slotProps={{ htmlInput: { 'aria-label': 'Package name, wheel URL or git URL' } }}

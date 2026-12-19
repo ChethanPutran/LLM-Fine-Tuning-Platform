@@ -1,6 +1,5 @@
 // One assignment: the brief, due date, starter bundle and quota; status counts; students; and the final metric of
 // every submitted run against the starter's baseline.
-import { useCallback } from 'react';
 import { Alert, Box, LinearProgress, Link, Typography } from '@mui/material';
 import { Panel, StatTile } from '../../components/ui';
 import HorizontalBars from '../../components/ui/HorizontalBars';
@@ -19,9 +18,8 @@ const Fact = ({ label, children }) => (
 // Whole tenths around the results, so the bars start a little before the best one (1.38 → 1.2 … 1.8).
 const domain = (values) => [Math.floor(Math.min(...values) * 10) / 10 - 0.1, Math.ceil(Math.max(...values) * 10) / 10];
 
-export default function AssignmentView({ assignmentId, onDownload, onData }) {
-  const load = useCallback(() => loadAssignment(assignmentId).then((d) => { onData(d); return d; }), [assignmentId, onData]);
-  const { data, error, loading } = useApiData(load);
+export default function AssignmentView({ assignmentId, onDownload }) {
+  const { data, error, loading } = useApiData(() => loadAssignment(assignmentId), `assignment|${assignmentId}`);
   if (loading) return <LinearProgress />;
   if (error) return <Alert severity="error">Could not load the assignment: {error}</Alert>;
 

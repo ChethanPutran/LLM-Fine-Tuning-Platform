@@ -7,11 +7,10 @@ import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import ProjectEmptyScreen from '../../../components/ProjectEmptyScreen';
-import { MasterList, PreviewBadge, SegmentedControl, StatTile, designTileSx } from '../../../components/ui';
+import { MasterList, SegmentedControl, StatTile, designTileSx } from '../../../components/ui';
 import PageHeading from '../../../components/ui/PageHeading';
 import useApiData from '../../../hooks/useApiData';
 import { apiService } from '../../../services/api';
-import { isPreview } from '../../../services/contractPreview';
 import { getMetrics, getRun, listRuns } from '../api';
 import { utcDate } from '../time';
 import RunChart from './RunChart';
@@ -112,7 +111,6 @@ export default function RunsView({ onOpenInBuilder }) {
             d.code_commit && `commit ${d.code_commit}`,
           ].filter(Boolean).join(' · ') : null}
         >
-          <PreviewBadge show={isPreview(d)} />
           {ACTIVE.has(run.status) && (
             <>
               <Button variant="outlined" disabled={busy} onClick={() => control(run.status === 'paused' ? 'resume' : 'pause')}>

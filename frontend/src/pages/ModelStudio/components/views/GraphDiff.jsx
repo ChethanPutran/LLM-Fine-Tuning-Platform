@@ -8,7 +8,6 @@ import { alpha, useTheme } from '@mui/material/styles';
 import SegmentedControl from '../../../../components/ui/SegmentedControl';
 import ViewFrame from '../../../../components/ui/ViewFrame';
 import { MONO_STACK } from '../../../../components/Theme';
-import { isPreview } from '../../../../services/contractPreview';
 import GraphPreview from './GraphPreview.jsx';
 import { definitionView } from './graphView.js';
 import { errorText, useLoad } from './viewUtils.js';
@@ -213,7 +212,6 @@ export default function GraphDiff({ onClose, pkg, graphId, catalog, onLoad }) {
       onClose={onClose}
       title={`${pkg.name} · compare revisions`}
       subtitle="Model Studio · graph diff"
-      preview={diff.preview || isPreview(runs.data)}
       actions={
         <>
           <RevisionPicker ariaLabel="Base revision" label={baseName} revision={d?.base} value={base || ''} onChange={(v) => setPicked({ ...picked, base: v })}>

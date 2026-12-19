@@ -3,12 +3,11 @@
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { Callout, PageHeading, Panel, PreviewBadge, designPageSx } from '../../components/ui';
+import { Callout, PageHeading, Panel, designPageSx } from '../../components/ui';
 import CodeBlock from '../../components/ui/CodeBlock';
 import CopyField from '../../components/ui/CopyField';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import WorkspaceSettingsPane from '../../components/WorkspaceSettingsPane';
-import { isPreview } from '../../services/contractPreview';
 import { useApiData } from '../../hooks/useApiData';
 import { getSdkInfo } from './api';
 
@@ -30,7 +29,6 @@ export default function ApiSdk() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, ...designPageSx(16, 20) }}>
       <WorkspaceSettingsPane active="sdk" />
       <PageHeading title="API and SDK" subtitle="Drive this project from Python, the terminal or plain HTTP">
-        <PreviewBadge show={isPreview(info)} />
         {clients.length > 1 && (
           <SegmentedControl variant="pill" ariaLabel="Client" options={clients} value={client?.id} onChange={setTab} />
         )}

@@ -3,14 +3,12 @@
 import { useState } from 'react';
 import { Alert, Box, Button, InputBase, LinearProgress, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { PreviewBadge } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import PageHeading from '../../components/ui/PageHeading';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { MONO_STACK } from '../../components/Theme';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
-import { isPreview } from '../../services/contractPreview';
 import { estimateRecipe, getRecipe, getRecipeForm, runRecipe, saveRecipe } from './api';
 import EstimatePanel from './EstimatePanel';
 import RecipeForm from './RecipeForm';
@@ -56,7 +54,6 @@ export default function RecipeEditor({ recipeId }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: '-4px', mx: '-2px', lineHeight: 'normal' }}>
       <PageHeading title={`Recipe: ${r.name}`} subtitle={subtitle}>
-        <PreviewBadge show={isPreview(r) || isPreview(estimate.data)} />
         <SegmentedControl variant="pill" ariaLabel="View" value={view} onChange={setView} options={VIEWS} />
         <Button variant="outlined" disabled={action.busy} onClick={save}>Save</Button>
         <Button variant="contained" disabled={action.busy} onClick={run} sx={{ px: '14px' }}>Run ▸</Button>

@@ -4,10 +4,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, Dialog, InputBase, LinearProgress, Paper, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PreviewBadge, StatTile, ToolbarActions } from '../../components/ui';
+import { StatTile } from '../../components/ui';
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx';
 import LegendItem from '../../components/ui/LegendItem.jsx';
-import { isPreview } from '../../services/contractPreview.js';
 import { formatBytes, formatCount } from '../../utils/format';
 import { errorText, runAction } from '../../utils/plannedAction';
 import { analyse, getGraph, listSources, startImport } from './api';
@@ -83,7 +82,6 @@ export default function ImportModel() {
   const [trust, setTrust] = useState(false);
   const [graph, setGraph] = useState(null);
   const [result, setResult] = useState(null);
-  const [flags, setFlags] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
 
@@ -94,12 +92,11 @@ export default function ImportModel() {
         if (cancelled) return;
         const items = Array.isArray(list) ? list : [];
         setSources(items);
-        setFlags((f) => ({ ...f, sources: isPreview(list) }));
         const linkedSource = items.find((s) => s.id === linked.source && s.enabled);
         setSourceId(linkedSource?.id ?? items.find((s) => s.enabled)?.id ?? items[0]?.id ?? null);
         if (linkedSource && linked.model) {
           analyse({ source: linkedSource.id, model_id: linked.model, file_id: null, trust_remote_code: false, target_graph_id: targetGraphId })
-            .then((data) => { if (!cancelled) { setResult(data); setFlags((f) => ({ ...f, analysis: isPreview(data) })); } })
+            .then((data) => { if (!cancelled) setResult(data); })
             .catch((e) => { if (!cancelled) setNotice({ severity: 'error', text: errorText(e) }); });
         }
       })
@@ -119,7 +116,6 @@ export default function ImportModel() {
     try {
       const data = await analyse({ source: sourceId, model_id: modelId.trim() || null, file_id: null, trust_remote_code: trust, target_graph_id: targetGraphId });
       setResult(data);
-      setFlags((f) => ({ ...f, analysis: isPreview(data) }));
     } catch (e) {
       setNotice({ severity: 'error', text: errorText(e) });
     } finally {
@@ -137,9 +133,6 @@ export default function ImportModel() {
 
   return (
     <Box>
-      <ToolbarActions>
-        <PreviewBadge show={Object.values(flags).some(Boolean)} />
-      </ToolbarActions>
       <Dialog
         open
         onClose={close}

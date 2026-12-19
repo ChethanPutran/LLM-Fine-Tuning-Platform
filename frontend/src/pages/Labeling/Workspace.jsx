@@ -3,13 +3,12 @@
 // Cmd/Ctrl+Z removes the annotation just submitted.
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, LinearProgress, Tooltip } from '@mui/material';
-import { PreviewBadge, fullBleedSx } from '../../components/ui';
+import { fullBleedSx } from '../../components/ui';
 import ActionNotice from '../../components/ui/ActionNotice';
 import MeterRow from '../../components/ui/MeterRow';
 import PageHeading from '../../components/ui/PageHeading';
 import useApiData from '../../hooks/useApiData';
 import usePlannedAction from '../../hooks/usePlannedAction';
-import { isPreview } from '../../services/contractPreview';
 import { apiUrl } from '../../utils/apiUrl';
 import {
   deleteAnnotation, exportAnnotations, getItem, getQueue, getTask, saveVersion, skipItem, submitAnnotation,
@@ -36,7 +35,6 @@ export default function Workspace({ taskId }) {
   const action = usePlannedAction();
 
   const t = task.data;
-  const preview = [task, queue, item].some((r) => isPreview(r.data));
 
   const submit = async () => {
     if (!itemId || !label) return;
@@ -77,7 +75,6 @@ export default function Workspace({ taskId }) {
         title={`Label: ${t.name}`}
         subtitle={`Task: ${t.task_label} · ${t.labelers.length} labeler${t.labelers.length === 1 ? '' : 's'} · ${QUEUE_ORDER[t.queue_order] || t.queue_order}`}
       >
-        <PreviewBadge show={preview} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <Box sx={{ width: 140, height: 6, borderRadius: '3px', bgcolor: 'divider' }}>
             <Box sx={{ width: `${Math.round((100 * t.labelled) / (t.total || 1))}%`, height: 6, borderRadius: '3px', bgcolor: 'primary.main' }} />
