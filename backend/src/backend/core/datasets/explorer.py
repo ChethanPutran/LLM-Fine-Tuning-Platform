@@ -163,7 +163,7 @@ def summary(versions: list[dict[str, Any]], meta: dict[str, Any]) -> dict[str, A
         "class_count": len(classes) if meta.get("kind") == "image_folder" else None,
         "class_noun": "classes",
         "current_version": versions[0].get("version") if versions else meta.get("version"),
-        "produced_by": None,  # uploads; datasets made by data pipelines are not registered here yet
+        "produced_by": meta.get("produced_by"),  # set by a data-pipeline build; None for uploads
         "used_by_runs": None,  # not counted yet (ISS-0095)
     }
 
@@ -180,7 +180,7 @@ def version_list(versions: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "item_count": item_count(meta) or 0,
                 "note": "current" if index == 0 else "",
                 "is_current": index == 0,
-                "produced_by": None,
+                "produced_by": meta.get("produced_by"),
                 "sha256": _manifest_hash(meta),
                 "parent_version": parent.get("version") if parent else None,
             }

@@ -89,9 +89,12 @@ store behind them; overview `gpu_hours_month` (now nullable), `models`, `product
 actors (ISS-0102, ISS-0103).
 
 **Still planned:** `POST /model-studio/templates/{id}/instantiate` (sizing a template's head and input for a dataset
-does not exist, ISS-0107), `GET /sample-projects` and its instantiate (no sample data ships, ISS-0107), every
-`/data-pipelines` route (no data-step engine behind the preview and build, ISS-0108), ImportModel (ISS-0109) and
+does not exist, ISS-0107), `GET /sample-projects` and its instantiate (no sample data ships, ISS-0107), ImportModel (ISS-0109) and
 Automations (no subsystem, ISS-0109).
+
+**Implemented (2026-12-19, wave 2):** all ten DataPipeline routes (`/data-pipelines` steps, list, create, get, update,
+delete, yaml, previews, preview files, builds) over `core/data_pipelines/` (d11 §5.5); contracts in
+`api/schemas/data_pipelines.py`. Remaining gaps: ISS-0155 to ISS-0162.
 
 ### Main
 
@@ -330,7 +333,12 @@ Node editor for a data pipeline that turns a source into a versioned dataset, wi
 | `GET /datasets` | Source picker (id, name, path, kind) and, after a build, the output dataset. |
 | `GET /jobs/{job_id}` | Build progress for the 202 job. |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/data_pipelines.py` from `core/data_pipelines/` (d11 §5.5).
+As built: documents are saved pipelines of kind `data` (`pipeline_definitions.kind`, migration 0015); a preview runs on a
+fixed random sample with a 60 s limit and is cached in `data_previews` for 24 h per (revision, step, sample size); a new
+revision drops all previews of the old one rather than only those downstream of changed steps (ISS-0156); a step error
+comes back as an error diagnostic (200), a bad document as 400 `{message, node_id, field}`; a build is a
+`data_pipeline` job (202 `JobAccepted`) and its dataset version records `produced_by`. Pipeline ids start with `dp_`.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

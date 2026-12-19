@@ -52,12 +52,12 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Synthetic data generation | Missing | |
 | Annotation and labeling | Partial | Native labeling tasks on image folders and tables: per-labeler queues, class and box annotations, Cohen's kappa agreement, model suggestions with uncertainty order, Label Studio / CSV / COCO export, saving labels as a dataset version (`/labeling-tasks`, `core/labeling/`, d11 §8.1); no Label Studio sync, no text spans or audio (ISS-0145 to ISS-0147, ISS-0154) |
 | Cleaning and preprocessing | Done (text) | |
-| Augmentation | Missing | |
-| Train/validation/test split | Partial | Train and validation only |
+| Augmentation | Partial | Image augment step in data pipelines (flip, rotation, colour jitter, copies; offline, seeded; `core/data_pipelines/steps/image_steps.py`); not applied online at load time (ISS-0157) |
+| Train/validation/test split | Partial | Data pipelines: train/validation/test, stratified, seeded (`steps/split.py`); the text preprocessing stage still writes train and validation only |
 | Visualization and analysis | Partial | A `stats.json` file is written; nothing is shown in the UI |
 | Dataset versioning | Partial | Uploads of the same file name are versions of one dataset: version list, statistics, quality checks, samples and diffs per version (`core/datasets/explorer.py`); no immutable version store (ISS-0095) |
-| Quality validation and leakage detection | Missing | Duplicate removal only |
-| Node-based data pipeline editor | Partial | The builder is a stage list with dependencies, not a node canvas |
+| Quality validation and leakage detection | Missing | Duplicate removal only (text preprocessing; corrupt and duplicate image removal in data pipelines) |
+| Node-based data pipeline editor | Partial | DataPipeline screen (`/data-pipelines`): a graph of image and table steps with sampled before/after previews, stats and diagnostics, and a build job that writes a dataset version with provenance (`core/data_pipelines/`, d11 §5.5). Few step types; no Hub source, joins or custom code (ISS-0155) |
 
 ## Module B: Model Studio (about 20%)
 

@@ -19,6 +19,7 @@ from ..config.config_provider import (
     TokenizationConfig,
     TrainingConfig,
 )
+from ..core.data_pipelines.config import DataPipelineBuildConfig
 from ..core.inference.config import BatchInferenceConfig
 from ..core.model_studio.config import ModelGraphStageConfig
 from .enums import JobPriority, JobStatus, JobType, NodeType
@@ -181,6 +182,14 @@ class ModelGraphJob(BaseJob):
     config: ModelGraphStageConfig = Field(default_factory=ModelGraphStageConfig)
 
 
+class DataPipelineJob(BaseJob):
+    """A data-pipeline build: one saved revision written as a new dataset version (core/data_pipelines)."""
+
+    job_type: JobType = JobType.DATA_PIPELINE
+    config: DataPipelineBuildConfig = Field(default_factory=DataPipelineBuildConfig)
+    max_retries: int = Field(0)  # a build is not retried: a failure is in the data or the graph
+
+
 # ---------------------------------------------------------------------------
 # Priority mapping
 # ---------------------------------------------------------------------------
@@ -197,6 +206,7 @@ PRIORITY_MAP = {
     JobType.INFERENCE: JobPriority.BACKGROUND,
     JobType.BATCH_INFERENCE: JobPriority.NORMAL,
     JobType.MODEL_GRAPH: JobPriority.HIGH,
+    JobType.DATA_PIPELINE: JobPriority.HIGH,
 }
 
 
@@ -216,6 +226,7 @@ _RESOURCE_MAP: dict[JobType, dict[str, Any]] = {
     JobType.INFERENCE: {"gpu": 1, "cpu": 4, "memory": "16GB"},
     JobType.BATCH_INFERENCE: {"cpu": 4, "memory": "8GB"},
     JobType.MODEL_GRAPH: {"cpu": 1, "memory": "1GB"},
+    JobType.DATA_PIPELINE: {"cpu": 2, "memory": "2GB"},
 }
 
 
@@ -381,6 +392,17 @@ class JobFactory:
         return ModelGraphJob(
             config=model_graph_config,
             priority=PRIORITY_MAP.get(JobType.MODEL_GRAPH, JobPriority.NORMAL),
+            **kwargs,
+        )
+
+    @staticmethod
+    def create_data_pipeline_job(
+        data_pipeline_config: DataPipelineBuildConfig,
+        **kwargs: Any,
+    ) -> DataPipelineJob:
+        return DataPipelineJob(
+            config=data_pipeline_config,
+            priority=PRIORITY_MAP.get(JobType.DATA_PIPELINE, JobPriority.NORMAL),
             **kwargs,
         )
 

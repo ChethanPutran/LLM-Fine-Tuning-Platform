@@ -429,8 +429,10 @@ class PipelineOrchestrator:
 
     # ==================== Job Management ====================
 
-    async def execute_job(self, job_id: UUID) -> dict[str, Any]:
-        """Execute a single registered job."""
+    async def execute_job(
+        self, job_id: UUID, project_id: str | None = None, pipeline_id: str | None = None
+    ) -> dict[str, Any]:
+        """Execute a single registered job; ``project_id`` and ``pipeline_id`` are recorded on its run when given."""
         job = self._jobs.get(job_id)
         if not job:
             logger.error("Job %s not found for execution", job_id)
@@ -448,6 +450,8 @@ class PipelineOrchestrator:
                 pipeline,
                 user_id=job.user_id,
                 priority=job.priority,
+                project_id=project_id or DEFAULT_PROJECT,
+                pipeline_id=pipeline_id,
             )
 
             execution_id = result.get("execution_id")

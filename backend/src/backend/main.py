@@ -32,6 +32,7 @@ from backend.api.routes import sdk as sdk_routes
 from backend.api.routes import bundles as bundles_routes
 from backend.api.routes import labeling as labeling_routes
 from backend.api.routes import data_sources as data_sources_routes
+from backend.api.routes import data_pipelines as data_pipelines_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -176,6 +177,7 @@ app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(labeling_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_sources_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(data_pipelines_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.

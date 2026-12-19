@@ -8,6 +8,7 @@ export const PLANNED_ACTION_TEXT = 'Not available yet: the backend for this acti
 export const errorText = (err) => {
   if (typeof err?.detail === 'string') return err.detail;
   if (Array.isArray(err?.detail)) return err.detail.map((d) => d.msg).join('; ');
+  if (typeof err?.detail?.message === 'string') return err.detail.message; // e.g. { message, node_id, field }
   return err?.message || 'Request failed';
 };
 
