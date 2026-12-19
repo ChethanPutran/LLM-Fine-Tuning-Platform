@@ -156,3 +156,13 @@ async def get_onboarding(
     """Getting-started checklist for the caller, with what is already done."""
     checklist = await controller.onboarding(current_principal(request), current_project(request))
     return OnboardingChecklist.model_validate(checklist)
+
+
+@router.post("/onboarding/dismiss", response_model=OnboardingChecklist)
+async def dismiss_onboarding(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> OnboardingChecklist:
+    """"Skip for now" on the first-run page: remembered for the caller on the server, so the projects home stops
+    opening it by itself in every browser (ISS-0130). The checklist stays reachable."""
+    checklist = await controller.dismiss_onboarding(current_principal(request), current_project(request))
+    return OnboardingChecklist.model_validate(checklist)

@@ -62,6 +62,7 @@ OPEN_PATHS = ("/health", "/auth/config", "/auth/invites/accept")  # accept: the 
 READ_ONLY_POSTS = (
     "/model-studio/validate",
     "/model-studio/codegen",
+    "/model-studio/code-sync",
     "/pipelines/validate",
     "/settings/validate",
     "/tokenization/encode",
@@ -169,8 +170,8 @@ def action_for(method: str, path: str) -> Action:
         return "read"
     if path.startswith("/auth/"):
         return "read"  # the routes check ownership and the admin role themselves
-    if path.startswith("/notifications"):
-        return "read"  # marking one's own notifications read changes nothing anyone else sees
+    if path.startswith("/notifications") or path.rstrip("/") == "/onboarding/dismiss":
+        return "read"  # one's own read marks and first-run choice change nothing anyone else sees
     if path.startswith("/settings"):
         return "admin"
     if path.startswith("/deployment"):

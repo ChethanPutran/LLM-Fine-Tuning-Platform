@@ -113,6 +113,7 @@ ProjectSummary.model_rebuild()
 SampleProject.model_rebuild()
 SampleProjectCreated.model_rebuild()
 
+# The sample projects as the Onboarding design shows them.
 SAMPLE_PROJECTS_EXAMPLE: list[dict[str, Any]] = [
     SampleProject.EXAMPLE,
     {

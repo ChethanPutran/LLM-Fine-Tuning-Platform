@@ -30,6 +30,10 @@ from backend.api.routes import secrets as secrets_routes
 from backend.api.routes import compute as compute_routes
 from backend.api.routes import sdk as sdk_routes
 from backend.api.routes import bundles as bundles_routes
+from backend.api.routes import automations as automations_routes
+from backend.api.routes import model_import as model_import_routes
+from backend.api.routes import model_studio_authoring as model_studio_authoring_routes
+from backend.api.routes import sample_projects as sample_projects_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -40,6 +44,10 @@ from backend.core.registry.store import reset_registry_store
 from backend.core.audit.store import reset_audit_store
 from backend.core.secrets.store import reset_secret_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
+from backend.core.automations import reset_automation_store, run_scheduler
+from backend.core.model_import import reset_import_analysis_store
+from backend.core.preferences import reset_preference_store
+from backend.dependencies.studio import get_automation_service
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -72,6 +80,8 @@ async def lifespan(app: FastAPI):
     
     # Machine utilisation history for the Compute screen (one sample every 5 minutes).
     app.state.utilization_sampler = asyncio.create_task(run_sampler(orchestrator))
+    # Automations: check triggers and finish runs whose pipeline run ended (core/automations/scheduler.py).
+    app.state.automation_scheduler = asyncio.create_task(run_scheduler(get_automation_service().engine))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -86,11 +96,12 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down Modelwright...")
     
-    sampler = getattr(app.state, "utilization_sampler", None)
-    if sampler is not None:
-        sampler.cancel()
-        with suppress(asyncio.CancelledError):
-            await sampler
+    for name in ("utilization_sampler", "automation_scheduler"):
+        task = getattr(app.state, name, None)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
@@ -105,6 +116,9 @@ async def lifespan(app: FastAPI):
     await reset_audit_store()
     await reset_secret_store()
     await reset_sample_store()
+    await reset_automation_store()
+    await reset_import_analysis_store()
+    await reset_preference_store()
     logger.info("Application shutdown complete")
 
 
@@ -159,6 +173,10 @@ app.include_router(compute_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_studio_authoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_import_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sample_projects_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(automations_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
 app.include_router(planned_routes.router, prefix=settings.API_V1_PREFIX)

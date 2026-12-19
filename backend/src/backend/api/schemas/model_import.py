@@ -108,7 +108,7 @@ ImportAnalyseRequest.model_rebuild()
 ImportAnalysis.model_rebuild()
 ImportRequest.model_rebuild()
 
-# The sample projects as the Onboarding design shows them.
+# The import sources as the ImportModel design shows them.
 IMPORT_SOURCES_EXAMPLE: list[dict[str, Any]] = [
     {
         "id": "torchvision",

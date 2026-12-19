@@ -12,7 +12,7 @@ import { DesignIcon, SegmentedControl, ToolbarActions } from '../../components/u
 import PageHeading from '../../components/ui/PageHeading';
 import { formatModified } from '../../utils/format';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
-import { isOnboardingDismissed, markShownThisSession, onboardingUser, shouldOpenOnboarding, wasShownThisSession } from '../../services/onboarding';
+import { markShownThisSession, shouldOpenOnboarding, wasShownThisSession } from '../../services/onboarding';
 import { getChecklist } from '../Onboarding/api';
 
 const errorText = (err) => err?.detail || err?.message || String(err);
@@ -149,11 +149,10 @@ export default function Projects() {
   useEffect(() => {
     if (linked || wasShownThisSession()) return undefined;
     let cancelled = false;
-    Promise.all([getChecklist(), apiService.getMe().catch(() => null)])
-      .then(([checklist, me]) => {
+    getChecklist()
+      .then((checklist) => {
         if (cancelled) return;
-        const dismissed = isOnboardingDismissed(onboardingUser(me));
-        if (shouldOpenOnboarding(checklist, { dismissed, shownThisSession: wasShownThisSession() })) {
+        if (shouldOpenOnboarding(checklist, { shownThisSession: wasShownThisSession() })) {
           markShownThisSession();
           navigate('/welcome', { replace: true });
         }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 STEPS: list[dict[str, Any]] = [
@@ -29,8 +30,18 @@ STEPS: list[dict[str, Any]] = [
 ]
 
 
-def checklist(has_own_project: bool, has_data: bool, has_run: bool) -> dict[str, Any]:
-    """The steps with done flags; there is no product tour to link yet (``tour_url`` null)."""
+def checklist(
+    has_own_project: bool, has_data: bool, has_run: bool, dismissed_at: datetime | None = None
+) -> dict[str, Any]:
+    """The steps with done flags; there is no product tour to link yet (``tour_url`` null). ``dismissed_at``: when
+    the user skipped the first-run page."""
     done = {"create_project": has_own_project, "add_data": has_data, "run_pipeline": has_run}
     steps = [{**step, "number": i + 1, "done": done[step["id"]]} for i, step in enumerate(STEPS)]
-    return {"steps": steps, "done": sum(done.values()), "total": len(steps), "tour_url": None}
+    return {
+        "steps": steps,
+        "done": sum(done.values()),
+        "total": len(steps),
+        "tour_url": None,
+        "dismissed": dismissed_at is not None,
+        "dismissed_at": dismissed_at,
+    }
