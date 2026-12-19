@@ -46,7 +46,7 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints were registered as planned; PLANNED_COUNT remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
+- 190 new endpoints were registered as planned; 89 remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
   - Workspace and admin: 23 routes are implemented (audit log, secrets, team invites, compute
     backends/machines/utilization/queue, `/sdk`, bundle export); 13 admin routes stay planned (compute costs and
     machine registration, bundle import, plugins, classroom).
