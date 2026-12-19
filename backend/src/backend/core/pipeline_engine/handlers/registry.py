@@ -23,6 +23,7 @@ JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
     "tokenization": NodeType.TOKENIZATION.value,
     "batch_inference": NodeType.BATCH_INFERENCE.value,
     "model_graph": NodeType.MODEL_GRAPH.value,
+    "data_pipeline": NodeType.DATA_PIPELINE.value,
 }
 
 
@@ -30,6 +31,7 @@ def build_node_handlers() -> dict[str, BaseHandler[Any]]:
     """Create one handler instance per pipeline node type."""
     from backend.core.pipeline_engine.handlers.batch_inference_handler import BatchInferenceHandler
     from backend.core.pipeline_engine.handlers.data_collection_handler import DataCollectionHandler
+    from backend.core.pipeline_engine.handlers.data_pipeline_handler import DataPipelineHandler
     from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
     from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
     from backend.core.pipeline_engine.handlers.finetuning_handler import FinetuningHandler
@@ -50,4 +52,5 @@ def build_node_handlers() -> dict[str, BaseHandler[Any]]:
         NodeType.TOKENIZATION.value: TokenizationHandler(),
         NodeType.BATCH_INFERENCE.value: BatchInferenceHandler(),
         NodeType.MODEL_GRAPH.value: ModelGraphHandler(),
+        NodeType.DATA_PIPELINE.value: DataPipelineHandler(),
     }

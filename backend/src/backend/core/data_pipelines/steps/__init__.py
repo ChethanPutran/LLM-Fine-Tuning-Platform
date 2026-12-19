@@ -1,0 +1,18 @@
+"""The data steps, by id, in the catalog's order: sources, transforms (image, then table), split, output."""
+
+from __future__ import annotations
+
+from backend.core.data_pipelines.steps import image_steps, output, sources, split, table_steps
+from backend.core.data_pipelines.steps.base import StepDef, StepResult, catalog_entry
+
+STEPS: dict[str, StepDef] = {
+    step.id: step for module in (sources, image_steps, table_steps, split, output) for step in module.STEPS
+}
+
+
+def step_catalog() -> list[dict[str, object]]:
+    """``GET /data-pipelines/steps``: every step with its form fields; steps not built yet are disabled."""
+    return [catalog_entry(step) for step in STEPS.values()]
+
+
+__all__ = ["STEPS", "StepDef", "StepResult", "step_catalog"]

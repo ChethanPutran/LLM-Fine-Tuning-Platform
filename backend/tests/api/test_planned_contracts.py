@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 from backend.api import schemas
 from backend.api.planned import admin, data_train, home_build, ship, studio
 from backend.api.planned.base import PLANNED, PlannedEndpoint
-from backend.api.schemas import common, evaluation
+from backend.api.schemas import common, data_pipelines, evaluation
 from backend.api.schemas.base import Contract
 from backend.main import app
 
@@ -131,7 +131,7 @@ def test_fundus_tile_draws_the_designs_gradient_as_an_svg_data_url() -> None:
 
 
 def test_example_thumbnails_are_inline_so_the_contract_preview_shows_them() -> None:
-    samples = home_build.DataPreview.EXAMPLE["samples"]
+    samples = data_pipelines.DataPreview.EXAMPLE["samples"]
     assert all(s["thumbnail_url"].startswith("data:image/svg+xml") for s in samples)
     mistakes = evaluation.EvaluationReport.EXAMPLE["mistakes_preview"]
     assert all(m["image_url"].startswith("data:image/svg+xml") for m in mistakes)

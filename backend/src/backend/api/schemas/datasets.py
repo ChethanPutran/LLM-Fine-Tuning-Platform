@@ -22,7 +22,7 @@ class DatasetProducer(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "execution_id": "6b1c0e5e-6f0a-4c7b-9a43-1f0f2d1f6a10",
         "pipeline_name": "fundus-prep",
-        "pipeline_id": "pl_fundus_prep",
+        "pipeline_id": "dp_fundus_prep",
         "revision": "3",
     }
     execution_id: str
@@ -161,7 +161,7 @@ class DatasetSummary(Contract):
         "produced_by": {
             "execution_id": "6b1c0e5e-6f0a-4c7b-9a43-1f0f2d1f6a10",
             "pipeline_name": "fundus-prep",
-            "pipeline_id": "pl_fundus_prep",
+            "pipeline_id": "dp_fundus_prep",
             "revision": "3",
         },
     }
@@ -192,7 +192,7 @@ class DatasetVersion(Contract):
         "produced_by": {
             "execution_id": "6b1c0e5e-6f0a-4c7b-9a43-1f0f2d1f6a10",
             "pipeline_name": "fundus-prep",
-            "pipeline_id": "pl_fundus_prep",
+            "pipeline_id": "dp_fundus_prep",
             "revision": "3",
         },
         "sha256": "c07e5a12b4d9...",

@@ -246,3 +246,47 @@ class DatasetStore:
 
     def delete(self, dataset_id: str) -> None:
         shutil.rmtree(self._dir(dataset_id))
+
+    # --- datasets the platform writes (a data-pipeline build, core/data_pipelines) ------------------------------------
+
+    def new_folder(self) -> tuple[str, Path]:
+        """A new dataset id and its empty folder. It is not listed until ``register`` writes its metadata."""
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        return dataset_id, folder
+
+    def register(
+        self, dataset_id: str, name: str, path: Path, project_id: str, produced_by: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Record content written under ``new_folder``; a dataset of the same name in the project gets a new version."""
+        folder = self.root / dataset_id
+        if not ID_RE.match(dataset_id) or not path.resolve().is_relative_to(folder.resolve()):
+            raise DatasetError(f"{path} is not inside the folder of dataset {dataset_id!r}")
+        size, files = _size(path)
+        meta = {
+            "id": dataset_id,
+            "name": name,
+            "path": str(path.resolve()),
+            "kind": _kind(path),
+            "size_bytes": size,
+            "files": files,
+            "created_at": time.time(),
+            "project_id": project_id,
+            "produced_by": produced_by,
+        }
+        (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        return meta
+
+    def discard(self, dataset_id: str) -> None:
+        """Remove a folder from ``new_folder`` that was never registered (a stopped or failed build)."""
+        folder = self.root / dataset_id
+        if ID_RE.match(dataset_id) and not (folder / META_FILE).exists():
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def default_dataset_store() -> DatasetStore:
+    """The uploads store under ``DATA_STORAGE_PATH/uploads`` with the configured size cap."""
+    from backend.core.config import settings
+
+    return DatasetStore(Path(settings.DATA_STORAGE_PATH) / "uploads", settings.MAX_UPLOAD_MB * 2**20)

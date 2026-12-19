@@ -202,6 +202,19 @@ class PipelineDocEdge(Contract):
     input: str | None = Field(None, description="target input field when explicit (@stage reference)")
 
 
+class PipelineDiagnostic(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "node_id": "evaluate",
+        "severity": "error",
+        "message": "No upstream step produces a model for 'model_path'",
+        "field": "model_path",
+    }
+    node_id: str | None = Field(None)
+    severity: Literal["error", "warning"]
+    message: str
+    field: str | None = Field(None)
+
+
 class PipelineDocNode(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "id": "graph",
