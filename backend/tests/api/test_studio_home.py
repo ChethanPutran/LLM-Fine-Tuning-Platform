@@ -13,7 +13,6 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from tests.api.test_workspace import ORCHESTRATOR
 
 from backend.api.routes import automations as automation_routes
 from backend.api.routes import datasets as dataset_routes
@@ -37,6 +36,8 @@ from backend.core.preferences import reset_preference_store
 from backend.core.samples import SampleProjects
 from backend.core.workspace import store as workspace_store
 from backend.dependencies import studio as studio_deps
+
+from .test_workspace import ORCHESTRATOR
 
 API = "/api/v1"
 

@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from data_pipelines.test_engine import edges, image_document, image_folder, node, upload_folder
 from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
-from tests.data_pipelines.test_engine import edges, image_document, image_folder, node, upload_folder
 
 from backend.api.routes import data_pipelines as routes
 from backend.api.routes import pipeline as pipeline_routes
