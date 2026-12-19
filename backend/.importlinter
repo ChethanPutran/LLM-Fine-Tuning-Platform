@@ -1,0 +1,260 @@
+# Architecture contracts (docs/architecture/module-boundaries.md).
+#
+# Layers, lowest first: platform < tenancy < engines < engine < features < delivery. A module may import its own layer
+# and lower ones; the contracts below forbid the upward direction. `ignored_imports` lists the upward imports that exist
+# today: it is the worklist of Step A (docs/architecture/migration-map.md). Delete a line when you fix its import; never
+# add one. Run: cd backend && PYTHONPATH=src lint-imports   (CI: code-standards / architecture)
+
+[importlinter]
+root_package = backend
+include_external_packages = False
+
+[importlinter:contract:1]
+name = platform does not import higher layers
+type = forbidden
+source_modules =
+    backend.core.config
+    backend.core.db
+    backend.core.sql_store
+    backend.core.exceptions
+    backend.core.logging_config
+    backend.core.background_jobs
+    backend.core.settings_catalog
+    backend.core.storage
+forbidden_modules =
+    backend.core.identity
+    backend.core.auth
+    backend.core.oidc
+    backend.core.projects
+    backend.core.project_templates
+    backend.core.secrets
+    backend.core.audit
+    backend.core.workspace
+    backend.core.preferences
+    backend.core.ml
+    backend.core.model_studio
+    backend.core.data_collection
+    backend.core.datasets
+    backend.core.inference
+    backend.core.model_import
+    backend.core.labeling
+    backend.core.samples
+    backend.core.pipeline_engine
+    backend.core.shared_memory_orchestration
+    backend.core.execution
+    backend.core.compute
+    backend.core.registry
+    backend.core.checkpoints
+    backend.core.deployment
+    backend.core.rollouts
+    backend.core.monitoring
+    backend.core.sweeps
+    backend.core.automations
+    backend.core.bundles
+    backend.core.step_resources
+    backend.core.reports
+    backend.core.data_pipelines
+    backend.core.data_sources
+    backend.core.training
+    backend.core.evaluation
+    backend.api
+    backend.controllers
+    backend.dependencies
+    backend.main
+    backend.seed
+    backend.config
+allow_indirect_imports = True
+ignored_imports =
+    backend.core.db -> backend.core.pipeline_engine.run_store
+    backend.core.sql_store -> backend.core.pipeline_engine.run_store
+
+
+[importlinter:contract:2]
+name = tenancy does not import higher layers
+type = forbidden
+source_modules =
+    backend.core.identity
+    backend.core.auth
+    backend.core.oidc
+    backend.core.projects
+    backend.core.project_templates
+    backend.core.secrets
+    backend.core.audit
+    backend.core.workspace
+    backend.core.preferences
+forbidden_modules =
+    backend.core.ml
+    backend.core.model_studio
+    backend.core.data_collection
+    backend.core.datasets
+    backend.core.inference
+    backend.core.model_import
+    backend.core.labeling
+    backend.core.samples
+    backend.core.pipeline_engine
+    backend.core.shared_memory_orchestration
+    backend.core.execution
+    backend.core.compute
+    backend.core.registry
+    backend.core.checkpoints
+    backend.core.deployment
+    backend.core.rollouts
+    backend.core.monitoring
+    backend.core.sweeps
+    backend.core.automations
+    backend.core.bundles
+    backend.core.step_resources
+    backend.core.reports
+    backend.core.data_pipelines
+    backend.core.data_sources
+    backend.core.training
+    backend.core.evaluation
+    backend.api
+    backend.controllers
+    backend.dependencies
+    backend.main
+    backend.seed
+    backend.config
+allow_indirect_imports = True
+ignored_imports =
+    backend.core.audit.store -> backend.core.pipeline_engine.run_store
+    backend.core.identity -> backend.core.pipeline_engine.run_store
+    backend.core.secrets.store -> backend.core.pipeline_engine.run_store
+    backend.core.workspace.definitions -> backend.core.pipeline_engine.control
+    backend.core.workspace.definitions -> backend.core.pipeline_engine.stage_catalog
+    backend.core.workspace.overview -> backend.core.pipeline_engine.metric_series
+    backend.core.workspace.runs -> backend.core.pipeline_engine.metric_series
+    backend.core.workspace.sidebar -> backend.core.execution.gpus
+    backend.core.workspace.store -> backend.core.pipeline_engine.run_store
+
+
+[importlinter:contract:3]
+name = engines does not import higher layers
+type = forbidden
+source_modules =
+    backend.core.ml
+    backend.core.model_studio
+    backend.core.data_collection
+    backend.core.datasets
+    backend.core.inference
+    backend.core.model_import
+    backend.core.labeling
+    backend.core.samples
+forbidden_modules =
+    backend.core.pipeline_engine
+    backend.core.shared_memory_orchestration
+    backend.core.execution
+    backend.core.compute
+    backend.core.registry
+    backend.core.checkpoints
+    backend.core.deployment
+    backend.core.rollouts
+    backend.core.monitoring
+    backend.core.sweeps
+    backend.core.automations
+    backend.core.bundles
+    backend.core.step_resources
+    backend.core.reports
+    backend.core.data_pipelines
+    backend.core.data_sources
+    backend.core.training
+    backend.core.evaluation
+    backend.api
+    backend.controllers
+    backend.dependencies
+    backend.main
+    backend.seed
+    backend.config
+allow_indirect_imports = True
+ignored_imports =
+    backend.core.inference.jobs -> backend.core.deployment.deployments
+    backend.core.inference.jobs -> backend.core.pipeline_engine.run_store
+    backend.core.inference.jobs -> backend.core.registry.model_files
+    backend.core.inference.jobs -> backend.core.registry.store
+    backend.core.labeling.models -> backend.core.pipeline_engine.run_store
+    backend.core.labeling.store -> backend.core.pipeline_engine.run_store
+    backend.core.labeling.suggestions -> backend.core.pipeline_engine.artifact_resolver
+    backend.core.samples.catalog -> backend.core.pipeline_engine.templates
+    backend.core.samples.service -> backend.core.pipeline_engine.templates
+
+
+[importlinter:contract:4]
+name = engine does not import higher layers
+type = forbidden
+source_modules =
+    backend.core.pipeline_engine
+    backend.core.shared_memory_orchestration
+    backend.core.execution
+    backend.core.compute
+forbidden_modules =
+    backend.core.registry
+    backend.core.checkpoints
+    backend.core.deployment
+    backend.core.rollouts
+    backend.core.monitoring
+    backend.core.sweeps
+    backend.core.automations
+    backend.core.bundles
+    backend.core.step_resources
+    backend.core.reports
+    backend.core.data_pipelines
+    backend.core.data_sources
+    backend.core.training
+    backend.core.evaluation
+    backend.api
+    backend.controllers
+    backend.dependencies
+    backend.main
+    backend.seed
+    backend.config
+allow_indirect_imports = True
+ignored_imports =
+    backend.core.pipeline_engine.artifact_views -> backend.core.registry.model_files
+    backend.core.pipeline_engine.job_builder -> backend.core.data_pipelines.config
+    backend.core.pipeline_engine.orchestrator -> backend.api.websocket
+    backend.core.pipeline_engine.run_insights -> backend.core.checkpoints
+    backend.core.pipeline_engine.stage_catalog -> backend.core.deployment.config
+    backend.core.pipeline_engine.stage_catalog -> backend.core.training.config
+    backend.core.pipeline_engine.stage_catalog -> backend.core.training.finetuning_config
+    backend.core.shared_memory_orchestration.pipeline_bridge -> backend.api.websocket
+
+
+[importlinter:contract:5]
+name = features does not import higher layers
+type = forbidden
+source_modules =
+    backend.core.registry
+    backend.core.checkpoints
+    backend.core.deployment
+    backend.core.rollouts
+    backend.core.monitoring
+    backend.core.sweeps
+    backend.core.automations
+    backend.core.bundles
+    backend.core.step_resources
+    backend.core.reports
+    backend.core.data_pipelines
+    backend.core.data_sources
+    backend.core.training
+    backend.core.evaluation
+forbidden_modules =
+    backend.api
+    backend.controllers
+    backend.dependencies
+    backend.main
+    backend.seed
+    backend.config
+allow_indirect_imports = True
+
+
+[importlinter:contract:6]
+name = core.ml stays free of Model Studio and the engine
+type = forbidden
+source_modules =
+    backend.core.ml
+forbidden_modules =
+    backend.core.model_studio
+    backend.core.pipeline_engine
+    backend.api
+    backend.controllers
+allow_indirect_imports = True

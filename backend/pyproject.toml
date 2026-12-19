@@ -67,6 +67,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.0",
     "mypy>=2.5.0",
     "ruff>=0.17.8",
 ]
