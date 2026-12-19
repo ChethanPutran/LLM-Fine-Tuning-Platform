@@ -82,6 +82,28 @@ export function nodesFromStages(stages) {
   }));
 }
 
+/** The document a builder pipeline is saved as (POST /pipelines/definitions): its stages placed on the grid, and
+ * `edges` (getPipelineEdges: one per upstream step a stage reads from, with the field when it reads one). */
+export function documentFromStages(stages, edges) {
+  const links = edges.map((e) => ({
+    source: e.source,
+    target: e.target,
+    input: e.data?.fields?.length === 1 ? e.data.fields[0].fieldKey : null,
+  }));
+  const placed = placeNodes(stages.map((s) => ({ id: s.id, position: s.position || null })), links);
+  return {
+    nodes: stages.map((s, i) => ({
+      id: s.id,
+      type: s.type,
+      name: s.name,
+      summary: s.summary || null,
+      settings: s.config || {},
+      position: placed[i].position,
+    })),
+    edges: links,
+  };
+}
+
 /** The canvas nodes of a saved pipeline, with its latest run drawn over them. */
 export function nodesFromDefinition(definition) {
   const run = definition?.latest_run;

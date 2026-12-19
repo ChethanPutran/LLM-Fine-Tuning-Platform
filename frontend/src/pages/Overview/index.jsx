@@ -150,8 +150,10 @@ export default function Overview() {
               <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="Models registered" value={o.models.registered}
                 hint={`${o.models.in_production} in production`} />
             )}
-            <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="GPU hours, this month" value={`${o.gpu_hours_month} h`}
-              hint={o.gpu_hours_budget != null ? `of ${o.gpu_hours_budget} h budget` : 'no budget set'} />
+            {o.gpu_hours_month != null && (
+              <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="GPU hours, this month" value={`${o.gpu_hours_month} h`}
+                hint={o.gpu_hours_budget != null ? `of ${o.gpu_hours_budget} h budget` : 'no budget set'} />
+            )}
             <StatTile sx={{ p: '10px 12px', borderRadius: '8px' }} label="Storage" value={formatBytes(o.storage_bytes)}
               hint={plural(o.artifact_count, 'artifact')} />
           </Box>

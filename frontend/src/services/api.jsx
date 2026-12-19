@@ -631,7 +631,8 @@ class APIService {
           pipeline_json: data.pipelineJson || data.pipeline_json || {},
         },
         priority: this.normalizePriority(data.priority),
-        auto_register: data.autoRegister !== false
+        auto_register: data.autoRegister !== false,
+        ...(data.pipelineId ? { pipeline_id: data.pipelineId } : {}),
       })
     });
   }

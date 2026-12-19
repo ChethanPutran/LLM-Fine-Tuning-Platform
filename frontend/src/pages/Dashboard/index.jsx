@@ -22,6 +22,9 @@ import { SectionBoundary } from '../../components/SectionBoundary';
 import { SavePipelineDialog } from './components/SavePipelineDialog';
 import { JobDetailsDialog } from './components/JobDetailsDialog';
 import { rehydrateJobs } from '../../utils/rehydrateJobs';
+import { getPipelineEdges } from '../../utils/pipelineEdges';
+import { documentFromStages } from './components/builder/canvasModel';
+import { createDefinition } from './components/builder/api';
 
 import { useWebSocketContext } from '../../context/useWebSocketContext';
 import { useStatistics } from '../../hooks/useStatistics';
@@ -148,10 +151,16 @@ const Dashboard = () => {
     else notify('Pipeline execution failed', 'error');
   }, [execution, notify, pipeline, runs, setRunStages, setCurrentTab]);
 
+  // Saved twice: in this browser's history, and as a saved pipeline of the project (POST /pipelines/definitions).
   const handleSave = useCallback(
-    (name) => {
+    async (name) => {
       saveToHistory(pipeline, name);
-      notify('Pipeline saved successfully!', 'success');
+      try {
+        const saved = await createDefinition(name, documentFromStages(pipeline, getPipelineEdges(pipeline)));
+        notify(`Saved "${saved.name}" to the project's pipelines`, 'success');
+      } catch (err) {
+        notify(`Saved to history only; the project's copy failed: ${err.message}`, 'warning');
+      }
     },
     [pipeline, saveToHistory, notify]
   );
@@ -269,7 +278,7 @@ const Dashboard = () => {
       const known = (definition?.document?.nodes || []).filter((n) => STAGE_DEFINITIONS.some((d) => d.id === n.type));
       const stages = known.map((n) => {
         const def = STAGE_DEFINITIONS.find((d) => d.id === n.type);
-        return { id: n.id, type: n.type, name: n.name, description: `${def.name} stage`, config: n.settings || {}, color: def.color, position: n.position, summary: n.summary, status: 'pending', progress: 0 };
+        return { id: n.id, type: n.type, name: n.name, description: `${def.name} stage`, config: n.settings || {}, color: def.color, position: n.position, summary: n.summary, status: 'pending', progress: 0, definitionId: definition.id };
       });
       notify(`Copying "${definition.name}" into the builder…`, 'info');
       const rehydrated = await rehydrateJobs(stages);
