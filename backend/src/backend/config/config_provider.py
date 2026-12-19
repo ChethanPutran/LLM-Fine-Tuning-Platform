@@ -1,6 +1,6 @@
 from backend.core.data_collection.config import BaseConfig, DataCollectionConfig
 from backend.core.datasets.config import DatasetConfig
-from backend.core.evaluation.config import EvaluationConfig
+from backend.core.ml.evaluation.config import EvaluationConfig
 from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig
 from backend.core.ml.modalities.text.tokenization_config import TokenizationConfig
 from backend.core.ml.optimization.config import OptimizationConfig

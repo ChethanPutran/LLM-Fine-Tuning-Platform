@@ -7,6 +7,6 @@ the routes call). Only the pure retention types are re-exported here, so ``run_i
 cycle.
 """
 
-from backend.core.checkpoints.retention import DEFAULT_POLICY, RetentionPolicy, read_ledger
+from backend.core.ml.training.retention import DEFAULT_POLICY, RetentionPolicy, read_ledger
 
 __all__ = ["DEFAULT_POLICY", "RetentionPolicy", "read_ledger"]

@@ -12,9 +12,9 @@ from backend.api.models import ExecutionStatusResponse, JobCreationResponse, Job
 from backend.api.schemas.base import Page
 from backend.api.schemas.evaluation import EvaluationMistake, EvaluationReport, EvaluationReportSummary
 from backend.controllers.evaluation_controller import EvaluationController
-from backend.core.evaluation.config import EvaluationConfig
 from backend.core.evaluation.reports import EvaluationReports, ReportNotFoundError
 from backend.core.identity.auth import current_project
+from backend.core.ml.evaluation.config import EvaluationConfig
 from backend.core.reports import render_evaluation_report
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.ship import get_reports, page_offset

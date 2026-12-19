@@ -15,21 +15,19 @@ from typing import Any
 from pydantic import ValidationError
 
 from backend.common.job_models import BaseJob, JobFactory
-from backend.config.config_provider import (
-    DataCollectionConfig,
-    DatasetConfig,
-    DeploymentConfig,
-    EvaluationConfig,
-    FinetuningConfig,
-    ModelConfig,
-    OptimizationConfig,
-    PreprocessingConfig,
-    TokenizationConfig,
-    TrainingConfig,
-)
-from backend.core.data_pipelines.config import DataPipelineBuildConfig
+from backend.core.data_collection.config import DataCollectionConfig
+from backend.core.datasets.config import DatasetConfig
+from backend.core.datasets.pipeline_build_config import DataPipelineBuildConfig
+from backend.core.ml.evaluation.config import EvaluationConfig
 from backend.core.ml.inference.config import BatchInferenceConfig
+from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig
+from backend.core.ml.modalities.text.tokenization_config import TokenizationConfig
+from backend.core.ml.optimization.config import OptimizationConfig
+from backend.core.ml.serving.config import DeploymentConfig
+from backend.core.ml.training.config import TrainingConfig
+from backend.core.ml.training.finetuning_config import FinetuningConfig
 from backend.core.model_studio.config import ModelGraphStageConfig
+from backend.core.models.config import ModelConfig
 
 Settings = dict[str, Any]
 

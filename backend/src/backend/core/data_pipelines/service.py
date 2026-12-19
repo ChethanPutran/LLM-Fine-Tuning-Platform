@@ -21,11 +21,11 @@ from backend.core.data_pipelines import graph
 from backend.core.data_pipelines.config import (
     PREVIEW_TIME_LIMIT_SECONDS,
     PREVIEW_TTL_SECONDS,
-    DataPipelineBuildConfig,
 )
 from backend.core.data_pipelines.context import make_context
 from backend.core.data_pipelines.preview import build_preview, deadline_checkpoint, recorded_files
 from backend.core.data_pipelines.store import PreviewStore
+from backend.core.datasets.pipeline_build_config import DataPipelineBuildConfig
 from backend.core.datasets.store import DatasetStore
 from backend.core.workspace.store import DATA, WorkspaceStore
 

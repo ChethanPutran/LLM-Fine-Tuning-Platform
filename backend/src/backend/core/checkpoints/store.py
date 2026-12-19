@@ -13,9 +13,9 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.core.checkpoints.retention import DEFAULT_POLICY, RetentionPolicy
 from backend.core.database.base import Base
 from backend.core.db import MigratedStore
+from backend.core.ml.training.retention import DEFAULT_POLICY, RetentionPolicy
 
 logger = logging.getLogger(__name__)
 

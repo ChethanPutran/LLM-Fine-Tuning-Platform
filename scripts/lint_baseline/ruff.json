@@ -41,13 +41,6 @@
   "BLE001": 4,
   "PLR2004": 2
  },
- "backend/src/backend/core/evaluation/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 5,
-  "UP035": 2,
-  "UP045": 1
- },
  "backend/src/backend/core/exceptions.py": {
   "ANN204": 6,
   "D100": 1
@@ -62,6 +55,12 @@
   "ANN201": 1,
   "D100": 1,
   "I001": 1,
+  "UP045": 1
+ },
+ "backend/src/backend/core/ml/evaluation/config.py": {
+  "D100": 1,
+  "UP006": 5,
+  "UP035": 2,
   "UP045": 1
  },
  "backend/src/backend/core/ml/modalities/text/preprocessing_config.py": {

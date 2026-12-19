@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.core.checkpoints.retention import RetentionPolicy
 from backend.core.checkpoints.store import ProjectSettingsStore
+from backend.core.ml.training.retention import RetentionPolicy
 from backend.core.pipeline_engine.run_insights import METRIC_LABELS
 
 MAX_KEEP_BEST = 50

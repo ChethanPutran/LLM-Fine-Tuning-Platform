@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from backend.core.checkpoints.retention import RetentionPolicy, prune
+from backend.core.ml.training.retention import RetentionPolicy, prune
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 from backend.core.pipeline_engine.run_insights import scan_checkpoints
 

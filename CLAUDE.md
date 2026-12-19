@@ -138,7 +138,7 @@ backend/
                                 evaluate, optimize
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
     stage config models         beside the code: ml/modalities/text/*_config.py, ml/optimization/config.py,
-                                ml/training/{config,finetuning_config}.py, ml/serving/config.py, evaluation/config.py, data_collection/config.py
+                                ml/training/{config,finetuning_config}.py, ml/serving/config.py, ml/evaluation/config.py, data_collection/config.py
     core/tasks, core/models/main.py   task and model lists behind GET /tasks/* (not used by the pipeline)
   config/                       shipped defaults (default_settings.json, pipeline_config.yaml)
   tests/                        data_collection, pipeline_engine, shared_memory, execution

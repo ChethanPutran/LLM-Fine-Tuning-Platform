@@ -6,7 +6,7 @@ from typing import Any
 from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
 from backend.controllers.base_controller import BaseController
-from backend.core.evaluation.config import EvaluationConfig
+from backend.core.ml.evaluation.config import EvaluationConfig
 
 logger = logging.getLogger(__name__)
 

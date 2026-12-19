@@ -17,14 +17,17 @@ Priority 1 = needed to remove cycles (Step A). Priority 2 = layer grouping (Step
 | 7 | `backend/config/*` stage defaults importing stage shells | read defaults through each stage's `config.py` via the catalog, not the reverse | removes config <-> engine | 2 files | low |
 | 8 | **done** `import-linter` contracts (direction per layer, 28 known upward imports listed as `ignored_imports`) | `backend/.importlinter`, CI job `architecture` | stops regressions; the ignore list is the worklist for items 1 to 7 | CI | low |
 
-## Progress of Step A (contract ignore list: 28, then 20, 3 now)
+## Progress of Step A (contract ignore list: 28, then 20, 3, now 0)
 
 Done: `run_store` split (`core/database`); `ConnectionManager` moved from `api/websocket.py` to `pipeline_engine/connections.py`
 (the orchestrator is bound through `manager.orchestrator_provider`, set in `dependencies/controller.py`); stage configs of
 training, finetuning, deployment and inference moved to `core/ml`; `folder_size` moved to `core/storage/sizes.py`;
 `workspace`, `samples`, `labeling` and `inference` (job history) are classified as features, not tenancy or engines.
-Left (all in `pipeline_engine`): `job_builder` -> `data_pipelines.config` and `backend.config`, `run_insights` ->
-`checkpoints`. They go with the stage-handler move (item 5).
+Then: stage handlers to `core/stages` (item 5); checkpoint retention to `core/ml/training/retention.py`, `EvaluationConfig` to
+`core/ml/evaluation`, `DataPipelineBuildConfig` to `core/datasets`, and `job_builder` imports every stage config from its
+home, not the `backend.config` facade. The ignore list is empty. Remaining same-layer cycles (no contract forbids them):
+`pipeline_engine` with `execution` and `shared_memory_orchestration` (the engine's own submodules), and
+`deployment` <-> `registry`.
 
 ## Step B: layer folders (optional)
 

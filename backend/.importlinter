@@ -16,6 +16,8 @@ include_external_packages = False
 
 
 
+
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
@@ -195,10 +197,6 @@ forbidden_modules =
     backend.seed
     backend.config
 allow_indirect_imports = True
-ignored_imports =
-    backend.core.pipeline_engine.job_builder -> backend.config.config_provider
-    backend.core.pipeline_engine.job_builder -> backend.core.data_pipelines.config
-    backend.core.pipeline_engine.run_insights -> backend.core.checkpoints
 
 [importlinter:contract:5]
 name = features does not import higher layers
