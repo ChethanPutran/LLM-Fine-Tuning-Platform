@@ -275,6 +275,7 @@ def _featurize() -> dict[str, Any]:
 
     modalities = [MODALITIES.get(n) for n in MODALITIES]
     ts = {"modality": ["timeseries"]}  # each featurizer's fields show only for its modality
+    image = {"modality": ["image"]}
     return {
         "id": "featurize",
         "name": "Featurize",
@@ -303,9 +304,24 @@ def _featurize() -> dict[str, Any]:
             _field(
                 "horizon", "Horizon (steps ahead)", "number", min=1, max=1024, default=_default(C, "horizon"), showWhen=ts
             ),
+            _field(
+                "image_size", "Image size (px)", "number", min=8, max=1024, default=_default(C, "image_size"),
+                showWhen=image,
+            ),
+            _field("grayscale", "Grayscale", "boolean", default=_default(C, "grayscale"), showWhen=image),
+            _field(
+                "augment_copies", "Augmented copies per image", "number", min=0, max=10,
+                default=_default(C, "augment_copies"), showWhen=image,
+            ),
         ],
         "advancedFields": [
             _field("stride", "Stride", "number", min=1, max=4096, default=_default(C, "stride"), showWhen=ts),
+            _field("flip", "Random horizontal flip", "boolean", default=_default(C, "flip"), showWhen=image),
+            _field(
+                "rotate_degrees", "Random rotation (degrees)", "number", min=0, max=45,
+                default=_default(C, "rotate_degrees"), showWhen=image,
+            ),
+            _field("seed", "Augmentation seed", "number", min=0, default=_default(C, "seed"), showWhen=image),
         ],
     }
 

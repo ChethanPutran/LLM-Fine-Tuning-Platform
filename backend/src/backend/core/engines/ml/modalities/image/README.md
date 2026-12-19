@@ -14,11 +14,13 @@ Image modality: an image folder with one sub-folder per class.
 
 - `__init__.py`: Image modality: an image folder with one sub-folder per class.
 - `data.py`: Read an image folder (``root/<class>/<image>``) into arrays.
+- `featurize.py`: Turn an image folder (``root/<class>/<image>``) into uniform images: every image resized to a square (optionally grayscale) and saved as PNG under ``output_dir/<class>/``, plus ``augment_copies`` seeded augmented copies of each (``<name>~aug<k>.png``). The output is again an image folder, so training reads it with the image reader.
 - `modality.py`: The image modality, as registered in `backend.core.engines.ml.modalities.MODALITIES`.
+- `transforms.py`: Pillow image operations shared by the featurize stage and the data-pipeline image steps.
 
 ### Used by other packages (its public interface)
 
-`data.IMAGE_SUFFIXES`, `data.image_files`
+`data.IMAGE_SUFFIXES`, `data.image_files`, `transforms.augment`, `transforms.center_crop`, `transforms.random_augment_op`, `transforms.seeded`, `transforms.square_resize`
 
 ### Depends on
 
@@ -26,7 +28,7 @@ Image modality: an image folder with one sub-folder per class.
 
 ### Imported by
 
-`engines.model_studio`
+`engines.ml.inference`, `engines.model_studio`, `features.data_pipelines`, `features.data_pipelines.steps`
 
 ### Settings read
 
@@ -34,6 +36,6 @@ None.
 
 ### Tests
 
-No test imports it directly.
+- `backend/tests/ml/test_image_featurize.py`
 
 <!-- module-facts:end -->

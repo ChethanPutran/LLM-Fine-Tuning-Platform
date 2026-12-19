@@ -26,7 +26,7 @@ built are listed with `available=False` so the catalog can show them as "coming 
 
 ### Used by other packages (its public interface)
 
-`MODALITIES`, `data.DataError`, `data.DataSpec`, `data.load_dataset`, `data.split_indices`, `featurize_config.FeaturizeConfig`, `get_modality`, `image.data.IMAGE_SUFFIXES`, `image.data.image_files`, `tabular.data.TABULAR_SUFFIXES`, `tabular.data.read_table`, `text.corpus.load_texts`, `text.evaluate.evaluate_language_model`, `text.evaluate.load_model_any`, `text.preprocess.PreprocessOptions`, `text.preprocess.preprocess`, `text.preprocessing_config.PreprocessingConfig`, `text.tokenization_config.TokenizationConfig`, `text.tokenizer.SUPPORTED`, `text.tokenizer.train_tokenizer`, `text.trainer.DEFAULT_CAUSAL_MODEL`, `text.trainer.LMTrainingParams`, `text.trainer.objective_for`, `text.trainer.train_language_model`
+`MODALITIES`, `data.DataError`, `data.DataSpec`, `data.load_dataset`, `data.split_indices`, `featurize_config.FeaturizeConfig`, `get_modality`, `image.data.IMAGE_SUFFIXES`, `image.data.image_files`, `image.transforms.augment`, `image.transforms.center_crop`, `image.transforms.random_augment_op`, `image.transforms.seeded`, `image.transforms.square_resize`, `tabular.data.TABULAR_SUFFIXES`, `tabular.data.read_table`, `text.corpus.load_texts`, `text.evaluate.evaluate_language_model`, `text.evaluate.load_model_any`, `text.preprocess.PreprocessOptions`, `text.preprocess.preprocess`, `text.preprocessing_config.PreprocessingConfig`, `text.tokenization_config.TokenizationConfig`, `text.tokenizer.SUPPORTED`, `text.tokenizer.train_tokenizer`, `text.trainer.DEFAULT_CAUSAL_MODEL`, `text.trainer.LMTrainingParams`, `text.trainer.objective_for`, `text.trainer.train_language_model`
 
 ### Depends on
 
@@ -34,7 +34,7 @@ built are listed with `available=False` so the catalog can show them as "coming 
 
 ### Imported by
 
-`api.models`, `api.routes`, `common`, `config`, `engines.ml.inference`, `engines.ml.optimization`, `engines.model_studio`, `features.stages`, `pipeline.engine`
+`api.models`, `api.routes`, `common`, `config`, `engines.ml.inference`, `engines.ml.optimization`, `engines.model_studio`, `features.data_pipelines`, `features.data_pipelines.steps`, `features.stages`, `pipeline.engine`
 
 ### Settings read
 
@@ -43,6 +43,7 @@ None.
 ### Tests
 
 - `backend/tests/data_uploads/test_data_stages.py`
+- `backend/tests/ml/test_image_featurize.py`
 - `backend/tests/ml/test_registries.py`
 - `backend/tests/ml/test_timeseries.py`
 - `backend/tests/model_studio/test_training_controls.py`

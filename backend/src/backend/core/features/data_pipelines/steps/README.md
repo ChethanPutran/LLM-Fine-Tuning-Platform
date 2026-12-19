@@ -26,7 +26,7 @@ The data steps, by id, in the catalog's order: sources, transforms (image, then 
 
 ### Depends on
 
-`engines.datasets`
+`engines.datasets`, `engines.ml.modalities.image`
 
 ### Imported by
 

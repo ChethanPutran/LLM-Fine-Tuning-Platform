@@ -17,14 +17,15 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, TextIO, cast
 
+from backend.core.engines.ml.modalities.image.data import IMAGE_SUFFIXES
+from backend.core.engines.ml.modalities.tabular.data import TABULAR_SUFFIXES, read_table
 from backend.core.engines.ml.runtime import graph_runtime
 from backend.core.engines.ml.runtime.hooks import RunHooks
 
 logger = logging.getLogger(__name__)
 
 PREDICTIONS_FILE = "predictions.jsonl"
-TABLE_SUFFIXES = {".csv": "csv", ".tsv": "csv", ".parquet": "parquet", ".jsonl": "json", ".json": "json"}
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+TABLE_SUFFIXES = TABULAR_SUFFIXES | {".tsv"}
 
 
 class BatchInferenceError(ValueError):
@@ -46,16 +47,9 @@ def _batches(n: int, size: int) -> Iterator[tuple[int, int]]:
 
 
 def _read_table(path: Path) -> Any:
-    import pandas as pd
-
-    kind = TABLE_SUFFIXES.get(path.suffix.lower())
-    if kind == "csv":
-        return pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",")
-    if kind == "parquet":
-        return pd.read_parquet(path)
-    if kind == "json":
-        return pd.read_json(path, lines=path.suffix.lower() == ".jsonl")
-    raise BatchInferenceError(f"{path.name} is not a table (CSV, TSV, Parquet, JSON or JSONL)")
+    if path.suffix.lower() not in TABLE_SUFFIXES:
+        raise BatchInferenceError(f"{path.name} is not a table (CSV, TSV, Parquet, JSON or JSONL)")
+    return read_table(path)
 
 
 def _graph_rows(gm: graph_runtime.GraphModel, path: Path, limit: int) -> tuple[list[Any], list[dict[str, Any]]]:

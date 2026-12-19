@@ -145,11 +145,11 @@ Rules:
 - [x] Step 4b: `learning_task` field in the training config and catalog (options from the task registry, checked against the modality); the new `featurize` stage (config, job, handler, resolver, catalog, palette, frontend map).
 - [x] Step 5 (first modality): time series = windows (`ml/modalities/timeseries/windows.py`) read by the tabular reader and trained by a graph as regression; task `forecasting`.
 - [ ] Audio and video modalities (an adapter plus tasks each).
-- [ ] Image and audio featurizers for the `featurize` stage (image: resize, augment; audio: mel spectrogram).
+- [ ] Image and audio featurizers for the `featurize` stage (image: done, resize, grayscale and seeded augmented copies in `ml/modalities/image/featurize.py`, pixel ops shared with the data-pipeline steps in `image/transforms.py`; audio: mel spectrogram).
 - [ ] LSTM/TCN components in the Model Studio library, and forecasting metrics (MASE, sMAPE).
 - [ ] Multi-step forecast horizons (today one value `horizon` steps ahead).
 - [ ] Model Studio's `evaluate` and `optimize` still live in `core/engines/model_studio`; the task registry holds the metric code only. Move them to `ml/evaluation` and `ml/optimization` once a second backend needs them.
-- [ ] `core/engines/ml/inference/batch.py` keeps its own table and image readers; point it at `ml/modalities/{tabular,image}/data.py`.
+- [x] `core/engines/ml/inference/batch.py` uses `read_table` and `IMAGE_SUFFIXES` from `ml/modalities/{tabular,image}/data.py` (`read_table` now also reads TSV and upper-case suffixes).
 
 ## Architecture (docs/architecture/migration-map.md)
 - [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/platform/database`, WebSocket manager in the engine.

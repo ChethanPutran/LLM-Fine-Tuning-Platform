@@ -7,14 +7,14 @@ and a build share the same plan and pixels are decoded once, when a sample is sh
 
 from __future__ import annotations
 
-import math
-import random
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageEnhance, ImageOps
+from PIL import Image
+
+from backend.core.engines.ml.modalities.image.transforms import augment, center_crop, seeded, square_resize
 
 # ImageNet channel statistics, for the 'imagenet' normalisation recorded in the dataset manifest.
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -78,38 +78,6 @@ class RunContext:
     seed: int = 0
 
 
-def seeded(*parts: Any) -> random.Random:
-    """A random generator fixed by ``parts`` (row id, copy number, node id), so preview and build agree."""
-    return random.Random("\x1f".join(str(p) for p in parts))
-
-
-def _square_resize(img: Image.Image, size: int) -> Image.Image:
-    return img.resize((size, size), Image.Resampling.BILINEAR)
-
-
-def _center_crop(img: Image.Image, width: int, height: int) -> Image.Image:
-    w, h = img.size
-    width, height = min(width, w), min(height, h)
-    left, top = (w - width) // 2, (h - height) // 2
-    return img.crop((left, top, left + width, top + height))
-
-
-def _augment(img: Image.Image, op: dict[str, Any]) -> Image.Image:
-    if op.get("hflip"):
-        img = ImageOps.mirror(img)
-    if op.get("angle"):
-        img = img.rotate(float(op["angle"]), resample=Image.Resampling.BILINEAR)
-    for name, enhancer in (
-        ("brightness", ImageEnhance.Brightness),
-        ("contrast", ImageEnhance.Contrast),
-        ("saturation", ImageEnhance.Color),
-    ):
-        factor = op.get(name)
-        if factor is not None and not math.isclose(float(factor), 1.0):
-            img = enhancer(img).enhance(float(factor))
-    return img
-
-
 def materialise(ref: ImageRef) -> Image.Image:
     """Decode the image as RGB and apply its operations (normalisation is metadata and is skipped)."""
     with Image.open(ref.path) as src:
@@ -117,11 +85,11 @@ def materialise(ref: ImageRef) -> Image.Image:
     for op in ref.ops:
         kind = op["op"]
         if kind == "resize":
-            img = _square_resize(img, int(op["size"]))
+            img = square_resize(img, int(op["size"]))
         elif kind == "crop":
-            img = _center_crop(img, int(op["width"]), int(op["height"]))
+            img = center_crop(img, int(op["width"]), int(op["height"]))
         elif kind == "augment":
-            img = _augment(img, op)
+            img = augment(img, op)
     return img
 
 
@@ -135,3 +103,18 @@ def output_size(ref: ImageRef) -> tuple[int, int]:
         elif op["op"] == "crop":
             width, height = min(int(op["width"]), width), min(int(op["height"]), height)
     return width, height
+
+
+__all__ = [
+    "IMAGENET_MEAN",
+    "IMAGENET_STD",
+    "ImageRef",
+    "PreviewTimeout",
+    "Row",
+    "RunContext",
+    "RunStopped",
+    "StepError",
+    "materialise",
+    "output_size",
+    "seeded",  # from ml.modalities.image.transforms, re-exported for the steps
+]
