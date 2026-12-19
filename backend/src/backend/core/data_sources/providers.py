@@ -1,0 +1,102 @@
+"""The data-source providers the platform knows, and the search filters of the hubs it implements.
+
+Only what is built is ``available``: the Hugging Face Hub (search, details, import) and the storage kinds a
+connection can be checked for (S3 and local folders). Other hubs and storage services are listed as ``coming_soon``
+with a note, so the screen shows them honestly instead of failing when used.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from backend.core.data_sources.models import DataSourceNotFoundError, ProviderUnavailableError
+
+HUGGINGFACE = "huggingface"
+HUB_SORTS = [
+    {"value": "downloads", "label": "Most downloaded"},
+    {"value": "updated", "label": "Recently updated"},
+    {"value": "likes", "label": "Most liked"},
+]
+NOT_BUILT = "Not built yet"
+
+
+def _provider(pid: str, name: str, badge: str, color: str, kind: str, status: str, note: str | None) -> dict[str, Any]:
+    hub = kind == "hub"
+    return {
+        "id": pid,
+        "name": name,
+        "badge": badge,
+        "badge_color": color,
+        "kind": kind,
+        "status": status,
+        "note": note,
+        "result_types": ["datasets", "models"] if hub else [],
+        "sort_options": HUB_SORTS if hub and status == "available" else [],
+    }
+
+
+PROVIDERS: list[dict[str, Any]] = [
+    _provider(HUGGINGFACE, "Hugging Face Hub", "HF", "#E0A100", "hub", "available", None),
+    _provider("kaggle", "Kaggle", "Kg", "#20BEFF", "hub", "coming_soon", NOT_BUILT),
+    _provider("zenodo", "Zenodo", "Zn", "#636366", "hub", "coming_soon", NOT_BUILT),
+    _provider("s3", "Amazon S3", "S3", "#E07A00", "storage", "available", None),
+    _provider("local", "Local folder", "Lo", "#636366", "storage", "available", None),
+    _provider("gcs", "Google Cloud Storage", "GC", "#4285F4", "storage", "coming_soon", NOT_BUILT),
+]
+CHECKED_STORAGE = {"s3", "local"}
+
+
+def providers() -> list[dict[str, Any]]:
+    """Every provider, hubs first."""
+    return [dict(p) for p in PROVIDERS]
+
+
+def hub(provider_id: str) -> dict[str, Any]:
+    """The hub provider ``provider_id``; DataSourceNotFoundError when unknown or not a hub, ProviderUnavailableError
+    when it is not built."""
+    found = next((p for p in PROVIDERS if p["id"] == provider_id and p["kind"] == "hub"), None)
+    if found is None:
+        raise DataSourceNotFoundError(f"No hub {provider_id!r}; see GET /data-sources/providers")
+    if found["status"] != "available":
+        raise ProviderUnavailableError(f"{found['name']} is not available yet")
+    return found
+
+
+# Hugging Face tag filters: (tag, label, group, project modality that makes it suggested).
+_HF_FILTERS: list[tuple[str, str, str, str | None]] = [
+    ("task_categories:image-classification", "Image classification", "Task", "image"),
+    ("task_categories:object-detection", "Object detection", "Task", "image"),
+    ("task_categories:text-classification", "Text classification", "Task", "text"),
+    ("task_categories:text-generation", "Text generation", "Task", "text"),
+    ("task_categories:tabular-classification", "Tabular classification", "Task", "table"),
+    ("modality:image", "Images", "Modality", "image"),
+    ("modality:text", "Text", "Modality", "text"),
+    ("modality:tabular", "Tabular", "Modality", "table"),
+    ("size_categories:n<1K", "< 1K rows", "Size", None),
+    ("size_categories:1K<n<10K", "1K–10K rows", "Size", None),
+    ("size_categories:10K<n<100K", "10K–100K rows", "Size", None),
+    ("license:cc-by-4.0", "CC BY 4.0", "License", None),
+    ("license:mit", "MIT", "License", None),
+    ("license:apache-2.0", "Apache 2.0", "License", None),
+]
+_HF_MODEL_FILTERS: list[tuple[str, str, str, str | None]] = [
+    ("image-classification", "Image classification", "Task", "image"),
+    ("text-classification", "Text classification", "Task", "text"),
+    ("text-generation", "Text generation", "Task", "text"),
+    ("license:mit", "MIT", "License", None),
+    ("license:apache-2.0", "Apache 2.0", "License", None),
+]
+
+
+def filters(provider_id: str, result_type: str, modalities: set[str]) -> list[dict[str, Any]]:
+    """``HubFilter`` chips; a chip is suggested when the project already holds data of its modality."""
+    hub(provider_id)
+    table = _HF_MODEL_FILTERS if result_type == "models" else _HF_FILTERS
+    return [
+        {"id": tag, "label": label, "group": group, "suggested": modality is not None and modality in modalities}
+        for tag, label, group, modality in table
+    ]
+
+
+def filter_ids(provider_id: str, result_type: str) -> set[str]:
+    return {f["id"] for f in filters(provider_id, result_type, set())}
