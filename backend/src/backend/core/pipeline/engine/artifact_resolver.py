@@ -85,6 +85,7 @@ class ArtifactResolutionError(ValueError):
 PATH_ONLY_FIELDS: dict[str, list[str]] = {
     "training": ["config.resume_from"],
 }
+PATH_ONLY_KIND = "checkpoint"  # the artifact kind recorded for a PATH_ONLY_FIELDS input's content hash
 
 
 def _looks_like_path(value: str) -> bool:
@@ -197,7 +198,8 @@ def _ancestors_nearest_first(pipeline: Pipeline, node_id: str) -> list[str]:
 
 
 def resolve_job_inputs(job: Any, pipeline: Pipeline, node_id: str) -> dict[str, str]:
-    """Fill the job's input fields in place; returns {field: value} that were set."""
+    """Fill the job's input fields in place; returns {field: value} that were set. Also lists every input field with
+    its kind in ``job.metadata["hash_inputs"]`` for the content hashes of ``storage.step_artifacts.hash_inputs``."""
     job_type = getattr(getattr(job, "job_type", None), "value", getattr(job, "job_type", None))
     fields = INPUT_FIELDS.get(job_type or "", [])
     ancestors = _ancestors_nearest_first(pipeline, node_id)
@@ -244,6 +246,12 @@ def resolve_job_inputs(job: Any, pipeline: Pipeline, node_id: str) -> dict[str, 
         current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
         if current:
             check_input_path(str(current), path)
+    meta = getattr(job, "metadata", None)
+    if isinstance(meta, dict):  # the storage hook hashes these once they are local (ISS-0093)
+        meta["hash_inputs"] = {
+            **{path: kind for path, kind, _ in fields},
+            **{path: PATH_ONLY_KIND for path in PATH_ONLY_FIELDS.get(job_type or "", [])},
+        }
     for path in OUTPUT_FIELDS.get(job_type or "", []):
         current = getattr(getattr(job, "config", None), path.removeprefix("config."), None)
         if current:

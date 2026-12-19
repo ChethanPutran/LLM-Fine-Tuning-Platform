@@ -7,7 +7,9 @@
 * after: each output path the step produced is uploaded under ``runs/<execution>/<node>/<output>`` and the result
   gets ``artifacts`` (output key to URI), which later steps and the run history use.
 
-With the local store this is a no-op.
+With the local store the transfers are a no-op. With either store, the inputs the artifact resolver listed
+(``job.metadata["hash_inputs"]``, field path to artifact kind) are hashed once they are local, before the handler runs
+(ISS-0093): ``job.metadata["input_hashes"]`` and the result's ``input_hashes`` hold ``InputHash`` dicts by field.
 """
 
 from __future__ import annotations
@@ -18,7 +20,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from backend.core.platform.storage.artifact_store import ArtifactStore, LocalArtifactStore, get_artifact_store
+from backend.core.platform.storage.content_hash import content_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -72,14 +77,61 @@ def upload_outputs(job: Any, result: dict[str, Any], store: ArtifactStore) -> di
     return uploaded
 
 
+class InputHash(BaseModel):
+    """The content hash of one input a step read, as the run snapshot stores it."""
+
+    kind: str = Field(description="artifact kind of the input field, e.g. 'data', 'model', 'tokenizer'")
+    path: str = Field(description="the input's path as the step was given it (before a download from the store)")
+    sha256: str = Field(description="hex sha256 of the file, or of the folder's sorted relative paths and file hashes")
+
+
+def _listed_inputs(job: Any) -> dict[str, str]:
+    """The kinds of the inputs the artifact resolver asked to hash, by field path ({} when none)."""
+    meta = getattr(job, "metadata", None)
+    fields = meta.get("hash_inputs") if isinstance(meta, dict) else None
+    return {str(f): str(k) for f, k in fields.items()} if isinstance(fields, dict) else {}
+
+
+def hash_inputs(job: Any, given_paths: dict[str, Any] | None = None) -> dict[str, dict[str, str]]:
+    """Hash the job's listed inputs that exist on this machine; {field path: InputHash dict}. ``given_paths`` are the
+    field values before ``materialize_inputs`` replaced them, recorded instead of the download location. A hub model
+    name or a path that cannot be read is left out (logged), so hashing never fails a step."""
+    meta = getattr(job, "metadata", None)
+    fields = _listed_inputs(job)
+    if not isinstance(meta, dict) or not fields:
+        return {}
+    hashes: dict[str, dict[str, str]] = {}
+    for field, kind in fields.items():
+        value = _get(job, field)
+        if not isinstance(value, str) or not value:
+            continue
+        given = (given_paths or {}).get(field)
+        try:
+            digest = content_sha256(Path(value).expanduser())
+        except OSError as exc:
+            logger.warning("Could not hash input %s (%s): %s", field, value, exc)
+            continue
+        if digest is not None:
+            path = given if isinstance(given, str) and given else value
+            hashes[field] = InputHash(kind=kind, path=path, sha256=digest).model_dump()
+    if hashes:
+        meta["input_hashes"] = hashes
+        logger.info("Hashed step inputs: %s", {f: h["sha256"][:12] for f, h in hashes.items()})
+    return hashes
+
+
 def with_artifacts(execute: Callable[[Any], Awaitable[Any]]) -> Callable[[Any], Awaitable[Any]]:
     async def run(job: Any) -> Any:
         store = get_artifact_store()
-        if isinstance(store, LocalArtifactStore):
-            return await execute(job)
-        await asyncio.to_thread(materialize_inputs, job, store)
+        is_local = isinstance(store, LocalArtifactStore)
+        given_paths = {field: _get(job, field) for field in _listed_inputs(job)}
+        if not is_local:
+            await asyncio.to_thread(materialize_inputs, job, store)
+        hashes = await asyncio.to_thread(hash_inputs, job, given_paths)
         result = await execute(job)
-        if isinstance(result, dict):
+        if hashes and isinstance(result, dict):
+            result["input_hashes"] = hashes
+        if not is_local and isinstance(result, dict):
             artifacts = await asyncio.to_thread(upload_outputs, job, result, store)
             if artifacts:
                 result["artifacts"] = artifacts

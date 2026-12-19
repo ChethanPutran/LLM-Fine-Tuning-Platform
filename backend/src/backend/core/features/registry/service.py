@@ -15,7 +15,9 @@ from typing import Any, Protocol
 from backend.core.engines.ml.evaluation.metrics import METRIC_LABELS
 from backend.core.features.registry.model_files import DEPLOYMENT_STEP, describe_model, model_uri_of
 from backend.core.features.registry.store import RegistryError, RegistryStore
+from backend.core.pipeline.engine.run_insights import run_environment, training_step
 from backend.core.pipeline.engine.run_store import RunStore, artifact_label
+from backend.core.platform.environment import describe_environment, short_commit
 
 logger = logging.getLogger(__name__)
 
@@ -310,23 +312,38 @@ class ModelRegistry:
             "evaluation_samples": latest[0]["samples"] if latest else None,
             "evaluation_unit": latest[0]["sample_unit"] if latest else None,
             "confusion_matrix": {"labels": matrix["labels"], "matrix": matrix["matrix"]} if matrix else None,
-            # Only what training recorded; the commit, environment and data hash are not captured yet (ISS-0111).
-            "reproducibility": {
-                "code_version": None,
-                "environment": " · ".join(
-                    p
-                    for p in (
-                        f"torch {facts['torch_version']}" if facts.get("torch_version") else "",
-                        facts.get("device") or "",
-                    )
-                    if p
-                )
-                or None,
-                "data_hash": None,
-                "seed": facts.get("seed"),
-            },
+            "reproducibility": await self._reproducibility(project_id, row, facts),
             "deployments": [str(d["job_id"]) for d in deployments],
             "lineage": await self._lineage(project_id, row, deployments),
+        }
+
+    async def _reproducibility(self, project_id: str, row: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
+        """``ReproducibilityRecord`` from the producing run (ISS-0111): its environment and the content hash of the
+        training data its training step read (else of the data the producing step read). Runs from before the run
+        environment was recorded fall back to what the model folder says (torch version, device)."""
+        step = await self._source(project_id, row)
+        run = await self.run_store.get(str(step["execution_id"])) if step else None
+        environment = run_environment(run) if run else None
+        data_hash = None
+        for candidate in [training_step(run) if run else None, step]:
+            hashes = (candidate or {}).get("input_hashes") or {}
+            data = [h for h in hashes.values() if isinstance(h, dict) and h.get("kind") == "data"]
+            digest = data[0].get("sha256") if data else None
+            if digest:
+                data_hash = f"sha256:{digest}"
+                break
+        if environment is not None:
+            code_version = short_commit(environment.code_version, environment.code_version_source)
+            described: str | None = describe_environment(environment)
+        else:
+            code_version = None
+            parts = (f"torch {facts['torch_version']}" if facts.get("torch_version") else "", facts.get("device") or "")
+            described = " · ".join(p for p in parts if p) or None
+        return {
+            "code_version": code_version,
+            "environment": described,
+            "data_hash": data_hash,
+            "seed": facts.get("seed"),
         }
 
     # --- model card -------------------------------------------------------------------------------------------------

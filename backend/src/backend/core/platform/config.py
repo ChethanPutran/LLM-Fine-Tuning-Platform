@@ -142,6 +142,9 @@ class Settings(BaseSettings):
     # Docker network the deployer and the model containers share when the deployer itself runs in a container (Compose);
     # model servers are then health-checked by container name on it. Empty = the deployer is on the host.
     DEPLOY_NETWORK: str = ""
+    # Git commit the image was built from (Dockerfile build arg BUILD_COMMIT; an image has no .git). Recorded as the
+    # code version of each run (core/platform/environment.py); empty = `git rev-parse HEAD`, else the package version.
+    BUILD_COMMIT: str = ""
 
     # Artifact store (d16 §4): "local" keeps step outputs as files under RUNTIME_PATH (workers share the folder);
     # "s3" also uploads them to S3-compatible storage (MinIO locally) so workers without the folder can fetch inputs.

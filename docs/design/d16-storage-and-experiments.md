@@ -312,6 +312,24 @@ Captured automatically for every run, and updated per attempt where it varies:
 - **"Reproduce run" action:** creates a new run with the same graph version, recipe version, dataset versions, image digest and seeds. It warns if the hardware class differs and explains what that means: bitwise equality is not expected across hardware ([d13](d13-training-execution.md) §8).
 - **Exported projects** ([d12](d12-codegen-and-sync.md)) include this record as `reproducibility.json`.
 
+**Implemented today (ISS-0093, ISS-0111):**
+- **Input content hashes.** `resolve_job_inputs` lists each step's input fields with their artifact kind
+  (`job.metadata["hash_inputs"]`). The storage hook around every handler (`core/platform/storage/step_artifacts.py`), once
+  the inputs are local and before the handler runs, stores `input_hashes` (field to `{kind, path, sha256}`) on the job and
+  the step result, so the step snapshot keeps them even when the step fails. A file's hash is the sha256 of its bytes
+  (read in 1 MiB chunks); a folder's is the sha256 over `<relative path>\0<file sha256>\n` lines sorted by path
+  (symlinks skipped), so listing order does not matter. File hashes are cached per process by (real path, size, mtime);
+  `core/platform/storage/content_hash.py`. Hub model names and unreadable paths are not hashed.
+- **Environment.** When a run starts, the orchestrator stores `environment` in its snapshot
+  (`core/platform/environment.py` `RunEnvironment`): the code version (`BUILD_COMMIT`, set by the image build, else
+  `git rev-parse HEAD`, else the package version), Python, torch, transformers, peft and numpy versions, device, GPU name
+  and count, and the CUDA build. It is the starting process's environment; in `shared_memory` mode workers run the same
+  image.
+- **Where it shows.** `GET /pipelines/executions/{id}/record` (`sha256` per input, a `code_commit` input, `software`,
+  `hardware`, checks `inputs_pinned` and `environment_recorded`) and `GET /models/{name}/versions/{v}`
+  (`reproducibility.code_version`, `environment`, `data_hash` of the training data). Not yet: the determinism flags,
+  graph/recipe/lock-file/image hashes, and hashes on lineage nodes.
+
 Difficulty: capture is Straightforward. *Guaranteeing* re-runnability long-term needs image and blob retention for referenced runs: Substantial engineering (policy and storage cost).
 
 ---

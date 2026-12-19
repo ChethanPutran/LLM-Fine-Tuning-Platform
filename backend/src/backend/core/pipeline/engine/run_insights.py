@@ -2,8 +2,9 @@
 
 Every function takes a run snapshot (the dict ``/pipelines/executions`` lists, from the orchestrator or the run store)
 plus what the caller read from the stores, and returns plain dicts in the shape of the screen contracts. Nothing here
-invents a value: what the platform does not record (machine, starter, package versions, content hashes) is null or
-left out, and ``docs/design/ISSUES.md`` says so (ISS-0090..ISS-0093).
+invents a value: what the platform does not record (machine, starter, determinism flags) is null or left out, and
+``docs/design/ISSUES.md`` says so (ISS-0090..ISS-0093). Input content hashes (``step["input_hashes"]``) and the run
+environment (``snapshot["environment"]``) are recorded since ISS-0093.
 
 Plain module: no FastAPI imports; the only file access is reading checkpoint folders and checking that paths exist.
 """
@@ -24,6 +25,7 @@ from typing import Any
 
 from backend.core.engines.ml.training.retention import RetentionPolicy, read_ledger
 from backend.core.pipeline.engine.metric_series import METRIC_SERIES_KEY
+from backend.core.platform.environment import RunEnvironment, describe_environment, short_commit
 
 logger = logging.getLogger(__name__)
 
@@ -326,10 +328,36 @@ def produced_paths(snapshot: dict[str, Any]) -> set[str]:
     }
 
 
+def input_hashes(snapshot: dict[str, Any]) -> dict[str, str]:
+    """{input path: sha256} over the run's steps, from the hashes taken when each step started (ISS-0093)."""
+    hashes: dict[str, str] = {}
+    for step in snapshot.get("steps") or []:
+        if not isinstance(step, dict) or not isinstance(step.get("input_hashes"), dict):
+            continue
+        for entry in step["input_hashes"].values():
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str) and isinstance(entry.get("sha256"), str):
+                hashes.setdefault(entry["path"], entry["sha256"])
+    return hashes
+
+
+def run_environment(snapshot: dict[str, Any]) -> RunEnvironment | None:
+    """The environment the run recorded when it started; None for runs from before ISS-0093."""
+    environment = snapshot.get("environment")
+    if not isinstance(environment, dict):
+        return None
+    try:
+        return RunEnvironment.model_validate(environment)
+    except ValueError:
+        logger.warning("Run %s has an unreadable environment record", snapshot.get("execution_id"))
+        return None
+
+
 def record_inputs(snapshot: dict[str, Any], dataset_of: Callable[[str], dict[str, Any] | None]) -> list[dict[str, Any]]:
     """What the run read from outside itself: uploaded datasets (``dataset_of(path)`` names them), other paths, and
-    Model Studio graphs. Inputs are recorded by path and revision, not by content hash (ISS-0093)."""
+    Model Studio graphs, with the content hash taken when the step read each path (null when it was not hashed: a
+    hub model name, or a run from before ISS-0093). The platform commit comes last when the run recorded one."""
     produced, seen, inputs = produced_paths(snapshot), set(), []
+    hashes = input_hashes(snapshot)
     for step in snapshot.get("steps") or []:
         if not isinstance(step, dict):
             continue
@@ -340,7 +368,8 @@ def record_inputs(snapshot: dict[str, Any], dataset_of: Callable[[str], dict[str
             revision = settings.get("graph_revision")
             ref = f"{graph}@{revision}" if revision else graph
             inputs.append({"kind": "model_graph", "label": ref, "ref": ref, "sha256": None})
-        for path in _local_paths(step):
+        hashed = [h["path"] for h in (step.get("input_hashes") or {}).values() if isinstance(h, dict) and h.get("path")]
+        for path in [*_local_paths(step), *hashed]:
             if path in produced or path in seen:
                 continue
             seen.add(path)
@@ -349,10 +378,50 @@ def record_inputs(snapshot: dict[str, Any], dataset_of: Callable[[str], dict[str
                 version = dataset.get("version")
                 label = f"{dataset.get('name')}@{version}" if version else str(dataset.get("name"))
                 ref = f"{dataset.get('id')}@{version}" if version else str(dataset.get("id"))
-                inputs.append({"kind": "dataset", "label": label, "ref": ref, "sha256": None})
+                inputs.append({"kind": "dataset", "label": label, "ref": ref, "sha256": hashes.get(path)})
             else:
-                inputs.append({"kind": "path", "label": Path(path).name or path, "ref": path, "sha256": None})
+                label = Path(path).name or path
+                inputs.append({"kind": "path", "label": label, "ref": path, "sha256": hashes.get(path)})
+    environment = run_environment(snapshot)
+    if environment is not None and environment.code_version and environment.code_version_source != "package":
+        label = short_commit(environment.code_version, environment.code_version_source) or environment.code_version
+        inputs.append({"kind": "code_commit", "label": label, "ref": environment.code_version, "sha256": None})
     return inputs
+
+
+def _software(environment: RunEnvironment | None) -> list[dict[str, str]]:
+    """``RunRecordValue`` rows: Python, the recorded packages that are installed, the CUDA build."""
+    if environment is None:
+        return []
+    rows = [{"name": "python", "label": "Python", "value": environment.python}]
+    rows += [{"name": name, "label": name, "value": v} for name, v in environment.packages.items() if v]
+    if environment.cuda_version:
+        rows.append({"name": "cuda", "label": "CUDA", "value": environment.cuda_version})
+    if environment.code_version_source == "package" and environment.code_version:
+        rows.append({"name": "platform", "label": "platform", "value": environment.code_version})
+    return rows
+
+
+def _pinned_check(inputs: list[dict[str, Any]]) -> dict[str, str]:
+    """Every path and dataset input has a content hash; graphs are pinned by their revision, the commit by itself."""
+    hashable = [i for i in inputs if i["kind"] in ("path", "dataset")]
+    unpinned = [i for i in hashable if not i["sha256"]]
+    unrevised = [i for i in inputs if i["kind"] == "model_graph" and "@" not in i["ref"]]
+    if not unpinned and not unrevised:
+        return {
+            "id": "inputs_pinned",
+            "title": "All inputs pinned",
+            "detail": f"{len(hashable)} input(s) by sha256"
+            + (", graphs by revision" if any(i["kind"] == "model_graph" for i in inputs) else ""),
+            "status": "good",
+        }
+    names = [i["label"] for i in [*unpinned, *unrevised]]
+    return {
+        "id": "inputs_pinned",
+        "title": "Some inputs are not pinned",
+        "detail": f"{len(names)} without a content hash or revision, e.g. {names[0]}; a change would not be noticed",
+        "status": "warning",
+    }
 
 
 def run_record(
@@ -360,9 +429,11 @@ def run_record(
     dataset_of: Callable[[str], dict[str, Any] | None],
     path_exists: Callable[[str], bool],
 ) -> dict[str, Any]:
-    """``RunRecord`` with the checks the platform can make: inputs and outputs still on disk, seed recorded, inputs
-    pinned (they are not: by path only). Hardware, packages and determinism are not recorded (ISS-0093)."""
+    """``RunRecord`` with the checks the platform can make: inputs pinned by content hash, inputs and outputs still on
+    disk, seed recorded. Software and hardware come from the run's environment record; determinism flags are not
+    recorded (null)."""
     inputs = record_inputs(snapshot, dataset_of)
+    environment = run_environment(snapshot)
     seed = _seed(snapshot)
     local = [i["ref"] for i in inputs if i["kind"] == "path"]
     for step in snapshot.get("steps") or []:
@@ -371,12 +442,7 @@ def run_record(
     outputs = sorted(p for p in produced_paths(snapshot) if p.startswith("/"))
     missing = [p for p in [*local, *outputs] if not path_exists(p)]
     checks = [
-        {
-            "id": "inputs_pinned",
-            "title": "Inputs are not pinned by hash",
-            "detail": "inputs are recorded by path and graph revision; a changed file would not be noticed",
-            "status": "warning",
-        },
+        _pinned_check(inputs),
         {
             "id": "artifacts_stored",
             "title": "Artifacts still stored" if not missing else "Some artifacts are gone",
@@ -393,6 +459,14 @@ def run_record(
             "detail": f"training seed {seed}" if seed is not None else "the run has no training step with a seed",
             "status": "good" if seed is not None else "warning",
         },
+        {
+            "id": "environment_recorded",
+            "title": "Environment recorded" if environment is not None else "No environment recorded",
+            "detail": describe_environment(environment)
+            if environment is not None
+            else "the run started before environments were recorded",
+            "status": "good" if environment is not None else "warning",
+        },
     ]
     return {
         "execution_id": str(snapshot.get("execution_id")),
@@ -401,13 +475,23 @@ def run_record(
         "seeds": [{"name": "global", "label": "global", "value": str(seed)}] if seed is not None else [],
         "deterministic": None,
         "cudnn_benchmark": None,
-        "hardware": None,
-        "software": [],
+        "hardware": _hardware(environment),
+        "software": _software(environment),
         "started_by": None,
         "started_at": snapshot.get("started_at"),
         "checks": checks,
         "reruns": [],  # re-runs are not implemented
     }
+
+
+def _hardware(environment: RunEnvironment | None) -> str | None:
+    if environment is None:
+        return None
+    if environment.device != "cuda":
+        return "CPU"
+    count = max(environment.gpu_count, 1)
+    cuda = f" · CUDA {environment.cuda_version}" if environment.cuda_version else ""
+    return f"{count}× {environment.gpu_name or 'GPU'}{cuda}"
 
 
 def final_metrics(snapshot: dict[str, Any]) -> dict[str, float]:

@@ -78,11 +78,11 @@ The optimizer is intentionally conservative. It should not merge stages or remov
 
 ### Used by other packages (its public interface)
 
-`artifact_files.ArtifactTooLarge`, `artifact_files.describe`, `artifact_files.zip_artifact`, `artifact_resolver.ArtifactResolutionError`, `artifact_resolver.allowed_input_roots`, `artifact_resolver.check_input_path`, `artifact_views`, `config.PipelineConfig`, `connections.manager`, `control.PAUSED`, `control.controls`, `control.step_scope`, `handlers.base_handler.BaseHandler`, `job_builder.build_job`, `metric_series.HEADLINE_METRICS`, `metric_series.METRIC_SERIES_KEY`, `metric_series.headline_metric`, `orchestrator.PipelineOrchestrator`, `resource_estimate.GB`, `resource_estimate.ModelShape`, `resource_estimate.RUNTIME_GB`, `resource_estimate.activations_gb`, `resource_estimate.lm_parameters`, `resource_estimate.shape_from_config`, `resource_estimate.shape_of_dir`, `run_insights`, `run_insights.GRAPH_CHECKPOINT_FILE`, `run_insights.METRIC_LABELS`, `run_insights.run_status`, `run_insights.scan_checkpoints`, `run_insights.training_step`, `run_store.LOG_LEVELS`, `run_store.RunStore`, `run_store.artifact_label`, `run_store.step_lineage`, `scheduler.node_requirements`, `stage_catalog.stage_catalog`, `stage_catalog.stage_palette`, `templates`
+`artifact_files.ArtifactTooLarge`, `artifact_files.describe`, `artifact_files.zip_artifact`, `artifact_resolver.ArtifactResolutionError`, `artifact_resolver.allowed_input_roots`, `artifact_resolver.check_input_path`, `artifact_views`, `config.PipelineConfig`, `connections.manager`, `control.PAUSED`, `control.controls`, `control.step_scope`, `handlers.base_handler.BaseHandler`, `job_builder.build_job`, `metric_series.HEADLINE_METRICS`, `metric_series.METRIC_SERIES_KEY`, `metric_series.headline_metric`, `orchestrator.PipelineOrchestrator`, `resource_estimate.GB`, `resource_estimate.ModelShape`, `resource_estimate.RUNTIME_GB`, `resource_estimate.activations_gb`, `resource_estimate.lm_parameters`, `resource_estimate.shape_from_config`, `resource_estimate.shape_of_dir`, `run_insights`, `run_insights.GRAPH_CHECKPOINT_FILE`, `run_insights.METRIC_LABELS`, `run_insights.run_environment`, `run_insights.run_status`, `run_insights.scan_checkpoints`, `run_insights.training_step`, `run_store.LOG_LEVELS`, `run_store.RunStore`, `run_store.artifact_label`, `run_store.step_lineage`, `scheduler.node_requirements`, `stage_catalog.stage_catalog`, `stage_catalog.stage_palette`, `templates`
 
 ### Depends on
 
-`common`, `engines.data_collection`, `engines.datasets`, `engines.ml.evaluation`, `engines.ml.inference`, `engines.ml.modalities`, `engines.ml.modalities.text`, `engines.ml.optimization`, `engines.ml.serving`, `engines.ml.tasks`, `engines.ml.training`, `engines.model_studio`, `engines.runs`, `models`, `pipeline.compute`, `pipeline.execution`, `pipeline.step_resources`, `platform.config`, `platform.database`, `platform.storage`, `tenancy.identity`, `tenancy.projects`, `tenancy.secrets`, `utils`
+`common`, `engines.data_collection`, `engines.datasets`, `engines.ml.evaluation`, `engines.ml.inference`, `engines.ml.modalities`, `engines.ml.modalities.text`, `engines.ml.optimization`, `engines.ml.serving`, `engines.ml.tasks`, `engines.ml.training`, `engines.model_studio`, `engines.runs`, `models`, `pipeline.compute`, `pipeline.execution`, `pipeline.step_resources`, `platform.config`, `platform.database`, `platform.environment`, `platform.storage`, `tenancy.identity`, `tenancy.projects`, `tenancy.secrets`, `utils`
 
 ### Imported by
 
@@ -140,5 +140,6 @@ The optimizer is intentionally conservative. It should not merge stages or remov
 - `backend/tests/security/test_projects.py`
 - `backend/tests/shared_memory/test_pipeline_bridge.py`
 - `backend/tests/storage/test_artifact_store.py`
+- `backend/tests/storage/test_content_hash.py`
 
 <!-- module-facts:end -->

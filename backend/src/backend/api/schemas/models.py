@@ -65,7 +65,7 @@ class ModelVersionDetail(Contract):
         },
         "reproducibility": {
             "code_version": "088b0ae",
-            "environment": "torch 2.6 · CPU",
+            "environment": "Python 3.12.7 · torch 2.6.0 · CPU",
             "data_hash": "sha256:9c41d27a5e0f3b18c6d94e2a7f1b0c85e3d6a9f2b4c7e1d08a5f3b6c9d2e07b",
             "seed": 42,
         },
@@ -240,13 +240,19 @@ class RegisteredModelSummary(Contract):
 class ReproducibilityRecord(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "code_version": "088b0ae",
-        "environment": "torch 2.6 · CPU",
+        "environment": "Python 3.12.7 · torch 2.6.0 · CPU",
         "data_hash": "sha256:9c41d27a5e0f3b18c6d94e2a7f1b0c85e3d6a9f2b4c7e1d08a5f3b6c9d2e07b",
         "seed": 42,
     }
-    code_version: str | None = Field(None, description="git commit of the platform")
-    environment: str | None = Field(None, description="e.g. 'torch 2.6 · CPU'; None when not recorded")
-    data_hash: str | None = Field(None, description="sha256 of the training dataset")
+    code_version: str | None = Field(
+        None, description="git commit of the platform (short), or its package version when no commit was known"
+    )
+    environment: str | None = Field(
+        None, description="e.g. 'Python 3.12.7 · torch 2.6.0 · CPU' from the producing run; None when not recorded"
+    )
+    data_hash: str | None = Field(
+        None, description="'sha256:<hex>' of the data the training step read (file, or folder of files)"
+    )
     seed: int | None = Field(None)
 
 

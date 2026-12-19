@@ -27,6 +27,19 @@ from backend.dependencies import controller as controller_deps
 RUN_A = "00000000-0000-0000-0000-0000000000a1"  # first run of 'retina', completed
 RUN_B = "00000000-0000-0000-0000-0000000000a2"  # second run of 'retina', training failed
 RUN_C = "00000000-0000-0000-0000-0000000000c1"  # a run of another project
+RUN_D = "00000000-0000-0000-0000-0000000000d1"  # a run that recorded input hashes and its environment (ISS-0093)
+DATA_SHA = "ab" * 32
+ENVIRONMENT = {
+    "code_version": "0123456789abcdef0123456789abcdef01234567",
+    "code_version_source": "git",
+    "python": "3.12.7",
+    "packages": {"torch": "2.5.1", "transformers": "4.47.0", "peft": None, "numpy": "2.2.0"},
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "gpu_count": 1,
+    "cuda_version": "12.4",
+    "captured_at": "2026-12-18T12:00:00+00:00",
+}
 
 
 class StoreOrchestrator:
@@ -116,6 +129,13 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         await store.save(
             _snapshot(RUN_C, 1, "p_other", "2026-12-18T11:00:00+00:00", _train_step("completed", out_a), "completed")
         )
+        pinned = _train_step("completed", out_a)
+        data = str(tmp_path / "data" / "train.jsonl")
+        pinned["input_hashes"] = {
+            "dataset_config.dataset_path": {"kind": "data", "path": data, "sha256": DATA_SHA}
+        }
+        hashed = _snapshot(RUN_D, 1, "p_repro", "2026-12-18T12:00:00+00:00", pinned, "completed")
+        await store.save({**hashed, "pipeline_name": "pinned", "environment": ENVIRONMENT})
         await store.append_log(RUN_B, "epoch 2 done", node_id="train")
         await store.append_log(RUN_B, "torch.OutOfMemoryError: CUDA out of memory", level="error", node_id="train")
 
@@ -186,9 +206,35 @@ def test_failure_names_the_error_and_ends_with_the_steps_last_lines(client: Test
 def test_record_checks_what_is_still_on_disk_and_does_not_claim_pinned_inputs(client: TestClient) -> None:
     record = _get(client, f"{RUN_A}/record").json()
     checks = {c["id"]: c["status"] for c in record["checks"]}
-    assert checks == {"inputs_pinned": "warning", "artifacts_stored": "good", "seed_recorded": "good"}
+    assert checks == {
+        "inputs_pinned": "good",  # the run read no outside input, so there is nothing unpinned
+        "artifacts_stored": "good",
+        "seed_recorded": "good",
+        "environment_recorded": "warning",  # stored before environments were recorded
+    }
     assert record["seeds"] == [{"name": "global", "label": "global", "value": "7"}]
     assert record["hardware"] is None and record["deterministic"] is None and record["reruns"] == []
+    assert record["software"] == []
+
+
+def test_record_lists_input_hashes_and_the_environment(client: TestClient, tmp_path: Path) -> None:
+    record = _get(client, f"{RUN_D}/record", project="p_repro").json()
+    data = str(tmp_path / "data" / "train.jsonl")
+    assert record["inputs"] == [
+        {"kind": "path", "label": "train.jsonl", "ref": data, "sha256": DATA_SHA},
+        {"kind": "code_commit", "label": "0123456", "ref": ENVIRONMENT["code_version"], "sha256": None},
+    ]
+    assert record["hardware"] == "1× NVIDIA GeForce RTX 4090 · CUDA 12.4"
+    assert [(v["name"], v["value"]) for v in record["software"]] == [
+        ("python", "3.12.7"),
+        ("torch", "2.5.1"),
+        ("transformers", "4.47.0"),
+        ("numpy", "2.2.0"),
+        ("cuda", "12.4"),
+    ]
+    checks = {c["id"]: c for c in record["checks"]}
+    assert checks["inputs_pinned"]["status"] == "good" and checks["environment_recorded"]["status"] == "good"
+    assert checks["environment_recorded"]["detail"] == "Python 3.12.7 · torch 2.5.1 · CUDA 12.4 · NVIDIA GeForce RTX 4090"
 
 
 def test_compare_diffs_final_metrics_within_tolerance(client: TestClient) -> None:
