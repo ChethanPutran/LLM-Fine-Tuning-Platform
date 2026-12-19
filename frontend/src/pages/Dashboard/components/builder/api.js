@@ -4,6 +4,8 @@ import { apiService } from '../../../../services/api';
 
 const definition = (id) => `/pipelines/definitions/${encodeURIComponent(id)}`;
 
+export const createDefinition = (name, document) =>
+  apiService.request('/pipelines/definitions', { method: 'POST', data: { name, document, base_revision: null } });
 export const getDefinition = (id) => apiService.request(definition(id));
 export const getDefinitionCode = (id, format = 'yaml') => apiService.request(`${definition(id)}/code?format=${format}`);
 export const saveDefinition = (d) =>

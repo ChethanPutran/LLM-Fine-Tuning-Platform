@@ -1,0 +1,190 @@
+"""The project Overview and its activity feed, computed from the project's runs, datasets and graphs.
+
+Every figure comes from a store: runs (run store), datasets (dataset store), model graphs (graph store) and the
+project record (identity store). What the platform does not record (GPU hours, the model registry, deployments per
+project) is returned as null rather than estimated (ISS-0102).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime
+from typing import Any
+
+from backend.core.workspace.runs import duration_seconds, parse_time, run_label, run_metric, run_status
+
+RECENT_RUNS = 5
+# Long label of each headline metric (core/pipeline_engine/metric_series.HEADLINE_METRICS) and its direction.
+METRIC_LABELS = {
+    "val_accuracy": "Validation accuracy",
+    "val_r2": "Validation R²",
+    "val_perplexity": "Validation perplexity",
+    "val_loss": "Validation loss",
+    "train_loss": "Training loss",
+}
+LOWER_IS_BETTER = {"val_perplexity", "val_loss", "train_loss"}
+
+
+def _better(name: str, a: float, b: float) -> bool:
+    return a < b if name in LOWER_IS_BETTER else a > b
+
+
+def headline_name(runs: list[dict[str, Any]], wanted: str | None) -> str | None:
+    """The metric to chart: the asked one, else the headline metric most of the project's runs report."""
+    if wanted:
+        return wanted
+    names = Counter(m["name"] for m in (run_metric(r) for r in runs) if m)
+    return names.most_common(1)[0][0] if names else None
+
+
+def _numbered(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Runs with a run number, oldest first."""
+    return sorted((r for r in runs if isinstance(r.get("run_number"), int)), key=lambda r: r["run_number"])
+
+
+def metric_series(runs: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
+    """One point per run whose headline metric is ``name``, oldest first."""
+    points = []
+    for run in _numbered(runs):
+        metric = run_metric(run)
+        if metric and metric["name"] == name:
+            points.append(
+                {"run_number": run["run_number"], "execution_id": str(run["execution_id"]), "value": metric["value"]}
+            )
+    return points
+
+
+def best_metric(series: list[dict[str, Any]], name: str) -> dict[str, Any] | None:
+    """The best point, and how much it improved on the best before it."""
+    best: dict[str, Any] | None = None
+    previous: dict[str, Any] | None = None
+    for point in series:
+        if best is None or _better(name, point["value"], best["value"]):
+            previous, best = best, point
+    if best is None:
+        return None
+    return {
+        "name": name,
+        "label": f"Best {METRIC_LABELS.get(name, name).lower()}",
+        "value": best["value"],
+        "run_number": best["run_number"],
+        "execution_id": best["execution_id"],
+        "delta": round(best["value"] - previous["value"], 6) if previous else None,
+        "delta_vs_run_number": previous["run_number"] if previous else None,
+    }
+
+
+def run_counts(runs: list[dict[str, Any]]) -> dict[str, int]:
+    statuses = Counter(run_status(r) for r in runs)
+    return {
+        "total": len(runs),
+        "completed": statuses["completed"],
+        "running": statuses["running"] + statuses["paused"],
+        "failed": statuses["failed"],
+    }
+
+
+def recent_runs(runs: list[dict[str, Any]], name: str | None, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The newest numbered runs (up to RECENT_RUNS), newest first, with their value of the charted metric."""
+    out = []
+    for run in reversed(_numbered(runs)[-RECENT_RUNS:]):
+        metric = run_metric(run)
+        out.append(
+            {
+                "run_number": run["run_number"],
+                "execution_id": str(run["execution_id"]),
+                "pipeline_name": str(run.get("pipeline_name") or "Pipeline"),
+                "status": run_status(run),
+                "metric_value": metric["value"] if metric and metric["name"] == name else None,
+                "duration_seconds": duration_seconds(run, now),
+            }
+        )
+    return out
+
+
+def project_overview(
+    runs: list[dict[str, Any]], artifact_count: int, storage_bytes: int, metric: str | None
+) -> dict[str, Any]:
+    """The Overview's KPI tiles, metric chart and recent runs (ProjectOverview)."""
+    from backend.core.pipeline_engine.metric_series import HEADLINE_METRICS
+
+    name = headline_name(runs, metric)
+    series = metric_series(runs, name) if name else []
+    short = dict(HEADLINE_METRICS).get(name or "")
+    return {
+        "runs": run_counts(runs),
+        "best_metric": best_metric(series, name) if name else None,
+        "metric_series": series,
+        "models": None,
+        "gpu_hours_month": None,
+        "gpu_hours_budget": None,
+        "storage_bytes": storage_bytes,
+        "artifact_count": artifact_count,
+        "production_model": None,
+        "recent_runs": recent_runs(runs, name),
+        "metric_label": METRIC_LABELS.get(name, name) if name else None,
+        "metric_short_label": short.capitalize() if short else name,
+    }
+
+
+def _event(
+    event_id: str, verb: str, text: str, created_at: datetime, target: dict[str, str] | None = None
+) -> dict[str, Any]:
+    return {"id": event_id, "actor": None, "verb": verb, "text": text, "target": target, "created_at": created_at}
+
+
+def activity(
+    project: dict[str, Any] | None,
+    runs: list[dict[str, Any]],
+    datasets: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Activity events, newest first: runs started, finished and failed, datasets uploaded and the project made.
+
+    Runs and uploads do not record who started them yet, so ``actor`` is null (ISS-0103)."""
+    events: list[dict[str, Any]] = []
+    for run in runs:
+        execution_id = str(run.get("execution_id"))
+        label = run_label(run)
+        number = run.get("run_number")
+        target = {"kind": "run", "id": execution_id, "label": f"#{number}" if isinstance(number, int) else label}
+        started = parse_time(run.get("started_at"))
+        if started:
+            events.append(_event(f"ev_run_{execution_id}_started", "run_started", f"{label} started", started, target))
+        ended = parse_time(run.get("ended_at"))
+        status = run_status(run)
+        if ended and status in ("completed", "failed"):
+            verb = "run_finished" if status == "completed" else "run_failed"
+            text = f"{label} finished" if status == "completed" else f"{label} failed"
+            events.append(_event(f"ev_run_{execution_id}_{status}", verb, text, ended, target))
+    for dataset in datasets:
+        created = dataset.get("created_at")
+        if isinstance(created, (int, float)):
+            name = str(dataset.get("name") or dataset.get("id"))
+            version = dataset.get("version")
+            events.append(
+                _event(
+                    f"ev_dataset_{dataset.get('id')}",
+                    "dataset_uploaded",
+                    f"Dataset {name} uploaded" + (f" ({version})" if version else ""),
+                    datetime.fromtimestamp(created, UTC),
+                    {"kind": "dataset", "id": str(dataset.get("id")), "label": name},
+                )
+            )
+    created_at = parse_time((project or {}).get("created_at"))
+    if project and created_at:
+        events.append(
+            _event(f"ev_project_{project['id']}", "project_created", f"Project {project['name']} created", created_at)
+        )
+    events.sort(key=lambda e: (e["created_at"], e["id"]), reverse=True)
+    return events
+
+
+def page(events: list[dict[str, Any]], limit: int, cursor: str | None) -> dict[str, Any]:
+    """One page of events; the cursor is the id of the last event of the previous page."""
+    start = 0
+    if cursor:
+        ids = [e["id"] for e in events]
+        start = ids.index(cursor) + 1 if cursor in ids else len(events)
+    items = events[start : start + limit]
+    more = start + limit < len(events)
+    return {"items": items, "next_cursor": items[-1]["id"] if more and items else None}

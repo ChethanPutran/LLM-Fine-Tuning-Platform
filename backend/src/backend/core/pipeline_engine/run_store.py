@@ -811,6 +811,23 @@ class RunStore:
                 for row in (await session.execute(query)).scalars()
             ]
 
+    async def count_runs(self, project_id: str) -> int:
+        """How many runs the project has stored (the sidebar's Runs count)."""
+        query = select(func.count()).select_from(PipelineRun).where(PipelineRun.project_id == project_id)
+        async with self._session() as session:
+            return int((await session.execute(query)).scalar_one())
+
+    async def count_artifacts(self, project_id: str) -> int:
+        """How many outputs the project's runs recorded (the Artifacts count)."""
+        query = (
+            select(func.count())
+            .select_from(RunArtifact)
+            .join(PipelineRun, PipelineRun.execution_id == RunArtifact.execution_id)
+            .where(PipelineRun.project_id == project_id)
+        )
+        async with self._session() as session:
+            return int((await session.execute(query)).scalar_one())
+
     async def get(self, execution_id: str) -> dict[str, Any] | None:
         async with self._session() as session:
             row = await session.get(PipelineRun, execution_id)

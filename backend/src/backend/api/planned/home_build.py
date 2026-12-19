@@ -1005,7 +1005,7 @@ class ModalityTasks(Contract):
     label: str
     item_label: str = Field(description="what one example of this modality is called, plural ('images', 'rows')")
     tasks: list[WizardTask]
-    dataset_kinds: list[Literal["table", "text", "image_folder", "folder", "file"]] = Field(
+    dataset_kinds: list[Literal["table", "text", "image_folder", "time_series", "folder", "file"]] = Field(
         description="dataset kinds that fit"
     )
 
@@ -1567,7 +1567,9 @@ class ProjectOverview(Contract):
     best_metric: BestMetric | None = Field(None)
     metric_series: list[RunMetricPoint] = Field(description="one point per run that has the metric, oldest first")
     models: ModelCounts | None = Field(None, description="null until the model registry exists")
-    gpu_hours_month: float
+    gpu_hours_month: float | None = Field(
+        None, description="GPU hours used this month; null while steps do not record GPU time (ISS-0102)"
+    )
     gpu_hours_budget: float | None = Field(None)
     storage_bytes: int
     artifact_count: int
@@ -2190,78 +2192,12 @@ SAMPLE_PROJECTS_EXAMPLE: list[dict[str, Any]] = [
 
 planned(
     router,
-    "GET",
-    "/projects/candidates",
-    screen="NewProject",
-    summary="Enabled users the caller can add to a new project (Members field typeahead)",
-    response=list[ProjectCandidate],
-    query={"q": "str (optional) - name or email prefix", "limit": "int (optional, default 20)"},
-)
-planned(
-    router,
-    "GET",
-    "/projects/{project_id}",
-    screen="Overview",
-    summary="One project with member count (header)",
-    response=ProjectDetail,
-)
-planned(
-    router,
-    "GET",
-    "/projects/{project_id}/overview",
-    screen="Overview",
-    summary="KPI tiles, headline-metric series per run and production model card",
-    response=ProjectOverview,
-    query={"metric": "str (optional) - metric to chart, default the project's headline metric"},
-)
-planned(
-    router,
-    "GET",
-    "/activity",
-    screen="Overview",
-    summary="Project activity feed (X-Project-Id), newest first",
-    response=Page[ActivityEvent],
-    query={"limit": "int (default 20, max 100)", "cursor": "str (optional)"},
-    example={"items": ACTIVITY_EXAMPLE, "next_cursor": "ev_790"},
-)
-planned(
-    router,
-    "GET",
-    "/search",
-    screen="CommandPalette",
-    summary="Grouped quick-open results in the current project (X-Project-Id)",
-    response=list[SearchGroup],
-    example=SEARCH_EXAMPLE,
-    query={
-        "q": "str - query text without the prefix",
-        "scope": "Literal['all','actions','runs','people'] (default 'all'; the UI maps > # @)",
-        "limit": "int (default 5 per group, max 20)",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/model-studio/tasks",
-    screen="TaskWizard",
-    summary="Modalities and the tasks each supports (wizard steps 1-2)",
-    response=list[ModalityTasks],
-)
-planned(
-    router,
     "POST",
     "/model-studio/templates/{template_id}/instantiate",
     screen="TaskWizard",
     summary="Build a graph package from a template sized for a dataset (head, input shape, size option)",
     response=InstantiatedModel,
     request=InstantiateModelTemplateRequest,
-)
-planned(
-    router,
-    "GET",
-    "/onboarding",
-    screen="Onboarding",
-    summary="Getting-started checklist for the caller with done flags",
-    response=OnboardingChecklist,
 )
 planned(
     router,
@@ -2280,99 +2216,6 @@ planned(
     summary="Create a project from a sample: project, dataset and saved pipeline",
     response=SampleProjectCreated,
     status_code=202,
-)
-planned(
-    router,
-    "GET",
-    "/notifications",
-    screen="Notifications",
-    summary="Caller's notifications, newest first",
-    response=Page[Notification],
-    example={"items": NOTIFICATIONS_EXAMPLE, "next_cursor": "n_3270"},
-    query={
-        "filter": "Literal['all','mentions','alerts'] (default 'all')",
-        "unread_only": "bool (default false)",
-        "limit": "int (default 20, max 100)",
-        "cursor": "str (optional)",
-    },
-)
-planned(
-    router,
-    "GET",
-    "/notifications/counts",
-    screen="Notifications",
-    summary="Unread counts for the badge and filter chips",
-    response=NotificationCounts,
-)
-planned(
-    router,
-    "PATCH",
-    "/notifications/{notification_id}",
-    screen="Notifications",
-    summary="Mark one read or unread",
-    response=Notification,
-    request=NotificationUpdate,
-)
-planned(
-    router,
-    "POST",
-    "/notifications/read-all",
-    screen="Notifications",
-    summary="Mark all (optionally one filter) as read",
-    response=NotificationCounts,
-    query={"filter": "Literal['all','mentions','alerts'] (default 'all')"},
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/definitions",
-    screen="Workspace",
-    summary="Saved pipelines of the current project (X-Project-Id)",
-    response=list[PipelineDefinitionSummary],
-)
-planned(
-    router,
-    "POST",
-    "/pipelines/definitions",
-    screen="Workspace",
-    summary="Create a saved pipeline",
-    response=PipelineDefinition,
-    request=PipelineDefinitionWrite,
-    status_code=201,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/definitions/{pipeline_id}",
-    screen="Workspace",
-    summary="One saved pipeline with its document and latest run id",
-    response=PipelineDefinition,
-)
-planned(
-    router,
-    "PUT",
-    "/pipelines/definitions/{pipeline_id}",
-    screen="Workspace",
-    summary="Save the canvas (optimistic concurrency on revision)",
-    response=PipelineDefinition,
-    request=PipelineDefinitionWrite,
-)
-planned(
-    router,
-    "DELETE",
-    "/pipelines/definitions/{pipeline_id}",
-    screen="Workspace",
-    summary="Delete a saved pipeline (runs are kept)",
-    status_code=204,
-)
-planned(
-    router,
-    "GET",
-    "/pipelines/definitions/{pipeline_id}/code",
-    screen="Workspace",
-    summary="Code view of the pipeline",
-    response=PipelineCode,
-    query={"format": "Literal['yaml','python'] (default 'yaml')"},
 )
 # The data steps of the fundus-prep graph, as the DataPipeline design shows them: one source, the transforms, a split
 # and an output (the legend's order).
@@ -2636,19 +2479,3 @@ planned(
     query={"limit": "int (default 20)", "cursor": "str (optional)"},
 )
 
-planned(
-    router,
-    "GET",
-    "/workspace/sidebar",
-    screen="Sidebar",
-    summary="Counts next to the sidebar items, the compute status line and the executor line of the projects home sidebar",
-    response=SidebarSummary,
-)
-planned(
-    router,
-    "GET",
-    "/workspace/empty-states",
-    screen="EmptyStates",
-    summary="Title, help text, actions and command-line hint each screen shows when the project has nothing in it",
-    response=ProjectEmptyStates,
-)

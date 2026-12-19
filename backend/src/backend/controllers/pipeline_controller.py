@@ -92,14 +92,15 @@ class PipelineController(BaseController):
         user_id: str | None,
         priority: JobPriority,
         project_id: str = DEFAULT_PROJECT,
+        pipeline_id: str | None = None,
     ) -> dict[str, Any]:
-        """Execute a pipeline definition supplied by the API client."""
+        """Execute a pipeline definition supplied by the API client; ``pipeline_id`` names the saved pipeline."""
         if not pipeline_json:
             return await self.execute_pipeline(user_id=user_id or "system", priority=priority)
 
         pipeline = self._pipeline_from_definition(pipeline_json)
         result = await self.orchestrator._execute_pipeline(
-            pipeline, user_id=user_id, priority=priority, project_id=project_id
+            pipeline, user_id=user_id, priority=priority, project_id=project_id, pipeline_id=pipeline_id
         )
         return {
             "execution_id": str(result.get("execution_id")),

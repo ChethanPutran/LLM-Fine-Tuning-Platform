@@ -309,7 +309,7 @@ export const BuilderTab = ({
 
   const pickStage = useCallback((type) => {
     if (saved) {
-      notify('Saved pipelines are edited once the saved-pipeline API is implemented; add stages to the builder pipeline instead.', 'info');
+      notify('Steps are added in the builder: press Run to copy this pipeline there, then save it again.', 'info');
       return;
     }
     setAdding({ type, config: null });
@@ -450,10 +450,6 @@ export const BuilderTab = ({
   const saveDefinition = useCallback(async () => {
     try {
       const next = await builderApi.saveDefinition(definition);
-      if (isPreview(next)) {
-        notify('Saving pipelines is planned (PUT /pipelines/definitions/{id}); the change is kept on this page only.', 'warning');
-        return;
-      }
       setDefinition(next);
       setDefinitionDirty(false);
       notify('Pipeline saved', 'success');

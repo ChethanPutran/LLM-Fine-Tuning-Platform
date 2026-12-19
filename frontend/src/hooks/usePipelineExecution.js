@@ -152,8 +152,13 @@ export const usePipelineExecution = (pipeline, setPipeline) => {
         })),
       };
 
+      // A pipeline copied from a saved one (every stage carries its id) is recorded as a run of it.
+      const definitionIds = new Set(pipeline.map((s) => s.definitionId || null));
+      const pipelineId = definitionIds.size === 1 ? [...definitionIds][0] : null;
+
       const result = await apiService.executePipelineDirectly({
         pipelineJson,
+        pipelineId,
         priority: 'HIGH',
       });
 

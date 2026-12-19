@@ -44,3 +44,15 @@ test('draft steps snake four to a row and show their problems', () => {
   assert.equal(edges.length, 7);
   assert.equal(m.draftCanvas({ status: 'applied', steps }).nodes.length, 0);
 });
+
+test('a builder pipeline is saved as a document with placed nodes and its input edges', () => {
+  const doc = m.documentFromStages(
+    [{ id: 'prep', type: 'preprocessing', name: 'Prep', config: { a: 1 } }, { id: 'train', type: 'training', name: 'Train', config: {} }],
+    [{ source: 'prep', target: 'train', data: { fields: [{ fieldKey: 'dataset_path' }] } }],
+  );
+  assert.deepEqual(doc.edges, [{ source: 'prep', target: 'train', input: 'dataset_path' }]);
+  assert.deepEqual(doc.nodes.map((n) => [n.id, n.settings, n.position]), [
+    ['prep', { a: 1 }, { x: 16, y: 40 }],
+    ['train', {}, { x: 186, y: 40 }],
+  ]);
+});

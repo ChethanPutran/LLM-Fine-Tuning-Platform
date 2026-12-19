@@ -46,7 +46,7 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints were registered as planned; 173 remain planned after the data and training backends (2026-12-19).
+- 190 new endpoints were registered as planned; 137 remain planned after the data and training, Model Studio, and Home and build backends (2026-12-19).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -63,6 +63,31 @@ the route, and record and filter `project_id` for every new store of user resour
 ## Home and build
 
 Contract module: `api/planned/home_build.py`.
+
+**Implemented (2026-12-19)**, from the stores (models still imported from the contract module):
+
+- Workspace: `GET/POST /pipelines/definitions`, `GET/PUT/DELETE /pipelines/definitions/{id}`, `GET …/{id}/code`
+  (`api/routes/pipeline.py`, `core/workspace/definitions.py`, table `pipeline_definitions`, Alembic 0009). YAML only:
+  `format=python` answers 400 until the SDK can express pipelines (ISS-0101). The `POST /pipelines/execute` extension
+  is done too: `pipeline_id` runs the stored document when `pipeline_json` is empty and is recorded on the run
+  (`pipeline_id` in the run snapshot), which is how `latest_run` / `last_run` are found. The builder's "Save" also
+  saves the pipeline to the project, and a saved pipeline copied into the builder runs with its `pipeline_id`.
+- Sidebar `GET /workspace/sidebar`, EmptyStates `GET /workspace/empty-states`, Overview `GET /activity`,
+  Notifications (`GET /notifications`, `/counts`, `PATCH /{id}`, `POST /read-all`), CommandPalette `GET /search`,
+  Onboarding `GET /onboarding` (`api/routes/workspace.py`, `controllers/workspace_controller.py`, `core/workspace/`).
+  Notifications are derived from finished and failed runs (`n_<execution id>`); only per-user read state is stored
+  (table `notification_reads`). `/notifications` is a `read` action in `auth.action_for`.
+- `GET /projects/candidates`, `GET /projects/{id}`, `GET /projects/{id}/overview` (`api/routes/projects.py`).
+- TaskWizard `GET /model-studio/tasks` (`core/model_studio/wizard.py`, from the starter templates).
+
+What the stores do not record is returned as null or left out, never estimated: sidebar counts only for items with a
+store behind them; overview `gpu_hours_month` (now nullable), `models`, `production_model`; activity and notification
+actors (ISS-0102, ISS-0103).
+
+**Still planned:** `POST /model-studio/templates/{id}/instantiate` (sizing a template's head and input for a dataset
+does not exist, ISS-0107), `GET /sample-projects` and its instantiate (no sample data ships, ISS-0107), every
+`/data-pipelines` route (no data-step engine behind the preview and build, ISS-0108), ImportModel (ISS-0109) and
+Automations (no subsystem, ISS-0109).
 
 ### Main
 

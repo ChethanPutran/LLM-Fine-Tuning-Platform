@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.planned.common import JobAccepted
+from backend.api.planned.home_build import ModalityTasks
 from backend.api.planned.studio import (
     AttentionMap,
     CustomComponent,
@@ -42,6 +43,7 @@ from backend.core.model_studio.inspector import InspectionError, InspectionNotFo
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
+from backend.core.model_studio.wizard import modality_tasks
 from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
@@ -194,6 +196,12 @@ async def register_custom_component(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CustomComponentConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@studio_router.get("/tasks", response_model=list[ModalityTasks])
+async def get_tasks() -> list[ModalityTasks]:
+    """Modalities and the tasks a starter template exists for (new-model wizard, steps 1-2)."""
+    return [ModalityTasks.model_validate(m) for m in modality_tasks()]
 
 
 @studio_router.get("/templates", response_model=list[TemplateChoice], response_model_exclude_none=True)

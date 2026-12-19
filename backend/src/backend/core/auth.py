@@ -166,6 +166,8 @@ def action_for(method: str, path: str) -> Action:
         return "read"
     if path.startswith("/auth/"):
         return "read"  # the routes check ownership and the admin role themselves
+    if path.startswith("/notifications"):
+        return "read"  # marking one's own notifications read changes nothing anyone else sees
     if path.startswith("/settings"):
         return "admin"
     if path.startswith("/deployment"):

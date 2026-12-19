@@ -26,6 +26,12 @@ from backend.api.models import (
     StatisticsResponse,
     ValidationResponse,
 )
+from backend.api.planned.home_build import (
+    PipelineCode,
+    PipelineDefinition,
+    PipelineDefinitionSummary,
+    PipelineDefinitionWrite,
+)
 from backend.api.run_logs import LogEntryPage, LogSearchResult, StepLogSummary
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.auth import current_principal, current_project, require
@@ -33,6 +39,10 @@ from backend.core.datasets.store import DatasetError
 from backend.core.pipeline_engine import templates as pipeline_templates
 from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
 from backend.core.projects import project_of
+from backend.core.workspace import definitions
+from backend.core.workspace.people import actor_of
+from backend.core.workspace.runs import last_run
+from backend.core.workspace.store import DefinitionNotFoundError, RevisionConflictError, get_workspace_store
 from backend.dependencies.controller import get_pipeline_controller
 
 logger = logging.getLogger(__name__)
@@ -127,18 +137,23 @@ async def execute_pipeline(
     
     This endpoint creates and executes a pipeline in one step.
     """
-    _require_deploy_role_for_deployments(request.config.pipeline_json, http_request)
-    await _require_graphs_in_project(request.config.pipeline_json, http_request)
-    await _require_paths_in_project(request.config.pipeline_json, http_request)
+    pipeline_json = request.config.pipeline_json
+    if request.pipeline_id:
+        saved = await _definition_or_404(request.pipeline_id, http_request)
+        pipeline_json = pipeline_json or definitions.pipeline_json(saved["name"], saved["document"])
+    _require_deploy_role_for_deployments(pipeline_json, http_request)
+    await _require_graphs_in_project(pipeline_json, http_request)
+    await _require_paths_in_project(pipeline_json, http_request)
     try:
         result = await controller.execute_pipeline(
             user_id=request.user_id,
             priority=request.priority
-        ) if not request.config.pipeline_json else await controller.execute_pipeline_definition(
-            pipeline_json=request.config.pipeline_json,
+        ) if not pipeline_json else await controller.execute_pipeline_definition(
+            pipeline_json=pipeline_json,
             user_id=request.user_id,
             priority=request.priority,
             project_id=current_project(http_request),
+            pipeline_id=request.pipeline_id,
         )
         return ExecutionStatusResponse(**result)
         
@@ -641,3 +656,146 @@ async def get_stage_catalog() -> dict[str, Any]:
     from backend.core.pipeline_engine.stage_catalog import stage_catalog, stage_palette
 
     return {"stages": stage_catalog(), "palette": stage_palette()}
+
+
+# --- saved pipelines (d21 Workspace) -----------------------------------------------------------------------------------
+
+# Runs scanned for the latest run of each saved pipeline (newest first).
+DEFINITION_RUN_SCAN = 200
+
+
+async def _definition_or_404(pipeline_id: str, http_request: HttpRequest) -> dict[str, Any]:
+    try:
+        return await get_workspace_store().get_definition(current_project(http_request), pipeline_id)
+    except DefinitionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+async def _runs_by_definition(project_id: str) -> dict[str, dict[str, Any]]:
+    """The newest run of each saved pipeline of the project."""
+    from backend.dependencies.controller import get_orchestrator
+
+    newest: dict[str, dict[str, Any]] = {}
+    for run in await get_orchestrator().list_executions_with_history(limit=DEFINITION_RUN_SCAN, project_id=project_id):
+        pipeline_id = run.get("pipeline_id")
+        if isinstance(pipeline_id, str) and pipeline_id not in newest:
+            newest[pipeline_id] = run
+    return newest
+
+
+async def _definition_view(saved: dict[str, Any], run: dict[str, Any] | None) -> PipelineDefinition:
+    from backend.dependencies.controller import get_orchestrator
+
+    latest = None
+    if run is not None and run.get("started_at"):
+        store = get_orchestrator().run_store
+        node_id = definitions.running_step(run)
+        tail = await store.logs(str(run["execution_id"]), node_id) if store is not None and node_id else []
+        latest = definitions.run_state(run, tail)
+    return PipelineDefinition.model_validate(
+        {
+            **{k: saved[k] for k in ("id", "project_id", "name", "revision", "document", "updated_at", "updated_by")},
+            "latest_execution_id": str(run["execution_id"]) if run else None,
+            "latest_run": latest,
+        }
+    )
+
+
+async def _checked_document(body: PipelineDefinitionWrite, http_request: HttpRequest) -> tuple[str, dict[str, Any]]:
+    """The name and document to store: stage types known, graphs and input paths of this project (as for a run)."""
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="A saved pipeline needs a name")
+    document = body.document.model_dump(mode="json", by_alias=True)
+    try:
+        definitions.check_document(document, definitions.stage_ids())
+    except definitions.DefinitionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    runnable = definitions.pipeline_json(name, document)
+    await _require_graphs_in_project(runnable, http_request)
+    await _require_paths_in_project(runnable, http_request)
+    return name, document
+
+
+@router.get("/definitions", response_model=list[PipelineDefinitionSummary])
+async def list_definitions(http_request: HttpRequest) -> list[PipelineDefinitionSummary]:
+    """Saved pipelines of the current project, most recently edited first, each with its newest run."""
+    project_id = current_project(http_request)
+    saved = await get_workspace_store().list_definitions(project_id)
+    runs = await _runs_by_definition(project_id) if saved else {}
+    return [
+        PipelineDefinitionSummary.model_validate(
+            {
+                **{k: d[k] for k in ("id", "name", "revision", "updated_at", "updated_by")},
+                "nodes": len(d["document"].get("nodes") or []),
+                "last_run": last_run(runs[d["id"]]) if d["id"] in runs else None,
+            }
+        )
+        for d in saved
+    ]
+
+
+@router.post("/definitions", response_model=PipelineDefinition, status_code=201)
+async def create_definition(body: PipelineDefinitionWrite, http_request: HttpRequest) -> PipelineDefinition:
+    name, document = await _checked_document(body, http_request)
+    saved = await get_workspace_store().create_definition(
+        current_project(http_request), name, document, actor_of(current_principal(http_request))
+    )
+    logger.info("Saved pipeline %s (%s) created in project %s", saved["id"], name, saved["project_id"])
+    return await _definition_view(saved, None)
+
+
+@router.get("/definitions/{pipeline_id}", response_model=PipelineDefinition)
+async def get_definition(pipeline_id: str, http_request: HttpRequest) -> PipelineDefinition:
+    saved = await _definition_or_404(pipeline_id, http_request)
+    runs = await _runs_by_definition(saved["project_id"])
+    return await _definition_view(saved, runs.get(pipeline_id))
+
+
+@router.put("/definitions/{pipeline_id}", response_model=PipelineDefinition)
+async def update_definition(
+    pipeline_id: str, body: PipelineDefinitionWrite, http_request: HttpRequest
+) -> PipelineDefinition:
+    """Save the canvas; 409 when it was saved from an older revision than the stored one."""
+    if body.base_revision is None:
+        raise HTTPException(status_code=400, detail="base_revision is required: send the revision you edited")
+    await _definition_or_404(pipeline_id, http_request)
+    name, document = await _checked_document(body, http_request)
+    try:
+        saved = await get_workspace_store().update_definition(
+            current_project(http_request),
+            pipeline_id,
+            name,
+            document,
+            body.base_revision,
+            actor_of(current_principal(http_request)),
+        )
+    except DefinitionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RevisionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    runs = await _runs_by_definition(saved["project_id"])
+    return await _definition_view(saved, runs.get(pipeline_id))
+
+
+@router.delete("/definitions/{pipeline_id}", status_code=204)
+async def delete_definition(pipeline_id: str, http_request: HttpRequest) -> None:
+    """Delete a saved pipeline; its runs are kept."""
+    try:
+        await get_workspace_store().delete_definition(current_project(http_request), pipeline_id)
+    except DefinitionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    logger.info("Saved pipeline %s deleted", pipeline_id)
+
+
+@router.get("/definitions/{pipeline_id}/code", response_model=PipelineCode)
+async def get_definition_code(
+    pipeline_id: str,
+    http_request: HttpRequest,
+    code_format: Literal["yaml", "python"] = Query("yaml", alias="format"),
+) -> PipelineCode:
+    saved = await _definition_or_404(pipeline_id, http_request)
+    try:
+        return PipelineCode(format=code_format, text=definitions.code(saved["name"], saved["document"], code_format))
+    except definitions.CodeFormatUnavailableError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
