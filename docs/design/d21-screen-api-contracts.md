@@ -1611,7 +1611,12 @@ Show how to drive the current project from the Python SDK, the CLI and plain HTT
 | `GET /projects` | Project id and name for the 'Project id' row (the project in X-Project-Id). Also returned in SdkInfo, so optional. |
 | `GET /openapi.json` | The 'OpenAPI Docs' link (FastAPI; /docs is served only when DEBUG is on, see main.py). The link itself comes from SdkInfo.docs_url. |
 
-**New (planned)**
+**New (implemented)**: `GET /sdk` is served by `api/routes/sdk.py`. Base and OpenAPI URLs come from the request
+(honouring `X-Forwarded-Proto` / `X-Forwarded-Host`), `docs_url` only when the app serves `/docs` (DEBUG), the token
+variable is `MW_TOKEN`. Only the REST client is listed, with curl snippets for the project (its latest run when there
+is one): the Python SDK and the CLI do not exist yet (ISS-0084).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

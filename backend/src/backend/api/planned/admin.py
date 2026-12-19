@@ -1658,14 +1658,6 @@ planned(
 planned(
     router,
     "GET",
-    "/sdk",
-    screen="ApiSdk",
-    summary="Connection details and code snippets for the project in X-Project-Id, per client (Python SDK, CLI, REST).",
-    response=SdkInfo,
-)
-planned(
-    router,
-    "GET",
     "/bundles/export-preview",
     screen="Bundle",
     summary="What an export of the current project would contain: groups, items, sizes, per-item options and the default file name.",
