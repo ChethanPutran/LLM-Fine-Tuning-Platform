@@ -17,13 +17,13 @@ from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from backend.api.routes import data_sources as data_source_routes
-from backend.core.background_jobs import BackgroundJobs
-from backend.core.config import settings
-from backend.core.data_collection.sources import HttpError
-from backend.core.data_sources import DataSourceService, get_data_source_store, reset_data_source_store
-from backend.core.data_sources.connections import check_s3
-from backend.core.data_sources.models import StorageConnectionRow
-from backend.core.datasets.store import DatasetStore
+from backend.core.engines.data_collection.sources import HttpError
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.data_sources import DataSourceService, get_data_source_store, reset_data_source_store
+from backend.core.features.data_sources.connections import check_s3
+from backend.core.features.data_sources.models import StorageConnectionRow
+from backend.core.platform.background_jobs import BackgroundJobs
+from backend.core.platform.config import settings
 from backend.dependencies.data import get_data_source_service
 
 URL = "/api/v1/data-sources"

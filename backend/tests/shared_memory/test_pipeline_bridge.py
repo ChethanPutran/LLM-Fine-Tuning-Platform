@@ -29,11 +29,12 @@ from backend.common.job_models import (
     TokenizationJob,
     TrainingJob,
 )
-from backend.core.engine.executor import NodeJobProxy, PipelineExecutor
-from backend.core.engine.handlers import base_handler
-from backend.core.engine.handlers.base_handler import BaseHandler
-from backend.core.engine.orchestration.models import TaskState
-from backend.core.engine.orchestration.pipeline_bridge import (
+from backend.core.engines.runs.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
+from backend.core.pipeline.engine.executor import NodeJobProxy, PipelineExecutor
+from backend.core.pipeline.engine.handlers import base_handler
+from backend.core.pipeline.engine.handlers.base_handler import BaseHandler
+from backend.core.pipeline.engine.orchestration.models import TaskState
+from backend.core.pipeline.engine.orchestration.pipeline_bridge import (
     NODE_TASK_NAME,
     RedisProgressPublisher,
     RemoteNodeError,
@@ -42,9 +43,8 @@ from backend.core.engine.orchestration.pipeline_bridge import (
     make_node_task_handler,
     serialize_job,
 )
-from backend.core.engine.orchestration.shared_memory import SharedMemoryStore
-from backend.core.engine.orchestration.worker import SharedMemoryWorker
-from backend.core.runs.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
+from backend.core.pipeline.engine.orchestration.shared_memory import SharedMemoryStore
+from backend.core.pipeline.engine.orchestration.worker import SharedMemoryWorker
 
 REDIS_URL = os.environ.get("REDIS_TEST_URL", "redis://localhost:6379/15")
 

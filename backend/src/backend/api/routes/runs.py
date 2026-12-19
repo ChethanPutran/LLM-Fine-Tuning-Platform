@@ -1,7 +1,7 @@
 """Run screens (d21 "Runs", "Lineage", "FailedRun", "Checkpoints"): one run's detail, reproducibility record,
 comparison, audit bundle, failure analysis and checkpoints, built from the orchestrator and the run store.
 
-The views are computed in ``core/engine/run_insights.py``; these routes find the run, keep it in the request's
+The views are computed in ``core/pipeline/engine/run_insights.py``; these routes find the run, keep it in the request's
 project (a run of another project is a 404, as an unknown one) and validate the answer against the screen contracts.
 """
 
@@ -25,17 +25,21 @@ from backend.api.schemas.runs import RunComparison, RunDetail, RunRecord
 from backend.api.schemas.step_resources import StepResourceUsage
 from backend.controllers.pipeline_controller import PipelineController
 from backend.controllers.recipe_controller import get_recipe_controller
-from backend.core.checkpoints.promote import CheckpointNotFoundError, CheckpointPromoteError, promote_checkpoint
-from backend.core.checkpoints.service import CheckpointService
-from backend.core.config import settings
-from backend.core.engine import run_insights
-from backend.core.engine.artifact_resolver import allowed_input_roots
-from backend.core.engine.orchestrator import PipelineOrchestrator
-from backend.core.engine.run_store import RunStore
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.registry.service import ModelRegistry
-from backend.core.registry.store import RegistryNotFoundError
-from backend.core.step_resources import StepResourceStore, step_usage
+from backend.core.features.checkpoints.promote import (
+    CheckpointNotFoundError,
+    CheckpointPromoteError,
+    promote_checkpoint,
+)
+from backend.core.features.checkpoints.service import CheckpointService
+from backend.core.features.registry.service import ModelRegistry
+from backend.core.features.registry.store import RegistryNotFoundError
+from backend.core.pipeline.engine import run_insights
+from backend.core.pipeline.engine.artifact_resolver import allowed_input_roots
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.pipeline.step_resources import StepResourceStore, step_usage
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.controller import get_pipeline_controller
 from backend.dependencies.ship import get_model_registry, get_run_store
 from backend.dependencies.training import get_checkpoint_service, get_resource_store

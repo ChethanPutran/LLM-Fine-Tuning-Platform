@@ -1,5 +1,5 @@
 """Sweeps (d21 "Sweeps"): hyperparameter sweeps over a training recipe, their trials, pause/resume/stop and
-training the best configuration. The logic is in ``core/sweeps``; sweeps belong to the request's project."""
+training the best configuration. The logic is in ``core/features/sweeps``; sweeps belong to the request's project."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.recipes import ExecutionAccepted
 from backend.api.schemas.sweeps import Sweep, SweepCreate, SweepTrial
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.sweeps import SweepError, SweepNotFoundError, SweepService, SweepStateError
-from backend.core.training.recipes import RecipeError, RecipeNotFoundError
+from backend.core.features.sweeps import SweepError, SweepNotFoundError, SweepService, SweepStateError
+from backend.core.features.training.recipes import RecipeError, RecipeNotFoundError
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.training import get_sweep_service
 
 router = APIRouter(prefix="/sweeps", tags=["sweeps"])

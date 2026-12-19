@@ -1,0 +1,93 @@
+"""A build: the whole data graph on every row, written as a new version of the output dataset.
+
+Runs in a pipeline step thread (``handlers/data_pipeline_handler.py``). Progress: planning the steps is the first 30%,
+writing rows the rest. A stopped or failed build removes what it wrote, so a dataset version is always complete; the
+version records ``produced_by = {execution_id, pipeline_id, pipeline_name, revision}``.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from backend.core.engines.datasets.pipeline_build_config import DataPipelineBuildConfig
+from backend.core.engines.datasets.store import DatasetStore, safe_filename
+from backend.core.features.data_pipelines import engine, graph, writer
+from backend.core.features.data_pipelines.context import control_checkpoint, make_context
+from backend.core.features.data_pipelines.steps.output import OutputSettings
+
+logger = logging.getLogger(__name__)
+
+PLANNING_SHARE = 30.0
+WRITING_END = 99.0
+
+Report = Callable[..., None]  # report(progress, message, metrics=None)
+
+
+def build_dataset(
+    config: DataPipelineBuildConfig,
+    *,
+    execution_id: str | None,
+    datasets: DatasetStore,
+    control: Callable[[], str | None],
+    report: Report,
+) -> dict[str, Any]:
+    """Build the pipeline revision in ``config``; returns the new dataset's id, name, version, path and row counts."""
+    document = config.document
+    output_id = graph.check_runnable(document)
+    checkpoint = control_checkpoint(control)
+    ctx = make_context(config.project_id, datasets, checkpoint, sample_rows=None)
+    titles = {node_id: node.get("title") or node_id for node_id, node in graph.nodes_by_id(document).items()}
+
+    def planned(done: int, total: int, node_id: str) -> None:
+        report(PLANNING_SHARE * done / total, f"{titles[node_id]}: done ({done}/{total} steps)")
+
+    run = engine.run_graph(document, output_id, ctx, on_step=planned)
+    if run.error is not None:
+        raise run.error
+    rows = run.rows(output_id)
+    output_node = graph.nodes_by_id(document)[output_id]
+    settings = graph.step_of(output_node).parse(output_id, output_node.get("settings"))
+    if not isinstance(settings, OutputSettings):
+        raise TypeError("The output step's settings are not OutputSettings")
+
+    def wrote(done: int, total: int) -> None:
+        report(PLANNING_SHARE + (WRITING_END - PLANNING_SHARE) * done / total, f"Wrote {done:,} of {total:,} rows")
+
+    produced_by = {
+        "execution_id": execution_id,
+        "pipeline_id": config.pipeline_id,
+        "pipeline_name": config.pipeline_name,
+        "revision": str(config.revision),
+    }
+    dataset_id, folder = datasets.new_folder()
+    try:
+        content = folder / safe_filename(settings.dataset.strip())  # beside the store's meta.json, like an upload
+        content.mkdir()
+        path, manifest = writer.write_dataset(rows, settings, content, output_id, checkpoint, wrote)
+        manifest.update(
+            {
+                "name": settings.dataset.strip(),
+                "produced_by": produced_by,
+                "built_at": datetime.now(UTC).isoformat(),
+                "node_stats": engine.node_stats(run, None),
+            }
+        )
+        writer.write_manifest(content, manifest)
+        meta = datasets.register(dataset_id, settings.dataset.strip(), path, config.project_id, produced_by)
+    except BaseException:
+        datasets.discard(dataset_id)
+        raise
+    version = next((m.get("version") for m in datasets.list(config.project_id) if m["id"] == dataset_id), None)
+    logger.info("Data pipeline %s r%s wrote dataset %s %s", config.pipeline_id, config.revision, meta["name"], version)
+    return {
+        "dataset_id": dataset_id,
+        "dataset_name": meta["name"],
+        "dataset_version": version,
+        "output_path": meta["path"],
+        "rows": len(rows),
+        "splits": manifest["splits"],
+        "node_stats": manifest["node_stats"],
+    }

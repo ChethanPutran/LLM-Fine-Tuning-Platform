@@ -38,7 +38,7 @@ The platform is meant for local or trusted single-user use today. Be aware of th
 to a network:
 
 - **Authentication is opt-in:** the API (`/api/v1`) requires a bearer token only when `API_TOKENS` (the bootstrap admin
-  token's sha256 hash, from `python -m backend.core.identity.auth`) or `OIDC_ISSUER` (single sign-on) is set. With both empty, as
+  token's sha256 hash, from `python -m backend.core.tenancy.identity.auth`) or `OIDC_ISSUER` (single sign-on) is set. With both empty, as
   by default, anyone who can reach port 8000 can use the API. Once it is on, users have platform-wide roles (viewer,
   developer, maintainer, admin), and personal API tokens are managed on the Access page. Roles are not per project yet.
   Do not expose port 8000 to untrusted networks without authentication and TLS in front.
@@ -56,7 +56,7 @@ to a network:
   user-supplied code yet (see [`docs/design/d17-security-and-isolation.md`](docs/design/d17-security-and-isolation.md)).
 - **Docker access:** the deployment stage builds and runs model containers. By default (development) the API process
   uses the local Docker socket itself, so anyone who can call the API can start containers. Set `DEPLOY_RUNNER_URL` and
-  `DEPLOY_RUNNER_TOKEN` to move Docker into the deploy runner (`python -m backend.core.deployment.runner`), which only
+  `DEPLOY_RUNNER_TOKEN` to move Docker into the deploy runner (`python -m backend.core.features.deployment.runner`), which only
   builds the platform's model-server image from a model under `var/` and lists or removes its own containers; the
   Docker Compose stack does this. Whoever holds the runner token can still start model containers.
 - **Scraped content:** data collection downloads content from the web. Treat collected data as untrusted input.

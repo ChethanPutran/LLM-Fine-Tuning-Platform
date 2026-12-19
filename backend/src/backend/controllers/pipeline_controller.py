@@ -7,11 +7,11 @@ from uuid import UUID
 from backend.common.enums import JobPriority, NodeType
 from backend.common.job_models import BaseJob, JobFactory
 from backend.controllers.base_controller import BaseController
-from backend.core.engine.config import PipelineConfig
-from backend.core.engine.job_builder import build_job
-from backend.core.engine.orchestrator import PipelineOrchestrator
-from backend.core.projects import DEFAULT_PROJECT
-from backend.core.runs.models import Pipeline
+from backend.core.engines.runs.models import Pipeline
+from backend.core.pipeline.engine.config import PipelineConfig
+from backend.core.pipeline.engine.job_builder import build_job
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 

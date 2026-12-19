@@ -64,7 +64,7 @@ python3 scripts/check_commit_msg.py --title "feat(training): add early stopping"
 `AGENTS.md` (repo root) is the mandatory rule set for every coding agent, Claude Code included. Follow it as if it were
 written here. In short, for new and changed code:
 
-- Pydantic models for data crossing a boundary; stage configs (next to their implementation, e.g. `core/ml/optimization/config.py`) are the single source of
+- Pydantic models for data crossing a boundary; stage configs (next to their implementation, e.g. `core/engines/ml/optimization/config.py`) are the single source of
   defaults and limits.
 - Type annotations everywhere (`X | None`, `list[str]` in new code); stdlib `logging` via `logging.getLogger(__name__)`; no
   `print()` in `src/`; specific exceptions; no silent `except`.
@@ -84,9 +84,9 @@ React (frontend/src)                      FastAPI (backend/src/backend)
   Logs, monitors ◀─ WebSocket + polling                      PipelineExecutor (dependency order,
                                                               pause gate, step tasks)
                                                                          │ per step
-                                                 resolve_job_inputs ─▶ handler (core/stages/*.py)
+                                                 resolve_job_inputs ─▶ handler (core/features/stages/*.py)
                                                                          │ thread
-                                                             core/ml/* or core/data_collection/*
+                                                             core/engines/ml/* or core/engines/data_collection/*
                                                                          │
                                                              files under var/ (data, models, deployments)
 ```
@@ -94,14 +94,14 @@ React (frontend/src)                      FastAPI (backend/src/backend)
 - **Execution:** the orchestrator is a singleton (`dependencies/controller.get_orchestrator()`), started in `main.py`'s
   lifespan.
   - With `ORCHESTRATION_BACKEND=local`, steps run in the API process on a worker pool.
-  - With `shared_memory`, they run on Redis-backed workers: `backend.core.engine.orchestration.runner pipeline-worker`.
-- **Scheduler:** `core/engine/scheduler.py` admits a step only when its memory reservation (`DEFAULT_MEMORY_GB`
+  - With `shared_memory`, they run on Redis-backed workers: `backend.core.pipeline.engine.orchestration.runner pipeline-worker`.
+- **Scheduler:** `core/pipeline/engine/scheduler.py` admits a step only when its memory reservation (`DEFAULT_MEMORY_GB`
   per job type) fits.
-- **Run controls:** `core/engine/control.py` holds the `controls` registry, mirrored to the Redis hash
+- **Run controls:** `core/pipeline/engine/control.py` holds the `controls` registry, mirrored to the Redis hash
   `pipeline:controls` in `shared_memory` mode.
   - Scopes: `execution:{id}`, `node:{id}:{node}`, `node:{id}:{node}:scraper:{scraper}`.
   - Stop is final; pause is inherited by child scopes.
-- **Artifact wiring:** `core/engine/artifact_resolver.py` maps each job type's input fields (`INPUT_FIELDS`) to
+- **Artifact wiring:** `core/pipeline/engine/artifact_resolver.py` maps each job type's input fields (`INPUT_FIELDS`) to
   the outputs of upstream steps (`NODE_OUTPUTS`, from `node.metadata["output"]`). It accepts explicit `@stage:<id>:<name>`
   references and raises `ArtifactResolutionError` with a readable message otherwise.
 - **Progress:** handlers call `BaseHandler._report(job, progress, message, metrics=...)`. The orchestrator's
@@ -121,23 +121,25 @@ backend/
                                 evaluation, optimization, deployment, general (/jobs, /system/*), settings
     controllers/                request → job objects → orchestrator
     common/enums.py             NodeStatus, ExecutionEvent, JobType, ...
-    core/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
-    core/engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
-                                handlers/ (BaseHandler, registry.py: loads core/stages by name)
-    core/runs/                  the pipeline/node/edge models shared by the engine and execution (no logic)
-    core/stages/                one handler module per stage (features layer: may import the engine and the engines)
-    core/ml/                    docs/architecture/modality-generalization.md. runtime/ (RunHooks, record readers,
+    core/                       one folder per layer, lowest first: platform/ < tenancy/ < engines/ < pipeline/ <
+                                features/ (backend/.importlinter; legacy models/, tasks/, rag/ at the top)
+    core/platform/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
+    core/pipeline/engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
+                                handlers/ (BaseHandler, registry.py: loads core/features/stages by name)
+    core/engines/runs/                  the pipeline/node/edge models shared by the engine and execution (no logic)
+    core/features/stages/                one handler module per stage (features layer: may import the engine and the engines)
+    core/engines/ml/                    docs/architecture/modality-generalization.md. runtime/ (RunHooks, record readers,
                                 graph_runtime), serving/ (Docker deploy, candidates, metrics, server templates),
                                 optimization/, modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate);
                                 imports no model_studio, engine or api
-    core/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
-    core/inference/             batch inference: a stored model over a dataset → predictions.jsonl
-    core/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
-    core/storage/               artifact store (local or S3) and the upload/download hook around every stage handler
-    core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
+    core/engines/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
+    core/features/inference/             batch inference: a stored model over a dataset → predictions.jsonl
+    core/engines/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
+    core/platform/storage/               artifact store (local or S3) and the upload/download hook around every stage handler
+    core/engines/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)
                                 evaluate, optimize
-    core/engine/orchestration/   Redis streams, leases, workers, coordinator
+    core/pipeline/engine/orchestration/   Redis streams, leases, workers, coordinator
     stage config models         beside the code: ml/modalities/text/*_config.py, ml/optimization/config.py,
                                 ml/training/{config,finetuning_config}.py, ml/serving/config.py, ml/evaluation/config.py, data_collection/config.py
     core/tasks, core/models/main.py   task and model lists behind GET /tasks/* (not used by the pipeline)
@@ -162,13 +164,13 @@ var/                            runtime output (git-ignored), see Configuration
 
 | Abstraction | Where | Notes |
 |---|---|---|
-| Stage catalog | `core/engine/stage_catalog.py` | UI schema per stage: `fields`, `advancedFields`, options, defaults from the config models, disabled "coming soon" options |
-| Handler | `core/stages/*.py` (base class in `core/engine/handlers/base_handler.py`) | Turns a job into work; resolves defaults and output paths; reports progress |
-| `RunHooks(report, control)` | `core/ml/runtime/hooks.py` | How trainers report progress and see pause/stop without importing the engine |
-| `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
-| `RunControls` | `core/engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
-| Model graph (MGIR) | `core/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
-| Model server | `core/ml/serving/deploy.py` (templates in `server_text.py`, `server_graph.py`) | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
+| Stage catalog | `core/pipeline/engine/stage_catalog.py` | UI schema per stage: `fields`, `advancedFields`, options, defaults from the config models, disabled "coming soon" options |
+| Handler | `core/features/stages/*.py` (base class in `core/pipeline/engine/handlers/base_handler.py`) | Turns a job into work; resolves defaults and output paths; reports progress |
+| `RunHooks(report, control)` | `core/engines/ml/runtime/hooks.py` | How trainers report progress and see pause/stop without importing the engine |
+| `SourceScraper.checkpoint()` | `core/engines/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
+| `RunControls` | `core/pipeline/engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
+| Model graph (MGIR) | `core/engines/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
+| Model server | `core/engines/ml/serving/deploy.py` (templates in `server_text.py`, `server_graph.py`) | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
 
 ---
 
@@ -182,7 +184,7 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Configuration
 
-- **Settings:** `core/config.py` (`Settings`), read from `backend/.env`. That path is absolute, so the server can start
+- **Settings:** `core/platform/config.py` (`Settings`), read from `backend/.env`. That path is absolute, so the server can start
   from any directory.
 - **Runtime output:** everything a run writes goes under `RUNTIME_PATH`, which defaults to `<repo>/var` (`/app/var` in
   Docker): `data/`, `models/`, `logs/app.log`, `mlruns/`, `temp/`, and `config/settings.json` (edited from the UI).
@@ -191,14 +193,14 @@ var/                            runtime output (git-ignored), see Configuration
 - **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
   `SHARED_MEMORY_LEASE_SECONDS`.
 - **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres). Schema changes
-  are Alembic revisions in `core/database/migrations/`, applied when the orchestrator starts.
+  are Alembic revisions in `core/platform/database/migrations/`, applied when the orchestrator starts.
 - **Auth and scraping:** `API_TOKENS` (bootstrap admin token hashes), `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_ROLE_CLAIM`
   (single sign-on; both empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
   `INPUT_PATH_ROOTS` / `INPUT_PATH_CHECK` (folders stage inputs may read besides `var/`).
 - **Artifacts:** `ARTIFACT_STORE` (`local` | `s3`), `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
   (d16; Compose uses its `object-store` service).
 - **Deployments:** `DEPLOY_RUNNER_URL` / `DEPLOY_RUNNER_TOKEN` send Docker work to the deploy runner
-  (`python -m backend.core.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket. `DEPLOY_NETWORK`
+  (`python -m backend.core.features.deployment.runner`, ISS-0028); empty = the API uses the local Docker socket. `DEPLOY_NETWORK`
   puts model containers on a Docker network the deployer shares (Compose; ISS-0049).
 - **Secrets:** `backend/.env` only. The tracked `backend/.env.example` holds placeholders. Never print, copy or commit
   `.env` values.
@@ -209,17 +211,17 @@ var/                            runtime output (git-ignored), see Configuration
 
 - **A stage option** (e.g. a new optimization type): add it to the implementation's `SUPPORTED` list or config model. The
   catalog picks it up and the frontend needs no change.
-- **A Model Studio component:** add a `Component` to `core/model_studio/components.py` (params, ports, shape rule,
+- **A Model Studio component:** add a `Component` to `core/engines/model_studio/components.py` (params, ports, shape rule,
   parameter count, lowering) and a test that compares its count and output shape with PyTorch. The palette, inspector,
   validator and codegen pick it up.
-- **A scraper:** subclass `SourceScraper` in `core/data_collection/sources.py`, register it in `SCRAPER_CLASSES`, call
+- **A scraper:** subclass `SourceScraper` in `core/engines/data_collection/sources.py`, register it in `SCRAPER_CLASSES`, call
   `checkpoint()` in loops, and add a test with a fake HTTP client.
 - **An endpoint for a new screen:** write the contract first in `api/planned/<group>.py` (models with an `EXAMPLE`, a
   `planned(...)` route; d21). The frontend mocks from the example; implementing the real route moves the models to
   `api/schemas/<area>.py` and removes the `planned` call.
 - **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →
   artifact resolver → stage catalog → frontend API map → tests).
-- **A setting on the Settings screen:** add the field to `core/settings_catalog.py` (only settings the code reads); the
+- **A setting on the Settings screen:** add the field to `core/platform/settings_catalog.py` (only settings the code reads); the
   screen renders the catalog and needs no change.
 - **A deployment target:** until implemented, list it in `PLANNED_TARGETS` (it shows as "coming soon" and fails clearly
   if forced).
@@ -241,7 +243,7 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/identity/{auth,store,oidc}.py`). With it on, every
+- Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/tenancy/identity/{auth,store,oidc}.py`). With it on, every
   route needs a role: `auth.action_for` maps method and path to an action, and a new route that writes, deploys or
   changes settings must fall under the right prefix or call `auth.require`. Requests act in the project named by
   `X-Project-Id` (`auth.current_project`); a new store of user resources records `project_id` and filters by it. Without auth the platform is for local,

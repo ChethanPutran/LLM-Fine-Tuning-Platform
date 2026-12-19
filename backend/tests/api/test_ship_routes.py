@@ -19,14 +19,14 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.core.engine.run_store import RunStore
-from backend.core.evaluation.reports import write_mistakes
-from backend.core.ml.inference.batch import run_batch_inference
-from backend.core.ml.inference.config import BatchInferenceConfig
-from backend.core.model_studio.evaluate import evaluate_graph_model
-from backend.core.model_studio.templates import get_template
-from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
-from backend.core.registry.store import RegistryStore
+from backend.core.engines.ml.inference.batch import run_batch_inference
+from backend.core.engines.ml.inference.config import BatchInferenceConfig
+from backend.core.engines.model_studio.evaluate import evaluate_graph_model
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.engines.model_studio.trainer import GraphTrainingParams, train_graph
+from backend.core.features.evaluation.reports import write_mistakes
+from backend.core.features.registry.store import RegistryStore
+from backend.core.pipeline.engine.run_store import RunStore
 
 VISION, OTHER = "vision", "other"
 EVAL_ID = "11111111-1111-4111-8111-111111111111"
@@ -176,8 +176,8 @@ FAKE_DEPLOYER = _FakeDeployer()
 @pytest.fixture
 def client(trained: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     from backend.api.routes import batch_inference, deployment, evaluation, models, pipeline
-    from backend.core.config import settings
-    from backend.core.deployment import deployments
+    from backend.core.features.deployment import deployments
+    from backend.core.platform.config import settings
     from backend.dependencies import ship
 
     root = trained["root"]
@@ -370,7 +370,7 @@ def test_batch_jobs_summary_and_predictions_pages(client: TestClient, trained: d
 def test_artifacts_summary_entries_overview_and_preview(
     client: TestClient, trained: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core.identity import store as identity
+    from backend.core.tenancy.identity import store as identity
 
     class _Identity:
         async def project(self, project_id: str) -> dict[str, Any]:
@@ -400,7 +400,7 @@ def test_artifacts_summary_entries_overview_and_preview(
 def test_evaluation_lists_wrong_predictions_most_confident_first() -> None:
     import torch
 
-    from backend.core.ml.tasks.metrics import mistakes as _mistakes
+    from backend.core.engines.ml.tasks.metrics import mistakes as _mistakes
 
     logits = torch.tensor([[2.0, 0.0], [0.0, 3.0], [0.0, 1.0], [1.0, 0.0]])
     truth = torch.tensor([1, 0, 0, 0])  # rows 0-2 are wrong, row 3 is right

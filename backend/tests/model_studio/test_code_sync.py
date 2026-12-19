@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from backend.core.model_studio.code_sync import CodeSyncConflictError, CodeSyncError, sync
-from backend.core.model_studio.codegen import generate
-from backend.core.model_studio.mgir import ModelPackage, content_hash
-from backend.core.model_studio.templates import TEMPLATES, get_template
-from backend.core.model_studio.validator import analyze
+from backend.core.engines.model_studio.code_sync import CodeSyncConflictError, CodeSyncError, sync
+from backend.core.engines.model_studio.codegen import generate
+from backend.core.engines.model_studio.mgir import ModelPackage, content_hash
+from backend.core.engines.model_studio.templates import TEMPLATES, get_template
+from backend.core.engines.model_studio.validator import analyze
 
 
 def _code(package: dict[str, Any]) -> tuple[str, str]:

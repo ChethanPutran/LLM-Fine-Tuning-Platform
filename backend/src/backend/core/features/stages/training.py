@@ -1,0 +1,208 @@
+"""Train a language model (from scratch or continued from a pretrained one)."""
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.common.job_models import TrainingJob
+from backend.core.engines.ml.modalities import get_modality
+from backend.core.engines.ml.modalities.text.trainer import LMTrainingParams, objective_for, train_language_model
+from backend.core.engines.ml.runtime.hooks import RunHooks
+from backend.core.engines.ml.tasks import check_task
+from backend.core.engines.model_studio.pin import parse_graph_ref
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.trainer import GraphTrainingParams, train_graph
+from backend.core.features.checkpoints import DEFAULT_POLICY, RetentionPolicy
+from backend.core.features.checkpoints.apply import apply_retention
+from backend.core.features.checkpoints.store import get_project_settings_store
+from backend.core.pipeline.engine.handlers.base_handler import BaseHandler
+from backend.core.pipeline.engine.metric_series import METRIC_SERIES_KEY
+from backend.core.platform.config import settings
+
+logger = logging.getLogger(__name__)
+
+PLACEHOLDER_NAMES = {"", "default_model", "default", "none"}
+GRAPH_MODEL_TYPE = "graph"  # a Model Studio graph instead of a language model
+
+
+def _model_name(job: TrainingJob) -> str:
+    m = job.train_model_config
+    name = (m.model_path or m.model_name or "").strip()
+    return "" if name.lower() in PLACEHOLDER_NAMES else name
+
+
+async def _retention_policy(job: TrainingJob) -> RetentionPolicy:
+    """The checkpoint retention policy of the job's project (the default when it cannot be read)."""
+    try:
+        return await get_project_settings_store().retention(str(job.metadata.get("project_id") or "default"))
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("Could not read the checkpoint retention policy; keeping the default: %s", exc)
+        return DEFAULT_POLICY
+
+
+class TrainingHandler(BaseHandler[TrainingJob]):
+    async def execute(self, job: TrainingJob) -> dict[str, Any]:
+        await self._mark_started(job)
+        async with self._resource_sampler(job):
+            return await self._execute(job)
+
+    async def _execute(self, job: TrainingJob) -> dict[str, Any]:
+        c = job.config
+        try:
+            dataset = job.dataset_config.dataset_path
+            if not dataset:
+                raise ValueError("No training data: connect a preprocessing step or set dataset_path")
+            check_task(c.modality, c.learning_task)
+            if c.modality != "text" and job.train_model_config.model_type != GRAPH_MODEL_TYPE:
+                label = get_modality(c.modality).label
+                raise ValueError(f"{label} data trains through a custom graph: set the model family to Custom graph")
+            if job.train_model_config.model_type == GRAPH_MODEL_TYPE:
+                return await self._train_graph(job, dataset)
+            model_name = _model_name(job)
+            init = c.init
+            if init == "auto":
+                init = "scratch" if (c.tokenizer_path and not model_name) else "pretrained"
+            if init == "scratch" and not (c.tokenizer_path or model_name):
+                raise ValueError("Training from scratch needs a tokenizer: add a tokenization step or a model name")
+            out_dir = (Path(c.output_model_path) if c.output_model_path
+                       else Path(settings.MODEL_STORAGE_PATH) / "training" / str(job.job_id)).resolve()
+            # A project retention policy replaces the trainer's own rotation and end-of-run cleanup.
+            policy = await _retention_policy(job)
+            series: list[dict[str, Any]] = job.metadata.setdefault(METRIC_SERIES_KEY, [])
+            params = LMTrainingParams(
+                dataset_path=dataset, output_dir=str(out_dir),
+                objective=objective_for(job.train_model_config.model_type, job.dataset_config.dataset_task_type),
+                init=init, model_name=model_name, tokenizer_path=c.tokenizer_path or None,
+                n_layer=c.n_layer, n_head=c.n_head, n_embd=c.n_embd,
+                learning_rate=c.learning_rate, num_epochs=c.num_epochs, max_steps=c.max_steps,
+                batch_size=c.batch_size, gradient_accumulation_steps=c.gradient_accumulation_steps,
+                max_length=c.max_length, validation_split=c.validation_split,
+                sample_prompts=c.sample_prompts, seed=c.seed,
+                device="cpu" if c.device == "cpu" else "auto",
+                weight_decay=c.weight_decay, warmup_ratio=c.warmup_ratio, optimizer=c.optimizer,
+                scheduler=c.scheduler, grad_clip=c.grad_clip, mixed_precision=c.mixed_precision,
+                early_stopping_patience=c.early_stopping_patience, checkpoint_steps=c.checkpoint_steps,
+                save_total_limit=None if policy.is_active else c.save_total_limit,
+                keep_checkpoints=policy.is_active, resume_from=c.resume_from or None,
+            )
+            control = self._control_for(job)
+
+            def on_checkpoint() -> None:
+                if policy.is_active:
+                    _prune(out_dir, series, policy, keep_newest=True)
+
+            result: dict[str, Any] = await self._run_with_progress(
+                job, lambda report: train_language_model(
+                    params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control,
+                                     checkpoint_saved=on_checkpoint)))
+            if policy.is_active and not result.get("stopped_early"):
+                await asyncio.to_thread(_prune, out_dir, series, policy, False)
+            m = result["metrics"]
+            result.update({"success": True, "dataset_path": dataset,
+                           "summary": f"{result['init']} {result['objective']} model, "
+                                      f"{result['parameters']['total']:,} params, train loss {m['train_loss']}"
+                                      + (f", validation perplexity {m['eval_perplexity']}" if 'eval_perplexity' in m else "")
+                                      + _run_note(result)})
+            c.output_model_path = result["model_path"]
+            job.metrics = m
+            job.result = result
+            await self._mark_completed(job, result)
+            return result
+        except Exception as e:
+            logger.error("Training failed: %s", e)
+            await self._mark_failed(job, str(e))
+            raise
+
+    async def _train_gan(self, job: TrainingJob, c: Any, package: dict[str, Any], dataset: str, out_dir: Path,
+                         control: Any) -> dict[str, Any]:
+        """Adversarial training of the graph (generator) against its 'discriminator' submodel (gan.py)."""
+        from backend.core.engines.model_studio.gan import GanTrainingParams, train_gan
+
+        params = GanTrainingParams(
+            package=package, dataset_path=dataset, output_dir=str(out_dir), learning_rate=c.learning_rate,
+            batch_size=c.batch_size, num_epochs=c.num_epochs, max_steps=c.max_steps, seed=c.seed,
+            device="cpu" if c.device == "cpu" else "auto",
+        )
+        result: dict[str, Any] = await self._run_with_progress(
+            job, lambda report: train_gan(params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
+        m = result["metrics"]
+        result.update({
+            "success": True, "dataset_path": dataset, "model_graph": c.model_graph,
+            "summary": f"GAN generator, {result['parameters']['generator']:,} params "
+                       f"(discriminator {result['parameters']['discriminator']:,}), D loss {m['d_loss']}, "
+                       f"G loss {m['g_loss']}" + (" (stopped)" if result["stopped_early"] else ""),
+        })
+        c.output_model_path = result["model_path"]
+        job.metrics = m
+        job.result = result
+        await self._mark_completed(job, result)
+        return result
+
+    async def _train_graph(self, job: TrainingJob, dataset: str) -> dict[str, Any]:
+        """Train a saved Model Studio graph (supervised tabular / image-folder training)."""
+        c = job.config
+        if c.graph_artifact:
+            c.model_graph, c.graph_revision = parse_graph_ref(c.graph_artifact)
+        if not c.model_graph:
+            raise ValueError("Choose a Model Studio graph to train (model_graph), or connect a Model Graph step")
+        store = ModelGraphStore(Path(settings.MODEL_STORAGE_PATH) / "graphs")
+        if c.graph_revision:
+            package = store.revision(c.model_graph, c.graph_revision)
+        else:
+            # The saved working copy is always the latest revision; record its hash so the run names what it trained
+            # (GET /model-graphs/{id}/runs).
+            saved = store.get(c.model_graph)
+            package, c.graph_revision = saved["package"], saved["revision"]
+        out_dir = (Path(c.output_model_path) if c.output_model_path
+                   else Path(settings.MODEL_STORAGE_PATH) / "training" / str(job.job_id)).resolve()
+        params = GraphTrainingParams(
+            package=package, dataset_path=dataset, output_dir=str(out_dir), task=c.graph_task,
+            target_column=c.target_column, optimizer=c.optimizer, learning_rate=c.learning_rate,
+            weight_decay=c.weight_decay, batch_size=c.batch_size, num_epochs=c.num_epochs, max_steps=c.max_steps,
+            scheduler=c.scheduler, grad_clip=c.grad_clip, early_stopping_patience=c.early_stopping_patience,
+            validation_split=c.validation_split, seed=c.seed, device="cpu" if c.device == "cpu" else "auto",
+            resume_from=c.resume_from,
+        )
+        control = self._control_for(job)
+        if c.graph_task == "gan":
+            return await self._train_gan(job, c, package, dataset, out_dir, control)
+        result: dict[str, Any] = await self._run_with_progress(
+            job, lambda report: train_graph(params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
+        m = result["metrics"]
+        headline = ", ".join(f"{k} {v}" for k, v in m.items() if k in ("val_accuracy", "val_r2", "val_loss"))
+        result.update({
+            "success": True, "dataset_path": dataset, "model_graph": c.model_graph,
+            "summary": f"{result['task']} graph model, {result['parameters']['total']:,} params, "
+                       f"best epoch {result['best_epoch']}" + (f", {headline}" if headline else "")
+                       + _run_note(result),
+        })
+        c.output_model_path = result["model_path"]
+        job.metrics = m
+        job.result = result
+        await self._mark_completed(job, result)
+        return result
+
+
+def _prune(out_dir: Path, series: list[dict[str, Any]], policy: RetentionPolicy, keep_newest: bool) -> None:
+    """Apply the retention policy to the step's checkpoints (called from the training thread and at the end)."""
+    try:
+        apply_retention(out_dir, series, policy, keep_newest)
+    except OSError:
+        logger.exception("Checkpoint retention failed in %s", out_dir)
+
+
+def _run_note(result: dict[str, Any]) -> str:
+    """How the run ended and what it started from, for the step summary."""
+    notes = []
+    if result.get("resumed_from"):
+        notes.append("resumed")
+    if result.get("stopped_early"):
+        notes.append("stopped, checkpoint kept" if result.get("checkpoint") else "stopped early")
+    elif result.get("early_stopped"):
+        notes.append("early stopping")
+    if result.get("precision_note"):
+        notes.append(str(result["precision_note"]))
+    return f" ({'; '.join(notes)})" if notes else ""

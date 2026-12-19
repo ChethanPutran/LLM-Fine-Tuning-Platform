@@ -100,7 +100,7 @@ Effort is in **engineer-weeks (ew)** of focused work, including tests and docs, 
   - Security fixes F1–F12 from d17 (remove `/settings/env`, `.dockerignore`, rotate keys, safetensors for quantized models, no literal host paths, Redis auth, upload limits, SSRF blocking, image hygiene).
   - `/api/v2` skeleton (projects, runs, artifacts, events via SSE); v1 kept as adapters.
   - CI: unit/integration tests in containers, image builds with SBOM and scanning.
-  - Delete or quarantine legacy packages listed in the audit (`core/models`, `core/training/trainer.py`, `core/rag`, `core/tasks`, `old/`, legacy scraper).
+  - Delete or quarantine legacy packages listed in the audit (`core/models`, `core/features/training/trainer.py`, `core/rag`, `core/tasks`, `old/`, legacy scraper).
 - **Exit criteria**: today's eight-stage LM pipeline runs end to end via v2 in containers, from a logged-in user, with artifacts in MinIO and runs in Postgres; restart of the API loses nothing; isolation test (project A cannot read project B) passes.
 - **Effort**: ~45 ew (≈ 11 calendar weeks with 5 people; the MGIR v0 spike starts here).
 - **Dependencies**: none.

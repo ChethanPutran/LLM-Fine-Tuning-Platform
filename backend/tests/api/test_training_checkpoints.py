@@ -17,14 +17,14 @@ from fastapi.testclient import TestClient
 from backend.api.routes import checkpoints as checkpoint_routes
 from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import runs as run_routes
-from backend.core.checkpoints import RetentionPolicy
-from backend.core.checkpoints.apply import apply_retention
-from backend.core.checkpoints.service import CheckpointService
-from backend.core.checkpoints.store import ProjectSettingsStore
-from backend.core.config import settings
-from backend.core.engine.run_store import RunStore
-from backend.core.registry.store import RegistryStore
-from backend.core.step_resources import StepResourceStore
+from backend.core.features.checkpoints import RetentionPolicy
+from backend.core.features.checkpoints.apply import apply_retention
+from backend.core.features.checkpoints.service import CheckpointService
+from backend.core.features.checkpoints.store import ProjectSettingsStore
+from backend.core.features.registry.store import RegistryStore
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.pipeline.step_resources import StepResourceStore
+from backend.core.platform.config import settings
 from backend.dependencies import controller as controller_deps
 from backend.dependencies import ship, training
 

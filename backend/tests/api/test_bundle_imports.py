@@ -17,14 +17,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.audit.store import reset_audit_store
-from backend.core.bundles import imports, service
-from backend.core.bundles.import_store import reset_import_store
-from backend.core.config import settings
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import store as identity
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.templates import get_template
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.features.bundles import imports, service
+from backend.core.features.bundles.import_store import reset_import_store
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.platform.config import settings
+from backend.core.tenancy.audit.store import reset_audit_store
+from backend.core.tenancy.identity import store as identity
 from backend.dependencies.controller import get_orchestrator
 from backend.main import app
 

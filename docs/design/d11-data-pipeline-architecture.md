@@ -2,7 +2,7 @@
 
 Purpose: define how Data Studio (spec module A) represents, ingests, transforms, validates, versions and feeds datasets of any modality into training.
 
-Status: draft. As implemented 2026-12-18 (`feat/data-stages`): uploads through `/datasets` (`core/datasets/store.py`: streamed to disk under `MAX_UPLOAD_MB`, zips unpacked safely, kind detected as table, text or image folder) with a Datasets page that hands a dataset to the builder (since the UI redesign, a list with a preview of the selected dataset: its files and first records from `GET /datasets/{id}/details`, which reuses the Artifacts tab's `artifact_files.describe`); a `huggingface` collection source reading rows through the Hub's dataset viewer API; a document-level test split in preprocessing (`test.jsonl`, used by evaluation only); preprocessing stats shown under the step in the Runs tab
+Status: draft. As implemented 2026-12-18 (`feat/data-stages`): uploads through `/datasets` (`core/engines/datasets/store.py`: streamed to disk under `MAX_UPLOAD_MB`, zips unpacked safely, kind detected as table, text or image folder) with a Datasets page that hands a dataset to the builder (since the UI redesign, a list with a preview of the selected dataset: its files and first records from `GET /datasets/{id}/details`, which reuses the Artifacts tab's `artifact_files.describe`); a `huggingface` collection source reading rows through the Hub's dataset viewer API; a document-level test split in preprocessing (`test.jsonl`, used by evaluation only); preprocessing stats shown under the step in the Runs tab
 
 Related: [01-audit.md](01-audit.md) (current state), [d06-high-level-architecture.md](d06-high-level-architecture.md), [d07-module-architecture.md](d07-module-architecture.md), [d10-visual-editor.md](d10-visual-editor.md) (shared editor framework), [d13-training-execution.md](d13-training-execution.md) (loaders consumed by training), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (versioning and lineage), [d17-security-and-isolation.md](d17-security-and-isolation.md), [d18-api-and-plugins.md](d18-api-and-plugins.md) (transform and connector plugins).
 
@@ -12,12 +12,12 @@ What exists today (verified in code, see the audit):
 
 | Piece | Where | What it does | Fate |
 |---|---|---|---|
-| Multi-source collector | `core/data_collection/sources.py` (`SourceScraper`, `SCRAPER_CLASSES`: wikipedia, arxiv, web, gutenberg, openlibrary), `collector.py`, `progress.py` | Concurrent, rate-limited (`PoliteHttpClient`) scraping with per-scraper pause/stop, quotas and a live tracker. Writes JSON documents. | Kept; becomes the **`scrape` connector type** (section 4.4). |
-| Legacy scraper | `core/data_collection/web_scraper.py`, `book_scraper.py`, `scraper_factory.py` | Older crawler that sent a browser-like User-Agent; never used by the live stage. | Deleted (ISS-0055). |
+| Multi-source collector | `core/engines/data_collection/sources.py` (`SourceScraper`, `SCRAPER_CLASSES`: wikipedia, arxiv, web, gutenberg, openlibrary), `collector.py`, `progress.py` | Concurrent, rate-limited (`PoliteHttpClient`) scraping with per-scraper pause/stop, quotas and a live tracker. Writes JSON documents. | Kept; becomes the **`scrape` connector type** (section 4.4). |
+| Legacy scraper | `core/engines/data_collection/web_scraper.py`, `book_scraper.py`, `scraper_factory.py` | Older crawler that sent a browser-like User-Agent; never used by the live stage. | Deleted (ISS-0055). |
 | Corpus I/O | `core/lm/corpus.py` | Reads json/jsonl/parquet/csv/txt into a list of dicts, `train.jsonl` / `validation.jsonl` split files, `load_records` loads everything into memory. | Becomes the **text reader** behind the dataset abstraction; in-memory loading replaced by streaming. |
 | Text preprocessing | `core/lm/preprocess.py` | clean → filter (length, language, exact and MinHash/LSH near-dup) → enrich → chunk → split by document; writes `train.jsonl`, `validation.jsonl`, `stats.json`. | Decomposed into **text transform nodes** (section 5.3). |
 | Upload | `POST /api/v1/preprocessing/upload` | Reads the whole upload into memory, writes it under `DATA_STORAGE_PATH/uploads`, starts preprocessing. | Replaced by resumable upload to the object store (section 4.1). |
-| Stage graph | `core/engine/` | DAG of stages, artifact auto-wiring by kind (`artifact_resolver.py`: `raw_data`, `clean_data`, `tokenizer`, `model`...), stage schemas served from `stage_catalog.py`. | Generalised into the **data pipeline graph** (section 5) and the workflow graph. |
+| Stage graph | `core/pipeline/engine/` | DAG of stages, artifact auto-wiring by kind (`artifact_resolver.py`: `raw_data`, `clean_data`, `tokenizer`, `model`...), stage schemas served from `stage_catalog.py`. | Generalised into the **data pipeline graph** (section 5) and the workflow graph. |
 
 Artifacts are currently **file paths** on a shared volume (the shared-memory compose file mounts `./data` and `./models` into the API and every worker for this reason). There is no dataset identity, schema, version or lineage beyond a path string.
 
@@ -190,7 +190,7 @@ Use **fsspec** (`s3fs`, `gcsfs`, `adlfs`, HTTP) behind the connector. Credential
 
 ### 4.3.1 Built: Hugging Face import and storage connections (2026-12-19)
 
-`core/data_sources/` (routes `/data-sources`, d21 "DataSources"; tables `storage_connections` and `dataset_imports` of
+`core/features/data_sources/` (routes `/data-sources`, d21 "DataSources"; tables `storage_connections` and `dataset_imports` of
 D22 §3.2, revision 0014) builds the first connector without the full `Connector` protocol:
 
 - **Providers** are a static catalog. Only what is built is `available`: the Hugging Face Hub, and S3 and local folders
@@ -285,7 +285,7 @@ Each node type is defined by a plugin manifest (params JSON schema, ports with s
 
 ### 5.5 What is built (2026-12-19)
 
-The first slice of the data graph backs the DataPipeline screen (d21 "DataPipeline"). Package `core/data_pipelines/`:
+The first slice of the data graph backs the DataPipeline screen (d21 "DataPipeline"). Package `core/features/data_pipelines/`:
 
 | Module | Responsibility |
 |---|---|
@@ -359,11 +359,11 @@ Recommendation: **hybrid**. Native quick labelling in the dataset grid (**Straig
 
 ### 8.1 Built: native labeling tasks (2026-12-19)
 
-The first step of the hybrid is built in `core/labeling/` (routes `/labeling-tasks`, d21 "Labeling"; tables of D22
+The first step of the hybrid is built in `core/features/labeling/` (routes `/labeling-tasks`, d21 "Labeling"; tables of D22
 §3.2, revision 0014). It is a native labeling queue, not the Label Studio integration; Label Studio is reached through
 the export.
 
-- **Tasks** sit on one version of a dataset of `core/datasets`. Images (an image folder or a folder of images) give one
+- **Tasks** sit on one version of a dataset of `core/engines/datasets`. Images (an image folder or a folder of images) give one
   item per file, whose id is the dataset explorer's sample id; CSV/Parquet tables give one item per row (`r_<n>`).
   The items are read once, when the task is created (`labeling_items`, at most 100,000), with the image size.
 - **Queue:** per labeler, open items in position order, then the items they skipped (oldest skip first). Positions are
@@ -384,7 +384,7 @@ the export.
   It is stored with `DatasetStore.create` under the source dataset's name, so it becomes that dataset's next version,
   with the task in its provenance (`produced_by_labeling`).
 
-Background jobs (`core/background_jobs.py`) record their progress in the run store's `jobs` table, so `GET /jobs/{id}`
+Background jobs (`core/platform/background_jobs.py`) record their progress in the run store's `jobs` table, so `GET /jobs/{id}`
 follows them; they are not orchestrator steps and cannot be paused (ISS-0151). Limits: ISS-0145 to ISS-0147, ISS-0154.
 
 ## 9. Splitting

@@ -12,10 +12,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.datasets.store import DatasetStore
-from backend.core.ml.modalities.text.corpus import load_texts
-from backend.core.ml.modalities.text.preprocess import PreprocessOptions, preprocess
-from backend.core.ml.runtime.records import resolve_split
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.engines.ml.modalities.text.corpus import load_texts
+from backend.core.engines.ml.modalities.text.preprocess import PreprocessOptions, preprocess
+from backend.core.engines.ml.runtime.records import resolve_split
 
 # ------------------------------------------------------------------------------------------------------------------
 # Uploads
@@ -181,7 +181,7 @@ def test_no_test_file_without_a_test_split_and_too_much_held_out_is_refused(tmp_
 
 
 def test_preprocessing_catalog_offers_the_test_split() -> None:
-    from backend.core.engine.stage_catalog import stage_catalog
+    from backend.core.pipeline.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "preprocessing")
     field = next(f for f in stage["fields"] if f["key"] == "test_split")
@@ -215,9 +215,9 @@ def _fake_hub(calls: list[tuple[str, dict[str, Any]]]):
 
 @pytest.mark.asyncio
 async def test_huggingface_source_imports_rows_by_search(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.data_collection.collector import MultiSourceCollector
-    from backend.core.data_collection.config import DataCollectionConfig
-    from backend.core.data_collection.sources import PoliteHttpClient
+    from backend.core.engines.data_collection.collector import MultiSourceCollector
+    from backend.core.engines.data_collection.config import DataCollectionConfig
+    from backend.core.engines.data_collection.sources import PoliteHttpClient
 
     calls: list[tuple[str, dict[str, Any]]] = []
     monkeypatch.setattr(PoliteHttpClient, "request", _fake_hub(calls))
@@ -232,9 +232,9 @@ async def test_huggingface_source_imports_rows_by_search(monkeypatch: pytest.Mon
 
 @pytest.mark.asyncio
 async def test_huggingface_source_reports_a_missing_split(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.data_collection.collector import MultiSourceCollector
-    from backend.core.data_collection.config import DataCollectionConfig
-    from backend.core.data_collection.sources import PoliteHttpClient
+    from backend.core.engines.data_collection.collector import MultiSourceCollector
+    from backend.core.engines.data_collection.config import DataCollectionConfig
+    from backend.core.engines.data_collection.sources import PoliteHttpClient
 
     monkeypatch.setattr(PoliteHttpClient, "request", _fake_hub([]))
     cfg = DataCollectionConfig(
@@ -247,8 +247,8 @@ async def test_huggingface_source_reports_a_missing_split(monkeypatch: pytest.Mo
 
 
 def test_hf_fields_show_only_for_the_hf_source() -> None:
-    from backend.core.data_collection.config import DataCollectionConfig
-    from backend.core.engine.stage_catalog import stage_catalog
+    from backend.core.engines.data_collection.config import DataCollectionConfig
+    from backend.core.pipeline.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "data_collection")
     hf = {f["key"]: f for f in stage["advancedFields"] if f["key"].startswith("hf_")}

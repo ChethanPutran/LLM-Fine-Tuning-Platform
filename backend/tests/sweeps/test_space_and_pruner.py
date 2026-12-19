@@ -1,4 +1,4 @@
-"""Sweep search spaces (grid, random, TPE) and the median pruner (core/sweeps)."""
+"""Sweep search spaces (grid, random, TPE) and the median pruner (core/features/sweeps)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import random
 
 import pytest
 
-from backend.core.sweeps import pruner, space
-from backend.core.sweeps.models import Parameter, ParameterKind, Strategy, SweepError
+from backend.core.features.sweeps import pruner, space
+from backend.core.features.sweeps.models import Parameter, ParameterKind, Strategy, SweepError
 
 LR = Parameter("learning_rate", ParameterKind.LOG_UNIFORM, low=1e-5, high=1e-2)
 BATCH = Parameter("batch_size", ParameterKind.CHOICE, values=(16, 32))

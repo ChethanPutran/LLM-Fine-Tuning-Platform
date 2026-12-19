@@ -15,7 +15,7 @@ from PIL import Image
 
 from backend.api.routes import datasets as dataset_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.datasets.store import DatasetStore
+from backend.core.engines.datasets.store import DatasetStore
 
 
 def _png(colour: tuple[int, int, int], size: tuple[int, int]) -> bytes:

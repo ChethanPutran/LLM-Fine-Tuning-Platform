@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.controllers.settings_controller import SettingsController
-from backend.core.identity import auth
-from backend.core.identity.store import Principal
-from backend.core.settings_catalog import SettingSection, settings_catalog
+from backend.core.platform.settings_catalog import SettingSection, settings_catalog
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal
 from backend.dependencies.controller import get_settings_controller
 
 logger = logging.getLogger(__name__)

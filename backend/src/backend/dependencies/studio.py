@@ -7,16 +7,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.core.automations import AutomationService, get_automation_store
-from backend.core.config import settings
-from backend.core.model_import import (
+from backend.core.engines.model_import import (
     ImportJobs,
     ModelImportService,
     PoliteModelFiles,
     get_import_analysis_store,
 )
-from backend.core.projects import DEFAULT_PROJECT
-from backend.core.samples import SampleProjects
+from backend.core.features.automations import AutomationService, get_automation_store
+from backend.core.features.samples import SampleProjects
+from backend.core.platform.config import settings
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 
 _services: dict[str, Any] = {}
 
@@ -48,9 +48,9 @@ def get_model_import_service() -> ModelImportService:
 def get_sample_projects() -> SampleProjects:
     """The sample-project service over the identity, dataset, graph and saved-pipeline stores."""
     from backend.api.routes.model_studio import get_model_studio_controller
-    from backend.core.datasets.store import DatasetStore
-    from backend.core.identity.store import get_identity_store
-    from backend.core.workspace.store import get_workspace_store
+    from backend.core.engines.datasets.store import DatasetStore
+    from backend.core.features.workspace.store import get_workspace_store
+    from backend.core.tenancy.identity.store import get_identity_store
 
     datasets = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)
     return SampleProjects(get_identity_store(), datasets, get_model_studio_controller().store, get_workspace_store())
@@ -59,7 +59,7 @@ def get_sample_projects() -> SampleProjects:
 def get_automation_service() -> AutomationService:
     """The automation service over the automation tables and the running server's platform."""
     from backend.controllers.automation_platform import AutomationPlatform
-    from backend.core.datasets.store import DatasetStore
+    from backend.core.engines.datasets.store import DatasetStore
     from backend.dependencies.controller import get_orchestrator
 
     datasets = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)

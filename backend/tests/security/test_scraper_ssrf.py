@@ -9,7 +9,7 @@ import pytest
 import pytest_asyncio
 from aiohttp import web
 
-from backend.core.data_collection.sources import (
+from backend.core.engines.data_collection.sources import (
     BlockedAddressError,
     PoliteHttpClient,
     _refuse_private_literal,

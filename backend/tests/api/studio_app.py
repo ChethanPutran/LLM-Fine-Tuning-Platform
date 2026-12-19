@@ -16,12 +16,12 @@ import pytest
 from fastapi import FastAPI, Request, Response
 
 from backend.api.routes import model_studio as routes
-from backend.core.datasets.store import DatasetStore
-from backend.core.engine.run_store import RunStore
-from backend.core.identity.store import Principal
-from backend.core.model_studio.custom_components import CustomComponentStore
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.model_studio.templates import get_template
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.engines.model_studio.custom_components import CustomComponentStore
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.tenancy.identity.store import Principal
 
 
 def template(name: str = "mlp_regressor") -> dict[str, Any]:

@@ -10,9 +10,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 
 from backend.api.schemas.sdk import SdkInfo
-from backend.core.config import settings
-from backend.core.identity import auth
-from backend.core.identity.store import get_identity_store
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import get_identity_store
 from backend.dependencies.controller import get_orchestrator
 
 router = APIRouter(tags=["sdk"])

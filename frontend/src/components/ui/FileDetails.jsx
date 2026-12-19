@@ -1,5 +1,5 @@
 // What is in a stored folder or file: size, the first records of a text file, and the file list. The backend's
-// `describe` (core/engine/artifact_files.py) gives the same shape for run artifacts and uploaded datasets.
+// `describe` (core/pipeline/engine/artifact_files.py) gives the same shape for run artifacts and uploaded datasets.
 import { Alert, Box, Table, TableBody, TableCell, TableRow, Typography } from '@mui/material';
 import { formatBytes } from '../../utils/format';
 

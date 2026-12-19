@@ -12,9 +12,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from backend.api.routes import sweeps as sweep_routes
-from backend.core.sweeps import SweepService, SweepStateError, SweepStore
-from backend.core.sweeps.models import SweepNotFoundError
-from backend.core.training.recipes import RecipeNotFoundError
+from backend.core.features.sweeps import SweepService, SweepStateError, SweepStore
+from backend.core.features.sweeps.models import SweepNotFoundError
+from backend.core.features.training.recipes import RecipeNotFoundError
 from backend.dependencies import training as training_deps
 
 LABELS = {"learning_rate": "Learning rate", "batch_size": "Batch size", "num_epochs": "Epochs"}

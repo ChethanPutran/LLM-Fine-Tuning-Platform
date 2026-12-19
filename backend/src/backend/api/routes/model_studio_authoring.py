@@ -1,5 +1,5 @@
 """Model Studio authoring helpers (d21 "TaskWizard" and "CodeView"): a template sized for a dataset, and edited
-generated code read back into graph changes. HTTP only; the logic is in ``core/model_studio``."""
+generated code read back into graph changes. HTTP only; the logic is in ``core/engines/model_studio``."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from backend.api.routes.model_studio import get_model_studio_controller
 from backend.api.schemas.code_sync import CodeSyncRequest, CodeSyncResult
 from backend.api.schemas.model_studio import InstantiatedModel, InstantiateModelTemplateRequest
 from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.datasets.store import DatasetError
-from backend.core.identity.auth import current_project
-from backend.core.model_studio.code_sync import CodeSyncConflictError, CodeSyncError
-from backend.core.model_studio.instantiate import TemplateFitError, TemplateNotFoundError
+from backend.core.engines.datasets.store import DatasetError
+from backend.core.engines.model_studio.code_sync import CodeSyncConflictError, CodeSyncError
+from backend.core.engines.model_studio.instantiate import TemplateFitError, TemplateNotFoundError
+from backend.core.tenancy.identity.auth import current_project
 
 router = APIRouter(prefix="/model-studio", tags=["model-studio"])
 

@@ -12,8 +12,7 @@ import pytest
 import torch
 from safetensors.torch import load_file, save_file
 
-from backend.core.config import settings
-from backend.core.model_import import (
+from backend.core.engines.model_import import (
     AnalysisNotFoundError,
     ImportJobs,
     ModelImportService,
@@ -22,9 +21,10 @@ from backend.core.model_import import (
     get_import_analysis_store,
     reset_import_analysis_store,
 )
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.model_studio.validator import analyze
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.validator import analyze
+from backend.core.platform.config import settings
 
 CONFIG: dict[str, Any] = {
     "model_type": "bert",
@@ -82,7 +82,7 @@ def service(
 
 
 def test_sources_say_which_can_be_used() -> None:
-    from backend.core.model_import.sources import import_sources
+    from backend.core.engines.model_import.sources import import_sources
 
     sources = {s["id"]: s for s in import_sources()}
     assert sources["huggingface"]["enabled"] and sources["huggingface"]["supports_remote_code"]
@@ -118,7 +118,7 @@ def test_analyse_and_import_a_tiny_hub_model(service: tuple[ModelImportService, 
 
 
 def test_models_that_need_their_own_code_are_refused_even_when_trusted(tmp_path: Path) -> None:
-    from backend.core.model_import import builders
+    from backend.core.engines.model_import import builders
 
     with pytest.raises(RemoteCodeError):
         builders.build_huggingface("acme/custom", {**CONFIG, "auto_map": {"AutoModel": "modeling.Custom"}})

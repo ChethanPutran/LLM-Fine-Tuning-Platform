@@ -1,5 +1,5 @@
 """The sweep runner's ports over the platform: trials run through the pipeline orchestrator, recipes come from the
-recipe controller (``core/sweeps/ports.py``)."""
+recipe controller (``core/features/sweeps/ports.py``)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from uuid import UUID
 from backend.common.enums import JobPriority
 from backend.controllers.pipeline_controller import PipelineController
 from backend.controllers.recipe_controller import RecipeController
-from backend.core.training import recipes
+from backend.core.features.training import recipes
 
 logger = logging.getLogger(__name__)
 

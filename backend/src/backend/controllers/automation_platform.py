@@ -1,4 +1,4 @@
-"""The platform as automations see it (``core/automations/platform.Platform``): runs and their start from the
+"""The platform as automations see it (``core/features/automations/platform.Platform``): runs and their start from the
 orchestrator, saved pipelines from the workspace store, datasets from the upload store, and the model registry."""
 
 from __future__ import annotations
@@ -9,15 +9,15 @@ from typing import Any
 
 from backend.common.enums import JobPriority
 from backend.controllers.pipeline_controller import PipelineController
-from backend.core.automations.catalog import LOWER_IS_BETTER
-from backend.core.datasets import explorer
-from backend.core.datasets.store import DatasetStore
-from backend.core.engine.orchestrator import PipelineOrchestrator
-from backend.core.evaluation.reports import EvaluationReports
-from backend.core.registry.service import ModelRegistry
-from backend.core.registry.store import RegistryError, get_registry_store
-from backend.core.workspace import definitions
-from backend.core.workspace.store import get_workspace_store
+from backend.core.engines.datasets import explorer
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.automations.catalog import LOWER_IS_BETTER
+from backend.core.features.evaluation.reports import EvaluationReports
+from backend.core.features.registry.service import ModelRegistry
+from backend.core.features.registry.store import RegistryError, get_registry_store
+from backend.core.features.workspace import definitions
+from backend.core.features.workspace.store import get_workspace_store
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 

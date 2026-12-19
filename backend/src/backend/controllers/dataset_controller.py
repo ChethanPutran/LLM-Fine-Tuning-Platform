@@ -1,4 +1,4 @@
-"""Uploaded datasets: stream an upload to disk, list, describe and delete (core/datasets/store.py)."""
+"""Uploaded datasets: stream an upload to disk, list, describe and delete (core/engines/datasets/store.py)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from typing import Any, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
-from backend.core.config import settings
-from backend.core.datasets import explorer
-from backend.core.datasets.store import DatasetError, DatasetStore
-from backend.core.engine.artifact_files import describe
-from backend.core.projects import DEFAULT_PROJECT, project_of
+from backend.core.engines.datasets import explorer
+from backend.core.engines.datasets.store import DatasetError, DatasetStore
+from backend.core.pipeline.engine.artifact_files import describe
+from backend.core.platform.config import settings
+from backend.core.tenancy.projects import DEFAULT_PROJECT, project_of
 
 logger = logging.getLogger(__name__)
 

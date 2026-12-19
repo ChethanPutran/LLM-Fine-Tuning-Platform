@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.core.bundles.archive import BundleImportError
-from backend.core.bundles.imports import ImportConflictError, check_applicable, imports_root, stored_bundle
+from backend.core.features.bundles.archive import BundleImportError
+from backend.core.features.bundles.imports import ImportConflictError, check_applicable, imports_root, stored_bundle
 
 
 def _record(path: Path) -> dict[str, object]:

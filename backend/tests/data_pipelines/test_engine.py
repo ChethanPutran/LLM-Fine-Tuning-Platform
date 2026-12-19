@@ -1,4 +1,4 @@
-"""core/data_pipelines: the steps, the graph rules, a sampled run and a build written into a dataset store."""
+"""core/features/data_pipelines: the steps, the graph rules, a sampled run and a build written into a dataset store."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from backend.core.config import settings
-from backend.core.data_pipelines import (
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.data_pipelines import (
     DataPipelineBuildConfig,
     DocumentError,
     RunStopped,
@@ -21,9 +21,9 @@ from backend.core.data_pipelines import (
     graph,
     step_catalog,
 )
-from backend.core.data_pipelines.context import control_checkpoint, make_context
-from backend.core.data_pipelines.rows import RunContext, StepError
-from backend.core.datasets.store import DatasetStore
+from backend.core.features.data_pipelines.context import control_checkpoint, make_context
+from backend.core.features.data_pipelines.rows import RunContext, StepError
+from backend.core.platform.config import settings
 
 
 def _image(path: Path, colour: tuple[int, int, int], size: tuple[int, int] = (40, 30)) -> None:
@@ -236,7 +236,7 @@ def test_a_stopped_build_leaves_no_dataset(store: DatasetStore, tmp_path: Path) 
 
 
 def test_the_build_checkpoint_waits_while_paused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.data_pipelines import context as context_module
+    from backend.core.features.data_pipelines import context as context_module
 
     states = iter(["paused", "paused", None])
     monkeypatch.setattr(context_module, "PAUSE_POLL_SECONDS", 0)

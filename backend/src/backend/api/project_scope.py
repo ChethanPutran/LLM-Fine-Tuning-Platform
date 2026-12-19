@@ -10,7 +10,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
-from backend.core.projects import DEFAULT_PROJECT
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 
 
 async def job_in_project(connection: HTTPConnection) -> None:

@@ -20,14 +20,14 @@ from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import projects as project_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.config import settings
-from backend.core.datasets.store import DatasetStore
-from backend.core.engine.metric_series import headline_metric
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import auth
-from backend.core.identity import store as identity
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.workspace import store as workspace_store
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.features.workspace import store as workspace_store
+from backend.core.pipeline.engine.metric_series import headline_metric
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity import store as identity
 from backend.dependencies import controller as controller_deps
 
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)

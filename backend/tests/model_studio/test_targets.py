@@ -9,11 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.model_studio.config import GraphTarget
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.targets import Host, check_target
-from backend.core.model_studio.templates import get_template
-from backend.core.model_studio.validator import analyze, report
+from backend.core.engines.model_studio.config import GraphTarget
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.targets import Host, check_target
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.engines.model_studio.validator import analyze, report
 
 CPU_HOST = Host(cuda=False, bf16_cuda=False, cuda_memory=None, ram=16 * 2**30)
 OLD_GPU_HOST = Host(cuda=True, bf16_cuda=False, cuda_memory=8 * 2**30, ram=16 * 2**30)
@@ -80,7 +80,7 @@ def test_low_precision_lowers_the_estimate_and_memory_is_checked() -> None:
 
 
 def test_the_api_takes_a_target_and_serves_its_schema(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.model_studio import targets
+    from backend.core.engines.model_studio import targets
     from backend.main import app
 
     monkeypatch.setattr(targets.Host, "detect", classmethod(lambda cls: CPU_HOST))

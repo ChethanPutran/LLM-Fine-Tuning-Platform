@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.execution import gpus
-from backend.core.execution.gpus import GIB, gpu_devices
+from backend.core.pipeline.execution import gpus
+from backend.core.pipeline.execution.gpus import GIB, gpu_devices
 
 
 class FakeNvml:
@@ -81,11 +81,11 @@ def test_this_machine_is_discovered_without_errors() -> None:
 
 
 def test_resource_manager_and_metrics_use_the_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.execution.resource_manager import ResourceManager, ResourceType
+    from backend.core.pipeline.execution.resource_manager import ResourceManager, ResourceType
     from backend.main import app
 
     devices = gpu_devices(FakeNvml())
-    monkeypatch.setattr("backend.core.execution.resource_manager.gpu_devices", lambda: devices)
+    monkeypatch.setattr("backend.core.pipeline.execution.resource_manager.gpu_devices", lambda: devices)
     monkeypatch.setattr(gpus, "gpu_devices", lambda nvml=None: devices)
     manager = ResourceManager()
     manager._refresh_resources()

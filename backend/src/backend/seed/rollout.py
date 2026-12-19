@@ -11,11 +11,11 @@ import asyncio
 import logging
 from typing import Any
 
-from backend.core.deployment.deployments import Deployments
-from backend.core.monitoring import get_monitoring_store
-from backend.core.registry.store import get_registry_store
-from backend.core.rollouts import RolloutEngine, RolloutService, get_rollout_store
-from backend.core.rollouts.traffic import DockerTraffic
+from backend.core.features.deployment.deployments import Deployments
+from backend.core.features.monitoring import get_monitoring_store
+from backend.core.features.registry.store import get_registry_store
+from backend.core.features.rollouts import RolloutEngine, RolloutService, get_rollout_store
+from backend.core.features.rollouts.traffic import DockerTraffic
 from backend.seed.context import MODEL_NAME, SeedContext
 from backend.seed.runs import POLL_SECONDS, SeedRunError, run_document, step
 
@@ -27,7 +27,7 @@ ROLLOUT_REQUEST = {"strategy": "canary"}
 
 async def _second_version(ctx: SeedContext, orchestrator: Any) -> int:
     """Retrain the demo pipeline and register the result as the next version of the model (stage: staging)."""
-    from backend.core.workspace.store import get_workspace_store
+    from backend.core.features.workspace.store import get_workspace_store
 
     saved = await get_workspace_store().get_definition(ctx.project_id, ctx.pipeline_id)
     execution_id, snapshot = await run_document(

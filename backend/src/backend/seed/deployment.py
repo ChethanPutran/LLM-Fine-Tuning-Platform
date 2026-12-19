@@ -18,12 +18,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from backend.core.deployment.deployments import Deployments
-from backend.core.evaluation.reports import EvaluationReports
-from backend.core.monitoring import MetricsCollector, MonitoringService, get_monitoring_store
-from backend.core.monitoring.drift import MIN_PREDICTIONS
-from backend.core.registry.store import get_registry_store
-from backend.core.workspace.store import get_workspace_store
+from backend.core.features.deployment.deployments import Deployments
+from backend.core.features.evaluation.reports import EvaluationReports
+from backend.core.features.monitoring import MetricsCollector, MonitoringService, get_monitoring_store
+from backend.core.features.monitoring.drift import MIN_PREDICTIONS
+from backend.core.features.registry.store import get_registry_store
+from backend.core.features.workspace.store import get_workspace_store
 from backend.dependencies.controller import get_orchestrator
 from backend.seed.context import MODEL_NAME, SeedContext
 from backend.seed.project import DEPLOY_PIPELINE

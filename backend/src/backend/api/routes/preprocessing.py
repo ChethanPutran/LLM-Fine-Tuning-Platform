@@ -10,8 +10,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from backend.api.models import StartPreprocessingRequest
 from backend.api.routes.datasets import get_dataset_controller
 from backend.controllers.preprocessing_controller import PreprocessingController
-from backend.core.datasets.store import DatasetError, DatasetTooLargeError
-from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig
+from backend.core.engines.datasets.store import DatasetError, DatasetTooLargeError
+from backend.core.engines.ml.modalities.text.preprocessing_config import PreprocessingConfig
 from backend.dependencies.controller import get_preprocessing_controller
 
 logger = logging.getLogger(__name__)

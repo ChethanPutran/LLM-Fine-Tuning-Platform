@@ -54,7 +54,7 @@ services:
       context: ./backend
       args:
         TORCH_EXTRA: ${TORCH_EXTRA:-cpu}  # cu for CUDA wheels
-    command: ["python", "-m", "backend.core.engine.orchestration.runner", "coordinator"]
+    command: ["python", "-m", "backend.core.pipeline.engine.orchestration.runner", "coordinator"]
     environment:
       REDIS_URL: redis://redis:6379/0
     depends_on:
@@ -68,7 +68,7 @@ services:
       args:
         TORCH_EXTRA: ${TORCH_EXTRA:-cpu}  # cu for CUDA wheels
     # Runs pipeline nodes. Scale with --scale worker=N.
-    command: ["python", "-m", "backend.core.engine.orchestration.runner", "pipeline-worker"]
+    command: ["python", "-m", "backend.core.pipeline.engine.orchestration.runner", "pipeline-worker"]
     environment:
       REDIS_URL: redis://redis:6379/0
       DEPLOY_RUNNER_URL: http://deploy-runner:8100
@@ -89,7 +89,7 @@ services:
       context: ./backend
       args:
         TORCH_EXTRA: ${TORCH_EXTRA:-cpu}
-    command: ["python", "-m", "backend.core.deployment.runner", "--host", "0.0.0.0", "--port", "8100"]
+    command: ["python", "-m", "backend.core.features.deployment.runner", "--host", "0.0.0.0", "--port", "8100"]
     environment:
       DEPLOY_RUNNER_TOKEN: ${DEPLOY_RUNNER_TOKEN:?set DEPLOY_RUNNER_TOKEN (see the top of this file)}
       DEPLOY_NETWORK: ${DEPLOY_NETWORK:-llm-platform-models}
@@ -111,7 +111,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       PIPELINE_WORKERS: "4"
       ORCHESTRATION_BACKEND: shared_memory
-      API_TOKENS: ${API_TOKENS:-}  # token hashes; empty = no authentication (python -m backend.core.identity.auth)
+      API_TOKENS: ${API_TOKENS:-}  # token hashes; empty = no authentication (python -m backend.core.tenancy.identity.auth)
       OIDC_ISSUER: ${OIDC_ISSUER:-}  # single sign-on; see backend/.env.example
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}

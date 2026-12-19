@@ -1,0 +1,71 @@
+"""The ``RunContext`` of a preview or build in one project: dataset ids and literal paths a source may read, and the
+checkpoint (a time limit for previews; pause and stop for builds)."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from backend.core.engines.datasets.store import DatasetError, DatasetStore
+from backend.core.features.data_pipelines.rows import RunContext, RunStopped, StepError
+from backend.core.pipeline.engine.artifact_resolver import ArtifactResolutionError, check_input_path
+from backend.core.tenancy.projects import project_of
+
+PAUSE_POLL_SECONDS = 0.5
+
+
+def make_context(
+    project_id: str,
+    datasets: DatasetStore,
+    checkpoint: Callable[[], None],
+    sample_rows: int | None,
+) -> RunContext:
+    """A context whose sources read only this project's datasets and the folders steps may read (ISS-0027)."""
+
+    def dataset_path(dataset_id: str) -> Path:
+        try:
+            meta = datasets.get(dataset_id)
+        except (DatasetError, OSError, ValueError) as exc:
+            raise StepError(f"No dataset {dataset_id!r} in this project", field="dataset_id") from exc
+        if project_of(meta) != project_id:
+            raise StepError(f"No dataset {dataset_id!r} in this project", field="dataset_id")
+        return Path(meta["path"])
+
+    def check_path(value: str) -> Path:
+        from backend.core.platform.config import settings
+
+        path = Path(value).expanduser()
+        resolved = (path if path.is_absolute() else Path(settings.RUNTIME_PATH) / path).resolve()
+        try:
+            check_input_path(str(resolved), "path")
+        except ArtifactResolutionError as exc:
+            raise StepError(str(exc), field="path") from exc
+        owner = datasets.find_by_path(str(resolved))
+        if owner is not None and project_of(owner) != project_id:
+            raise StepError(f"{value} belongs to a dataset of another project", field="path")
+        if not resolved.exists():
+            raise StepError(f"{value} does not exist", field="path")
+        return resolved
+
+    return RunContext(
+        project_id=project_id,
+        dataset_path=dataset_path,
+        check_path=check_path,
+        checkpoint=checkpoint,
+        sample_rows=sample_rows,
+    )
+
+
+def control_checkpoint(control: Callable[[], str | None]) -> Callable[[], None]:
+    """A checkpoint for a build step: waits while the step is paused, raises RunStopped when it is stopped."""
+
+    def check() -> None:
+        state = control()
+        while state == "paused":
+            time.sleep(PAUSE_POLL_SECONDS)
+            state = control()
+        if state == "stopped":
+            raise RunStopped("The build was stopped; no dataset version was written")
+
+    return check

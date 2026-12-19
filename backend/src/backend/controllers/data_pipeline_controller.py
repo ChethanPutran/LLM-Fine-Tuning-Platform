@@ -6,7 +6,7 @@ from typing import Any
 from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
 from backend.controllers.base_controller import BaseController
-from backend.core.data_pipelines import DataPipelineBuildConfig
+from backend.core.features.data_pipelines import DataPipelineBuildConfig
 
 logger = logging.getLogger(__name__)
 

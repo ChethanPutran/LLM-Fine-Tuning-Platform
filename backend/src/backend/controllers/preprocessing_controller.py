@@ -8,7 +8,7 @@ from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
 from backend.config.config_provider import PreprocessingConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.engine.orchestrator import PipelineOrchestrator
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 from backend.utils.artifact_refs import is_artifact_ref
 
 logger = logging.getLogger(__name__)

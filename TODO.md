@@ -136,8 +136,8 @@ Rules:
 - [x] Fix the lint errors that predate the current work (ISS-0009). Branch `chore/frontend-hygiene`.
 
 ## Modality and task generalization (docs/architecture/modality-generalization.md)
-- [x] Step 1: extract the neutral runtime and serving into `core/ml` (`lm` and `model_studio` no longer import each other).
-- [x] `core/lm`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/ml/modalities/text`, `optimize.py` in `core/ml/optimization`, aliases dropped.
+- [x] Step 1: extract the neutral runtime and serving into `core/engines/ml` (`lm` and `model_studio` no longer import each other).
+- [x] `core/lm`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/engines/ml/modalities/text`, `optimize.py` in `core/engines/ml/optimization`, aliases dropped.
 - [x] `ml/optimization` and `ml/modalities/text/evaluate` no longer import each other: optimization asks the Modality registry (`swap_conv1d` and the latency probe moved to `modalities/text/models.py`).
 - [x] Step 2: `Modality`, `Task` and `Backend` registries with text only (`ml/registry.py`, `ml/modalities/__init__.py`, `ml/tasks`, `ml/backends.py`).
 - [x] Step 3a: tabular and image readers, `DataSpec`, `DataError` and the split moved from `model_studio/trainer.py` to `ml/modalities/{data,tabular,image}`; both modalities registered, `load_dataset` dispatches through the registry.
@@ -148,10 +148,11 @@ Rules:
 - [ ] Image and audio featurizers for the `featurize` stage (image: resize, augment; audio: mel spectrogram).
 - [ ] LSTM/TCN components in the Model Studio library, and forecasting metrics (MASE, sMAPE).
 - [ ] Multi-step forecast horizons (today one value `horizon` steps ahead).
-- [ ] Model Studio's `evaluate` and `optimize` still live in `core/model_studio`; the task registry holds the metric code only. Move them to `ml/evaluation` and `ml/optimization` once a second backend needs them.
-- [ ] `core/ml/inference/batch.py` keeps its own table and image readers; point it at `ml/modalities/{tabular,image}/data.py`.
+- [ ] Model Studio's `evaluate` and `optimize` still live in `core/engines/model_studio`; the task registry holds the metric code only. Move them to `ml/evaluation` and `ml/optimization` once a second backend needs them.
+- [ ] `core/engines/ml/inference/batch.py` keeps its own table and image readers; point it at `ml/modalities/{tabular,image}/data.py`.
 
 ## Architecture (docs/architecture/migration-map.md)
-- [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/database`, WebSocket manager in the engine.
-- [x] `.importlinter` has no ignored imports (stage handlers in `core/stages`, configs moved down).
+- [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/platform/database`, WebSocket manager in the engine.
+- [x] `.importlinter` has no ignored imports (stage handlers in `core/features/stages`, configs moved down).
 - [x] Step A complete: no package cycles in `core/`, 10 import contracts, no ignored imports.
+- [x] Step B: `core/` grouped into layer folders (`platform`, `tenancy`, `engines`, `pipeline`, `features`); contracts 1 to 5 name whole layers; `step_resources` moved to `pipeline`.

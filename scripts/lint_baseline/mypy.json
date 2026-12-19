@@ -39,44 +39,44 @@
   "assignment": 2,
   "override": 1
  },
- "backend/src/backend/core/data_collection/progress.py": {
+ "backend/src/backend/core/engines/data_collection/progress.py": {
   "misc": 1
  },
- "backend/src/backend/core/data_collection/sources.py": {
+ "backend/src/backend/core/engines/data_collection/sources.py": {
   "union-attr": 2
  },
- "backend/src/backend/core/execution/async_executor.py": {
+ "backend/src/backend/core/pipeline/execution/async_executor.py": {
   "call-arg": 8
  },
- "backend/src/backend/core/logging_config.py": {
+ "backend/src/backend/core/platform/logging_config.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/ml/training/config.py": {
+ "backend/src/backend/core/engines/ml/training/config.py": {
   "type-arg": 1
  },
- "backend/src/backend/core/ml/training/finetuning_config.py": {
+ "backend/src/backend/core/engines/ml/training/finetuning_config.py": {
   "assignment": 1,
   "no-untyped-def": 1
  },
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/engine/retry_handler.py": {
+ "backend/src/backend/core/pipeline/engine/retry_handler.py": {
   "return": 1
  },
- "backend/src/backend/core/engine/scheduler.py": {
+ "backend/src/backend/core/pipeline/engine/scheduler.py": {
   "arg-type": 1
  },
- "backend/src/backend/core/engine/stage_catalog.py": {
+ "backend/src/backend/core/pipeline/engine/stage_catalog.py": {
   "call-arg": 1
  },
- "backend/src/backend/core/engine/orchestration/pipeline_bridge.py": {
+ "backend/src/backend/core/pipeline/engine/orchestration/pipeline_bridge.py": {
   "arg-type": 1,
   "assignment": 1,
   "attr-defined": 1,
   "union-attr": 2
  },
- "backend/src/backend/core/engine/orchestration/shared_memory.py": {
+ "backend/src/backend/core/pipeline/engine/orchestration/shared_memory.py": {
   "misc": 3
  },
  "backend/src/backend/core/tasks/tasks.py": {

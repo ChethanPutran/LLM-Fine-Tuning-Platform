@@ -1,0 +1,262 @@
+"""Training recipes: saved training configurations with revisions (d21 "TrainingRecipe").
+
+A recipe is the training stage's settings (keys of the stage catalog's ``training`` fields, validated by
+``TrainingConfig``) plus what it is bound to: a Model Studio graph or a Hugging Face model, and an uploaded dataset.
+Saving changed settings or bindings makes a new revision; the runs started from a recipe are recorded with the revision
+they used, so the Runs screen can show where a run came from.
+
+File-backed, like the model-graph store: ``<root>/<recipe id>.json`` per recipe. Plain module: no FastAPI imports.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError
+
+from backend.core.tenancy.projects import DEFAULT_PROJECT
+
+logger = logging.getLogger(__name__)
+
+RECIPE_ID_PATTERN = re.compile(r"^rc_[0-9a-f]{12}$")
+# Settings a recipe binds through its own fields, not through ``settings``.
+BINDING_KEYS = {"model_graph", "graph_revision", "graph_artifact", "model_name", "dataset_path"}
+MAX_REVISIONS_KEPT = 100
+
+
+class RecipeNotFoundError(LookupError):
+    """No recipe with that id (or not in the caller's project)."""
+
+
+class RecipeError(ValueError):
+    """Invalid recipe settings or YAML; the message says what to change."""
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def training_fields() -> list[dict[str, Any]]:
+    """The training stage's catalog fields (basic, then advanced)."""
+    from backend.core.pipeline.engine.stage_catalog import stage_catalog
+
+    stage = next(s for s in stage_catalog() if s["id"] == "training")
+    return [*stage.get("fields", []), *stage.get("advancedFields", [])]
+
+
+def setting_keys() -> set[str]:
+    return {f["key"] for f in training_fields()} - BINDING_KEYS
+
+
+def validate_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """Settings checked against the stage catalog's keys and the ``TrainingConfig`` limits."""
+    from backend.core.engines.ml.training.config import TrainingConfig
+
+    unknown = sorted(set(settings) - setting_keys())
+    if unknown:
+        raise RecipeError(f"Unknown training setting(s): {', '.join(unknown)}")
+    try:
+        TrainingConfig.model_validate(settings)
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+        raise RecipeError(f"Invalid training settings: {problems}") from exc
+    return dict(settings)
+
+
+def settings_from_yaml(text: str) -> dict[str, Any]:
+    try:
+        loaded = yaml.safe_load(text) if text.strip() else {}
+    except yaml.YAMLError as exc:
+        raise RecipeError(f"The YAML does not parse: {exc}") from exc
+    if not isinstance(loaded, dict):
+        raise RecipeError("The YAML must be a mapping of setting: value")
+    return {str(k): v for k, v in loaded.items()}
+
+
+def settings_yaml(settings: dict[str, Any]) -> str:
+    return str(yaml.safe_dump(settings, sort_keys=False, allow_unicode=True))
+
+
+def content_hash(settings: dict[str, Any], bindings: dict[str, Any]) -> str:
+    canonical = json.dumps({"settings": settings, "bindings": bindings}, sort_keys=True, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+BINDING_FIELDS = ("model_graph_id", "graph_revision", "model_name", "dataset_id", "dataset_version")
+
+
+class RecipeStore:
+    """Recipes of all projects under ``root``; every read takes the caller's project."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, recipe_id: str) -> Path:
+        if not RECIPE_ID_PATTERN.match(recipe_id):
+            raise RecipeNotFoundError(recipe_id)
+        return self.root / f"{recipe_id}.json"
+
+    def _write(self, record: dict[str, Any]) -> None:
+        path = self._path(record["id"])
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(record, indent=2, default=str), encoding="utf-8")
+        tmp.replace(path)
+
+    def get(self, recipe_id: str, project_id: str) -> dict[str, Any]:
+        path = self._path(recipe_id)
+        try:
+            record: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise RecipeNotFoundError(recipe_id) from exc
+        if record.get("project_id", DEFAULT_PROJECT) != project_id:
+            raise RecipeNotFoundError(recipe_id)
+        return record
+
+    def list(self, project_id: str) -> list[dict[str, Any]]:
+        """The project's recipes, most recently saved first."""
+        out = []
+        for path in self.root.glob("rc_*.json"):
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                logger.warning("Skipping unreadable recipe file %s", path)
+                continue
+            if record.get("project_id", DEFAULT_PROJECT) == project_id:
+                out.append(record)
+        return sorted(out, key=lambda r: str(r.get("updated_at", "")), reverse=True)
+
+    def create(self, name: str, settings: dict[str, Any], bindings: dict[str, Any], project_id: str) -> dict[str, Any]:
+        now = _now()
+        digest = content_hash(settings, bindings)
+        record = {
+            "id": f"rc_{uuid.uuid4().hex[:12]}",
+            "project_id": project_id,
+            "name": name,
+            "revision": 1,
+            "sha256": digest,
+            "settings": settings,
+            **{k: bindings.get(k) for k in BINDING_FIELDS},
+            "revisions": [{"revision": 1, "sha256": digest, "saved_at": now}],
+            "runs": [],
+            "created_at": now,
+            "updated_at": now,
+        }
+        self._write(record)
+        return record
+
+    def save(
+        self, recipe_id: str, project_id: str, name: str, settings: dict[str, Any], bindings: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Store new settings and bindings; a new revision when either changed."""
+        record = self.get(recipe_id, project_id)
+        digest = content_hash(settings, bindings)
+        now = _now()
+        record["name"] = name
+        if digest != record.get("sha256"):
+            record["revision"] = int(record.get("revision", 0)) + 1
+            record["sha256"] = digest
+            record["settings"] = settings
+            record.update({k: bindings.get(k) for k in BINDING_FIELDS})
+            revisions = [
+                *record.get("revisions", []),
+                {"revision": record["revision"], "sha256": digest, "saved_at": now},
+            ]
+            record["revisions"] = revisions[-MAX_REVISIONS_KEPT:]
+        record["updated_at"] = now
+        self._write(record)
+        return record
+
+    def add_run(self, recipe_id: str, project_id: str, execution_id: str) -> dict[str, Any]:
+        record = self.get(recipe_id, project_id)
+        record["runs"] = [
+            *record.get("runs", []),
+            {"execution_id": execution_id, "revision": record["revision"], "started_at": _now()},
+        ]
+        self._write(record)
+        return record
+
+    def origin_of(self, execution_id: str, project_id: str) -> dict[str, Any] | None:
+        """``{"kind": "recipe", "recipe_id", ...}`` when one of the project's recipes started the run."""
+        for record in self.list(project_id):
+            if any(r.get("execution_id") == execution_id for r in record.get("runs", [])):
+                return {"kind": "recipe", "recipe_id": record["id"]}
+        return None
+
+
+def edits_since_last_run(record: dict[str, Any]) -> int:
+    """Revisions saved after the one the last run used (all of them when it never ran)."""
+    runs = record.get("runs") or []
+    last = int(runs[-1]["revision"]) if runs else 0
+    return max(0, int(record.get("revision", 0)) - last)
+
+
+# The editor's sections: catalog field keys in the order they are shown. Keys the catalog adds later land in "Other".
+FORM_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Model", ("model_type", "graph_task", "target_column", "init")),
+    ("Schedule", ("num_epochs", "max_steps", "batch_size", "validation_split", "max_length")),
+    ("Optimisation", ("optimizer", "learning_rate", "weight_decay", "scheduler", "warmup_ratio", "grad_clip")),
+    ("Stopping and precision", ("early_stopping_patience", "mixed_precision")),
+    ("Checkpoints", ("checkpoint_steps", "save_total_limit", "resume_from")),
+    ("Scratch model size", ("n_layer", "n_head", "n_embd")),
+)
+CONTROLS = {"select": "select", "number": "number", "text": "text", "boolean": "switch", "checkbox": "switch"}
+
+
+def _option(option: Any) -> dict[str, Any]:
+    if isinstance(option, dict):
+        return {
+            "value": option.get("value"),
+            "label": str(option.get("label", option.get("value"))),
+            "description": option.get("note"),
+            "available": not option.get("disabled", False),
+        }
+    return {"value": option, "label": str(option), "description": None, "available": True}
+
+
+def _applies(field: dict[str, Any], settings: dict[str, Any], defaults: dict[str, Any]) -> bool:
+    for key, allowed in (field.get("showWhen") or {}).items():
+        if settings.get(key, defaults.get(key)) not in allowed:
+            return False
+    return True
+
+
+def recipe_form(settings: dict[str, Any]) -> list[dict[str, Any]]:
+    """The training settings as the editor's sections, from the stage catalog, keeping only the fields that apply to
+    the recipe's model family (the catalog's ``showWhen``)."""
+    fields = {f["key"]: f for f in training_fields() if f["key"] not in BINDING_KEYS}
+    defaults = {k: f.get("default") for k, f in fields.items()}
+    placed = {k for _, keys in FORM_SECTIONS for k in keys}
+    sections = [*FORM_SECTIONS, ("Other", tuple(k for k in fields if k not in placed))]
+    out = []
+    for title, keys in sections:
+        rows = []
+        for key in keys:
+            field = fields.get(key)
+            if field is None or not _applies(field, settings, defaults):
+                continue
+            options = field.get("options")
+            rows.append(
+                {
+                    "key": key,
+                    "label": str(field.get("label", key)),
+                    "control": CONTROLS.get(str(field.get("type")), "text"),
+                    "options": [_option(o) for o in options] if options else None,
+                    "switch_key": None,
+                    "prefix": None,
+                    "suffix": None,
+                    "width": None,
+                    "decimals": None,
+                }
+            )
+        if rows:
+            out.append({"title": title, "fields": rows, "full_width": False, "chart": None})
+    return out

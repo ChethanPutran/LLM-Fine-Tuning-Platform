@@ -11,11 +11,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.audit.store import reset_audit_store
-from backend.core.compute import costs, samples
-from backend.core.config import settings
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import store as identity
+from backend.core.pipeline.compute import costs, samples
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.platform.config import settings
+from backend.core.tenancy.audit.store import reset_audit_store
+from backend.core.tenancy.identity import store as identity
 from backend.dependencies.controller import get_orchestrator
 from backend.main import app
 
@@ -138,7 +138,7 @@ def test_cost_report_without_rate_or_budget_and_other_months(client: TestClient)
 
 
 def test_the_settings_catalog_lists_the_cost_settings() -> None:
-    from backend.core.settings_catalog import settings_catalog
+    from backend.core.platform.settings_catalog import settings_catalog
 
     keys = {f.key for s in settings_catalog() for g in s.groups for f in g.fields}
     assert {"COMPUTE_GPU_HOUR_RATE", "COMPUTE_CURRENCY", "COMPUTE_MONTHLY_BUDGET"} <= keys

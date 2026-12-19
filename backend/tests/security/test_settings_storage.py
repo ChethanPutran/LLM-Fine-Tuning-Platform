@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from backend.controllers import settings_controller as sc
-from backend.core.config import settings
+from backend.core.platform.config import settings
 
 
 @pytest.fixture

@@ -12,8 +12,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.common.job_models import DataCollectionJob
-from backend.core.engine.job_view import job_summary
-from backend.core.engine.run_store import RunStore
+from backend.core.pipeline.engine.job_view import job_summary
+from backend.core.pipeline.engine.run_store import RunStore
 
 
 def _url(path: Path) -> str:
@@ -28,7 +28,7 @@ def _job(project: str = "default", status: str = "running", **config: Any) -> Da
 
 
 def test_summary_masks_credentials_and_names_the_project() -> None:
-    from backend.core.engine.job_view import _masked
+    from backend.core.pipeline.engine.job_view import _masked
 
     assert _masked({"api_key": "sk-live-123", "hf_token": "hf_x", "topic": "t", "password": ""}) == {
         "api_key": "***",
@@ -69,7 +69,7 @@ async def test_jobs_are_stored_without_config_and_interrupted_on_restart(tmp_pat
 
 @pytest.mark.asyncio
 async def test_orchestrator_lists_live_jobs_then_stored_ones(tmp_path: Path) -> None:
-    from backend.core.engine.orchestrator import PipelineOrchestrator
+    from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 
     store = RunStore(_url(tmp_path / "runs.db"))
     await store.start()

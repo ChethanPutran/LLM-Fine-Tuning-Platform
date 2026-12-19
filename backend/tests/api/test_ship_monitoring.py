@@ -19,12 +19,12 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from backend.core.deployment.deployments import Deployments
-from backend.core.engine.run_store import RunStore
-from backend.core.evaluation.reports import EvaluationReports
-from backend.core.monitoring import MetricsCollector, MonitoringStore
-from backend.core.registry.store import RegistryStore
-from backend.core.rollouts import RolloutController, RolloutEngine, RolloutStore
+from backend.core.features.deployment.deployments import Deployments
+from backend.core.features.evaluation.reports import EvaluationReports
+from backend.core.features.monitoring import MetricsCollector, MonitoringStore
+from backend.core.features.registry.store import RegistryStore
+from backend.core.features.rollouts import RolloutController, RolloutEngine, RolloutStore
+from backend.core.pipeline.engine.run_store import RunStore
 
 from .test_ship_routes import DEPLOY_ID, EVAL_ID, OTHER, VISION, _runs, trained
 
@@ -104,7 +104,7 @@ class FakeMetrics:
     def add(
         self, url: str, requests: int, errors: int = 0, ms: float = 40.0, classes: dict[str, int] | None = None
     ) -> None:
-        from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS
+        from backend.core.engines.ml.serving.metrics import LATENCY_BUCKETS_MS
 
         doc = self.docs.setdefault(
             url,
@@ -127,7 +127,7 @@ class FakeMetrics:
             doc["class_counts"][label] = doc["class_counts"].get(label, 0) + n
 
     def fetch(self, url: str, api_key: str) -> dict[str, Any]:
-        from backend.core.monitoring.scrape import ScrapeError
+        from backend.core.features.monitoring.scrape import ScrapeError
 
         if url not in self.docs:
             raise ScrapeError("down")
@@ -137,8 +137,8 @@ class FakeMetrics:
 @pytest.fixture
 def env(trained: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
     from backend.api.routes import evaluation, models, monitoring, rollouts
-    from backend.core.config import settings
-    from backend.core.deployment import deployments
+    from backend.core.features.deployment import deployments
+    from backend.core.platform.config import settings
     from backend.dependencies import ship
 
     root = trained["root"]

@@ -1,6 +1,6 @@
 """Monitoring routes (d21 Monitoring): traffic, latency, class shares and drift of a deployment, its alerts and rules.
 
-Contracts: ``api/schemas/monitoring.py``. Logic: ``core/monitoring``. ``deployment_id`` may be ``latest`` (the newest
+Contracts: ``api/schemas/monitoring.py``. Logic: ``core/features/monitoring``. ``deployment_id`` may be ``latest`` (the newest
 deployment of the project).
 """
 
@@ -12,9 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.schemas.base import Page
 from backend.api.schemas.monitoring import ALERTS_EXAMPLE, AlertRule, DeploymentAlert, DeploymentMonitoring
-from backend.core.deployment.deployments import DeploymentNotFoundError
-from backend.core.identity.auth import current_project
-from backend.core.monitoring import MonitoringError, MonitoringService
+from backend.core.features.deployment.deployments import DeploymentNotFoundError
+from backend.core.features.monitoring import MonitoringError, MonitoringService
+from backend.core.tenancy.identity.auth import current_project
 from backend.dependencies.ship import get_monitoring, page_offset
 
 router = APIRouter(prefix="/deployment/deployments", tags=["monitoring"])

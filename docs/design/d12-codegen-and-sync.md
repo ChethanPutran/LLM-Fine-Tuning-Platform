@@ -2,7 +2,7 @@
 
 Purpose: define how MGIR graphs become clean, modular PyTorch, how users export and edit that code, how edits flow back into the graph, and how existing PyTorch models are imported (spec deliverable 12, module D).
 
-Status: draft. Slice 1 implemented 2026-12-18 in `backend/src/backend/core/model_studio/codegen.py`: one-way MGIR → `model.py` (one class, `build_model()`), deterministic, node-per-variable, a code map of member and forward lines. It uses string templates checked with `ast.parse` instead of libcst + ruff (ISS-0035). Not yet: project export, parse-back and sync, import.
+Status: draft. Slice 1 implemented 2026-12-18 in `backend/src/backend/core/engines/model_studio/codegen.py`: one-way MGIR → `model.py` (one class, `build_model()`), deterministic, node-per-variable, a code map of member and forward lines. It uses string templates checked with `ast.parse` instead of libcst + ruff (ISS-0035). Not yet: project export, parse-back and sync, import.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR, component lowering templates, dry-run), [d10-visual-editor.md](d10-visual-editor.md) (split view, import dialog), [d13-training-execution.md](d13-training-execution.md) (consumes the generated package; `train.py` comes from the recipe), [d17-security-and-isolation.md](d17-security-and-isolation.md) (all user code and imports run in the sandbox), [d18-api-and-plugins.md](d18-api-and-plugins.md) (plugin lowering templates).
 
@@ -10,7 +10,7 @@ Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR, component lowering templates,
 
 ## 1. Starting point
 
-- `core/engine/code_generator.py` (`PipelineCodeGenerator`) generates a Python script that runs a *pipeline* through the engine. It is string-template based and unrelated to model code; it stays as is.
+- `core/pipeline/engine/code_generator.py` (`PipelineCodeGenerator`) generates a Python script that runs a *pipeline* through the engine. It is string-template based and unrelated to model code; it stays as is.
 - Models are built inside `core/lm/trainer.py::_build_model` from `GPT2Config`/`BertConfig` numbers. There is no model source code to show or export.
 - No libcst, ruff-as-library, Monaco or import tooling exists in the repo yet.
 
@@ -407,9 +407,9 @@ Stated plainly, as the spec requires: arbitrary Python cannot always be represen
 
 `POST /model-studio/code-sync` is built with the standard library's `ast`, not libcst (ISS-0035 stays open; ISS-0178):
 
-- `core/model_studio/code_sync.py` reads the class codegen emitted for the definition: members from `__init__`
+- `core/engines/model_studio/code_sync.py` reads the class codegen emitted for the definition: members from `__init__`
   (`self.<id> = ...`), dataflow from `forward`, one statement per node; `y = x` only renames a value.
-- `core/model_studio/code_match.py` renders each component's member and call templates with placeholder inputs and
+- `core/engines/model_studio/code_match.py` renders each component's member and call templates with placeholder inputs and
   compares syntax trees: placeholders match any variable (that gives the edges), literals may differ (the parameter is
   found by keyword, value or position and takes the edited value), everything else must be identical. The new
   parameters are rendered again and must reproduce the edited code exactly, so a partial match never changes a node
@@ -489,7 +489,7 @@ def trace_with_fallback(model: nn.Module, registry) -> fx.GraphModule:
 
 ### 8.1 Implementation status (2026-12-19)
 
-`core/model_import/` (ISS-0175) imports torchvision, timm (when installed) and Hugging Face models:
+`core/engines/model_import/` (ISS-0175) imports torchvision, timm (when installed) and Hugging Face models:
 
 - `builders` builds the model on the meta device: torchvision and timm by name, Hugging Face from `config.json`
   fetched through `PoliteHttpClient` (`hub`). A config with `auto_map` or an architecture transformers does not ship
@@ -499,7 +499,7 @@ def trace_with_fallback(model: nn.Module, registry) -> fx.GraphModule:
   used: it cannot trace most Hugging Face forwards.
 - `mapping` maps a unit to a component only when the component rebuilds it exactly (weights then bind by name);
   `graph` turns the trace into MGIR. Everything else becomes an opaque `core.external.Module{1..4}@1` node
-  (`core/model_studio/external.py`) carrying its weight count and recorded output shape (`-1` = B, `-2` = T), so
+  (`core/engines/model_studio/external.py`) carrying its weight count and recorded output shape (`-1` = B, `-2` = T), so
   shape inference continues after it.
 - `analyse` sizes the graph with the validator and counts bindable weights; with a target graph its head is
   replaced. The analysis is stored for 24 h in `model_import_analyses`.
@@ -566,10 +566,10 @@ def train(cfg: Recipe) -> None:
                     break
 ```
 
-**As implemented (2026-12-18).** `GET /api/v1/model-graphs/{id}/export[?revision=&task=&target_column=]` returns the zip synchronously (graphs are small), not through an async job and object storage. The Model Studio "Export" button calls it after saving. The code is in `core/model_studio/export.py`, with the standalone files as `.tmpl` resources in `project_template/`. Differences from the layout above:
+**As implemented (2026-12-18).** `GET /api/v1/model-graphs/{id}/export[?revision=&task=&target_column=]` returns the zip synchronously (graphs are small), not through an async job and object storage. The Model Studio "Export" button calls it after saving. The code is in `core/engines/model_studio/export.py`, with the standalone files as `.tmpl` resources in `project_template/`. Differences from the layout above:
 
 - The recipe is `configs/recipe.json` (no YAML dependency). It holds the platform trainer's settings (optimizer, schedule, clipping, early stopping, validation split, seed) and the example input and output shapes. Every key is also a `train.py` flag.
-- `train.py` mirrors `core/model_studio/trainer.py`: feature normalisation, AdamW/SGD, cosine/linear/constant schedule, early stopping, best `model.pt` with `spec.json`. It has no AMP, gradient accumulation or DDP yet.
+- `train.py` mirrors `core/engines/model_studio/trainer.py`: feature normalisation, AdamW/SGD, cosine/linear/constant schedule, early stopping, best `model.pt` with `spec.json`. It has no AMP, gradient accumulation or DDP yet.
 - `data.py` reads tables and image folders like the platform does.
 - An objective graph is exported as `objective.py` and used as the loss.
 - Graphs the platform cannot train (for example token inputs) are exported without `train.py`/`data.py`, and the README says why.

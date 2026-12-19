@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from backend.api.schemas.automations import AutomationWrite
-from backend.core.automations.store import get_automation_store
+from backend.core.features.automations.store import get_automation_store
 from backend.seed.context import SeedContext
 
 

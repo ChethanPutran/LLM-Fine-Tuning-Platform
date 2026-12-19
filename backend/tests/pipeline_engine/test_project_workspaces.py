@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend.common.enums import JobStatus
 from backend.common.job_models import DeploymentJob, TrainingJob
-from backend.core.engine.orchestrator import PipelineOrchestrator
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 
 
 def _job(cls: type, project: str, status: JobStatus) -> Any:
@@ -45,7 +45,7 @@ async def test_statistics_count_only_the_projects_jobs_of_the_stage() -> None:
 
 def test_model_containers_are_listed_and_removed_only_in_their_project(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.api.routes import deployment as routes
-    from backend.core.deployment import deployer as deployer_module
+    from backend.core.features.deployment import deployer as deployer_module
     from backend.dependencies import controller as deps
 
     containers = [{"deployment_id": "job-a"}, {"deployment_id": "job-b"}, {"deployment_id": None}]

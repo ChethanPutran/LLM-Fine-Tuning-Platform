@@ -1,7 +1,7 @@
 """The audit log (d21 "AuditLog", d17 §13): filter options, events newest first, one event's details, CSV export.
 
 Workspace-wide and for platform admins only (``/audit/`` is not project-scoped in the auth middleware). Events are
-written by the auth middleware for the writes listed in ``core/audit/events.RULES``.
+written by the auth middleware for the writes listed in ``core/tenancy/audit/events.RULES``.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from backend.api.schemas.audit import AUDIT_EVENTS_EXAMPLE, AuditEventDetail, AuditEventPage, AuditFacets
-from backend.core.audit.events import ACTION_LABELS, RESOURCE_TYPE_LABELS
-from backend.core.audit.store import AuditError, AuditFilter, get_audit_store
-from backend.core.config import settings
-from backend.core.identity import auth
-from backend.core.identity.store import Principal
+from backend.core.platform.config import settings
+from backend.core.tenancy.audit.events import ACTION_LABELS, RESOURCE_TYPE_LABELS
+from backend.core.tenancy.audit.store import AuditError, AuditFilter, get_audit_store
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 

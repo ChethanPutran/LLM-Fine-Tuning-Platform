@@ -28,12 +28,12 @@ from backend.api.schemas.models import (
     RegisteredModelSummary,
 )
 from backend.controllers.optimization_controller import OptimizationController
-from backend.core.config import settings
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.ml.optimization.config import OptimizationConfig
-from backend.core.registry.service import ModelRegistry, RegistryRequestError
-from backend.core.registry.store import RegistryConflictError, RegistryNotFoundError
-from backend.core.reports import render_model_card
+from backend.core.engines.ml.optimization.config import OptimizationConfig
+from backend.core.features.registry.service import ModelRegistry, RegistryRequestError
+from backend.core.features.registry.store import RegistryConflictError, RegistryNotFoundError
+from backend.core.features.reports import render_model_card
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.controller import get_optimization_controller
 from backend.dependencies.ship import get_model_registry
 

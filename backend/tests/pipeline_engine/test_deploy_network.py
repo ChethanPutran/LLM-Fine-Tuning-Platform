@@ -11,7 +11,7 @@ from typing import Any
 import docker.errors
 import pytest
 
-from backend.core.ml.serving import deploy as serving
+from backend.core.engines.ml.serving import deploy as serving
 
 
 class _Container:
@@ -97,12 +97,12 @@ def test_on_the_host_the_published_port_is_probed(
 def test_a_read_only_runtime_folder_does_not_stop_the_settings_import(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from backend.core import config
+    from backend.core.platform import config
 
     def refuse(self: Path, *args: Any, **kwargs: Any) -> None:
         raise OSError(30, "Read-only file system", str(self))
 
     monkeypatch.setattr(Path, "mkdir", refuse)
-    with caplog.at_level(logging.WARNING, logger="backend.core.config"):
+    with caplog.at_level(logging.WARNING, logger="backend.core.platform.config"):
         config.ensure_directories()
     assert "Read-only file system" in caplog.text

@@ -1,0 +1,117 @@
+"""Analyse a built model: record it, turn it into MGIR, size it with the validator and count what binds.
+
+The result has the ImportAnalysis fields of the API and, under ``package``, ``bindings``, ``weights_url`` and
+``weights_format``, what the import job needs.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from torch import nn
+
+from backend.core.engines.model_import.builders import BuiltModel
+from backend.core.engines.model_import.config import MODEL_IMPORT
+from backend.core.engines.model_import.errors import ModelImportError
+from backend.core.engines.model_import.graph import BuiltGraph, build
+from backend.core.engines.model_import.tracer import record
+from backend.core.engines.model_studio.config import MODEL_STUDIO
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.validator import analyze, report
+
+LINEAR = "core.nn.Linear@1"
+MIN_BLOCKS = 2
+INTERNAL_KEYS = ("package", "bindings", "weights_url", "weights_format")
+
+
+def head_width(package: dict[str, Any]) -> int | None:
+    """Classes of a graph's head: ``out_features`` of the Linear that feeds its first output, else None."""
+    try:
+        _, definition = ModelPackage.model_validate(package).main_definition()
+    except ValueError:
+        return None
+    if not definition.outputs:
+        return None
+    wanted = f"$out:{definition.outputs[0].name}"
+    source = next((e.src.split(":", 1)[0] for e in definition.edges if e.dst == wanted), None)
+    node = next((n for n in definition.nodes if n.id == source and n.op == LINEAR), None)
+    width = node.params.get("out_features") if node is not None else None
+    return width if isinstance(width, int) else None
+
+
+def _replace_head(graph: BuiltGraph, classes: int) -> str | None:
+    head = graph.head
+    if head is None or head["params"].get("out_features") == classes:
+        return None
+    before = head["params"]["out_features"]
+    head["params"]["out_features"] = classes
+    for key in [k for k in graph.bindings if k.split(".", 1)[0] == head["id"]]:
+        del graph.bindings[key]
+    return f"The {before}-class head is replaced by a {classes}-class head, as in the target graph."
+
+
+def _structure_note(module: nn.Module, nodes: int) -> str:
+    """'12 layer blocks' from the longest ModuleList, else the node count."""
+    longest = max(
+        ((name, len(m)) for name, m in module.named_modules() if isinstance(m, nn.ModuleList)),
+        key=lambda item: item[1],
+        default=None,
+    )
+    if longest is None or longest[1] < MIN_BLOCKS:
+        return f"{nodes} graph nodes"
+    return f"{longest[1]} {longest[0].rsplit('.', 1)[-1]} blocks"
+
+
+def _opaque_note(graph: BuiltGraph) -> str:
+    if not graph.opaque_nodes:
+        return "Every part maps to a library component: everything is editable."
+    parts = ", ".join(f"{count} × `{name}`" for name, count in graph.opaque_classes.most_common())
+    hidden = (
+        f" {graph.hidden_edges} connection(s) into them cannot be drawn and are left out." if graph.hidden_edges else ""
+    )
+    return (
+        f"These become opaque `external` nodes: {parts}. You can move, connect and replace them, but not edit "
+        f"inside.{hidden} Everything else is editable."
+    )
+
+
+def analyse(built: BuiltModel, target_classes: int | None = None) -> dict[str, Any]:
+    """Record ``built`` on the meta device and describe how it imports; runs in a worker thread."""
+    trace = record(built.module, built.inputs)
+    try:
+        graph = build(trace, built.dims, built.name)
+    except ValueError as exc:
+        raise ModelImportError(str(exc)) from exc
+    nodes = len(graph.package["definitions"]["Model"]["nodes"])
+    if nodes > MODEL_STUDIO.max_nodes:
+        raise ModelImportError(f"The model has {nodes} graph nodes; graphs are limited to {MODEL_STUDIO.max_nodes}")
+    head = _replace_head(graph, target_classes) if target_classes else None
+    summary = report(analyze(ModelPackage.model_validate(graph.package)))["summary"]
+    parameters = dict(built.module.named_parameters())
+    bound = {original for original, _ in graph.bindings.values()}
+    unbound = [name for name in parameters if name not in bound]
+    return {
+        "model_class": built.model_class,
+        "note": built.note,
+        "graph_nodes": nodes,
+        "structure_note": _structure_note(built.module, nodes),
+        "weights_bindable": len(parameters) - len(unbound),
+        "weights_total": len(parameters),
+        "parameters": sum(p.numel() for p in parameters.values()),
+        "training_bytes_estimate": summary.get("training_bytes_estimate"),
+        "visual_nodes": graph.visual_nodes,
+        "opaque_nodes": graph.opaque_nodes,
+        "opaque_note": _opaque_note(graph),
+        "unbound_weights": unbound[: MODEL_IMPORT.max_unbound_listed],
+        "head_replacement": head,
+        "requires_remote_code": False,
+        "package": graph.package,
+        "bindings": graph.bindings,
+        "weights_url": built.weights_url,
+        "weights_format": built.weights_format,
+    }
+
+
+def public(result: dict[str, Any]) -> dict[str, Any]:
+    """The ImportAnalysis fields of a stored result."""
+    return {k: v for k, v in result.items() if k not in INTERNAL_KEYS}

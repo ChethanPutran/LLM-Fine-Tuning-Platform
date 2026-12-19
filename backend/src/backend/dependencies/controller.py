@@ -11,8 +11,8 @@ from backend.controllers.preprocessing_controller import PreprocessingController
 from backend.controllers.settings_controller import SettingsController
 from backend.controllers.tokenization_controller import TokenizationController
 from backend.controllers.training_controller import TrainingController
-from backend.core.engine.connections import manager
-from backend.core.engine.orchestrator import PipelineOrchestrator
+from backend.core.pipeline.engine.connections import manager
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 
 # Global orchestrator instance
 _orchestrator = None
@@ -22,7 +22,7 @@ def get_orchestrator() -> PipelineOrchestrator:
     """Get or create orchestrator instance"""
     global _orchestrator
     if _orchestrator is None:
-        from backend.core.config import settings
+        from backend.core.platform.config import settings
 
         _orchestrator = PipelineOrchestrator(num_workers=settings.PIPELINE_WORKERS)
     return _orchestrator

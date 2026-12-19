@@ -1,0 +1,55 @@
+"""'Register Machine…' (d21 "Compute"): a one-time join token and the command a new machine runs with it.
+
+The token is shown once, in the command; the database keeps its hash (``registration_store``). The worker redeems it
+on its first heartbeat (``join``).
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from backend.core.pipeline.compute.join import JOIN_TOKEN_ENV, token_hash
+from backend.core.pipeline.compute.registration_store import RegistrationStore
+from backend.core.platform.config import settings
+from backend.core.platform.settings_catalog import mask_url_credentials
+
+TOKEN_PREFIX = "mwj_"
+TOKEN_TTL_MINUTES = 60
+WORKER_COMMAND = "python -m backend.core.pipeline.engine.orchestration.runner pipeline-worker"
+
+
+class RegistrationUnavailableError(RuntimeError):
+    """Machines can join only when steps run on shared workers."""
+
+
+def _instructions(has_credentials: bool) -> str:
+    text = (
+        f"Run this on the new machine from a checkout with the backend installed, within {TOKEN_TTL_MINUTES} minutes. "
+        "The token works once. Replace the Redis host if the new machine reaches Redis by another address."
+    )
+    if has_credentials:
+        text += " The Redis password is hidden (***): fill it in from the server's REDIS_URL."
+    return text
+
+
+async def create_registration(store: RegistrationStore, created_by_id: str) -> dict[str, Any]:
+    """A new token (stored as a hash): its ``registration_id`` and the MachineRegistration fields (command, expiry,
+    instructions)."""
+    if settings.ORCHESTRATION_BACKEND != "shared_memory":
+        raise RegistrationUnavailableError(
+            "Machines join the shared worker queue, but steps run in the API process "
+            "(set ORCHESTRATION_BACKEND=shared_memory and restart to use shared workers)"
+        )
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    expires_at = datetime.now(UTC) + timedelta(minutes=TOKEN_TTL_MINUTES)
+    registration_id = f"mr_{secrets.token_hex(8)}"
+    await store.add(registration_id, token_hash(token), created_by_id, expires_at)
+    redis_url = mask_url_credentials(settings.REDIS_URL)
+    return {
+        "registration_id": registration_id,
+        "command": f"REDIS_URL={redis_url} {JOIN_TOKEN_ENV}={token} {WORKER_COMMAND}",
+        "token_expires_at": expires_at,
+        "instructions": _instructions(redis_url != settings.REDIS_URL),
+    }

@@ -9,10 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from backend.api.schemas.invites import Invite, InviteRequest
-from backend.core.audit.events import annotate
-from backend.core.config import settings
-from backend.core.identity import auth, oidc
-from backend.core.identity.store import (
+from backend.core.platform.config import settings
+from backend.core.tenancy.audit.events import annotate
+from backend.core.tenancy.identity import auth, oidc
+from backend.core.tenancy.identity.store import (
     MAX_TOKEN_DAYS,
     ROLE_DESCRIPTIONS,
     ROLE_LABELS,

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from backend.core.engine.metric_series import headline_metric
-from backend.core.engine.run_store import RunStore, pipeline_kind
+from backend.core.pipeline.engine.metric_series import headline_metric
+from backend.core.pipeline.engine.run_store import RunStore, pipeline_kind
 
 
 def _run(execution_id: str, started: str, number: int | None, project: str = "p1", **extra: Any) -> dict[str, Any]:
@@ -49,7 +49,7 @@ def test_headline_metric_prefers_accuracy_in_the_last_step_that_charted() -> Non
 async def test_run_numbers_are_per_project_and_continue_after_the_highest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core.engine.orchestrator import PipelineOrchestrator
+    from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 
     store = RunStore(f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
     await store.start()

@@ -71,18 +71,18 @@ Contract module: `api/planned/home_build.py`.
 **Implemented (2026-12-19)**, from the stores (models still imported from the contract module):
 
 - Workspace: `GET/POST /pipelines/definitions`, `GET/PUT/DELETE /pipelines/definitions/{id}`, `GET …/{id}/code`
-  (`api/routes/pipeline.py`, `core/workspace/definitions.py`, table `pipeline_definitions`, Alembic 0009). YAML only:
+  (`api/routes/pipeline.py`, `core/features/workspace/definitions.py`, table `pipeline_definitions`, Alembic 0009). YAML only:
   `format=python` answers 400 until the SDK can express pipelines (ISS-0101). The `POST /pipelines/execute` extension
   is done too: `pipeline_id` runs the stored document when `pipeline_json` is empty and is recorded on the run
   (`pipeline_id` in the run snapshot), which is how `latest_run` / `last_run` are found. The builder's "Save" also
   saves the pipeline to the project, and a saved pipeline copied into the builder runs with its `pipeline_id`.
 - Sidebar `GET /workspace/sidebar`, EmptyStates `GET /workspace/empty-states`, Overview `GET /activity`,
   Notifications (`GET /notifications`, `/counts`, `PATCH /{id}`, `POST /read-all`), CommandPalette `GET /search`,
-  Onboarding `GET /onboarding` (`api/routes/workspace.py`, `controllers/workspace_controller.py`, `core/workspace/`).
+  Onboarding `GET /onboarding` (`api/routes/workspace.py`, `controllers/workspace_controller.py`, `core/features/workspace/`).
   Notifications are derived from finished and failed runs (`n_<execution id>`); only per-user read state is stored
   (table `notification_reads`). `/notifications` is a `read` action in `auth.action_for`.
 - `GET /projects/candidates`, `GET /projects/{id}`, `GET /projects/{id}/overview` (`api/routes/projects.py`).
-- TaskWizard `GET /model-studio/tasks` (`core/model_studio/wizard.py`, from the starter templates).
+- TaskWizard `GET /model-studio/tasks` (`core/engines/model_studio/wizard.py`, from the starter templates).
 
 What the stores do not record is returned as null or left out, never estimated: sidebar counts only for items with a
 store behind them; overview `gpu_hours_month` (now nullable), `models`, `production_model`; activity and notification
@@ -91,23 +91,23 @@ actors (ISS-0102, ISS-0103).
 **Implemented (2026-12-19, studio and home)**, models in `api/schemas/` (`model_studio.py`, `code_sync.py`,
 `model_import.py`, `sample_projects.py`, `automations.py`, `workspace.py`), tables in Alembic 0017:
 
-- TaskWizard `POST /model-studio/templates/{id}/instantiate` (`core/model_studio/instantiate.py`: head width and
+- TaskWizard `POST /model-studio/templates/{id}/instantiate` (`core/engines/model_studio/instantiate.py`: head width and
   table inputs read from the dataset, validated; no size options yet, ISS-0184).
-- Onboarding `GET /sample-projects` and `POST /sample-projects/{id}/instantiate` (`core/samples/`: generated data, a
+- Onboarding `GET /sample-projects` and `POST /sample-projects/{id}/instantiate` (`core/features/samples/`: generated data, a
   sized graph and a saved pipeline; `job_id` is null because nothing is downloaded) and the new
   `POST /onboarding/dismiss` (`dismissed`, `dismissed_at` on `OnboardingChecklist`, table `user_preferences`,
   ISS-0179).
 - ImportModel `GET /model-studio/import-sources`, `POST /model-studio/imports/analyses`, `POST /model-studio/imports`
-  (`core/model_import/`, table `model_import_analyses`; ISS-0175, gaps in ISS-0181).
-- Automations: all ten routes (`core/automations/`, tables `automations` and `automation_runs`, scheduler in the
+  (`core/engines/model_import/`, table `model_import_analyses`; ISS-0175, gaps in ISS-0181).
+- Automations: all ten routes (`core/features/automations/`, tables `automations` and `automation_runs`, scheduler in the
   lifespan; ISS-0176, disabled types in ISS-0180).
-- CodeView `POST /model-studio/code-sync` (`core/model_studio/code_sync.py`, ISS-0178; `report` is the validator
+- CodeView `POST /model-studio/code-sync` (`core/engines/model_studio/code_sync.py`, ISS-0178; `report` is the validator
   report, ISS-0183).
 
 Nothing in this section is still planned: the `/data-pipelines` routes are implemented too (see the DataPipeline section).
 
 **Implemented (2026-12-19, wave 2):** all ten DataPipeline routes (`/data-pipelines` steps, list, create, get, update,
-delete, yaml, previews, preview files, builds) over `core/data_pipelines/` (d11 §5.5); contracts in
+delete, yaml, previews, preview files, builds) over `core/features/data_pipelines/` (d11 §5.5); contracts in
 `api/schemas/data_pipelines.py`. Remaining gaps: ISS-0155 to ISS-0162.
 
 ### Main
@@ -119,7 +119,7 @@ Projects home: sidebar of projects, start cards for a new project, and a recent-
 | Endpoint | What the screen uses |
 |---|---|
 | `GET /projects` | Sidebar list and table rows: id, name, description, created_at, role (identity.projects_for). Search box filters this small list client-side. |
-| `GET /projects/templates` | 'Start a project' cards: id, label, description, icon, path, prefill (core/project_templates.PROJECT_TEMPLATES). Rendered as served. |
+| `GET /projects/templates` | 'Start a project' cards: id, label, description, icon, path, prefill (core/tenancy/project_templates.PROJECT_TEMPLATES). Rendered as served. |
 | `GET /system/info` | Footer 'Local · 2 workers': workers (PIPELINE_WORKERS). Busy/idle count and backend name need the extension below. The built sidebar reads the line from `executor` in the planned `GET /workspace/sidebar` contract. |
 
 **Extends**
@@ -151,7 +151,7 @@ Sheet to create a project with name, description, a starting point (template or 
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /projects/templates` | add subtitle, kind and pipeline_template_id; add 'time_series' and 'copy' entries from the backend | core/project_templates.py: new fields on ProjectTemplate; 'copy' is kind='copy' (UI then shows a project picker). Time series entry only when a time-series pipeline template exists, else disabled with disabled_reason. |
+| `GET /projects/templates` | add subtitle, kind and pipeline_template_id; add 'time_series' and 'copy' entries from the backend | core/tenancy/project_templates.py: new fields on ProjectTemplate; 'copy' is kind='copy' (UI then shows a project picker). Time series entry only when a time-series pipeline template exists, else disabled with disabled_reason. |
 | `POST /projects` | accept template_id, copy_from_project_id and member_ids; return where to open | routes/projects.create_project. template_id with a pipeline_template_id instantiates the template into a saved pipeline (see Workspace /pipelines/definitions). copy_from_project_id copies saved pipeline definitions only (not runs, datasets or graphs); caller needs read in the source project. member_ids: identity_store.set_member(role='developer') each, caller is admin of the new project. All in one request so a failure leaves no half-made project (delete on failure). |
 
 **New (planned)**
@@ -235,13 +235,13 @@ Model Studio wizard: pick modality, task and dataset, choose a ranked starting a
 | Endpoint | Change | Backend notes |
 |---|---|---|
 | `GET /datasets/{dataset_id}/details` | add record count and a typed schema (input/label tensors) for wizard step 3 | DatasetController.details: add num_records and schema from the trainer's data loaders (image folder: image uint8 [3,H,W] after the default resize + label int64 with class names; table: columns with dtypes). Existing fields unchanged. |
-| `GET /model-studio/templates` | filter and rank templates for a modality, task and dataset, with size estimates | core/model_studio/templates.py: add modality, task_id, description, rank_label, pretrained flag; when filters are given, return only matching templates ranked (rule-based on dataset size and modality), with parameters/training_bytes from analyze() at the dataset's shapes. Without query params the response keeps today's fields (package included) for the palette. Done (ISS-0067): `TemplateChoice` in core/model_studio/templates.py; `dataset_id` is accepted but not used yet; `package` is left out of ranked lists. |
+| `GET /model-studio/templates` | filter and rank templates for a modality, task and dataset, with size estimates | core/engines/model_studio/templates.py: add modality, task_id, description, rank_label, pretrained flag; when filters are given, return only matching templates ranked (rule-based on dataset size and modality), with parameters/training_bytes from analyze() at the dataset's shapes. Without query params the response keeps today's fields (package included) for the palette. Done (ISS-0067): `TemplateChoice` in core/engines/model_studio/templates.py; `dataset_id` is accepted but not used yet; `package` is left out of ranked lists. |
 
 **New (planned)**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /model-studio/tasks` | Modalities and the tasks each supports (wizard steps 1-2) | list[ModalityTasks] | New list in core/model_studio (next to templates.py), derived from templates' task and the trainer's supported tasks (core/model_studio/trainer). Unsupported combinations listed with disabled=true. Not /tasks/* (HF task lists, not used by the pipeline). |
+| `GET /model-studio/tasks` | Modalities and the tasks each supports (wizard steps 1-2) | list[ModalityTasks] | New list in core/engines/model_studio (next to templates.py), derived from templates' task and the trainer's supported tasks (core/engines/model_studio/trainer). Unsupported combinations listed with disabled=true. Not /tasks/* (HF task lists, not used by the pipeline). |
 | `POST /model-studio/templates/{template_id}/instantiate` | Build a graph package from a template sized for a dataset (head, input shape, size option) | InstantiatedModel | Pure function, nothing saved: copy the template package, set input type from dataset schema and output head to num_classes, apply size option; run analyze() for the estimate. The UI saves it with POST /model-graphs. |
 
 **Open questions**
@@ -347,7 +347,7 @@ Node editor for a data pipeline that turns a source into a versioned dataset, wi
 | `GET /datasets` | Source picker (id, name, path, kind) and, after a build, the output dataset. |
 | `GET /jobs/{job_id}` | Build progress for the 202 job. |
 
-**New (implemented, 2026-12-19)**: served by `api/routes/data_pipelines.py` from `core/data_pipelines/` (d11 §5.5).
+**New (implemented, 2026-12-19)**: served by `api/routes/data_pipelines.py` from `core/features/data_pipelines/` (d11 §5.5).
 As built: documents are saved pipelines of kind `data` (`pipeline_definitions.kind`, migration 0015); a preview runs on a
 fixed random sample with a 60 s limit and is cached in `data_previews` for 24 h per (revision, step, sample size); a new
 revision drops all previews of the old one rather than only those downstream of changed steps (ISS-0156); a step error
@@ -356,7 +356,7 @@ comes back as an error diagnostic (200), a bad document as 400 `{message, node_i
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /data-pipelines/steps` | Catalog of data steps (source, transform, split, output) with their form fields | list[DataStepSpec] | New core/data_pipelines/ (d11). Same field schema as the stage catalog (_field/_opt helpers) so the inspector reuses the stage form renderer. Unimplemented steps listed disabled. |
+| `GET /data-pipelines/steps` | Catalog of data steps (source, transform, split, output) with their form fields | list[DataStepSpec] | New core/features/data_pipelines/ (d11). Same field schema as the stage catalog (_field/_opt helpers) so the inspector reuses the stage form renderer. Unimplemented steps listed disabled. |
 | `GET /data-pipelines` | Data pipelines of the current project | list[DataPipelineSummary] | Stored like saved pipelines (run store DB), project-scoped. |
 | `POST /data-pipelines` | Create a data pipeline | DataPipeline (201) | Validate step types and graph (one output step). |
 | `GET /data-pipelines/{data_pipeline_id}` | Document plus per-step stats of the last preview or build | DataPipeline | node_stats from the step cache (rows in/out, cached_at). |
@@ -387,7 +387,7 @@ Gallery of pipeline templates filtered by modality and search, with a detail pan
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /pipelines/templates` | REPLACE response: template gallery with modality filters (today's hardcoded rag/classification dict is unused by the UI) | Move templates out of PipelineController.get_pipeline_templates into core/engine/templates.py as PipelineDocument-based definitions validated against the stage catalog at startup (test). Coming-soon templates listed with disabled=true. Breaking for API clients of the old shape; frontend does not call it today. |
+| `GET /pipelines/templates` | REPLACE response: template gallery with modality filters (today's hardcoded rag/classification dict is unused by the UI) | Move templates out of PipelineController.get_pipeline_templates into core/pipeline/engine/templates.py as PipelineDocument-based definitions validated against the stage catalog at startup (test). Coming-soon templates listed with disabled=true. Breaking for API clients of the old shape; frontend does not call it today. |
 | `GET /pipelines/templates/{template_id}` | REPLACE response: one template with its flow and pipeline document (Open Preview renders the document read-only) | 404 for unknown id. |
 | `POST /pipelines/templates/{template_id}/instantiate` | REPLACE behaviour: create a saved pipeline in the current project from the template | Writes a /pipelines/definitions row (Workspace contract). Used by Use Template directly, and by POST /projects with template_id. |
 
@@ -412,7 +412,7 @@ Import a library model (torchvision, timm, Hugging Face, Python file) into Model
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /model-studio/import-sources` | Import sources (tabs) and their inputs | list[ImportSource] | New core/model_studio/importers/ registry; a source is enabled only when its library is installed (timm, torchvision, transformers). |
+| `GET /model-studio/import-sources` | Import sources (tabs) and their inputs | list[ImportSource] | New core/engines/model_studio/importers/ registry; a source is enabled only when its library is installed (timm, torchvision, transformers). |
 | `POST /model-studio/imports/analyses` | Analyse a model: build it on the meta device (config only, no weights) and map it to MGIR | ImportAnalysis | Runs in the sandbox worker (no network after config download, d17); time-limited. Hugging Face config download goes through an allow-listed client, not PoliteHttpClient (hub API). trust_remote_code false unless explicitly set; with true it requires the sandbox. Python file source uses multipart (file + JSON fields). |
 | `POST /model-studio/imports` | Import: download weights in the sandbox, build the graph, bind weights, replace the head | JobAccepted (202) | New job type through the orchestrator; produces a new model graph (graph store) or a new revision of target_graph_id, plus a weights artifact. Must keep weights_only=True loads (ISS-0003). |
 
@@ -437,7 +437,7 @@ Rules that run pipelines on a trigger (schedule, dataset change, metric, webhook
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /automations/catalog` | Trigger, condition and action types with their form fields | AutomationCatalog | New core/automations/ with typed config models per type; catalog built like stage_catalog (fields from the models). Unimplemented types disabled. |
+| `GET /automations/catalog` | Trigger, condition and action types with their form fields | AutomationCatalog | New core/features/automations/ with typed config models per type; catalog built like stage_catalog (fields from the models). Unimplemented types disabled. |
 | `GET /automations` | Automations of the current project (sidebar list) | list[AutomationSummary] | Stored in the run store DB, project-scoped. |
 | `POST /automations` | Create (+ New and Duplicate) | Automation (201) | Validates each trigger/condition/action config; runs as the project service account (d17). |
 | `GET /automations/{automation_id}` | One automation with next scheduled checks | Automation | next_checks computed from the cron (croniter or similar). |
@@ -536,7 +536,7 @@ Show the graph next to the generated model.py, highlight the code of the selecte
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | Implemented with `ast` (`core/model_studio/code_sync.py`, ISS-0178); originally proposed: core/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
+| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | Implemented with `ast` (`core/engines/model_studio/code_sync.py`, ISS-0178); originally proposed: core/engines/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
 
 **Open questions**
 
@@ -586,7 +586,7 @@ Browse components by category (built-in, plugin, custom), and write, test and re
 |---|---|---|
 | `GET /model-studio/components` | EXTEND existing manifest: source, package and a readable signature per component | Component.manifest(): source = 'built_in' for components.py, 'plugin' for packs registered from an installed plugin (register() records the package name/version), 'custom' for registered project components; signature from port ranks/dtypes (new Component field, written per component like summary). Custom components of the X-Project-Id project are merged into the catalog. **As built (2026-12-19):** the project's registered custom components are returned under a separate `custom_components` key with `usable_in_graphs: false`, not merged into `components`, because the validator and codegen do not know them yet (ISS-0123). |
 
-**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/custom_components.py`
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/engines/model_studio/custom_components.py`
 (records in `MODEL_STORAGE_PATH/components/<id>.json` with `project_id`; another project's id is a 404). The source is
 parsed, never run, in the API; `forward` must be one `def forward(self, <input ports in order>)`. Shape rule:
 `<output> = <expr>` per line (`out` = the only output); the expression is an input port or a list of sizes over the
@@ -602,7 +602,7 @@ has no "used by a graph" check because no graph can use a custom component yet (
 | `POST /model-studio/custom-components` | Create a draft custom component | CustomComponent (201) | Validate name as a class identifier, unique in the project and not colliding with catalog names; category must be a catalog category id; source parsed with ast only (never executed here). |
 | `PUT /model-studio/custom-components/{component_id}` | Update a draft (a registered component becomes a new draft version) | CustomComponent | Clears last_test when the source hash changes. |
 | `DELETE /model-studio/custom-components/{component_id}` | Delete a draft or unregister a component |  (204) | 409 if a saved graph of the project uses the registered component. |
-| `POST /model-studio/custom-components/{component_id}/test` | 'Run Test': build the module in the sandbox, run one forward pass and compare with the declared shape rule | CustomComponentTestResult | User code: run only in the sandboxed runner (d17), with a timeout and no network; never in the API process. Compares output shape with the shape rule evaluated by core/model_studio/expressions.py and counts parameters. |
+| `POST /model-studio/custom-components/{component_id}/test` | 'Run Test': build the module in the sandbox, run one forward pass and compare with the declared shape rule | CustomComponentTestResult | User code: run only in the sandboxed runner (d17), with a timeout and no network; never in the API process. Compares output shape with the shape rule evaluated by core/engines/model_studio/expressions.py and counts parameters. |
 | `POST /model-studio/custom-components/{component_id}/register` | 'Register': make the draft available in the palette, validator and codegen | CustomComponent | 409 unless last_test.ok for the current source_hash. Registers a Component with source='custom' (codegen copies the source like HELPERS in component_packs.py). Needs the settings-change/write role via auth.action_for under /model-studio. |
 
 **Open questions**
@@ -626,7 +626,7 @@ Run one batch from a dataset through a graph revision and inspect each node's ou
 | `GET /datasets` | dataset picker ('fundus-2025-clean') |
 | `GET /pipelines/artifacts` | optional checkpoint picker: model artifacts trained from this graph |
 
-**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/inspector.py`; the
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/engines/model_studio/inspector.py`; the
 four routes below, plus `GET /model-graphs/{graph_id}/inspections` (latest first). As built: the batch runs in a thread
 started by the API (an asyncio task kept by the controller), not as a pipeline job, so there is no memory reservation
 and no stop (ISS-0124); an inspection left unfinished by a restart reads as failed. Records are
@@ -641,7 +641,7 @@ reads the first token's row, and the CLS token is dropped from the grid when the
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | core/model_studio/inspector.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
+| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | core/engines/model_studio/inspector.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}` | Status and per-node results of an inspection | Inspection | Reads the stored result; status from the job while running. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}/attention` | Attention map of one head for one sample of an attention node | AttentionMap | Reads stored attention weights; pools the patch grid to at most 12x12 for display. 404 if the node has no attention weights. |
 
@@ -669,7 +669,7 @@ Several people edit one graph live with presence, server-validated changes, comm
 | `POST /model-studio/validate` | inspector shapes/problems (the live channel also pushes validation summaries) |
 
 **New (implemented, 2026-12-19)**: comments are served by `api/routes/model_studio.py` from
-`core/model_studio/comments.py` (`comments.json` next to the graph; each thread records its `project_id`; the graph's
+`core/engines/model_studio/comments.py` (`comments.json` next to the graph; each thread records its `project_id`; the graph's
 project check answers 404 elsewhere). Author and resolver come from the principal (the local user without auth);
 mentions match `@name` against the graph's commenters and, with auth on, the project's members; text is 1..4000
 characters; a thread must be pinned to a node of the working copy (422 otherwise); `node_label` is the node's current
@@ -679,7 +679,7 @@ WebSocket:** there is no live room, so the caller is the only participant, `rece
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /model-graphs/{graph_id}/live` | WebSocket: live editing room (ops, presence, server validation, conflicts, saves) | LiveServerMessage (frames) (101) | New core/model_studio/live.py room per graph: the server is the authority, applies GraphOps to the working copy in order, runs validator.analyze, rejects ops that break structure (not ones that only add diagnostics), last write wins per (node uid, param) and both authors get a conflict frame. Saves via ModelGraphStore.save (debounced) so revisions keep working. local mode: in-process hub; shared_memory: Redis pub/sub channel per graph. Auth: token in the first frame or query (WebSockets carry no headers from browsers) plus project check like _graph_in_project. |
+| `GET /model-graphs/{graph_id}/live` | WebSocket: live editing room (ops, presence, server validation, conflicts, saves) | LiveServerMessage (frames) (101) | New core/engines/model_studio/live.py room per graph: the server is the authority, applies GraphOps to the working copy in order, runs validator.analyze, rejects ops that break structure (not ones that only add diagnostics), last write wins per (node uid, param) and both authors get a conflict frame. Saves via ModelGraphStore.save (debounced) so revisions keep working. local mode: in-process hub; shared_memory: Redis pub/sub channel per graph. Auth: token in the first frame or query (WebSockets carry no headers from browsers) plus project check like _graph_in_project. |
 | `GET /model-graphs/{graph_id}/comments` | Comment threads on a graph | list[GraphComment] | New comments.json per graph in ModelGraphStore (Postgres later, ISS-0004). Small list per graph. |
 | `POST /model-graphs/{graph_id}/comments` | Start a thread pinned to a node uid | GraphComment (201) | Author from the principal; mentions parsed from @name against project members; broadcast a comment frame to the live room. |
 | `POST /model-graphs/{graph_id}/comments/{comment_id}/replies` | Reply to a thread | GraphCommentReply (201) | Same as above. |
@@ -733,8 +733,8 @@ Compare two revisions of a graph (merged or side by side), list changed settings
 |---|---|---|
 | `GET /model-graphs/{graph_id}/revisions` | EXTEND existing response: revision number and author (implemented) | ModelGraphStore.save records author (principal user id/name; the local user without auth) in meta.revisions; number = 1-based position in history (existing entries numbered on read). Revisions saved before this have no author. |
 
-**New (implemented)**: served by `api/routes/model_studio.py`; diff in `core/model_studio/diff.py`, runs in
-`core/model_studio/graph_runs.py` over `RunStore.runs_with_step`. As built: `head` defaults to `working`, which is the
+**New (implemented)**: served by `api/routes/model_studio.py`; diff in `core/engines/model_studio/diff.py`, runs in
+`core/engines/model_studio/graph_runs.py` over `RunStore.runs_with_step`. As built: `head` defaults to `working`, which is the
 latest revision (the store's working copy always equals it; only the layout may differ and the layout is not diffed);
 `DiffNode.position` is null (the screen lays the merged graph out itself); size estimates are null when the two
 revisions use different example batches. Runs come from training steps whose settings name the graph (`graph_artifact`,
@@ -743,7 +743,7 @@ the training step reported; `name` is `Run #<run number>`; `recipe_hash` leaves 
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /model-graphs/{graph_id}/diff` | Structural diff between two revisions (nodes by uid, settings, edges, size deltas) | GraphDiff | New core/model_studio/diff.py: match nodes by uid per definition (d09 §5.3), compare params and incoming edges; analyze()+report() both sides for parameters, training_bytes_estimate (scaled to the same batch example) and node counts. Pure function, run with asyncio.to_thread. |
+| `GET /model-graphs/{graph_id}/diff` | Structural diff between two revisions (nodes by uid, settings, edges, size deltas) | GraphDiff | New core/engines/model_studio/diff.py: match nodes by uid per definition (d09 §5.3), compare params and incoming edges; analyze()+report() both sides for parameters, training_bytes_estimate (scaled to the same batch example) and node counts. Pure function, run with asyncio.to_thread. |
 | `GET /model-graphs/{graph_id}/runs` | Pipeline runs that trained a revision of this graph, with headline metrics | list[GraphRun] | From run_store: steps of type model_graph whose settings.model_graph = graph_id (results.revision gives the pinned hash) and the training/evaluation steps downstream of them; metrics from the evaluation step; dataset and recipe hash from resolved inputs and training settings. Project filtered. |
 
 **Open questions**
@@ -792,7 +792,7 @@ Contract module: `api/planned/data_train.py`.
 
 Overview of one dataset version: size, class balance, splits, quality checks, image sizes and how many runs used it.
 
-**Implemented (2026-12-19):** `GET /datasets/{id}`, `/statistics`, `/quality`, `/quality/{check_id}/items` and `/versions` are real (`api/routes/datasets.py`, `core/datasets/explorer.py`). Versions are the uploads of the same file name in a project; limits in ISS-0095.
+**Implemented (2026-12-19):** `GET /datasets/{id}`, `/statistics`, `/quality`, `/quality/{check_id}/items` and `/versions` are real (`api/routes/datasets.py`, `core/engines/datasets/explorer.py`). Versions are the uploads of the same file name in a project; limits in ISS-0095.
 
 **Uses today**
 
@@ -808,10 +808,10 @@ Overview of one dataset version: size, class balance, splits, quality checks, im
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
 | `GET /datasets/{dataset_id}` | One dataset with its version and item/class counts (extends the existing Dataset model; the list endpoint returns the same extended model) | DatasetSummary | Extend api/routes/datasets.py Dataset with the new optional fields; counts are computed once at upload (DatasetWriter.finish) and stored in the dataset meta.json; created_at stays for compatibility, add created_at_iso? see open question. |
-| `GET /datasets/{dataset_id}/statistics` | Class balance, splits, image-size and brightness summaries of one version | DatasetStatistics | New core/datasets/statistics.py run with asyncio.to_thread and cached per version under the dataset folder; returns state='computing' (and starts the computation) when not cached yet. Image folders: read labels from root/<class>/ as model_studio/trainer.py does; sizes via PIL header reads only. |
-| `GET /datasets/{dataset_id}/quality` | Quality checks of one version (leakage, unknown labels, near-duplicates, unreadable files, label noise, missing labels) | list[DatasetQualityCheck] | New core/datasets/quality.py; perceptual hash needs a new dependency (imagehash) or a small dHash in numpy; label-noise estimate (confident learning) only when a trained model exists, else check omitted. Computed in the background like statistics; each check carries its own state. |
+| `GET /datasets/{dataset_id}/statistics` | Class balance, splits, image-size and brightness summaries of one version | DatasetStatistics | New core/engines/datasets/statistics.py run with asyncio.to_thread and cached per version under the dataset folder; returns state='computing' (and starts the computation) when not cached yet. Image folders: read labels from root/<class>/ as model_studio/trainer.py does; sizes via PIL header reads only. |
+| `GET /datasets/{dataset_id}/quality` | Quality checks of one version (leakage, unknown labels, near-duplicates, unreadable files, label noise, missing labels) | list[DatasetQualityCheck] | New core/engines/datasets/quality.py; perceptual hash needs a new dependency (imagehash) or a small dHash in numpy; label-noise estimate (confident learning) only when a trained model exists, else check omitted. Computed in the background like statistics; each check carries its own state. |
 | `GET /datasets/{dataset_id}/quality/{check_id}/items` | The samples behind a check ('Review' near-duplicates, 'Show' unreadable files) | Page[DatasetSampleRef] | Reads the item list stored by the quality computation. |
-| `GET /datasets/{dataset_id}/versions` | Versions of a dataset, newest first (version picker 'v3 (current)') | list[DatasetVersion] | Dataset versioning is missing (01-audit Module G). New core/datasets/versions.py: immutable version folders or a manifest of file hashes per version; uploads create v1. |
+| `GET /datasets/{dataset_id}/versions` | Versions of a dataset, newest first (version picker 'v3 (current)') | list[DatasetVersion] | Dataset versioning is missing (01-audit Module G). New core/engines/datasets/versions.py: immutable version folders or a manifest of file hashes per version; uploads create v1. |
 
 **Open questions**
 
@@ -823,7 +823,7 @@ Overview of one dataset version: size, class balance, splits, quality checks, im
 
 Deep view of a dataset version: samples, statistics with histograms, quality checks, version history with diffs.
 
-**Implemented (2026-12-19):** `GET /datasets/{id}/samples`, `/samples/{sample_id}/content` (with `thumb`) and `/versions/{version}/diff` are real (`core/datasets/explorer.py`); limits in ISS-0095.
+**Implemented (2026-12-19):** `GET /datasets/{id}/samples`, `/samples/{sample_id}/content` (with `thumb`) and `/versions/{version}/diff` are real (`core/engines/datasets/explorer.py`); limits in ISS-0095.
 
 **Uses today**
 
@@ -848,7 +848,7 @@ Deep view of a dataset version: samples, statistics with histograms, quality che
 
 Browse public hubs and connected storage, search Hugging Face datasets with license and fit notes, and import one as a new dataset version.
 
-**Implemented (2026-12-19):** every route below is real (`api/routes/data_sources.py`, `core/data_sources/`, schemas in `api/schemas/data_sources.py`; d11 §4.3.1). The Hugging Face Hub is proxied through `PoliteHttpClient`; an import is a background job (follow it at `GET /jobs/{job_id}`) that stores the dataset viewer's Parquet files as a dataset version and is recorded in `dataset_imports`. Connections are read and checked live; there is no route to add one. Limits: ISS-0148 to ISS-0153.
+**Implemented (2026-12-19):** every route below is real (`api/routes/data_sources.py`, `core/features/data_sources/`, schemas in `api/schemas/data_sources.py`; d11 §4.3.1). The Hugging Face Hub is proxied through `PoliteHttpClient`; an import is a background job (follow it at `GET /jobs/{job_id}`) that stores the dataset viewer's Parquet files as a dataset version and is recorded in `dataset_imports`. Connections are read and checked live; there is no route to add one. Limits: ISS-0148 to ISS-0153.
 
 **Uses today**
 
@@ -862,7 +862,7 @@ Browse public hubs and connected storage, search Hugging Face datasets with lice
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /data-sources/providers` | Public hubs and storage kinds with their availability (Hugging Face on, Kaggle coming soon, Zenodo plugin, S3, local folder, GCS coming soon) | list[DataSourceProvider] | New core/data_sources/catalog.py; Hugging Face available (reuse HuggingFaceScraper.HUB and PoliteHttpClient); planned providers listed like PLANNED_TARGETS in deployment. |
+| `GET /data-sources/providers` | Public hubs and storage kinds with their availability (Hugging Face on, Kaggle coming soon, Zenodo plugin, S3, local folder, GCS coming soon) | list[DataSourceProvider] | New core/features/data_sources/catalog.py; Hugging Face available (reuse HuggingFaceScraper.HUB and PoliteHttpClient); planned providers listed like PLANNED_TARGETS in deployment. |
 | `GET /data-sources/connections` | Storage connections of the current project (s3://retina-raw read only, ~/data/fundus local) | list[StorageConnection] | Local folders come from INPUT_PATH_ROOTS; S3 from ARTIFACT_STORE/S3_* settings or a new per-project connection store. Never return credentials. |
 | `GET /data-sources/{provider_id}/filters` | Suggested filter chips (task, domain, license) for a search, marked suggested from the project's task | list[HubFilter] | Hub tag lists (task_categories, licenses) via the Hub API; suggested from the project template's task. |
 | `GET /data-sources/{provider_id}/search` | Search results with downloads, size, license and a fit assessment | HubSearchPage | Hugging Face /api/datasets?search=&sort=&filter= through PoliteHttpClient (timeouts, rate limits). assessment compares the dataset's label set with the project's classes and flags non-commercial / research-only licences and synthetic data tags; imported is matched against existing dataset sources. |
@@ -878,7 +878,7 @@ Browse public hubs and connected storage, search Hugging Face datasets with lice
 
 Label images of an unlabelled dataset in an uncertainty-ordered queue, with model suggestions, labeler agreement, export and saving as a dataset version.
 
-**Implemented (2026-12-19):** every route below is real (`api/routes/labeling.py`, `core/labeling/`, schemas in `api/schemas/labeling.py`; d11 §8.1), plus `GET /labeling-tasks/{task_id}/items/{item_id}/content` (`?thumb=`), which serves the item's image or a table row as JSON (`LabelingItem.content_url`, `LabelingQueueItem.thumbnail_url`). Items come from an image folder or a CSV/Parquet table; `LabelingItem.width` and `height` are null for table rows. Agreement is Cohen's kappa (mean over labeler pairs). Suggestions are null unless the task names a loadable Model Studio classifier. Saving a version is a background job. Limits: ISS-0145 to ISS-0147, ISS-0151, ISS-0154.
+**Implemented (2026-12-19):** every route below is real (`api/routes/labeling.py`, `core/features/labeling/`, schemas in `api/schemas/labeling.py`; d11 §8.1), plus `GET /labeling-tasks/{task_id}/items/{item_id}/content` (`?thumb=`), which serves the item's image or a table row as JSON (`LabelingItem.content_url`, `LabelingQueueItem.thumbnail_url`). Items come from an image folder or a CSV/Parquet table; `LabelingItem.width` and `height` are null for table rows. Agreement is Cohen's kappa (mean over labeler pairs). Suggestions are null unless the task names a loadable Model Studio classifier. Saving a version is a background job. Limits: ISS-0145 to ISS-0147, ISS-0151, ISS-0154.
 
 **Uses today**
 
@@ -890,17 +890,17 @@ Label images of an unlabelled dataset in an uncertainty-ordered queue, with mode
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /labeling-tasks` | Labeling tasks of the current project | list[LabelingTask] | New core/labeling/ store (SQLAlchemy tables next to the run store, project_id on every row). |
+| `GET /labeling-tasks` | Labeling tasks of the current project | list[LabelingTask] | New core/features/labeling/ store (SQLAlchemy tables next to the run store, project_id on every row). |
 | `POST /labeling-tasks` | Create a task on a dataset version with a label schema | LabelingTask (201) | Creation form is not in the mockup; minimal fields only. |
 | `GET /labeling-tasks/{task_id}` | Header, class keys, progress, labelers, agreement and disagreement count | LabelingTask | Cohen's kappa computed over items labelled by two labelers (sklearn is available via other deps? else a small numpy implementation). |
-| `GET /labeling-tasks/{task_id}/queue` | Next items in queue order around the current one (thumbnail strip, '1,241 of 2,000') | Page[LabelingQueueItem] | Order by model confidence ascending when queue_order='uncertainty'; scores from a batch inference run (core/inference) over the dataset, stored per item. |
+| `GET /labeling-tasks/{task_id}/queue` | Next items in queue order around the current one (thumbnail strip, '1,241 of 2,000') | Page[LabelingQueueItem] | Order by model confidence ascending when queue_order='uncertainty'; scores from a batch inference run (core/features/inference) over the dataset, stored per item. |
 | `GET /labeling-tasks/{task_id}/items/{item_id}` | One item with metadata, model suggestion and existing annotations | LabelingItem | Image bytes via DatasetSampleRef.content_url (datasets samples content endpoint). |
 | `POST /labeling-tasks/{task_id}/items/{item_id}/annotations` | Submit the current user's label and boxes for an item | Annotation (201) | One annotation per user per item; a resubmit replaces it. Label must be one of the task classes (422 otherwise). |
 | `DELETE /labeling-tasks/{task_id}/annotations/{annotation_id}` | Undo (⌘Z) the user's last annotation |  (204) | Only the author may delete. |
 | `POST /labeling-tasks/{task_id}/items/{item_id}/skip` | Skip an item for the current user |  (204) | Skipped items move to the end of this user's queue. |
 | `GET /labeling-tasks/{task_id}/disagreements` | Items where labelers disagree ('Disagreements to review 17') | Page[LabelingDisagreement] | Query over annotations grouped by item. |
 | `GET /labeling-tasks/{task_id}/export` | Download annotations in an external format ('Export to Label Studio…') | file (application/json or text/csv) | Label Studio JSON task format; no network call to Label Studio. |
-| `POST /labeling-tasks/{task_id}/dataset-versions` | Save the labelled items as a new version of the source dataset | JobAccepted (202) | Writes labels into the version (image folder by class, or labels.csv) through core/datasets/versions.py. |
+| `POST /labeling-tasks/{task_id}/dataset-versions` | Save the labelled items as a new version of the source dataset | JobAccepted (202) | Writes labels into the version (image folder by class, or labels.csv) through core/engines/datasets/versions.py. |
 
 **Open questions**
 
@@ -911,7 +911,7 @@ Label images of an unlabelled dataset in an uncertainty-ordered queue, with mode
 
 Edit a saved training recipe (form or YAML) bound to a model graph revision and dataset version, see a resource/time estimate and run it.
 
-**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` is real since 2026-12-19 as a formula estimate (`core/training/estimate.py`, d13 §14.3): time, throughput and cost are null and a language model's steps are null (ISS-0138). It is a read under `auth.action_for`.
+**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/features/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` is real since 2026-12-19 as a formula estimate (`core/features/training/estimate.py`, d13 §14.3): time, throughput and cost are null and a language model's steps are null (ISS-0138). It is a read under `auth.action_for`.
 
 **Uses today**
 
@@ -926,11 +926,11 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /recipes` | Saved recipes of the current project | list[RecipeSummary] | New core/recipes/store.py (rows with project_id, revision history like core/model_studio graph store). |
-| `POST /recipes` | Create a recipe | Recipe (201) | settings validated with TrainingConfig (core/training/config.py) — the single source of defaults and limits. |
+| `GET /recipes` | Saved recipes of the current project | list[RecipeSummary] | New core/recipes/store.py (rows with project_id, revision history like core/engines/model_studio graph store). |
+| `POST /recipes` | Create a recipe | Recipe (201) | settings validated with TrainingConfig (core/features/training/config.py) — the single source of defaults and limits. |
 | `GET /recipes/{recipe_id}` | Recipe with settings, YAML text, bindings and edits since last run | Recipe | yaml rendered by the backend (pyyaml) from settings so the YAML tab never re-implements serialisation. |
 | `PUT /recipes/{recipe_id}` | Save (from the form: settings; from the YAML tab: yaml). Creates a new revision | Recipe | Exactly one of settings / yaml; 422 with field paths on validation errors (pydantic errors mapped to the catalog field keys). |
-| `POST /recipes/{recipe_id}/estimate` | Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit | RecipeEstimate | Graph models: model_studio validator P6 (training_bytes_estimate) + P7 meta-device dry run; LMs: core/engine/resource_estimate.py. Time/throughput from a timed batch on the local device when available, else 'basis' says it is a rough figure. Targets come from the compute registry (Compute screen contract). Cost only when a rate is configured; otherwise null. Runs in a thread with a timeout (~30 s). |
+| `POST /recipes/{recipe_id}/estimate` | Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit | RecipeEstimate | Graph models: model_studio validator P6 (training_bytes_estimate) + P7 meta-device dry run; LMs: core/pipeline/engine/resource_estimate.py. Time/throughput from a timed batch on the local device when available, else 'basis' says it is a rough figure. Targets come from the compute registry (Compute screen contract). Cost only when a rate is configured; otherwise null. Runs in a thread with a timeout (~30 s). |
 | `POST /recipes/{recipe_id}/run` | Run ▸: start a training pipeline from the recipe's current revision | ExecutionAccepted (202) | Build a pipeline (dataset → training [→ evaluation]) and submit through the orchestrator as POST /pipelines/execute does; record recipe_id/revision on the run for lineage and 'edits since last run'. |
 
 **Open questions**
@@ -943,7 +943,7 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 
 Live view of one run: headline metrics vs the previous run, loss/accuracy/LR charts, memory, ETA, step timeline, pause/stop.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}` (RunDetail) is real (`api/routes/runs.py`, `core/engine/run_insights.py`); `origin` is `recipe` for runs started from a recipe. Starter, commit, machine and step memory are not recorded (ISS-0090, ISS-0091).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}` (RunDetail) is real (`api/routes/runs.py`, `core/pipeline/engine/run_insights.py`); `origin` is `recipe` for runs started from a recipe. Starter, commit, machine and step memory are not recorded (ISS-0090, ISS-0091).
 
 **Uses today**
 
@@ -971,7 +971,7 @@ Live view of one run: headline metrics vs the previous run, loss/accuracy/LR cha
 
 Monitor a hyperparameter sweep: best result and config, pruned trials, compute used, LR-vs-accuracy scatter, best-so-far curve, trial table; pause/stop and train the best config.
 
-**Implemented (2026-12-19):** all six sweep routes are real (`api/routes/sweeps.py`, `core/sweeps/`, d13 §14.1): trials are pipeline executions of the recipe; grid, random and a TPE `bayesian` strategy; median pruner; pause/resume/stop. `SweepTrial.status` gained `stopped`. `table_trials` is null (every trial by objective). Limits: ISS-0135.
+**Implemented (2026-12-19):** all six sweep routes are real (`api/routes/sweeps.py`, `core/features/sweeps/`, d13 §14.1): trials are pipeline executions of the recipe; grid, random and a TPE `bayesian` strategy; median pruner; pause/resume/stop. `SweepTrial.status` gained `stopped`. `table_trials` is null (every trial by objective). Limits: ISS-0135.
 
 **Uses today**
 
@@ -984,7 +984,7 @@ Monitor a hyperparameter sweep: best result and config, pruned trials, compute u
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /sweeps` | Sweeps of the current project | list[Sweep] | New core/sweeps/ (store + driver). Hyperparameter comparison is missing per 01-audit. |
+| `GET /sweeps` | Sweeps of the current project | list[Sweep] | New core/features/sweeps/ (store + driver). Hyperparameter comparison is missing per 01-audit. |
 | `POST /sweeps` | Create and start a sweep over a recipe | Sweep (201) | Driver submits one pipeline execution per trial with the recipe settings + trial params (origin.kind='sweep_trial'), at most parallel_trials at once through the existing scheduler. Bayesian search and median pruning need a library (optuna, new dependency via uv add) or a small in-house TPE; pruning stops a trial step through orchestrator.control_node(stop). |
 | `GET /sweeps/{sweep_id}` | Header and summary tiles | Sweep | compute_hours from trial step durations; eta from mean trial time × remaining / parallel. |
 | `GET /sweeps/{sweep_id}/trials` | All trials (table, scatter plot and best-so-far curve) | list[SweepTrial] | Small list (max_trials ≤ 500); objective value read from the trial run's metrics. |
@@ -1000,7 +1000,7 @@ Monitor a hyperparameter sweep: best result and config, pruned trials, compute u
 
 Browse a run's checkpoints by epoch with kept/pruned state and retention, resume from one, promote one to a model version, download weights.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. Since 2026-12-19 `GET`/`PUT /checkpoints/retention` (per project, applied to LM training steps that start afterwards; PUT needs the maintainer role) and `POST .../checkpoints/{id}/promote` (request `CheckpointPromoteRequest {model_name, note}`; copies the weights, adds a registry version and a `promoted` lineage edge) are real (`core/checkpoints/`, d13 §14.2); pruned checkpoints are listed from the step's retention ledger. Limits: ISS-0136, ISS-0137.
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. Since 2026-12-19 `GET`/`PUT /checkpoints/retention` (per project, applied to LM training steps that start afterwards; PUT needs the maintainer role) and `POST .../checkpoints/{id}/promote` (request `CheckpointPromoteRequest {model_name, note}`; copies the weights, adds a registry version and a `promoted` lineage edge) are real (`core/features/checkpoints/`, d13 §14.2); pruned checkpoints are listed from the step's retention ledger. Limits: ISS-0136, ISS-0137.
 
 **Uses today**
 
@@ -1054,7 +1054,7 @@ Chain from deployment back to raw data for a model version, the producing run's 
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /pipelines/executions/{execution_id}/record` | Reproducibility record of a run with checks and earlier re-runs | RunRecord | Missing today (only the seed is stored, 01-audit G). Capture at run start: graph revision hash, recipe sha256, dataset version hash, container image digest (env var set at build), uv.lock hash, git commit (env var or git rev-parse), seeds, deterministic flags, torch/CUDA/driver versions, hardware (core/execution/gpus.py). Store in the PipelineRun snapshot. Checks computed on read (artifacts still present, hardware class available via compute registry). |
+| `GET /pipelines/executions/{execution_id}/record` | Reproducibility record of a run with checks and earlier re-runs | RunRecord | Missing today (only the seed is stored, 01-audit G). Capture at run start: graph revision hash, recipe sha256, dataset version hash, container image digest (env var set at build), uv.lock hash, git commit (env var or git rev-parse), seeds, deterministic flags, torch/CUDA/driver versions, hardware (core/pipeline/execution/gpus.py). Store in the PipelineRun snapshot. Checks computed on read (artifacts still present, hardware class available via compute registry). |
 | `GET /pipelines/executions/{execution_id}/compare` | Final metrics of this run against another (re-run diff table and tolerance verdict) | RunComparison | Last value of each metric series of the training/evaluation steps; probably shared with the CompareRuns screen contract. |
 | `GET /pipelines/executions/{execution_id}/audit-bundle` | 'Export Audit Bundle…': zip of run record, lineage graph, logs, metrics and hashes (no weights by default) | file (application/zip) | Reuse artifact_files.zip_artifact limits; temp file removed with BackgroundTask as in download_artifact. |
 
@@ -1067,7 +1067,7 @@ Chain from deployment back to raw data for a model version, the producing run's 
 
 Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, machine state) and offer one-click fixes such as retrying with a smaller batch.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` is real since 2026-12-19 (`core/step_resources/`, d13 §14.4): samples taken every 5 s while training and fine-tuning steps run; limits in ISS-0139.
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` is real since 2026-12-19 (`core/pipeline/step_resources/`, d13 §14.4): samples taken every 5 s while training and fine-tuning steps run; limits in ISS-0139.
 
 **Uses today**
 
@@ -1085,7 +1085,7 @@ Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, ma
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /pipelines/executions/{execution_id}/nodes/{node_id}/failure` | Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes | FailureAnalysis | New core/engine/failure_analysis.py: classify the exception (torch.OutOfMemoryError, data errors, ArtifactResolutionError, ...) with rule-based explanations; peak memory estimate for the suggested settings via resource_estimate / recipe estimate; machine snapshot captured by the handler on failure (core/execution/gpus.py, psutil). 404 when the step did not fail. |
+| `GET /pipelines/executions/{execution_id}/nodes/{node_id}/failure` | Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes | FailureAnalysis | New core/pipeline/engine/failure_analysis.py: classify the exception (torch.OutOfMemoryError, data errors, ArtifactResolutionError, ...) with rule-based explanations; peak memory estimate for the suggested settings via resource_estimate / recipe estimate; machine snapshot captured by the handler on failure (core/pipeline/execution/gpus.py, psutil). 404 when the step did not fail. |
 | `GET /pipelines/executions/{execution_id}/nodes/{node_id}/resources` | Resource samples of a step over time (GPU memory chart with the device limit) | StepResourceUsage | Handlers add gpu/cpu/ram samples to their _report metrics (every N steps); stored like metric series in the run store (new metric names or a new table). Per-run utilisation tracking is missing per 01-audit F. |
 
 **Open questions**
@@ -1156,31 +1156,31 @@ Contract module: `api/planned/ship.py`.
 (`models.py`, `model_cards.py`, `model_exports.py`, `evaluation.py`, `deployment.py`, `batch_inference.py`,
 `pipelines.py`, `monitoring.py`, `rollouts.py`) and `api/planned/ship.py` is an empty router.
 
-- Models, Model card, Export: `api/routes/models.py` over `core/registry/` (tables `registered_models` and
+- Models, Model card, Export: `api/routes/models.py` over `core/features/registry/` (tables `registered_models` and
   `model_versions` in the run-store database, Alembic revision 0010, filtered by project). Registration is explicit and
   `model_uri` must be a model output of the project's runs; promoting a version archives the previous production one.
   Version metrics, confusion matrix and the card's slice come from the newest evaluation report on the version's path;
   facts, input spec and size from the model folder. Exports run as optimization jobs (ONNX for graph models, int8 state
   dict); other formats are listed as coming soon or not applicable (ISS-0110, ISS-0111, ISS-0116).
 - Evaluation: `GET /evaluation/reports`, `/{id}`, `/{id}/mistakes`, `/{id}/samples/{sample_id}/image` in
-  `api/routes/evaluation.py` over `core/evaluation/reports.py`; the evaluation stage now stores every wrong prediction
+  `api/routes/evaluation.py` over `core/features/evaluation/reports.py`; the evaluation stage now stores every wrong prediction
   in `<job id>.mistakes.jsonl` beside its report. No slices or leakage check yet (ISS-0112).
 - Deployments: `GET /deployment/deployments`, `/{id}`, `POST /{id}/restart` (new `Deployer.restart`, also on the deploy
   runner) and `POST /{id}/predict` (proxy with the stored API key, model-server routes only) in
-  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` comes from the monitoring buckets
+  `api/routes/deployment.py` over `core/features/deployment/deployments.py`. `traffic_24h` comes from the monitoring buckets
   (null before the first request is recorded); `active_rollout_id` from the rollout store. Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
-- Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/inference/jobs.py`
+- Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/features/inference/jobs.py`
   (counts read from `predictions.jsonl`; `total` may be null while running; ISS-0115).
 - Artifacts: `GET /pipelines/artifacts/summary`, `/entries`, `/overview`, `/preview` over
-  `core/engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
+  `core/pipeline/engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
 
-- Monitoring (`api/routes/monitoring.py` over `core/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
+- Monitoring (`api/routes/monitoring.py` over `core/features/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
   `alert_rules`, `deployment_alerts`, Alembic revision 0016):
   - *Telemetry.* Every model server image (LM and graph) gets `server_metrics.py` (`core/lm/serving_metrics.py`): a
     middleware counts prediction requests (`POST /predict`, `/generate`, `/fill-mask`), server errors (status >= 500), a
     latency histogram with fixed bounds, and predicted-class counts (graph classifiers), and `GET /metrics` returns them
     as cumulative totals with a per-process `instance` id. The container holds no platform address or credential.
-  - *Collection (pull).* `MetricsCollector` (`core/monitoring/collector.py`) runs as a background task in the API
+  - *Collection (pull).* `MetricsCollector` (`core/features/monitoring/collector.py`) runs as a background task in the API
     process (`main.py` lifespan, every `MONITORING_INTERVAL_SECONDS`, default 60, 0 = off). Each tick it lists the
     model containers through the deployer (local Docker or the deploy runner), fetches each running container's
     `/metrics` in a worker thread (5 s timeout, the deployment's API key), takes the difference to the previous
@@ -1202,7 +1202,7 @@ Contract module: `api/planned/ship.py`.
     in one transaction (an empty list restores the defaults). Each tick the evaluator opens one alert per breached
     rule and resolves it when the rule stops breaching, is disabled or removed; a restart is recorded as an event
     already resolved. `GET .../alerts` lists open first, then newest.
-- Rollouts (`api/routes/rollouts.py` over `core/rollouts/`; tables `rollouts`, `rollout_stages`, revision 0016):
+- Rollouts (`api/routes/rollouts.py` over `core/features/rollouts/`; tables `rollouts`, `rollout_stages`, revision 0016):
   - *Traffic split.* Clients keep calling the deployment's replicas. Each replica's `server_metrics.py` takes
     `PUT /_routing {"candidate_url", "percent"}` (header `X-Routing-Token`, a per-deployment token the deployment step
     now writes beside the API key) and forwards exactly that share of prediction requests (evenly spread, per replica)
@@ -1226,7 +1226,7 @@ Contract module: `api/planned/ship.py`.
     agreement tile, ISS-0168); `GET /rollouts/{id}/metrics` gives per-version series of p95, p50 or error rate with
     at most 60 points.
 - PDFs: `GET /evaluation/reports/{id}/pdf` and `GET /models/{name}/versions/{v}/card.pdf` render the screens' own
-  views with `core/reports/` (a small flowing A4 layout on `matplotlib.backends.backend_pdf`, no pyplot, run in a
+  views with `core/features/reports/` (a small flowing A4 layout on `matplotlib.backends.backend_pdf`, no pyplot, run in a
   worker thread); rendered on request, not stored (ISS-0174).
 
 ### Models
@@ -1245,11 +1245,11 @@ Model registry: list registered models, their versions with stage and headline m
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /models` | Registered models of the current project with version count and the production/staging version | list[RegisteredModelSummary] | New core/registry module with a RegisteredModel/ModelVersion table in the run store (Alembic revision in core/database/migrations/), project_id column, filtered by auth.current_project. Audit lists 'Model registry: Missing'. |
+| `GET /models` | Registered models of the current project with version count and the production/staging version | list[RegisteredModelSummary] | New core/features/registry module with a RegisteredModel/ModelVersion table in the run store (Alembic revision in core/platform/database/migrations/), project_id column, filtered by auth.current_project. Audit lists 'Model registry: Missing'. |
 | `POST /models` | Register a model (name, task, description) or register a first version from an artifact | RegisteredModel (201) | Name unique per project (409 on clash). Auth: write action under /models. |
 | `GET /models/{model_name}` | One model: task, class count, source graph and its versions (newest first) | RegisteredModel | versions[] from the registry table; metrics from the latest evaluation report of each version (evaluation step whose model input lineage resolves to model_uri); provisional metrics for a running training step from GET /pipelines/executions/{id}/metrics last point. |
 | `POST /models/{model_name}/versions` | Register a new version from a run output (model_uri must be an artifact of the project's runs) | ModelVersionSummary (201) | Validate model_uri via orchestrator.artifact_uri(uri, project). Also callable automatically: a pipeline option 'register_as' on training/optimization steps is a follow-up, not required by this screen. |
-| `GET /models/{model_name}/versions/{version}` | One version: summary, confusion matrix of its latest evaluation, reproducibility record | ModelVersionDetail | confusion_matrix copied from the evaluation report JSON (core/model_studio/evaluate.py already returns confusion_matrix{labels,matrix}). Reproducibility record is new: capture git commit, torch version + device, sha256 of the input dataset and seed when the training step starts, store on the step snapshot (audit: 'Reproducibility record: Missing, only the seed is stored'). |
+| `GET /models/{model_name}/versions/{version}` | One version: summary, confusion matrix of its latest evaluation, reproducibility record | ModelVersionDetail | confusion_matrix copied from the evaluation report JSON (core/engines/model_studio/evaluate.py already returns confusion_matrix{labels,matrix}). Reproducibility record is new: capture git commit, torch version + device, sha256 of the input dataset and seed when the training step starts, store on the step snapshot (audit: 'Reproducibility record: Missing, only the seed is stored'). |
 | `PATCH /models/{model_name}/versions/{version}` | Promote or archive a version (Promote v4...) and edit its description | ModelVersionSummary | Setting stage='production' demotes the current production version to 'archived' unless keep_previous=true (open question). 409 when stage='training' (run still running). Auth: write. |
 
 **Open questions**
@@ -1275,7 +1275,7 @@ Evaluation report of one model version on a split: headline tiles with deltas vs
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
 | `GET /evaluation/reports` | Evaluation reports of the current project, newest first | Page[EvaluationReportSummary] | Index the report JSONs the evaluation handler already writes (handlers/evaluation_handler.py -> report_dir/{job_id}.json); report_id = evaluation job id. Project filter via the job record's project_id. |
-| `GET /evaluation/reports/{report_id}` | Full report, optionally with deltas against a baseline report | EvaluationReport | metrics, per_class, confusion_matrix and samples exist in core/model_studio/evaluate.py output. New in core/model_studio/evaluate.py: quadratic kappa and expected calibration error for ordinal/classifier tasks; latency_ms (graph_runtime.latency_ms already used by optimize.py); slices (needs per-sample metadata columns, see open question); hardest mistakes (keep per-sample index, true, predicted, confidence); leakage check (near-duplicate hash of test vs train images, new). Deltas computed server-side when compare_to is given. |
+| `GET /evaluation/reports/{report_id}` | Full report, optionally with deltas against a baseline report | EvaluationReport | metrics, per_class, confusion_matrix and samples exist in core/engines/model_studio/evaluate.py output. New in core/engines/model_studio/evaluate.py: quadratic kappa and expected calibration error for ordinal/classifier tasks; latency_ms (graph_runtime.latency_ms already used by optimize.py); slices (needs per-sample metadata columns, see open question); hardest mistakes (keep per-sample index, true, predicted, confidence); leakage check (near-duplicate hash of test vs train images, new). Deltas computed server-side when compare_to is given. |
 | `GET /evaluation/reports/{report_id}/mistakes` | Hardest mistakes (wrong predictions, most confident first) for the 'All 80' view | Page[EvaluationMistake] | Requires evaluate_graph_model to store all wrong predictions (sample id, file, true, predicted, confidence) in a side file next to the report, e.g. {job_id}.mistakes.jsonl. |
 | `GET /evaluation/reports/{report_id}/samples/{sample_id}/image` | Thumbnail of an evaluated image (for mistakes tiles) | null (image/jpeg body) | Resolve sample_id to a file under the report's dataset_path; refuse paths outside it (artifact_resolver.check_input_path). Pillow thumbnail. |
 | `GET /evaluation/reports/{report_id}/pdf` | Export PDF of the report | null (application/pdf body) | New: render report to PDF server-side (e.g. weasyprint or reportlab, a new dependency via uv add), or drop this endpoint and print from the browser (open question). |
@@ -1306,7 +1306,7 @@ List deployments with status and target, show one deployment's endpoint, health,
 |---|---|---|---|
 | `GET /deployment/deployments` | Deployments of the current project with model, target, status and replica readiness | list[DeploymentSummary] | Join deployment job records (job id = deployment_id, project filter as _deployment_project in routes/deployment.py) with deployer.list_deployments() container states (core/lm/serving.list_deployments); Kubernetes ones from the job result (manifest written, not applied -> status 'stopped'). Model name/version from the registry by model_uri. Path kept under the existing /deployment prefix (singular) to extend the existing resource. |
 | `GET /deployment/deployments/{deployment_id}` | One deployment: summary plus health, 24 h requests/errors, latency, route, auth and usage snippet | DeploymentDetail | health: probe /health of the first replica (as deploy_model does) and report latency; requests/latency need request metrics from the model server (new, see Monitoring: the server image records counters and a latency histogram and exposes GET /metrics, which the API scrapes). api_key_required from the job config (api_key set), never the key itself. |
-| `POST /deployment/deployments/{deployment_id}/restart` | Restart all replicas | DeploymentSummary (202) | New Deployer.restart(deployment_id) in core/deployment/deployer.py (LocalDeployer: container.restart for labelled containers; RunnerDeployer: new runner route). Auth: deploy action. |
+| `POST /deployment/deployments/{deployment_id}/restart` | Restart all replicas | DeploymentSummary (202) | New Deployer.restart(deployment_id) in core/features/deployment/deployer.py (LocalDeployer: container.restart for labelled containers; RunnerDeployer: new runner route). Auth: deploy action. |
 | `POST /deployment/deployments/{deployment_id}/predict` | 'Try it': proxy one request to the model server's predict route with the stored API key | DeploymentTryResponse | Proxy so the browser never holds the API key and the cross-origin call to the container port is avoided. Forward body to <endpoint>/predict (graph) or /generate (LM) with X-API-Key from the job config; cap body size (MAX_IMAGES / MAX_ROWS as in serving.py); return status, elapsed ms and JSON body. |
 
 **Open questions**
@@ -1329,9 +1329,9 @@ Live monitoring of one deployment over a time window: request/error/latency tile
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /deployment/deployments/{deployment_id}/metrics` | Traffic tiles, latency series, prediction distribution and drift for a window | DeploymentMonitoring | New core/monitoring module. Model server (core/lm/serving.py server templates) records per-request latency, status and predicted class, plus cheap input statistics (image brightness/contrast/size, an embedding sample; table feature values) and exposes them (GET /metrics on the container, scraped by the API into the run store, or pushed). Training reference distributions computed at training/evaluation time and stored with the model (e.g. reference_stats.json in the model folder). Drift: PSI per scalar feature, MMD on embeddings; thresholds from AlertRule. |
+| `GET /deployment/deployments/{deployment_id}/metrics` | Traffic tiles, latency series, prediction distribution and drift for a window | DeploymentMonitoring | New core/features/monitoring module. Model server (core/lm/serving.py server templates) records per-request latency, status and predicted class, plus cheap input statistics (image brightness/contrast/size, an embedding sample; table feature values) and exposes them (GET /metrics on the container, scraped by the API into the run store, or pushed). Training reference distributions computed at training/evaluation time and stored with the model (e.g. reference_stats.json in the model folder). Drift: PSI per scalar feature, MMD on embeddings; thresholds from AlertRule. |
 | `GET /deployment/deployments/{deployment_id}/alerts` | Alert events, open first then newest | Page[DeploymentAlert] | Alert evaluator runs periodically in the API lifespan over the monitoring store; also records container restarts (Docker RestartCount / OOMKilled) as alerts. Persist in the run store with project_id. |
-| `GET /deployment/deployments/{deployment_id}/alert-rules` | Alert rules of a deployment (Alert Rules... dialog) | list[AlertRule] | Defaults (error rate 1 %, p95 200 ms, PSI 0.2) belong in a config model (core/monitoring/config.py) so the UI shows backend defaults. |
+| `GET /deployment/deployments/{deployment_id}/alert-rules` | Alert rules of a deployment (Alert Rules... dialog) | list[AlertRule] | Defaults (error rate 1 %, p95 200 ms, PSI 0.2) belong in a config model (core/features/monitoring/config.py) so the UI shows backend defaults. |
 | `PUT /deployment/deployments/{deployment_id}/alert-rules` | Replace the alert rules | list[AlertRule] | Validate metric names against the monitoring catalog. Auth: deploy action. |
 
 **Open questions**
@@ -1365,13 +1365,13 @@ List batch inference jobs, create one, follow a running job's progress, throughp
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /batch-inference/jobs/{job_id}/summary` | Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count | BatchInferenceSummary | core/inference/batch.py: count failed/skipped inputs (currently an unreadable image aborts? verify; mockup expects 'skipped') and keep a running class histogram and low-confidence count in hooks.report metrics so status updates carry them; compute ETA from rows_per_second. Model name/version from registry by model_path; runtime label from the model's optimization.json. |
+| `GET /batch-inference/jobs/{job_id}/summary` | Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count | BatchInferenceSummary | core/features/inference/batch.py: count failed/skipped inputs (currently an unreadable image aborts? verify; mockup expects 'skipped') and keep a running class histogram and low-confidence count in hooks.report metrics so status updates carry them; compute ETA from rows_per_second. Model name/version from registry by model_path; runtime label from the model's optimization.json. |
 | `GET /batch-inference/jobs/{job_id}/predictions` | Rows of predictions.jsonl (works while the job runs) | Page[BatchPrediction] | Read predictions_path line by line (file appended per batch); project check via job record; normalise graph rows (file\|row, top-k predictions) and LM rows (prompt, completion). |
 
 **Open questions**
 
 - Low-confidence threshold (0.60 in the mockup): a batch_inference config field (so it comes from the stage catalog) or a fixed backend constant?
-- Does a bad image currently fail the whole job or get skipped? Mockup assumes skipped with a count; may need a change in core/inference/batch.py.
+- Does a bad image currently fail the whole job or get skipped? Mockup assumes skipped with a count; may need a change in core/features/inference/batch.py.
 
 ### Export
 
@@ -1382,14 +1382,14 @@ Export a model version to a portable format: list formats with support status fo
 | Endpoint | What the screen uses |
 |---|---|
 | `GET /models/{model_name}/versions/{version}` | (new, Models screen) header model name/version |
-| `GET /optimization/status/{job_id}` | export runs as an optimization job (onnx path in core/model_studio/optimize.py); progress, result.onnx_max_abs_diff, result.opset, output path |
+| `GET /optimization/status/{job_id}` | export runs as an optimization job (onnx path in core/engines/model_studio/optimize.py); progress, result.onnx_max_abs_diff, result.opset, output path |
 | `GET /pipelines/stages` | optimization stage catalog: the SUPPORTED list and disabled 'coming soon' options are the source for format status; precision options |
 
 **New (planned)**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /models/{model_name}/versions/{version}/export-formats` | Formats with status for this model version, their option schema, a support check and size estimate | ExportFormatCatalog | New core/export module: format list driven by implemented exporters (onnx exists in core/model_studio/optimize.export_onnx; torchscript, torch.export and int8 state dict are small additions; Hugging Face format applies to LMs only -> 'not_applicable' for graph models; TensorRT, Core ML, edge listed as planned like PLANNED_TARGETS). Options (opset, dynamic axes, verify samples, tolerance, precision) as stage-catalog style fields from a config model (core/export/config.py), so the frontend renders them. Support check: every MGIR component has an ONNX lowering (components.py) and parameter count/input spec from graph_runtime. |
+| `GET /models/{model_name}/versions/{version}/export-formats` | Formats with status for this model version, their option schema, a support check and size estimate | ExportFormatCatalog | New core/export module: format list driven by implemented exporters (onnx exists in core/engines/model_studio/optimize.export_onnx; torchscript, torch.export and int8 state dict are small additions; Hugging Face format applies to LMs only -> 'not_applicable' for graph models; TensorRT, Core ML, edge listed as planned like PLANNED_TARGETS). Options (opset, dynamic axes, verify samples, tolerance, precision) as stage-catalog style fields from a config model (core/export/config.py), so the frontend renders them. Support check: every MGIR component has an ONNX lowering (components.py) and parameter count/input spec from graph_runtime. |
 | `POST /models/{model_name}/versions/{version}/exports` | Start an export; result saved as an artifact | JobAccepted (202) | Run as a job through the orchestrator (reuse the optimization handler for onnx, or a new 'export' job type) so pause/stop/progress work; verify step compares outputs on N test images with onnxruntime (export_onnx already checks max_abs_diff). Output recorded as a run artifact so it shows in Artifacts. |
 
 **Open questions**
@@ -1415,7 +1415,7 @@ Browse the project's artifacts by category, open one to see its files, preview a
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /pipelines/artifacts/details` | EXTEND existing: optional file param to preview one file inside a folder artifact | artifact_files.describe(path, file=None): resolve root/file, reject anything outside root (realpath check), reuse _preview. Also add 'mirrored': bool (local artifact also in the object store, from core/storage) for 'copy in object store'. |
+| `GET /pipelines/artifacts/details` | EXTEND existing: optional file param to preview one file inside a folder artifact | artifact_files.describe(path, file=None): resolve root/file, reject anything outside root (realpath check), reuse _preview. Also add 'mirrored': bool (local artifact also in the object store, from core/platform/storage) for 'copy in object store'. |
 
 **New (planned)**
 
@@ -1468,7 +1468,7 @@ Staged rollout of a new model version onto an existing deployment: strategy, tra
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /deployment/deployments/{deployment_id}/rollouts` | Start a rollout of a candidate version onto the deployment | Rollout (202) | New core/deployment/rollout.py. Needs a traffic router in front of the replicas (new: a small proxy container or nginx/Envoy config, or Kubernetes weights) that splits by percentage (canary), by sticky header/user (A/B) or switches all at once (blue-green), and logs per-version latency/status. Deploys the candidate image as extra containers via the existing deployer, then a background task advances stages after soak time when guardrails pass, and rolls back automatically on failure. Strategies listed from a config model so the UI renders them from the backend. Auth: deploy action. 409 if a rollout is already active. |
+| `POST /deployment/deployments/{deployment_id}/rollouts` | Start a rollout of a candidate version onto the deployment | Rollout (202) | New core/features/deployment/rollout.py. Needs a traffic router in front of the replicas (new: a small proxy container or nginx/Envoy config, or Kubernetes weights) that splits by percentage (canary), by sticky header/user (A/B) or switches all at once (blue-green), and logs per-version latency/status. Deploys the candidate image as extra containers via the existing deployer, then a background task advances stages after soak time when guardrails pass, and rolls back automatically on failure. Strategies listed from a config model so the UI renders them from the backend. Auth: deploy action. 409 if a rollout is already active. |
 | `GET /deployment/deployments/{deployment_id}/rollouts` | Rollouts of a deployment, newest first (current one first) | Page[RolloutSummary] | Persist rollouts in the run store with project_id. |
 | `GET /rollouts/{rollout_id}` | One rollout: split, stages, guardrails, comparison tiles | Rollout | Guardrail values from the router's per-version metrics; agreement from shadow/duplicated requests or comparing predictions on the same inputs (open question). |
 | `GET /rollouts/{rollout_id}/metrics` | Per-version latency series since the rollout started | RolloutSeries | From the router's per-version request log, bucketed. |
@@ -1498,7 +1498,7 @@ Workspace view of the machines that run steps, their live and 24 h utilisation, 
 | `GET /jobs/{job_id}` | Opening a queue row's job (status, progress, control). |
 
 **New (implemented)**: `GET /compute/backends`, `/compute/machines`, `/compute/utilization` and `/compute/queue`
-are served by `api/routes/compute.py` from `core/compute/` (platform admins; `/compute/` is workspace-wide).
+are served by `api/routes/compute.py` from `core/pipeline/compute/` (platform admins; `/compute/` is workspace-wide).
 Machines: the API host in local mode (psutil and `execution/gpus`), else the shared-memory workers' heartbeats grouped
 by machine (workers now send their hardware and usage; `lost` after 60 s without one). Utilisation: a lifespan task
 samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 62 days. Queue: running,
@@ -1507,14 +1507,14 @@ paused and pending steps of the orchestrator's live runs in every project, with 
 
 **New (implemented, 2026-12-19)**: `GET /compute/costs` and `POST /compute/machines/registrations`.
 
-- Costs (`core/compute/costs.py`, no table): a step's GPU-hours are its wall-clock time inside the month when its type
+- Costs (`core/pipeline/compute/costs.py`, no table): a step's GPU-hours are its wall-clock time inside the month when its type
   runs a model (training, fine-tuning, evaluation, optimization, batch inference, graph training) and some machine
   reported a GPU in the utilisation samples taken while it ran (window widened by one 5-minute sampling interval).
   One GPU per step. Amount = GPU-hours × `COMPUTE_GPU_HOUR_RATE` in `COMPUTE_CURRENCY`; `budget` is
   `COMPUTE_MONTHLY_BUDGET` (0 = none, returned as null). The three settings are in the Settings catalog (Compute,
   "Cost tracking"). `month` must be `YYYY-MM` (422 otherwise); runs of every project are read with
   `RunStore.runs_between`. Limits: ISS-0185.
-- Registration (`core/compute/registration.py`, `registration_store.py`, `join.py`; table `machine_registrations`,
+- Registration (`core/pipeline/compute/registration.py`, `registration_store.py`, `join.py`; table `machine_registrations`,
   migration 0018): 409 in local mode. A `mwj_` token valid 60 minutes is stored as its SHA-256 and shown once in the
   command (`REDIS_URL` with the password masked, `MW_JOIN_TOKEN=…`, the `pipeline-worker` runner). A worker started
   with `MW_JOIN_TOKEN` puts the hash in its heartbeat and takes no task until the API's redeemer (a lifespan task in
@@ -1526,11 +1526,11 @@ paused and pending steps of the orchestrator's live runs in every project, with 
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /compute/backends` | Executors the platform knows, which one is active and which are planned (header line and 'Ray cluster backend · coming soon'). | list[ComputeBackend] | New core/compute module. 'local' and 'shared_memory' from Settings.ORCHESTRATION_BACKEND (Literal in core/config.py); planned backends in a PLANNED_BACKENDS list, like deployment PLANNED_TARGETS. Admin only (auth.require(principal,'admin')). |
-| `GET /compute/machines` | Machines that can run steps, with hardware, heartbeat state and current utilisation. | list[Machine] | local: one Machine for the API host from psutil + core/execution/gpus.gpu_devices(). shared_memory: group SharedMemoryStore.list_worker_heartbeats() by machine_id; status 'lost' from stale_worker_ids(heartbeat_timeout_seconds). Workers must add hardware and usage to WorkerHeartbeat.metadata (new; runner.py / worker.py). Admin only. |
-| `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.engine.orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
-| `GET /compute/utilization` | Per-machine utilisation time series for the chart. | list[MachineUtilizationSeries] | New sampler (background task in the lifespan, plus the worker heartbeats) stores one sample per machine every 5 min in the run store (new table + Alembic revision in core/database/migrations/), with 7-day retention. Machines with no GPU are left out for metric=gpu. |
-| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Implemented (2026-12-19, `core/compute/costs.py`): GPU-hours of model steps from run step times and GPU utilisation samples, × one rate (`COMPUTE_GPU_HOUR_RATE`, `COMPUTE_CURRENCY`, `COMPUTE_MONTHLY_BUDGET` settings). Per-machine and electricity rates need the machine of each step (ISS-0185). 'basis' text comes from the backend. |
+| `GET /compute/backends` | Executors the platform knows, which one is active and which are planned (header line and 'Ray cluster backend · coming soon'). | list[ComputeBackend] | New core/pipeline/compute module. 'local' and 'shared_memory' from Settings.ORCHESTRATION_BACKEND (Literal in core/platform/config.py); planned backends in a PLANNED_BACKENDS list, like deployment PLANNED_TARGETS. Admin only (auth.require(principal,'admin')). |
+| `GET /compute/machines` | Machines that can run steps, with hardware, heartbeat state and current utilisation. | list[Machine] | local: one Machine for the API host from psutil + core/pipeline/execution/gpus.gpu_devices(). shared_memory: group SharedMemoryStore.list_worker_heartbeats() by machine_id; status 'lost' from stale_worker_ids(heartbeat_timeout_seconds). Workers must add hardware and usage to WorkerHeartbeat.metadata (new; runner.py / worker.py). Admin only. |
+| `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.pipeline.engine.orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/platform/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
+| `GET /compute/utilization` | Per-machine utilisation time series for the chart. | list[MachineUtilizationSeries] | New sampler (background task in the lifespan, plus the worker heartbeats) stores one sample per machine every 5 min in the run store (new table + Alembic revision in core/platform/database/migrations/), with 7-day retention. Machines with no GPU are left out for metric=gpu. |
+| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Implemented (2026-12-19, `core/pipeline/compute/costs.py`): GPU-hours of model steps from run step times and GPU utilisation samples, × one rate (`COMPUTE_GPU_HOUR_RATE`, `COMPUTE_CURRENCY`, `COMPUTE_MONTHLY_BUDGET` settings). Per-machine and electricity rates need the machine of each step (ISS-0185). 'basis' text comes from the backend. |
 | `GET /compute/queue` | Steps that are running or waiting, across all projects, with the memory each one reserves. | list[QueueEntry] | From the orchestrator's live executions in every project (not just X-Project-Id; admin only) and scheduler.node_requirements() for reserved_memory_gb. 'waiting_for_memory' needs the scheduler to hold a step whose reservation does not fit; executor._fail_blocked_node fails it today. |
 
 **Open questions**
@@ -1560,7 +1560,7 @@ Manage workspace members and their roles, pending invites and API tokens, and sh
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /auth/users` | EXTEND the existing response: each user also gets kind, gpu_hours_month and gpu_quota_hours (TeamMember). | identity.user_dict gains kind ('service_account' when created without email by an admin; new column or derived) and the usage fields from the same accounting as GET /compute/costs (core/compute). Existing callers keep working (fields only added). |
+| `GET /auth/users` | EXTEND the existing response: each user also gets kind, gpu_hours_month and gpu_quota_hours (TeamMember). | identity.user_dict gains kind ('service_account' when created without email by an admin; new column or derived) and the usage fields from the same accounting as GET /compute/costs (core/pipeline/compute). Existing callers keep working (fields only added). |
 
 **New (implemented)**: invites are served by `api/routes/auth.py` from the identity store (table `invites`,
 migration 0012); admins only. There is no mail sender, so the create and resend responses carry `accept_url` once
@@ -1572,7 +1572,7 @@ token (the old link stops working); invites last 14 days. Gaps: ISS-0082.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /auth/invites` | Pending invites. | list[Invite] | New invites table in the identity store (Alembic revision, core/database/migrations/). Admin only (path is under /auth/, so auth.action_for already treats writes as admin). |
+| `GET /auth/invites` | Pending invites. | list[Invite] | New invites table in the identity store (Alembic revision, core/platform/database/migrations/). Admin only (path is under /auth/, so auth.action_for already treats writes as admin). |
 | `POST /auth/invites` | 'Invite…': invite an email address with a role. | Invite (201) | Stores the invite; on first OIDC sign-in with a matching verified email (identity.upsert path) the user gets the invited role and the invite is marked accepted. Without OIDC, accept_url carries a one-time token that creates a local user and returns an API token. 409 if a user with that email exists. Audit event. |
 | `POST /auth/invites/{invite_id}/resend` | Resend an invite (new token, new sent_at). | Invite | Rotates the invite token. Email delivery needs a mail sender; there is none today. |
 | `DELETE /auth/invites/{invite_id}` | Cancel an invite. |  (204) | Deletes or marks cancelled; the accept link stops working. |
@@ -1596,23 +1596,23 @@ Store write-only, encrypted secrets for the current project, limit which stages 
 | `GET /pipelines/stages` | Options for 'Stages that may use it' (stage id and label); no stage list is hardcoded in the frontend. |
 | `GET /pipelines/executions` | Choosing the run when the scope is 'Single run'. |
 
-**New (implemented)**: served by `api/routes/secrets.py` from `core/secrets/` (tables `secrets` and `secret_uses`,
+**New (implemented)**: served by `api/routes/secrets.py` from `core/tenancy/secrets/` (tables `secrets` and `secret_uses`,
 migration 0012). Values are sealed with AES-256-GCM envelope encryption (a data key per value, wrapped by
 `SECRETS_KEY`, or a 0600 key file under `var/keys` when that is empty), bound to project and name, and never returned
 or logged. Maintainers and above list and change secrets (`/secrets` writes map to the maintainer role in
 `auth.action_for`). One rotation policy for all secrets: `SECRET_ROTATION_DAYS` (0 = none). Use log: a step whose
-settings contain `secret://NAME` resolves it when it starts (`core/secrets/runtime.with_secrets`, around every stage
+settings contain `secret://NAME` resolves it when it starts (`core/tenancy/secrets/runtime.with_secrets`, around every stage
 handler, next to `with_artifacts`); the read, or the denial for another stage or run, is recorded, and a denial fails
 the step. Stage code reads a value with `step_secret(name)`; no built-in stage consumes one yet (ISS-0081).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /secrets` | Secrets of the project in X-Project-Id, metadata only (never values). | list[Secret] | New core/secrets module: secrets table in the run store (Alembic revision), project_id column filtered by auth.current_project; values encrypted (envelope encryption, key from a new SECRETS_KEY env setting, d17 §8). Readable by maintainers and above. |
+| `GET /secrets` | Secrets of the project in X-Project-Id, metadata only (never values). | list[Secret] | New core/tenancy/secrets module: secrets table in the run store (Alembic revision), project_id column filtered by auth.current_project; values encrypted (envelope encryption, key from a new SECRETS_KEY env setting, d17 §8). Readable by maintainers and above. |
 | `POST /secrets` | 'Add secret': name, value, scope, stages. | Secret (201) | Name is unique per project (409 if taken) and must match ^[A-Z][A-Z0-9_]*$. The value is never returned. Add /secrets to auth.action_for so writes need maintainer or above (d17 §9). Audit event 'secret_created'. |
 | `PATCH /secrets/{name}` | 'Edit': change scope or allowed stages (not the value). | Secret | Audit event 'secret_updated'. |
 | `POST /secrets/{name}/rotate` | 'Rotate…': replace the value and reset the rotation clock. | Secret | Sets rotated_at; audit event 'secret_rotated'. |
 | `DELETE /secrets/{name}` | Delete a secret (from the Edit dialog). |  (204) | Audit event 'secret_deleted'. |
-| `GET /secrets/usage` | 'Recent use': reads by runs and denied attempts, newest first. | Page[SecretUseEvent] | Written when a step resolves a secret at start (new hook next to resolve_job_inputs in the handler path; mounts values as files, d17 §8) and when a stage outside 'stages' asks (outcome denied). Log masking of known values goes in core/logging_config.py. |
+| `GET /secrets/usage` | 'Recent use': reads by runs and denied attempts, newest first. | Page[SecretUseEvent] | Written when a step resolves a secret at start (new hook next to resolve_job_inputs in the handler path; mounts values as files, d17 §8) and when a stage outside 'stages' asks (outcome denied). Log masking of known values goes in core/platform/logging_config.py. |
 
 **Open questions**
 
@@ -1662,7 +1662,7 @@ Read-only view of the platform configuration that takes effect (set in backend/.
 
 - The mockup shows editable radios and selects. The catalog is read-only by design (values come from backend/.env and take effect after a restart). Should the UI show them as read-only text with the variable name, as built? This contract assumes yes.
 - 'When a worker disappears' (retry from checkpoint / notify) and 'Keep checkpoints: last N per run' are not real settings: worker-loss recovery and checkpoint retention do not exist (01-audit F, G). Following the 'only real settings' decision, they are left out until implemented.
-- Apple Metal (MPS) is not detected by core/execution/gpus.py, so 'Accelerators' can report only CUDA/NVML devices and the CPU.
+- Apple Metal (MPS) is not detected by core/pipeline/execution/gpus.py, so 'Accelerators' can report only CUDA/NVML devices and the CPU.
 - The mockup's 'Memory for runs: 24 GB of 32 GB' suggests a memory cap for runs. No such setting exists; the scheduler uses free memory. Show total and available memory instead?
 
 ### AuditLog
@@ -1675,8 +1675,8 @@ Append-only, filterable list of who changed what (projects, models, deployments,
 |---|---|
 | `GET /auth/users` | Options of the 'Person' filter (id, name). Admin only, like the audit log. |
 
-**New (implemented)**: served by `api/routes/audit.py` from `core/audit/` (table `audit_events`, migration 0012).
-The auth middleware records every write listed in `core/audit/events.RULES` with its outcome (`denied` for a 403,
+**New (implemented)**: served by `api/routes/audit.py` from `core/tenancy/audit/` (table `audit_events`, migration 0012).
+The auth middleware records every write listed in `core/tenancy/audit/events.RULES` with its outcome (`denied` for a 403,
 `failed` for other errors), the caller, IP, client (User-Agent) and request id (`X-Request-Id` or generated); routes
 add labels, summaries and before/after changes with `audit.events.annotate`. `/audit/` is workspace-wide (not
 project-scoped) and platform admins only. Facets list only the actions recorded today; retention
@@ -1684,8 +1684,8 @@ project-scoped) and platform admins only. Facets list only the actions recorded 
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /audit/facets` | What the filters offer and the retention period: action types, resource types and their labels. | AuditFacets | Static lists from a new core/audit module (the AuditAction and AuditResourceType enums) plus retention_days from a new AUDIT_RETENTION_DAYS setting. Admin only. |
-| `GET /audit/events` | Audit events, newest first, filtered. | AuditEventPage | New append-only audit_events table in the run store (Alembic revision; no UPDATE/DELETE path in code). Writes come from a core/audit.record() helper called from the routes and handlers that perform the d17 §13 actions, with IP and client taken from the request (User-Agent → web / CLI x / SDK x). Workspace-wide; admin only (add /audit to auth.action_for or call auth.require). Secret values are never logged. |
+| `GET /audit/facets` | What the filters offer and the retention period: action types, resource types and their labels. | AuditFacets | Static lists from a new core/tenancy/audit module (the AuditAction and AuditResourceType enums) plus retention_days from a new AUDIT_RETENTION_DAYS setting. Admin only. |
+| `GET /audit/events` | Audit events, newest first, filtered. | AuditEventPage | New append-only audit_events table in the run store (Alembic revision; no UPDATE/DELETE path in code). Writes come from a core/tenancy/audit.record() helper called from the routes and handlers that perform the d17 §13 actions, with IP and client taken from the request (User-Agent → web / CLI x / SDK x). Workspace-wide; admin only (add /audit to auth.action_for or call auth.require). Secret values are never logged. |
 | `GET /audit/events/{event_id}` | 'Details' of one event: request id and the before/after change. | AuditEventDetail | Same table; the details column is JSON. |
 | `GET /audit/events/export` | 'Export CSV' of every event that matches the same filters (no paging). | text/csv file (Content-Disposition: attachment) | StreamingResponse; columns: at, actor, action, resource_type, resource_label, summary, project_id, ip, client, outcome. Admin only. |
 
@@ -1735,14 +1735,14 @@ Export the current project (graphs, recipes, dataset versions, run records, mode
 | `GET /jobs/{job_id}` | Progress of export and import jobs (status, progress, message). |
 | `GET /projects` | Project name in the subtitle and the target project choice on import. |
 
-**New (implemented)**: the four export routes are served by `api/routes/bundles.py` from `core/bundles/`. A bundle is
+**New (implemented)**: the four export routes are served by `api/routes/bundles.py` from `core/features/bundles/`. A bundle is
 a zip with `manifest.json` (every item's files and SHA-256), `signature.json` (HMAC-SHA256 of the manifest, key
 derived from `SECRETS_KEY` or its key file) and the items: model graphs (working copy and metadata), dataset uploads
 (metadata only by default, or the files) and run records (stored snapshots). Builds run on a thread pool and are
 kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` is the export id (follow it with
 `GET /bundles/exports/{id}`). Recipes, models and comments are not bundled (ISS-0085).
 
-**New (implemented, 2026-12-19)**: import (`core/bundles/`: `archive.py` reads and checks, `compare.py` previews,
+**New (implemented, 2026-12-19)**: import (`core/features/bundles/`: `archive.py` reads and checks, `compare.py` previews,
 `importer.py` applies, `imports.py` runs it, `import_store.py` keeps `bundle_imports`, migration 0018).
 
 - `POST /bundles/imports` (multipart `file`) streams the upload to `var/bundles/imports/<import_id>/` with a cap of
@@ -1767,11 +1767,11 @@ kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` i
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /bundles/export-preview` | What an export of the current project would contain: groups, items, sizes, per-item options and the default file name. | BundleExportPreview | New core/bundles module. Lists the project's model graphs (core/model_studio graph store), recipes, dataset versions (core/datasets), run records (run store), models (artifact store) and comments, with sizes from the artifact store. Secrets are always excluded and reported in excluded[]. |
+| `GET /bundles/export-preview` | What an export of the current project would contain: groups, items, sizes, per-item options and the default file name. | BundleExportPreview | New core/features/bundles module. Lists the project's model graphs (core/engines/model_studio graph store), recipes, dataset versions (core/engines/datasets), run records (run store), models (artifact store) and comments, with sizes from the artifact store. Secrets are always excluded and reported in excluded[]. |
 | `POST /bundles/exports` | 'Export…': build the bundle with the chosen items and options. | BundleExportAccepted (202) | New job type bundle_export, runs off the event loop and reports progress. Writes a zip-style archive with manifest.json (SHA-256 for every item), signed with a platform key (new BUNDLE_SIGNING_KEY setting). Audit event 'bundle_exported'. |
 | `GET /bundles/exports/{export_id}` | An export's state and, once ready, its file details. | BundleExport | Bundle files are stored under var/ (or the artifact store) and filtered by project_id. |
 | `GET /bundles/exports/{export_id}/download` | Download the .mwbundle file. | application/octet-stream file | FileResponse / artifact-store presigned URL redirect. |
-| `POST /bundles/imports` | 'Import': upload a bundle and get the preview (signature check plus new, other-version and clashing items). | BundleImportPreview (201) | Streams the upload with the size cap and safe unzip from core/datasets; verifies the signature and every SHA-256; compares items with the current project's. Nothing is written into the project yet. |
+| `POST /bundles/imports` | 'Import': upload a bundle and get the preview (signature check plus new, other-version and clashing items). | BundleImportPreview (201) | Streams the upload with the size cap and safe unzip from core/engines/datasets; verifies the signature and every SHA-256; compares items with the current project's. Nothing is written into the project yet. |
 | `POST /bundles/imports/{import_id}/apply` | Apply the import with a keep, replace or rename choice for each item. | JobAccepted (202) | New job type bundle_import; creates items in the X-Project-Id project. Audit event 'bundle_imported'. |
 
 **Open questions**

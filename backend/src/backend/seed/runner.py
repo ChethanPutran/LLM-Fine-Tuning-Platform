@@ -6,9 +6,9 @@ import logging
 from dataclasses import dataclass, field
 
 from backend.controllers.recipe_controller import RecipeController
-from backend.core.config import settings
-from backend.core.labeling.service import LabelingService
-from backend.core.labeling.store import get_labeling_store
+from backend.core.features.labeling.service import LabelingService
+from backend.core.features.labeling.store import get_labeling_store
+from backend.core.platform.config import settings
 from backend.dependencies.data import get_background_jobs, get_dataset_store
 from backend.seed import data, deployment, project, studio, training
 from backend.seed.context import SeedContext

@@ -8,11 +8,11 @@ from typing import Any
 import pytest
 import torch
 
-from backend.core.model_studio.codegen import generate
-from backend.core.model_studio.components import COMPONENTS, catalog
-from backend.core.model_studio.dryrun import dry_run
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.validator import analyze, report
+from backend.core.engines.model_studio.codegen import generate
+from backend.core.engines.model_studio.components import COMPONENTS, catalog
+from backend.core.engines.model_studio.dryrun import dry_run
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.validator import analyze, report
 
 
 def _package(op: str, params: dict[str, Any], inputs: dict[str, tuple[str, list[Any]]]) -> ModelPackage:

@@ -27,22 +27,22 @@ from backend.api.schemas.graph_comments import (
 from backend.api.schemas.inspections import AttentionMap, Inspection, InspectionRequest
 from backend.api.schemas.model_studio import GraphDiff, GraphRun, ModalityTasks
 from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
-from backend.core.engine.run_store import RunStore
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.model_studio.codegen import CodegenError
-from backend.core.model_studio.comments import CommentNotFoundError
-from backend.core.model_studio.config import GraphTarget
-from backend.core.model_studio.custom_components import (
+from backend.core.engines.model_studio.codegen import CodegenError
+from backend.core.engines.model_studio.comments import CommentNotFoundError
+from backend.core.engines.model_studio.config import GraphTarget
+from backend.core.engines.model_studio.custom_components import (
     CustomCodeDisabledError,
     CustomComponentConflictError,
     CustomComponentError,
     CustomComponentNotFoundError,
 )
-from backend.core.model_studio.inspector import InspectionError, InspectionNotFoundError
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.store import GraphNotFoundError
-from backend.core.model_studio.templates import TemplateChoice
-from backend.core.model_studio.wizard import modality_tasks
+from backend.core.engines.model_studio.inspector import InspectionError, InspectionNotFoundError
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.store import GraphNotFoundError
+from backend.core.engines.model_studio.templates import TemplateChoice
+from backend.core.engines.model_studio.wizard import modality_tasks
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.tenancy.identity.auth import current_principal, current_project
 
 logger = logging.getLogger(__name__)
 

@@ -6,20 +6,19 @@ from functools import partial
 
 from fastapi import Depends, HTTPException, status
 
-from backend.core.deployment.deployments import Deployments
-from backend.core.engine.run_store import RunStore
-from backend.core.evaluation.reports import EvaluationReports
-from backend.core.inference.jobs import BatchJobs
-from backend.core.monitoring import (
+from backend.core.features.deployment.deployments import Deployments
+from backend.core.features.evaluation.reports import EvaluationReports
+from backend.core.features.inference.jobs import BatchJobs
+from backend.core.features.monitoring import (
     MetricsCollector,
     MonitoringService,
     MonitoringStore,
     get_monitoring_store,
     traffic_24h,
 )
-from backend.core.registry.service import ModelRegistry
-from backend.core.registry.store import RegistryStore, get_registry_store
-from backend.core.rollouts import (
+from backend.core.features.registry.service import ModelRegistry
+from backend.core.features.registry.store import RegistryStore, get_registry_store
+from backend.core.features.rollouts import (
     DockerTraffic,
     RolloutController,
     RolloutEngine,
@@ -28,6 +27,7 @@ from backend.core.rollouts import (
     TrafficControl,
     get_rollout_store,
 )
+from backend.core.pipeline.engine.run_store import RunStore
 
 
 def get_run_store() -> RunStore:
@@ -110,7 +110,7 @@ def get_rollouts(
 
 def build_collector() -> MetricsCollector | None:
     """The metrics collector with the rollout controller as its hook (``main.py``); None without a run store."""
-    from backend.core.config import settings
+    from backend.core.platform.config import settings
     from backend.dependencies.controller import get_orchestrator
 
     run_store = get_orchestrator().run_store

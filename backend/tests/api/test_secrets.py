@@ -16,12 +16,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.audit.store import reset_audit_store
-from backend.core.config import settings
-from backend.core.identity import auth
-from backend.core.identity import store as identity
-from backend.core.secrets import crypto, runtime
-from backend.core.secrets.store import SecretAccessError, get_secret_store, reset_secret_store
+from backend.core.platform.config import settings
+from backend.core.tenancy.audit.store import reset_audit_store
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity import store as identity
+from backend.core.tenancy.secrets import crypto, runtime
+from backend.core.tenancy.secrets.store import SecretAccessError, get_secret_store, reset_secret_store
 from backend.main import app
 
 VALUE = "hf_super-secret-value-123"

@@ -19,9 +19,9 @@ from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import runs as run_routes
 from backend.controllers import recipe_controller
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.datasets.store import DatasetStore
-from backend.core.engine.run_store import RunStore
-from backend.core.training.recipes import RecipeStore
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.training.recipes import RecipeStore
+from backend.core.pipeline.engine.run_store import RunStore
 from backend.dependencies import controller as controller_deps
 
 RUN_A = "00000000-0000-0000-0000-0000000000a1"  # first run of 'retina', completed

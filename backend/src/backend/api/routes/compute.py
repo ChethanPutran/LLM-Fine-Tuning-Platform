@@ -21,15 +21,15 @@ from backend.api.schemas.compute import (
     MachineUtilizationSeries,
     QueueEntry,
 )
-from backend.core.audit.events import annotate
-from backend.core.compute import service
-from backend.core.compute.costs import CostMonthError, cost_report, current_month
-from backend.core.compute.registration import RegistrationUnavailableError, create_registration
-from backend.core.compute.registration_store import RegistrationStore
-from backend.core.compute.samples import SampleStore, get_sample_store
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import auth
-from backend.core.identity.store import Principal, get_identity_store
+from backend.core.pipeline.compute import service
+from backend.core.pipeline.compute.costs import CostMonthError, cost_report, current_month
+from backend.core.pipeline.compute.registration import RegistrationUnavailableError, create_registration
+from backend.core.pipeline.compute.registration_store import RegistrationStore
+from backend.core.pipeline.compute.samples import SampleStore, get_sample_store
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.tenancy.audit.events import annotate
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal, get_identity_store
 from backend.dependencies.admin import get_machine_registrations, get_samples
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.ship import get_run_store

@@ -105,7 +105,7 @@ async def remove_collection_job(
 @router.get("/sources", response_model=ListResourcesResponse)
 async def get_available_sources() -> ListResourcesResponse:
     """Scrapers that can run together in one data collection job."""
-    from backend.core.data_collection.sources import SCRAPER_CLASSES
+    from backend.core.engines.data_collection.sources import SCRAPER_CLASSES
 
     descriptions = {
         "wikipedia": "Wikipedia articles (plain text)",

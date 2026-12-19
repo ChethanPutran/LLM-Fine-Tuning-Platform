@@ -1,5 +1,5 @@
 """Checkpoint retention (d21 "Checkpoints" Retention dialog): the current project's policy, applied to its training
-steps' checkpoints (``core/checkpoints``)."""
+steps' checkpoints (``core/features/checkpoints``)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.checkpoints import CheckpointRetentionPolicy
-from backend.core.checkpoints.service import CheckpointService, RetentionPolicyError
-from backend.core.identity.auth import current_principal, current_project
+from backend.core.features.checkpoints.service import CheckpointService, RetentionPolicyError
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.training import get_checkpoint_service
 
 router = APIRouter(prefix="/checkpoints", tags=["checkpoints"])

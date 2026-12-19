@@ -151,7 +151,7 @@ The existing `docker-compose.yml` (redis, coordinator, worker, api) is the seed 
 3. **Events:**
    - Redis Streams, one stream per domain (`ev.graph`, `ev.data`, `ev.run`, `ev.sched`), plus two high-volume streams per run, `run:{id}:metrics` and `run:{id}:events`, that carry the `runtime.*` events ([d13](d13-training-execution.md) §10, [d14](d14-distributed-orchestration.md)), consumer groups per subscriber;
    - at-least-once delivery, so consumers are idempotent and keyed by `event_id`;
-   - this reuses the streams/consumer-group/lease machinery in `core/engine/orchestration/shared_memory.py`;
+   - this reuses the streams/consumer-group/lease machinery in `core/pipeline/engine/orchestration/shared_memory.py`;
    - state changes are written to Postgres and to an `outbox` table in one transaction, and a relay publishes them, so the database and the events never disagree.
 4. **Envelope:** every event has the same envelope:
 
@@ -200,14 +200,14 @@ erDiagram
 | `api/routes/{data_collection,preprocessing,tokenization,training,finetuning,optimization,evaluation,deployment}.py`: per-stage `add/execute/status/jobs` | Legacy stage APIs | **Keep, then deprecate.** New resource APIs (`/projects`, `/graphs`, `/datasets`, `/runs`) replace them; the stage routes become thin wrappers until the frontend migrates. |
 | `api/routes/pipeline.py` (`/pipelines/*`, `/pipelines/stages`, node controls, settings patch) | Workflow engine API | **Refactor** into `/workflows` and `/executions`; `GET /pipelines/stages` becomes `GET /api/v2/components?kind=workflow_step`, served by the plugin registry ([d18](d18-api-and-plugins.md)). |
 | `api/websocket.py` | Gateway WebSocket | **Reuse**, add topic subscription and an event-bus feed. |
-| `core/engine/` (models, builder, optimizer, dag_validator, scheduler, executor, orchestrator, state_manager, control, artifact_resolver, retry_handler, stage_catalog, handlers/) | Workflow engine | **Refactor and keep.** Nodes get typed ports (replacing `artifact_resolver`'s kind inference by convention); state moves from Redis-only (`state_manager.py`) to Postgres; handlers become plugin-provided stages; training nodes submit *runs* to the run manager instead of training in-process. |
-| `core/engine/code_generator.py` | none | **Retire** (generates engine-driving scripts, not model code). Model codegen is new (`codegen/`). |
-| `core/engine/orchestration/` (Redis Streams tasks, leases, heartbeats, coordinator, `pipeline_bridge`) | Local execution backend + event bus primitives + node agent prototype | **Reuse and extend.** It becomes the "local" execution backend, and its stream and lease primitives back the event bus. Workers gain container launching. |
-| `core/execution/` (`resource_manager`, `job_queue`, `distributed_coordinator`, `async_executor`) | Scheduler inventory | **Refactor**: keep psutil/GPU discovery as the agent's resource probe (needs GPU verification); fold or delete the rest. |
+| `core/pipeline/engine/` (models, builder, optimizer, dag_validator, scheduler, executor, orchestrator, state_manager, control, artifact_resolver, retry_handler, stage_catalog, handlers/) | Workflow engine | **Refactor and keep.** Nodes get typed ports (replacing `artifact_resolver`'s kind inference by convention); state moves from Redis-only (`state_manager.py`) to Postgres; handlers become plugin-provided stages; training nodes submit *runs* to the run manager instead of training in-process. |
+| `core/pipeline/engine/code_generator.py` | none | **Retire** (generates engine-driving scripts, not model code). Model codegen is new (`codegen/`). |
+| `core/pipeline/engine/orchestration/` (Redis Streams tasks, leases, heartbeats, coordinator, `pipeline_bridge`) | Local execution backend + event bus primitives + node agent prototype | **Reuse and extend.** It becomes the "local" execution backend, and its stream and lease primitives back the event bus. Workers gain container launching. |
+| `core/pipeline/execution/` (`resource_manager`, `job_queue`, `distributed_coordinator`, `async_executor`) | Scheduler inventory | **Refactor**: keep psutil/GPU discovery as the agent's resource probe (needs GPU verification); fold or delete the rest. |
 | `core/lm/` (corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving) | Text-modality plugin: data stages, LM training template, LM eval, quantize/prune optimisation, Docker serving | **Repackage** as the first-party `text-lm` plugin. Keep the working code; adapt it to stage and run contracts. |
-| `core/data_collection/` scrapers | Data engine connectors ("web/text sources") | **Repackage** as a connector plugin. |
-| `core/models/` (BART, BERT, GPT, ViT, VLM classes), `core/training/trainer.py`, `core/rag/`, `core/tasks/`, `old/` | Not used by live paths | **Delete or archive.** Mine `core/training/config.py` for recipe fields; mine `core/models` only as test fixtures for fx import. |
-| `core/deployment/onnx.py` (legacy, untested) | none | **Replace** with an export service using `torch.export` / ONNX dynamo export. |
+| `core/engines/data_collection/` scrapers | Data engine connectors ("web/text sources") | **Repackage** as a connector plugin. |
+| `core/models/` (BART, BERT, GPT, ViT, VLM classes), `core/features/training/trainer.py`, `core/rag/`, `core/tasks/`, `old/` | Not used by live paths | **Delete or archive.** Mine `core/features/training/config.py` for recipe fields; mine `core/models` only as test fixtures for fx import. |
+| `core/features/deployment/onnx.py` (legacy, untested) | none | **Replace** with an export service using `torch.export` / ONNX dynamo export. |
 | Frontend `pages/Dashboard/*` (builder, runs, history, active jobs, logs) | Workflow/Runs area of the new shell | **Reuse** the runs, history and logs tabs; replace the stage-list builder with the shared canvas (React Flow is already a dependency, used in `PipelineVisualizer.jsx`). |
 | `docker-compose.yml` | Laptop profile | **Extend** with postgres, minio, mlflow, frontend. |
 | MLflow dependency, `use_mlflow` flag | Tracking facade | **Connect.** |
@@ -326,7 +326,7 @@ Export, evaluation and batch inference are all **runs**: one scheduler, one sand
 - **Identity and tenancy:** OIDC login (Keycloak locally); every row carries `project_id`; `check_access` lives in one place. Service-to-service calls from sandboxes use run-scoped tokens that expire with the run.
 - **Observability:** OpenTelemetry traces across API → run manager → backend, with `trace_id` in events; structured logs; Prometheus metrics for the control plane and node exporters/DCGM for GPUs.
 - **Versioning:** graphs, recipes, datasets, plugins and environments are immutable once referenced by a run. Drafts are mutable.
-- **Config:** today's `core/config.py` settings stay, split by component. Secrets come from the environment or a secret store, never from `.env` committed alongside code (the audit flags `backend/.env`).
+- **Config:** today's `core/platform/config.py` settings stay, split by component. Secrets come from the environment or a secret store, never from `.env` committed alongside code (the audit flags `backend/.env`).
 - **Backward compatibility:** the existing text pipeline keeps working throughout the migration. It becomes a workflow template made of `text-lm` plugin stages.
 
 ## 9. Open questions

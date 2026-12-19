@@ -1,6 +1,6 @@
 """Collection snapshots carry display labels, so the monitor holds no copy of them."""
 
-from backend.core.data_collection.progress import FETCHING, CollectionTracker
+from backend.core.engines.data_collection.progress import FETCHING, CollectionTracker
 
 
 def test_snapshot_labels_the_run_and_each_scraper() -> None:

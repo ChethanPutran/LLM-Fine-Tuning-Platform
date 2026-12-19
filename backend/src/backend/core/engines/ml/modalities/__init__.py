@@ -1,0 +1,69 @@
+"""Per-modality adapters and the modality registry.
+
+A modality is what the data is (text, image, ...). Text lives in `text/`; tabular and image have
+their readers live in `tabular/` and `image/` (Model Studio graphs train on them). Modalities that are planned but not
+built are listed with `available=False` so the catalog can show them as "coming soon"; they have no code.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from backend.core.engines.ml.registry import Registry, UnknownEntryError
+
+DEFAULT_MODALITY = "text"
+
+
+@dataclass(frozen=True)
+class Modality:
+    """What the neutral drivers (optimization, batch inference) need from a data type.
+
+    Each hook takes a model path or a loaded model, so the drivers never import a modality's tokenizer or readers.
+    """
+
+    name: str
+    label: str
+    available: bool = True
+    # model_path -> (model, processor, info); info is the optimization.json of an optimized model, or {}.
+    load_model: Callable[[str], tuple[Any, Any, dict[str, Any]]] | None = None
+    # (model, processor) -> milliseconds for one forward pass on a representative input.
+    probe_latency_ms: Callable[[Any, Any], float] | None = None
+    # Fix up a model before dynamic int8 quantization (e.g. GPT-2's Conv1D -> Linear).
+    prepare_for_quantization: Callable[[Any], None] = field(default=lambda model: None)
+    # (model_path, dataset_path, max_batches) -> {"metrics": {...}}; the metric that compares before and after.
+    evaluate: Callable[..., dict[str, Any]] | None = None
+    comparison_metric: str | None = None
+    # Supervised data readers: does this modality own the path, and (path, target, task, graph input shape) ->
+    # (inputs, targets, DataSpec). See modalities/data.py.
+    accepts: Callable[[Path], bool] | None = None
+    load_dataset: Callable[..., Any] | None = None
+    # Raw data -> what a trainer reads (the featurize stage): (dataset_path, output_dir, **options) -> {"output_path", "stats"}.
+    featurize: Callable[..., dict[str, Any]] | None = None
+
+    def require(self, hook: str) -> Any:
+        fn = getattr(self, hook)
+        if not self.available or fn is None:
+            raise ValueError(f"The {self.label.lower()} modality does not support {hook.replace('_', ' ')} yet")
+        return fn
+
+
+MODALITIES: Registry[Modality] = Registry("modality")
+MODALITIES.register("text", "backend.core.engines.ml.modalities.text.modality:TEXT")
+MODALITIES.register("tabular", "backend.core.engines.ml.modalities.tabular.modality:TABULAR")
+MODALITIES.register("image", "backend.core.engines.ml.modalities.image.modality:IMAGE")
+MODALITIES.register("timeseries", "backend.core.engines.ml.modalities.timeseries.modality:TIMESERIES")
+for _name, _label in (
+    ("audio", "Audio"),
+    ("video", "Video"),
+):
+    MODALITIES.register(_name, Modality(name=_name, label=_label, available=False))
+
+
+def get_modality(name: str | None = None) -> Modality:
+    return MODALITIES.get((name or DEFAULT_MODALITY).lower())
+
+
+__all__ = ["DEFAULT_MODALITY", "MODALITIES", "Modality", "UnknownEntryError", "get_modality"]

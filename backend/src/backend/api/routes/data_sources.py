@@ -1,7 +1,7 @@
 """Data sources (d21 "DataSources"): the provider catalog, the project's storage connections with a live status,
 and Hugging Face Hub search, details and import.
 
-HTTP only: the work is in ``core/data_sources`` (``DataSourceService``). Hub calls are proxied through the polite HTTP
+HTTP only: the work is in ``core/features/data_sources`` (``DataSourceService``). Hub calls are proxied through the polite HTTP
 client and not stored; an import is a background job recorded in ``dataset_imports``.
 """
 
@@ -24,16 +24,16 @@ from backend.api.schemas.data_sources import (
     HubSearchPage,
     StorageConnection,
 )
-from backend.core.data_sources import (
+from backend.core.engines.datasets.store import DatasetError
+from backend.core.features.data_sources import (
     DataSourceError,
     DataSourceNotFoundError,
     DataSourceService,
     HubUnreachableError,
     ProviderUnavailableError,
 )
-from backend.core.datasets.store import DatasetError
-from backend.core.identity import auth
-from backend.core.identity.store import Principal
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal
 from backend.dependencies.data import get_data_source_service
 
 router = APIRouter(prefix="/data-sources", tags=["data sources"])
