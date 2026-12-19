@@ -95,9 +95,11 @@ function App() {
           <BrowserRouter>
             <Navigation isDarkMode={isDarkMode} onToggleTheme={toggleTheme}>
               <Suspense fallback={<LinearProgress />}>
-              {/* A browser that has not opened a project yet starts on the projects page (ISS-0057). */}
+              {/* A browser that has not opened a project yet starts on the projects page (ISS-0057), or on the
+                  welcome page the projects home opens on a first run. */}
               {!isProjectChosen() ? (
               <Routes>
+                <Route path="/welcome" element={<Onboarding />} />
                 <Route path="*" element={<Projects />} />
               </Routes>
               ) : (

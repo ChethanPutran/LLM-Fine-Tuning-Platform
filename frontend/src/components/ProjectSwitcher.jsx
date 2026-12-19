@@ -5,17 +5,23 @@ import { useEffect, useState } from 'react';
 import { Box, ButtonBase, Divider, ListItemIcon, ListItemText, Menu, MenuItem, Typography } from '@mui/material';
 import {
   Add as AddIcon,
+  FlagOutlined as WelcomeIcon,
   Folder as FolderIcon,
   FolderOpen as FolderOpenIcon,
+  Inventory2Outlined as BundleIcon,
+  SchoolOutlined as ClassroomIcon,
   ViewList as AllIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
+import { PROJECT_MENU } from '../navigation/sections';
 import { apiService } from '../services/api';
 import { DEFAULT_PROJECT, getProjectId, isProjectChosen, openProject, setProjectId } from '../services/project.js';
 import ProjectDialog from './ProjectDialog.jsx';
 import { DesignIcon } from './ui';
 
 const SHOWN = 6; // the rest are on the projects page
+// Pictures for the project menu's page rows (presentation only).
+const PAGE_ICONS = { bundles: BundleIcon, classroom: ClassroomIcon, welcome: WelcomeIcon };
 
 const displayName = (p) => (p.id === DEFAULT_PROJECT ? 'Default' : p.name);
 
@@ -103,6 +109,16 @@ export default function ProjectSwitcher({ onNavigate }) {
           <ListItemIcon><AllIcon fontSize="small" /></ListItemIcon>
           <ListItemText primary="All projects" />
         </MenuItem>
+        {chosen && <Divider />}
+        {chosen && PROJECT_MENU.map((page) => {
+          const Icon = PAGE_ICONS[page.id];
+          return (
+            <MenuItem key={page.id} dense onClick={go(() => navigate(page.path))}>
+              <ListItemIcon>{Icon && <Icon fontSize="small" />}</ListItemIcon>
+              <ListItemText primary={page.label} />
+            </MenuItem>
+          );
+        })}
       </Menu>
       {creating && (
         <ProjectDialog open onClose={() => setCreating(false)} onDone={(saved) => openProject(saved.id)} />

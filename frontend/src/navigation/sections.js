@@ -51,9 +51,14 @@ export const SECTIONS = [
   },
 ];
 
-// Pages without a sidebar row: reached from another screen, the footer (Compute, Settings) or the command palette.
-// `item` is the sidebar row the designs highlight on that page (null: none).
+// Pages without a sidebar row: reached from another screen, the footer (Compute, Settings), the project menu or the
+// command palette. `item` is the sidebar row the designs highlight on that page (null: none).
 export const OTHER_PAGES = [
+  { id: 'projects', label: 'Projects', path: '/projects', item: null },
+  { id: 'welcome', label: 'Welcome', path: '/welcome', item: null },
+  // The new-model wizard and the import sheet open over Model Studio.
+  { id: 'new-model', label: 'New model', path: '/new', item: 'studio' },
+  { id: 'import-model', label: 'Import model', path: '/studio/import', item: 'studio' },
   { id: 'history', label: 'History', path: '/dashboard', tab: 'history', item: 'runs' },
   { id: 'jobs', label: 'Active Jobs', path: '/dashboard', tab: 'jobs', item: 'runs' },
   { id: 'logs', label: 'Logs', path: '/dashboard', tab: 'logs', item: 'runs' },
@@ -71,6 +76,13 @@ export const OTHER_PAGES = [
   { id: 'settings', label: 'Settings', path: '/settings', item: null },
 ];
 
+// The project menu's rows below the projects (the sidebar's project button): pages about the open project as a whole.
+export const PROJECT_MENU = [
+  { id: 'bundles', label: 'Export or import a bundle…', path: '/bundles' },
+  { id: 'classroom', label: 'Classroom', path: '/classroom' },
+  { id: 'welcome', label: 'Getting started', path: '/welcome' },
+];
+
 // The "Platform" rows of the projects home sidebar (the Main design), under its list of projects.
 export const HOME_PLATFORM = [
   { id: 'datasets', label: 'Datasets', icon: 'listLines', path: '/datasets' },
@@ -81,7 +93,6 @@ export const HOME_PLATFORM = [
 
 /** Every page the app links to by name: the sidebar rows, then the other pages (the command palette lists them). */
 export const PAGES = [...SECTIONS.flatMap((s) => s.items), ...OTHER_PAGES];
-
 
 /** The URL a sidebar item opens. */
 export const itemHref = (item) => (item.tab ? `${item.path}?tab=${item.tab}` : item.path);
@@ -123,20 +134,12 @@ const DETAIL_SCREENS = [
   { pattern: /^\/runs\/[^/]+\/checkpoints\/?$/, title: 'Checkpoints', item: 'checkpoints' },
   { pattern: /^\/deployments\/[^/]+\/monitoring\/?$/, title: 'Monitoring', item: 'monitoring' },
   { pattern: /^\/runs\/[^/]+\/failure\/?$/, title: 'Failed run', item: 'runs' },
-  // The new-model wizard and the import sheet open over Model Studio.
-  { pattern: /^\/new\/?$/, title: 'New model', item: 'studio' },
-  { pattern: /^\/studio\/import\/?$/, title: 'Import model', item: 'studio' },
 ];
 
 const detailScreen = (pathname) => DETAIL_SCREENS.find((d) => d.pattern.test(pathname));
 
 /** The toolbar title for a location: the active item's label, else the app name. */
-// Titles of screens that have no sidebar row.
-const OTHER_TITLES = { '/projects': 'Projects', '/welcome': 'Welcome' };
-
 export function pageTitle(pathname, search, storedTab = 0) {
-  if (OTHER_TITLES[pathname]) return OTHER_TITLES[pathname];
-  if (pathname === '/projects') return 'Projects';
   const detail = detailScreen(pathname);
   if (detail) return detail.title;
   return pageFor(pathname, search, storedTab)?.label || 'Modelwright';
