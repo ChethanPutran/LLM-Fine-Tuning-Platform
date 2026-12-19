@@ -14,13 +14,15 @@ MAX_AUTO_CLASSES = 20  # an integer target with at most this many values is trea
 
 
 def read_table(path: Path) -> Any:
+    """Parquet, JSON / JSONL, TSV by suffix (any case); anything else is read as CSV."""
     import pandas as pd
 
-    if path.suffix == ".parquet":
+    suffix = path.suffix.lower()
+    if suffix == ".parquet":
         return pd.read_parquet(path)
-    if path.suffix in (".jsonl", ".json"):
-        return pd.read_json(path, lines=path.suffix == ".jsonl")
-    return pd.read_csv(path)
+    if suffix in (".jsonl", ".json"):
+        return pd.read_json(path, lines=suffix == ".jsonl")
+    return pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")
 
 
 def load_tabular(path: Path, target: str, task: str) -> tuple[np.ndarray, np.ndarray, DataSpec]:

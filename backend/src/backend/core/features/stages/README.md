@@ -48,6 +48,7 @@ No other backend package.
 ### Tests
 
 - `backend/tests/data_collection/test_multi_source_collection.py`
+- `backend/tests/ml/test_image_featurize.py`
 - `backend/tests/ml/test_timeseries.py`
 - `backend/tests/model_studio/test_graph_model_stages.py`
 - `backend/tests/model_studio/test_graph_trainer.py`

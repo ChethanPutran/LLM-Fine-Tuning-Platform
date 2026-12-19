@@ -15,6 +15,7 @@ from typing import Any, Literal
 from PIL import Image, UnidentifiedImageError
 from pydantic import Field, field_validator
 
+from backend.core.engines.ml.modalities.image.transforms import random_augment_op
 from backend.core.features.data_pipelines.rows import IMAGENET_MEAN, IMAGENET_STD, Row, RunContext, StepError, seeded
 from backend.core.features.data_pipelines.steps.base import StepDef, StepResult, StepSettings, opt
 
@@ -238,13 +239,7 @@ def run_augment(node_id: str, s: AugmentSettings, rows: list[Row], ctx: RunConte
         if row.image is None or (s.apply_to == "train" and row.fields.get("split") != "train"):
             continue
         for copy in range(1, s.copies + 1):
-            rng = seeded(row.id, copy, node_id)
-            op: dict[str, Any] = {
-                "op": "augment",
-                "hflip": rng.random() < s.hflip_p,
-                "angle": round(rng.uniform(-s.rotation_degrees, s.rotation_degrees), 2),
-            }
-            op.update({name: round(1 + rng.uniform(-amount, amount), 3) for name, amount in jitter.items()})
+            op = random_augment_op(seeded(row.id, copy, node_id), s.hflip_p, s.rotation_degrees, jitter)
             out.append(Row(f"{row.id}~aug{copy}", row.fields, row.image.with_op(op), "augmented"))
     return StepResult(out, warnings=warnings)
 

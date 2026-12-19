@@ -18,3 +18,10 @@ class FeaturizeConfig(BaseModel):
     window_size: int = Field(default=24, ge=2, le=4096, description="Past steps each row sees")
     horizon: int = Field(default=1, ge=1, le=1024, description="How many steps after the window to predict")
     stride: int = Field(default=1, ge=1, le=4096, description="Steps between window starts")
+    # Image (modality "image"): an image folder root/<class>/<image> in, uniform square PNGs out.
+    image_size: int = Field(default=64, ge=8, le=1024, description="Side of the square every image is resized to, px")
+    grayscale: bool = Field(default=False, description="Save one channel instead of RGB")
+    augment_copies: int = Field(default=0, ge=0, le=10, description="Augmented copies written next to each image")
+    flip: bool = Field(default=True, description="Augmented copies may be mirrored left to right")
+    rotate_degrees: float = Field(default=0.0, ge=0, le=45, description="Augmented copies turn by up to this angle")
+    seed: int = Field(default=0, ge=0, description="Fixes the augmentation, so a rerun writes the same images")

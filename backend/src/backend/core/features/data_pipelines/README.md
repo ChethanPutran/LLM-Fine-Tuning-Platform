@@ -38,7 +38,7 @@ Data pipelines (d11 §5, d21 "DataPipeline"): graphs of data steps that turn a s
 
 ### Depends on
 
-`engines.datasets`, `features.workspace`, `pipeline.engine`, `platform.config`, `platform.database`, `tenancy.projects`
+`engines.datasets`, `engines.ml.modalities.image`, `features.workspace`, `pipeline.engine`, `platform.config`, `platform.database`, `tenancy.projects`
 
 ### Imported by
 

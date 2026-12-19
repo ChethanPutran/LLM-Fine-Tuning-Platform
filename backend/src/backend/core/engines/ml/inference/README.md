@@ -22,7 +22,7 @@ Batch inference: a stored model over a dataset, written to predictions.jsonl.
 
 ### Depends on
 
-`engines.ml.modalities.text`, `engines.ml.runtime`
+`engines.ml.modalities.image`, `engines.ml.modalities.tabular`, `engines.ml.modalities.text`, `engines.ml.runtime`
 
 ### Imported by
 

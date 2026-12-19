@@ -26,7 +26,7 @@ No other backend package.
 
 ### Imported by
 
-`engines.ml.modalities.timeseries`, `engines.model_studio`
+`engines.ml.inference`, `engines.ml.modalities.timeseries`, `engines.model_studio`
 
 ### Settings read
 
