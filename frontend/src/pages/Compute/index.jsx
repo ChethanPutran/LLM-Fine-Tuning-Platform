@@ -97,11 +97,17 @@ export default function Compute() {
             </Box>
           ))}</Box>}
         >
-          <LineChart
-            ariaLabel="GPU utilisation over 24 hours per machine"
-            legend={false} palette="design" look="design" xTicks={sixHourTicks(utilization)}
-            series={utilization.map((s) => ({ key: s.machine_id, label: s.name, points: s.points }))}
-          />
+          {utilization.length ? (
+            <LineChart
+              ariaLabel="GPU utilisation over 24 hours per machine"
+              legend={false} palette="design" look="design" xTicks={sixHourTicks(utilization)}
+              series={utilization.map((s) => ({ key: s.machine_id, label: s.name, points: s.points }))}
+            />
+          ) : (
+            <Typography sx={{ fontSize: 12, color: 'text.secondary', p: 1 }}>
+              No GPU samples in the last 24 hours: no machine reported a GPU.
+            </Typography>
+          )}
         </Panel>
         <Panel
           variant="card"

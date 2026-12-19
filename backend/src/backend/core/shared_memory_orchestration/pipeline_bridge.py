@@ -34,6 +34,7 @@ from uuid import UUID
 
 from backend.core.config import settings
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
+from backend.core.secrets.runtime import with_secrets
 
 from .coordinator import DistributedOrchestrationCoordinator
 from .models import OrchestrationTask, TaskState
@@ -397,7 +398,7 @@ def make_node_task_handler(handlers: dict[str, Any]) -> Callable[[OrchestrationT
         job = deserialize_job(task.payload.get("job") or {})
         from backend.core.storage.step_artifacts import with_artifacts
 
-        execute = with_artifacts(getattr(handler, "execute", handler))
+        execute = with_artifacts(with_secrets(getattr(handler, "execute", handler)))
         key = str(getattr(job, "job_id", ""))
         _running_jobs[key] = job
         try:

@@ -206,6 +206,14 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                     ],
                 ),
                 SettingGroup(
+                    title="Secrets and audit",
+                    fields=[
+                        f("SECRETS_KEY", "Secrets encryption key", "secret", "Empty means a key file under var/keys."),
+                        f("SECRET_ROTATION_DAYS", "Rotate secrets every (days)", "number", "0 means no policy."),
+                        f("AUDIT_RETENTION_DAYS", "Keep audit events (days)", "number"),
+                    ],
+                ),
+                SettingGroup(
                     title="Browser access",
                     fields=[f("CORS_ORIGINS", "Allowed origins", "list")],
                 ),

@@ -46,7 +46,10 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints were registered as planned; 112 remain planned after the data and training, Model Studio, Home and build, and Evaluate and ship backends (2026-12-19).
+- 190 new endpoints were registered as planned; 89 remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
+  - Workspace and admin: 23 routes are implemented (audit log, secrets, team invites, compute
+    backends/machines/utilization/queue, `/sdk`, bundle export); 13 admin routes stay planned (compute costs and
+    machine registration, bundle import, plugins, classroom).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -1418,7 +1421,16 @@ Workspace view of the machines that run steps, their live and 24 h utilisation, 
 | `GET /settings/catalog` | execution section, ORCHESTRATION_BACKEND value: which executor is active (also returned in ComputeBackend.state, so the screen does not need this call). |
 | `GET /jobs/{job_id}` | Opening a queue row's job (status, progress, control). |
 
-**New (planned)**
+**New (implemented)**: `GET /compute/backends`, `/compute/machines`, `/compute/utilization` and `/compute/queue`
+are served by `api/routes/compute.py` from `core/compute/` (platform admins; `/compute/` is workspace-wide).
+Machines: the API host in local mode (psutil and `execution/gpus`), else the shared-memory workers' heartbeats grouped
+by machine (workers now send their hardware and usage; `lost` after 60 s without one). Utilisation: a lifespan task
+samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 7 days. Queue: running,
+paused and pending steps of the orchestrator's live runs in every project, with `node_requirements` memory; the
+`waiting_for_memory` state is never reported because the executor fails a step that does not fit. `GET /compute/costs`
+and `POST /compute/machines/registrations` stay planned (ISS-0083).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -1458,7 +1470,13 @@ Manage workspace members and their roles, pending invites and API tokens, and sh
 |---|---|---|
 | `GET /auth/users` | EXTEND the existing response: each user also gets kind, gpu_hours_month and gpu_quota_hours (TeamMember). | identity.user_dict gains kind ('service_account' when created without email by an admin; new column or derived) and the usage fields from the same accounting as GET /compute/costs (core/compute). Existing callers keep working (fields only added). |
 
-**New (planned)**
+**New (implemented)**: invites are served by `api/routes/auth.py` from the identity store (table `invites`,
+migration 0012); admins only. There is no mail sender, so the create and resend responses carry `accept_url` once
+(the screen shows it to copy); the link's one-time token goes to the open `POST /auth/invites/accept` with a name,
+which creates a local user with the invited role and email and returns their first API token. Resend issues a new
+token (the old link stops working); invites last 14 days. Gaps: ISS-0082.
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -1486,7 +1504,14 @@ Store write-only, encrypted secrets for the current project, limit which stages 
 | `GET /pipelines/stages` | Options for 'Stages that may use it' (stage id and label); no stage list is hardcoded in the frontend. |
 | `GET /pipelines/executions` | Choosing the run when the scope is 'Single run'. |
 
-**New (planned)**
+**New (implemented)**: served by `api/routes/secrets.py` from `core/secrets/` (tables `secrets` and `secret_uses`,
+migration 0012). Values are sealed with AES-256-GCM envelope encryption (a data key per value, wrapped by
+`SECRETS_KEY`, or a 0600 key file under `var/keys` when that is empty), bound to project and name, and never returned
+or logged. Maintainers and above list and change secrets (`/secrets` writes map to the maintainer role in
+`auth.action_for`). One rotation policy for all secrets: `SECRET_ROTATION_DAYS` (0 = none). Use log: a step whose
+settings contain `secret://NAME` resolves it when it starts (`core/secrets/runtime.with_secrets`, around every stage
+handler, next to `with_artifacts`); the read, or the denial for another stage or run, is recorded, and a denial fails
+the step. Stage code reads a value with `step_secret(name)`; no built-in stage consumes one yet (ISS-0081).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -1558,7 +1583,12 @@ Append-only, filterable list of who changed what (projects, models, deployments,
 |---|---|
 | `GET /auth/users` | Options of the 'Person' filter (id, name). Admin only, like the audit log. |
 
-**New (planned)**
+**New (implemented)**: served by `api/routes/audit.py` from `core/audit/` (table `audit_events`, migration 0012).
+The auth middleware records every write listed in `core/audit/events.RULES` with its outcome (`denied` for a 403,
+`failed` for other errors), the caller, IP, client (User-Agent) and request id (`X-Request-Id` or generated); routes
+add labels, summaries and before/after changes with `audit.events.annotate`. `/audit/` is workspace-wide (not
+project-scoped) and platform admins only. Facets list only the actions recorded today; retention
+(`AUDIT_RETENTION_DAYS`, default 365) removes older events when the store starts. Gaps: ISS-0080.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -1584,7 +1614,12 @@ Show how to drive the current project from the Python SDK, the CLI and plain HTT
 | `GET /projects` | Project id and name for the 'Project id' row (the project in X-Project-Id). Also returned in SdkInfo, so optional. |
 | `GET /openapi.json` | The 'OpenAPI Docs' link (FastAPI; /docs is served only when DEBUG is on, see main.py). The link itself comes from SdkInfo.docs_url. |
 
-**New (planned)**
+**New (implemented)**: `GET /sdk` is served by `api/routes/sdk.py`. Base and OpenAPI URLs come from the request
+(honouring `X-Forwarded-Proto` / `X-Forwarded-Host`), `docs_url` only when the app serves `/docs` (DEBUG), the token
+variable is `MW_TOKEN`. Only the REST client is listed, with curl snippets for the project (its latest run when there
+is one): the Python SDK and the CLI do not exist yet (ISS-0084).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -1608,7 +1643,15 @@ Export the current project (graphs, recipes, dataset versions, run records, mode
 | `GET /jobs/{job_id}` | Progress of export and import jobs (status, progress, message). |
 | `GET /projects` | Project name in the subtitle and the target project choice on import. |
 
-**New (planned)**
+**New (implemented)**: the four export routes are served by `api/routes/bundles.py` from `core/bundles/`. A bundle is
+a zip with `manifest.json` (every item's files and SHA-256), `signature.json` (HMAC-SHA256 of the manifest, key
+derived from `SECRETS_KEY` or its key file) and the items: model graphs (working copy and metadata), dataset uploads
+(metadata only by default, or the files) and run records (stored snapshots). Builds run on a thread pool and are
+kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` is the export id (follow it with
+`GET /bundles/exports/{id}`). Import (`POST /bundles/imports`, `.../apply`) stays planned, and recipes, models and
+comments are not bundled (ISS-0085).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

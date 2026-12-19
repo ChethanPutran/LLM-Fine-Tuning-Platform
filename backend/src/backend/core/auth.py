@@ -45,6 +45,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import JSONResponse
 
 from backend.core import oidc
+from backend.core.audit import events as audit_events
+from backend.core.audit.store import AuditRecord, get_audit_store
 from backend.core.config import settings
 from backend.core.identity import ANONYMOUS, ENV_ADMIN, Action, Principal, get_identity_store
 from backend.core.projects import DEFAULT_PROJECT, request_project
@@ -55,7 +57,7 @@ TOKEN_PREFIX = "lft_"
 WS_SUBPROTOCOL = "llm-platform.bearer"
 _HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
 # Paths under the API prefix that stay open: load balancers and compose health checks call them.
-OPEN_PATHS = ("/health", "/auth/config")
+OPEN_PATHS = ("/health", "/auth/config", "/auth/invites/accept")  # accept: the invite token is the credential
 # POST routes that only compute an answer from the request body: viewers may call them.
 READ_ONLY_POSTS = (
     "/model-studio/validate",
@@ -67,7 +69,8 @@ READ_ONLY_POSTS = (
 )
 JWT_DOTS = 2  # header.payload.signature
 PROJECT_HEADER = b"x-project-id"
-UNSCOPED_PREFIXES = ("/auth/", "/projects")  # check the platform role; the routes handle projects themselves
+# Check the platform role; the routes handle projects themselves (the audit log and compute are workspace-wide).
+UNSCOPED_PREFIXES = ("/auth/", "/projects", "/audit/", "/compute/")
 OIDC_CACHE_SECONDS = 60
 OIDC_CACHE_SIZE = 1000
 
@@ -172,6 +175,8 @@ def action_for(method: str, path: str) -> Action:
         return "admin"
     if path.startswith("/deployment"):
         return "deploy"
+    if path.startswith("/secrets"):
+        return "deploy"  # maintainers and above manage secrets (d17 §9)
     return "write"
 
 
@@ -248,8 +253,11 @@ class TokenAuthMiddleware:
             await response(scope, receive, send)
             return
         path = scope["path"][len(self.prefix) :]
+        method = scope.get("method", "GET")
+        audited = audit_events.match(method, path)
         project_id = _header(scope.get("headers", []), PROJECT_HEADER) or DEFAULT_PROJECT
-        if not path.startswith(UNSCOPED_PREFIXES):
+        unscoped = path.startswith(UNSCOPED_PREFIXES)
+        if not unscoped:
             try:
                 role = await get_identity_store().project_role(principal, project_id)
             except SQLAlchemyError as exc:
@@ -261,29 +269,79 @@ class TokenAuthMiddleware:
                     status_code=status.HTTP_403_FORBIDDEN,
                 )
                 await response(scope, receive, send)
+                await _record_audit(scope, audited, principal, project_id, status.HTTP_403_FORBIDDEN)
                 return
             principal = principal.acting_as(role)
-        action = action_for(scope.get("method", "GET"), path)
+        event_project = None if unscoped else project_id
+        action = action_for(method, path)
         if not principal.can(action):
             response = JSONResponse(
                 {"detail": f"Your role ({principal.role}) does not allow this ({action})"},
                 status_code=status.HTTP_403_FORBIDDEN,
             )
             await response(scope, receive, send)
+            await _record_audit(scope, audited, principal, event_project, status.HTTP_403_FORBIDDEN)
             return
         state = scope.setdefault("state", {})
         state["principal"], state["project_id"] = principal, project_id
         token = request_project.set(project_id)
+        sent: dict[str, int] = {}
+
+        async def send_and_note_status(message: MutableMapping[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                sent["status"] = int(message["status"])
+            await send(message)
+
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, send_and_note_status if audited else send)
         finally:
             request_project.reset(token)
+            if audited:
+                status_code = sent.get("status", status.HTTP_500_INTERNAL_SERVER_ERROR)
+                await _record_audit(scope, audited, principal, event_project, status_code)
 
     def _protected(self, scope: Scope) -> bool:
         path: str = scope.get("path", "")
         if scope.get("method") == "OPTIONS" or not path.startswith(self.prefix + "/"):
             return False
         return path[len(self.prefix) :] not in OPEN_PATHS
+
+
+async def _record_audit(
+    scope: Scope,
+    audited: audit_events.AuditMatch | None,
+    principal: Principal,
+    project_id: str | None,
+    status_code: int,
+) -> None:
+    """Append the audit event of an audited request; details the route added (``audit_events.annotate``) win.
+
+    A failure to write is logged, never turned into an error for a request that has already been answered."""
+    if audited is None:
+        return
+    details: dict[str, Any] = scope.get("state", {}).get(audit_events.AUDIT_STATE_KEY, {})
+    headers = scope.get("headers", [])
+    client = scope.get("client")
+    record = AuditRecord(
+        actor_id=principal.user_id or principal.subject,
+        actor_name=principal.name,
+        action=details.get("action", audited.rule.action),
+        resource_type=audited.rule.resource_type,
+        resource_id=details.get("resource_id", audited.resource_id),
+        resource_label=details.get("resource_label", ""),
+        summary=details.get("summary", ""),
+        project_id=audited.project_id or project_id,
+        ip=client[0] if client else None,
+        client=audit_events.client_label(_header(headers, b"user-agent")),
+        outcome=audit_events.outcome_for(status_code),
+        request_id=_header(headers, b"x-request-id") or f"req_{secrets.token_hex(4)}",
+        changes=details.get("changes", {}),
+        context=details.get("context", {}),
+    )
+    try:
+        await get_audit_store().record(record)
+    except SQLAlchemyError as exc:
+        logger.error("Could not record the audit event %s on %s: %s", record.action, record.resource_type, exc)
 
 
 def _offered_protocols(websocket: WebSocket) -> list[str]:

@@ -1,0 +1,175 @@
+"""What the audit log records (d17 §13, d21 "AuditLog"): the actions, resource types, and which API writes they are.
+
+An audited request is one whose method and path match a rule in ``RULES``. The auth middleware records it with its
+outcome; the route may add details (``annotate``): the resource label, a summary, a before/after change, or a more
+precise action (a ``PATCH /auth/users/{id}`` that disables the user is ``user_disabled``, not ``role_changed``).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from starlette.requests import Request
+
+# Action id -> the text of the action chip. Only actions the platform records today are listed (the filters offer
+# these); the contract's other actions (sign-in, plugins, model promotion) come with their features.
+ACTION_LABELS: dict[str, str] = {
+    "token_created": "created token",
+    "token_revoked": "revoked token",
+    "user_created": "created user",
+    "role_changed": "changed role",
+    "user_disabled": "disabled user",
+    "invite_sent": "invited",
+    "member_added": "added member",
+    "member_removed": "removed member",
+    "project_created": "created project",
+    "project_deleted": "deleted project",
+    "secret_created": "created secret",
+    "secret_updated": "edited secret",
+    "secret_rotated": "rotated secret",
+    "secret_deleted": "deleted secret",
+    "dataset_imported": "imported dataset",
+    "dataset_deleted": "deleted dataset",
+    "run_started": "started run",
+    "run_stopped": "stopped run",
+    "run_deleted": "deleted run",
+    "deployment_created": "deployed",
+    "deployment_deleted": "removed deployment",
+    "bundle_exported": "exported bundle",
+    "resource_deleted": "deleted",
+}
+
+RESOURCE_TYPE_LABELS: dict[str, str] = {
+    "user": "People",
+    "token": "Tokens",
+    "invite": "Invites",
+    "project": "Projects",
+    "secret": "Secrets",
+    "dataset": "Datasets",
+    "run": "Runs",
+    "model": "Models",
+    "deployment": "Deployments",
+    "bundle": "Bundles",
+}
+
+OUTCOMES = ("success", "denied", "failed")
+HTTP_OK_BELOW = 400
+DENIED_STATUSES = (401, 403)
+
+
+@dataclass(frozen=True)
+class AuditRule:
+    """An API write that is audited: ``pattern`` matches the path relative to the API prefix. A named group ``id`` is
+    the resource id; ``project`` names the project the event belongs to when it is in the path."""
+
+    method: str
+    pattern: re.Pattern[str]
+    action: str
+    resource_type: str
+
+
+def _rule(method: str, path: str, action: str, resource_type: str) -> AuditRule:
+    return AuditRule(method, re.compile(f"^{path}/?$"), action, resource_type)
+
+
+_ID = "(?P<id>[^/]+)"
+RULES: tuple[AuditRule, ...] = (
+    _rule("POST", "/auth/tokens", "token_created", "token"),
+    _rule("DELETE", f"/auth/tokens/{_ID}", "token_revoked", "token"),
+    _rule("POST", "/auth/users", "user_created", "user"),
+    _rule("PATCH", f"/auth/users/{_ID}", "role_changed", "user"),
+    _rule("POST", "/auth/invites", "invite_sent", "invite"),
+    _rule("POST", f"/auth/invites/{_ID}/resend", "invite_sent", "invite"),
+    _rule("DELETE", f"/auth/invites/{_ID}", "resource_deleted", "invite"),
+    _rule("POST", "/projects", "project_created", "project"),
+    _rule("DELETE", "/projects/(?P<project>(?P<id>[^/]+))", "project_deleted", "project"),
+    _rule("PUT", f"/projects/(?P<project>[^/]+)/members/{_ID}", "member_added", "user"),
+    _rule("DELETE", f"/projects/(?P<project>[^/]+)/members/{_ID}", "member_removed", "user"),
+    _rule("POST", "/secrets", "secret_created", "secret"),
+    _rule("PATCH", f"/secrets/{_ID}", "secret_updated", "secret"),
+    _rule("POST", f"/secrets/{_ID}/rotate", "secret_rotated", "secret"),
+    _rule("DELETE", f"/secrets/{_ID}", "secret_deleted", "secret"),
+    _rule("POST", "/datasets/upload", "dataset_imported", "dataset"),
+    _rule("DELETE", f"/datasets/{_ID}", "dataset_deleted", "dataset"),
+    _rule("POST", "/pipelines/execute", "run_started", "run"),
+    _rule("POST", f"/pipelines/executions/{_ID}/stop", "run_stopped", "run"),
+    _rule("DELETE", f"/pipelines/executions/{_ID}", "run_deleted", "run"),
+    _rule("POST", f"/deployment/execute/{_ID}", "deployment_created", "deployment"),
+    _rule("DELETE", f"/deployment/containers/{_ID}", "deployment_deleted", "deployment"),
+    _rule("DELETE", f"/model-graphs/{_ID}", "resource_deleted", "model"),
+    _rule("POST", "/bundles/exports", "bundle_exported", "bundle"),
+)
+
+
+@dataclass(frozen=True)
+class AuditMatch:
+    """A request matched to its rule: the resource id and project found in the path."""
+
+    rule: AuditRule
+    resource_id: str
+    project_id: str | None
+
+
+def match(method: str, path: str) -> AuditMatch | None:
+    """The audit rule of a request (path relative to the API prefix), or None when it is not audited."""
+    for rule in RULES:
+        if rule.method != method:
+            continue
+        found = rule.pattern.match(path)
+        if found:
+            groups = found.groupdict()
+            return AuditMatch(rule, groups.get("id") or "", groups.get("project"))
+    return None
+
+
+def outcome_for(status_code: int) -> str:
+    if status_code < HTTP_OK_BELOW:
+        return "success"
+    return "denied" if status_code in DENIED_STATUSES else "failed"
+
+
+_CLIENTS = (("modelwright-sdk/", "SDK"), ("mw/", "CLI"), ("modelwright-cli/", "CLI"))
+
+
+def client_label(user_agent: str | None) -> str:
+    """'web' for browsers, 'SDK 0.4.1' / 'CLI 0.4.1' for our clients, 'api' for anything else."""
+    agent = (user_agent or "").strip()
+    for prefix, label in _CLIENTS:
+        if agent.lower().startswith(prefix):
+            version = agent[len(prefix) :].split()[0] if len(agent) > len(prefix) else ""
+            return f"{label} {version}".strip()
+    return "web" if "mozilla" in agent.lower() else "api"
+
+
+AUDIT_STATE_KEY = "audit"
+
+
+def annotate(
+    request: Request,
+    *,
+    action: str | None = None,
+    resource_id: str | None = None,
+    resource_label: str | None = None,
+    summary: str | None = None,
+    changes: dict[str, tuple[str | None, str | None]] | None = None,
+    context: dict[str, str] | None = None,
+) -> None:
+    """Add details to the audit event of the current request (recorded by the auth middleware after the response).
+
+    Never pass a secret value: everything here is stored and shown to admins."""
+    if action is not None and action not in ACTION_LABELS:
+        raise ValueError(f"Unknown audit action {action!r}")
+    details: dict[str, Any] = request.scope.setdefault("state", {}).setdefault(AUDIT_STATE_KEY, {})
+    for key, value in (
+        ("action", action),
+        ("resource_id", resource_id),
+        ("resource_label", resource_label),
+        ("summary", summary),
+        ("context", context),
+    ):
+        if value is not None:
+            details[key] = value
+    if changes is not None:
+        details["changes"] = {name: {"before": b, "after": a} for name, (b, a) in changes.items()}

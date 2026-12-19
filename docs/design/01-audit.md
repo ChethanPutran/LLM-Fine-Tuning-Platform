@@ -105,7 +105,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
 | Resource estimation | Partial: fixed memory figures per job type |
 | Scheduling, allocation and release | Done (memory based) |
-| Utilisation monitoring | Partial: `/system/resources`, not tracked per run |
+| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 7 days) and a cross-project step queue on the Compute screen (`core/compute`); not tracked per run |
 | Failed or disconnected workers, checkpoint recovery | Missing |
 | Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing |
 | Cost tracking | Missing |
@@ -153,7 +153,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; a run record with checks, run comparison and an audit bundle, but inputs are not hashed and the environment is not captured, ISS-0093) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
-| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; no sandbox |
+| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; an append-only audit log of API writes (`core/audit`); encrypted, write-only project secrets with a use log (`core/secrets`); no sandbox |
 
 ## Known technical debt
 

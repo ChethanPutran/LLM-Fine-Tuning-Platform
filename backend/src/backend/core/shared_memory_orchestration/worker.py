@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import logging
 import socket
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -15,6 +16,9 @@ from .models import OrchestrationEvent, OrchestrationTask, TaskState, WorkerHear
 from .shared_memory import SharedMemoryStore
 
 logger = logging.getLogger(__name__)
+
+# How often a worker re-reads its hardware and usage for the heartbeat (heartbeats themselves are more frequent).
+HEARTBEAT_SNAPSHOT_SECONDS = 30.0
 
 TERMINAL_STATES = {TaskState.SUCCEEDED, TaskState.FAILED, TaskState.CANCELLED}
 
@@ -72,14 +76,26 @@ class SharedMemoryWorker:
         self._running = False
 
     async def _heartbeat_loop(self) -> None:
+        from backend.core.compute.hardware import snapshot
+
+        machine: dict[str, Any] = {}
+        read_at = 0.0
         while self._running:
+            now = time.monotonic()
+            if not read_at or now - read_at >= HEARTBEAT_SNAPSHOT_SECONDS:
+                read_at = now
+                try:  # hardware and usage for the Compute screen (d21); a heartbeat without them is still one
+                    machine = await asyncio.to_thread(snapshot, False)
+                except (OSError, RuntimeError) as exc:
+                    logger.warning("Could not read this machine's hardware for the heartbeat: %s", exc)
+            metadata: dict[str, Any] = {"consumer_group": self.store.consumer_group, **machine}
             heartbeat = WorkerHeartbeat(
                 worker_id=self.worker_id,
                 machine_id=self.machine_id,
                 active_tasks=self._active_tasks,
                 capacity=1,
                 last_seen=datetime.now(UTC),
-                metadata={"consumer_group": self.store.consumer_group},
+                metadata=metadata,
             )
             try:
                 await self.store.write_heartbeat(heartbeat)

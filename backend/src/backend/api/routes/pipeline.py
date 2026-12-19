@@ -41,6 +41,7 @@ from backend.api.planned.ship import (
 )
 from backend.api.run_logs import LogEntryPage, LogSearchResult, StepLogSummary
 from backend.controllers.pipeline_controller import PipelineController
+from backend.core.audit.events import annotate
 from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
 from backend.core.pipeline_engine import artifact_views
@@ -164,7 +165,11 @@ async def execute_pipeline(
             project_id=current_project(http_request),
             pipeline_id=request.pipeline_id,
         )
-        return ExecutionStatusResponse(**result)
+        response = ExecutionStatusResponse(**result)
+        name = str((request.config.pipeline_json or {}).get("name") or "")
+        if response.execution_id is not None:
+            annotate(http_request, resource_id=str(response.execution_id), resource_label=name or None)
+        return response
         
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

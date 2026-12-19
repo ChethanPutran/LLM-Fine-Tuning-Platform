@@ -3,7 +3,8 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from backend.api.routes import data_collection, deployment, finetuning, general as general_router, optimization, pipeline, preprocessing, settings as settings_router
 from backend.api.routes import batch_inference as batch_inference_routes
@@ -24,6 +25,11 @@ from backend.api.routes import recipes as recipes_routes
 from backend.api.routes import runs as runs_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.api.routes import models as models_routes
+from backend.api.routes import audit as audit_routes
+from backend.api.routes import secrets as secrets_routes
+from backend.api.routes import compute as compute_routes
+from backend.api.routes import sdk as sdk_routes
+from backend.api.routes import bundles as bundles_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -31,6 +37,9 @@ from backend.core.auth import TokenAuthMiddleware
 from backend.core.identity import reset_identity_store
 from backend.core.workspace.store import reset_workspace_store
 from backend.core.registry.store import reset_registry_store
+from backend.core.audit.store import reset_audit_store
+from backend.core.secrets.store import reset_secret_store
+from backend.core.compute.samples import reset_sample_store, run_sampler
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -61,6 +70,9 @@ async def lifespan(app: FastAPI):
     app.state.orchestrator = orchestrator
     logger.info("Pipeline orchestrator initialized and started")
     
+    # Machine utilisation history for the Compute screen (one sample every 5 minutes).
+    app.state.utilization_sampler = asyncio.create_task(run_sampler(orchestrator))
+
     # Initialize database connections
     # await initialize_database(app)
     
@@ -74,6 +86,12 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down Modelwright...")
     
+    sampler = getattr(app.state, "utilization_sampler", None)
+    if sampler is not None:
+        sampler.cancel()
+        with suppress(asyncio.CancelledError):
+            await sampler
+
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
         await app.state.orchestrator.stop()
@@ -84,6 +102,9 @@ async def lifespan(app: FastAPI):
     await reset_identity_store()
     await reset_workspace_store()
     await reset_registry_store()
+    await reset_audit_store()
+    await reset_secret_store()
+    await reset_sample_store()
     logger.info("Application shutdown complete")
 
 
@@ -132,6 +153,11 @@ app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(projects_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspace_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(models_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(audit_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(secrets_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(compute_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
