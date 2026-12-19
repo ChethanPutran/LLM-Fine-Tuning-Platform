@@ -1,7 +1,7 @@
 """Model registry routes (d21 Models, Model card, Export): registered models, versions, stages, cards and exports.
 
 Models and their versions belong to the request's project. The response models are the contracts in
-``api/planned/ship.py``.
+``api/schemas/models.py``, ``model_cards.py`` and ``model_exports.py``.
 """
 
 from __future__ import annotations
@@ -13,13 +13,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from backend.api.planned.common import JobAccepted, ModelVersionSummary
-from backend.api.planned.ship import (
+from backend.api.schemas.common import JobAccepted, ModelVersionSummary
+from backend.api.schemas.model_cards import ModelCard, ModelCardUpdate
+from backend.api.schemas.model_exports import ExportFormatCatalog, ExportRequest
+from backend.api.schemas.models import (
     MODELS_EXAMPLE,
-    ExportFormatCatalog,
-    ExportRequest,
-    ModelCard,
-    ModelCardUpdate,
     ModelVersionCreate,
     ModelVersionDetail,
     ModelVersionUpdate,

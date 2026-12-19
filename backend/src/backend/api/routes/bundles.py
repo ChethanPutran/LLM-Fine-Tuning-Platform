@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 
-from backend.api.planned.admin import BundleExport, BundleExportAccepted, BundleExportPreview, BundleExportRequest
+from backend.api.schemas.bundles import BundleExport, BundleExportAccepted, BundleExportPreview, BundleExportRequest
 from backend.core import auth
 from backend.core.audit.events import annotate
 from backend.core.bundles.service import (

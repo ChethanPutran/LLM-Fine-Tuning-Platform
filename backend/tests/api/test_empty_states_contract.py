@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from backend.api.planned.home_build import EmptyStateAction, EmptyStateCopy, ProjectEmptyStates
+from backend.api.schemas.empty_states import EmptyStateAction, EmptyStateCopy, ProjectEmptyStates
 
 
 def test_example_covers_each_screen_once_with_one_primary_action_first() -> None:

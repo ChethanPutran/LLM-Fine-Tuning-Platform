@@ -1,6 +1,6 @@
 """Training recipes (d21 "TrainingRecipe"): saved training configurations, their editor form, and Run.
 
-The models are the screen contracts (``api/planned/data_train.py``); the logic is in ``controllers/recipe_controller.py``
+The models are the screen contracts (``api/schemas/recipes.py``); the logic is in ``controllers/recipe_controller.py``
 and ``core/training/recipes.py``. Recipes belong to the request's project; one of another project is a 404.
 """
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from backend.api.planned.data_train import (
+from backend.api.schemas.recipes import (
     ExecutionAccepted,
     Recipe,
     RecipeFormSection,

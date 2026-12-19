@@ -13,12 +13,13 @@ the backend can work at the same time:
   `GET /openapi.json` (`components.schemas.<Model>.examples[0]`, lists and pages built around it), marked so that
   `isPreview(data)` is true; the screen then shows `<PreviewBadge>` in the toolbar. No example data lives in the
   frontend, and the screen switches to real data by itself when the backend route is implemented.
-- **Backend:** implement the endpoint with the same path and models. Move the models to the real route module (or
-  import them from `api/planned/`), register the real route, and delete the `planned(...)` call. A real route always
-  wins: the planned router is included last in `main.py`.
+- **Backend:** implement the endpoint with the same path and models. Move the models (with their examples) from
+  `api/planned/` to `api/schemas/<area>.py`, register the real route, and delete the `planned(...)` call. Routes,
+  controllers and services import models from `api/schemas` only; `api/planned` may import from `api/schemas`, never the
+  reverse. A real route always wins: the planned router is included last in `main.py`.
 
-Rules for changing a contract: change the model and its example in `api/planned/` in the same PR as the frontend or
-backend work that needs it; `tests/api/test_planned_contracts.py` checks that every example validates, that every
+Rules for changing a contract: change the model and its example where it lives (`api/planned/` while the route is
+planned, `api/schemas/` once it is real) in the same PR as the frontend or backend work that needs it; `tests/api/test_planned_contracts.py` checks that every example validates, that every
 planned route is reached (no real route hides it) and that it answers 501.
 
 **Status (2026-12-18):** every proposed screen has a frontend built on these contracts, showing their example data (PRs #79–#83). The gaps found while building them are ISS-0062 to ISS-0065. The next step is the backend, screen by screen; each implemented route removes its `planned(...)` call.

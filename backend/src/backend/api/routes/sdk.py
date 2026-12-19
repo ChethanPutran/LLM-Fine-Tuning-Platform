@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from backend.api.planned.admin import SdkInfo
+from backend.api.schemas.sdk import SdkInfo
 from backend.core import auth
 from backend.core.config import settings
 from backend.core.identity import get_identity_store

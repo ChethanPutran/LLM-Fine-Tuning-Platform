@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Res
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
-from backend.api.planned.base import Page
-from backend.api.planned.data_train import (
+from backend.api.schemas.base import Page
+from backend.api.schemas.datasets import (
     DatasetQualityCheck,
     DatasetSampleRef,
     DatasetStatistics,

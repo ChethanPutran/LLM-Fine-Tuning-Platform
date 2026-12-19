@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from backend.api.planned.admin import (
+from backend.api.schemas.compute import (
     COMPUTE_MACHINES_EXAMPLE,
     COMPUTE_QUEUE_EXAMPLE,
     COMPUTE_UTILIZATION_EXAMPLE,

@@ -1,0 +1,196 @@
+"""Request and response models of the deployment routes (contracts from docs/design/d21)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, ClassVar, Literal
+
+from pydantic import Field
+
+from backend.api.schemas.base import Contract
+
+
+class DeploymentDetail(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "summary": {
+            "deployment_id": "7f3a2c1e-9b44-4d2a-8f0e-2b1d6c3a9e10",
+            "model_name": "retina-classifier",
+            "model_version": 3,
+            "model_uri": "/app/var/models/optimization/11",
+            "target": "docker",
+            "target_short_label": "Docker",
+            "status": "healthy",
+            "replicas_ready": 2,
+            "replicas_desired": 2,
+            "endpoint": "http://localhost:49213",
+            "started_at": "2026-12-17T07:12:00Z",
+            "uptime_seconds": 97200,
+            "active_rollout_id": None,
+        },
+        "target_label": "Docker on this machine",
+        "runtime_label": "CPU, int8",
+        "routes": ["POST /predict"],
+        "api_key_required": True,
+        "health": {
+            "status": "ok",
+            "checked_at": "2026-12-18T10:31:48Z",
+            "age_ms": 12,
+            "response_ms": 4.2,
+            "path": "/health",
+        },
+        "traffic_24h": {
+            "window": "24h",
+            "requests": 4812,
+            "error_rate": 0.002,
+            "latency_p50_ms": 38,
+            "latency_p95_ms": 91,
+            "peak_per_minute": 6.1,
+        },
+        "usage": {"curl": 'curl -H "X-API-Key: $KEY" -F image=@eye.jpg \\\n  http://localhost:49213/predict'},
+        "input_kind": "image_folder",
+        "candidate_version": 4,
+        "last_try": {
+            "status_code": 200,
+            "elapsed_ms": 41,
+            "body": (
+                '{\n  "prediction": "Moderate",\n  "probabilities": {\n    "No DR": 0.06, "Mild": 0.11,\n'
+                '    "Moderate": 0.71, "Severe": 0.09,\n    "Proliferative": 0.03\n  }\n}'
+            ),
+        },
+    }
+    summary: DeploymentSummary
+    target_label: str = Field(description="e.g. 'Docker on this machine'")
+    runtime_label: str | None = Field(None, description="e.g. 'CPU, int8'")
+    routes: list[str] = Field(description="e.g. ['POST /predict']")
+    api_key_required: bool
+    health: DeploymentHealth
+    traffic_24h: DeploymentTraffic | None = Field(
+        None, description="None until the model server keeps request counters (ISS-0114)"
+    )
+    usage: dict[str, str] = Field(description="snippets keyed by language ('curl','python'), from serving.usage")
+    input_kind: Literal["image_folder", "tabular", "text"] = Field(description="drives the Try-it input (file vs JSON)")
+    candidate_version: int | None = Field(
+        None, description="newest registered version newer than the deployed one ('Roll out v4...'); None when none"
+    )
+    last_try: DeploymentTryResponse | None = Field(
+        None, description="the last 'Try it' response on this deployment, kept by the server so the pane is not empty"
+    )
+
+
+class DeploymentHealth(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "status": "ok",
+        "checked_at": "2026-12-18T10:31:48Z",
+        "response_ms": 4.2,
+        "path": "/health",
+    }
+    status: Literal["ok", "failing", "unknown"]
+    checked_at: datetime
+    age_ms: int | None = Field(None, description="milliseconds since the last check when the API answered")
+    response_ms: float | None = Field(None)
+    path: str = Field(description="'/health'")
+
+
+class DeploymentSummary(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "deployment_id": "7f3a2c1e-9b44-4d2a-8f0e-2b1d6c3a9e10",
+        "model_name": "retina-classifier",
+        "model_version": 3,
+        "model_uri": "/app/var/models/optimization/11",
+        "target": "docker",
+        "target_short_label": "Docker",
+        "status": "healthy",
+        "replicas_ready": 2,
+        "replicas_desired": 2,
+        "endpoint": "http://localhost:49213",
+        "started_at": "2026-12-17T07:12:00Z",
+        "uptime_seconds": 97200,
+        "active_rollout_id": None,
+    }
+    deployment_id: str = Field(
+        description="id of the deployment step (= deployment job id), shown shortened as dep-7f3a"
+    )
+    model_name: str | None = Field(None, description="registry name, None when the deployed model is not registered")
+    model_version: int | None = Field(None)
+    model_uri: str
+    target: Literal["docker", "kubernetes"] = Field(description="implemented targets only")
+    target_short_label: str | None = Field(
+        None, description="list label of the target, e.g. 'Docker', 'Kubernetes manifest'"
+    )
+    status: Literal["healthy", "degraded", "starting", "stopped", "failed", "unknown"] = Field(
+        description="'unknown' when Docker cannot be asked or a Kubernetes deployment's readiness is not queried"
+    )
+    replicas_ready: int
+    replicas_desired: int
+    endpoint: str | None = Field(None, description="e.g. http://localhost:49213")
+    started_at: datetime | None = Field(None, description="for 'up 1 day 3 h'")
+    uptime_seconds: int | None = Field(
+        None, description="seconds since started_at, computed by the server (the subtitle's 'up 1 day 3 h')"
+    )
+    active_rollout_id: str | None = Field(None)
+
+
+class DeploymentTraffic(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "window": "24h",
+        "requests": 4812,
+        "error_rate": 0.002,
+        "latency_p50_ms": 38,
+        "latency_p95_ms": 91,
+        "peak_per_minute": 6.1,
+    }
+    window: Literal["1h", "24h", "7d", "30d"]
+    requests: int
+    error_rate: float = Field(description="0..1")
+    latency_p50_ms: float | None = Field(None)
+    latency_p95_ms: float | None = Field(None)
+    peak_per_minute: float | None = Field(None)
+
+
+class DeploymentTryRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"route": "/predict", "body": {"images": ["/9j/4AAQSkZJRgABAQ..."], "top_k": 5}}
+    route: str | None = Field(None, description="e.g. '/predict'")
+    body: dict[str, Any] = Field(description="forwarded as JSON; images as base64 strings in 'images'")
+
+
+class DeploymentTryResponse(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "status_code": 200,
+        "elapsed_ms": 41,
+        "body": {
+            "predictions": [
+                {
+                    "label": "Moderate",
+                    "probabilities": {
+                        "No DR": 0.06,
+                        "Mild": 0.11,
+                        "Moderate": 0.71,
+                        "Severe": 0.09,
+                        "Proliferative": 0.03,
+                    },
+                }
+            ]
+        },
+    }
+    status_code: int
+    elapsed_ms: float
+    body: dict[str, Any] | str = Field(description="model server response")
+
+
+DEPLOYMENTS_EXAMPLE: list[dict[str, Any]] = [
+    DeploymentSummary.EXAMPLE,
+    {
+        "deployment_id": "c41b9e07-5d2a-4f8e-9a63-7e0d1b2c3f48",
+        "model_name": "retina-small",
+        "model_version": 2,
+        "model_uri": "/app/var/models/optimization/8",
+        "target": "kubernetes",
+        "target_short_label": "Kubernetes manifest",
+        "status": "stopped",
+        "replicas_ready": 0,
+        "replicas_desired": 1,
+        "endpoint": None,
+        "started_at": None,
+        "active_rollout_id": None,
+    },
+]

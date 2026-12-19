@@ -1,0 +1,397 @@
+"""Request and response models of the workspace routes (contracts from docs/design/d21)."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar, Literal
+
+from pydantic import Field
+
+from backend.api.schemas.base import Contract
+from backend.api.schemas.notifications import ObjectRef
+
+
+class SidebarStatus(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"label": "3 machines · 1 of 6 GPUs busy", "tone": "success"}
+    label: str = Field(description="compute and how busy it is, e.g. '3 machines · 1 of 6 GPUs busy'")
+    tone: Literal["success", "warning", "error", "neutral"] = Field(description="colour of the status dot")
+
+
+class SidebarSummary(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "counts": {
+            "datasets": 5,
+            "data-pipelines": 2,
+            "data-sources": 3,
+            "labeling": 760,
+            "builder": 3,
+            "studio": 2,
+            "automations": 4,
+            "recipes": 2,
+            "runs": 12,
+            "sweeps": 1,
+            "checkpoints": 18,
+            "models": 4,
+            "evaluation": 3,
+            "deployments": 1,
+            "batch": 1,
+            "artifacts": 31,
+        },
+        "status": SidebarStatus.EXAMPLE,
+        "executor": {"label": "Local · 2 workers idle", "tone": "success"},
+    }
+    counts: dict[str, int] = Field(
+        description="count shown next to a sidebar item, by item id (navigation/sections.js)"
+    )
+    status: SidebarStatus
+    executor: SidebarStatus = Field(
+        description="where pipeline steps run and how busy the workers are, e.g. 'Local · 2 workers idle' "
+        "(footer of the projects home sidebar)"
+    )
+
+
+class OnboardingChecklist(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "done": 0,
+        "total": 3,
+        "steps": [
+            {
+                "id": "create_project",
+                "number": 1,
+                "title": "Create a project",
+                "description": "A project keeps data, models and runs together.",
+                "cta_label": "Create Project",
+                "target": "new_project",
+                "done": False,
+            },
+            {
+                "id": "add_data",
+                "number": 2,
+                "title": "Add data",
+                "description": "Upload files, connect storage or import from Hugging Face.",
+                "cta_label": "Add Data",
+                "target": "data_sources",
+                "done": False,
+            },
+            {
+                "id": "run_pipeline",
+                "number": 3,
+                "title": "Run a pipeline",
+                "description": "Pick a template or build one on the canvas.",
+                "cta_label": "Open Templates",
+                "target": "templates",
+                "done": False,
+            },
+        ],
+        "tour_url": "https://modelwright.dev/docs/tour",
+    }
+    steps: list[OnboardingStep]
+    done: int
+    total: int
+    tour_url: str | None = Field(
+        None, description="the two-minute product tour ('New here?' card); null hides the button"
+    )
+
+
+class OnboardingStep(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "add_data",
+        "number": 2,
+        "title": "Add data",
+        "description": "Upload files, connect storage or import from Hugging Face.",
+        "cta_label": "Add Data",
+        "target": "data_sources",
+        "done": False,
+    }
+    id: str
+    number: int
+    title: str
+    description: str
+    cta_label: str
+    target: Literal["new_project", "data_sources", "templates"] = Field(description="page key the UI maps to a route")
+    done: bool
+
+
+class SearchAction(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "action": "new_sweep",
+        "params": {"pipeline_id": "pl_5d2e", "node_id": "train"},
+    }
+    action: Literal["run_pipeline", "new_sweep", "new_project", "upload_dataset"]
+    params: dict[str, str]
+
+
+class SearchGroup(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "kind": "runs",
+        "label": "Runs",
+        "items": [
+            {
+                "id": "6c1e5c1e-...",
+                "kind": "run",
+                "label": "#12 retina-finetune · training, epoch 14 of 20",
+                "hint": "Running",
+                "target": {"kind": "run", "id": "6c1e5c1e-...", "label": "#12"},
+                "action": None,
+            }
+        ],
+    }
+    kind: Literal["actions", "runs", "models", "datasets", "pages", "people"]
+    label: str = Field(description="group heading")
+    items: list[SearchItem]
+
+
+class SearchItem(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "act_run_pl_5d2e",
+        "kind": "action",
+        "label": 'Start training run from "retina-finetune"',
+        "hint": None,
+        "target": None,
+        "action": {"action": "run_pipeline", "params": {"pipeline_id": "pl_5d2e"}},
+    }
+    id: str
+    kind: Literal[
+        "action",
+        "run",
+        "model_version",
+        "dataset",
+        "model_graph",
+        "pipeline",
+        "template",
+        "evaluation_report",
+        "person",
+    ]
+    label: str
+    hint: str | None = Field(None, description="right-hand hint (status, type)")
+    target: ObjectRef | None = Field(None, description="what to open; the UI maps kind to a route")
+    action: SearchAction | None = Field(None, description="for kind 'action'")
+
+
+# The Overview's activity feed as the design shows it (several events, newest first).
+_ASHA = {"user_id": "u_7", "name": "Asha K", "initials": "AK"}
+
+
+_CHETHAN = {"user_id": "u_6", "name": "Chethan", "initials": "CH"}
+
+
+_RAVI = {"user_id": "u_8", "name": "Ravi S", "initials": "RV"}
+
+
+ACTIVITY_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "id": "ev_812",
+        "actor": _ASHA,
+        "verb": "model_promoted",
+        "text": "Asha promoted retina-classifier v3 to production",
+        "target": {"kind": "model_version", "id": "m_retina:3", "label": "retina-classifier v3"},
+        "created_at": "2026-12-18T10:10:00+05:30",
+    },
+    {
+        "id": "ev_809",
+        "actor": _CHETHAN,
+        "verb": "run_started",
+        "text": "Chethan started run #12 from the canvas",
+        "target": {"kind": "run", "id": "e12...", "label": "#12"},
+        "created_at": "2026-12-18T09:10:00+05:30",
+    },
+    {
+        "id": "ev_801",
+        "actor": _CHETHAN,
+        "verb": "sweep_finished",
+        "text": 'Sweep "lr × batch" finished 24 trials',
+        "target": {"kind": "sweep", "id": "sw_3", "label": "lr × batch"},
+        "created_at": "2026-12-17T18:20:00+05:30",
+    },
+    {
+        "id": "ev_795",
+        "actor": _RAVI,
+        "verb": "dataset_uploaded",
+        "text": "Ravi uploaded dataset fundus-2025 (8,412 images)",
+        "target": {"kind": "dataset", "id": "ds_fundus", "label": "fundus-2025"},
+        "created_at": "2026-12-14T15:40:00+05:30",
+    },
+    {
+        "id": "ev_791",
+        "actor": _ASHA,
+        "verb": "comment_added",
+        "text": "Asha commented on the evaluation report",
+        "target": {"kind": "evaluation_report", "id": "ev_rep_3", "label": "retina-classifier v3"},
+        "created_at": "2026-12-14T11:05:00+05:30",
+    },
+]
+
+
+# The notifications popover as the design shows it: today's unread items in the order shown, then earlier ones.
+NOTIFICATIONS_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "id": "n_3310",
+        "kind": "drift_warning",
+        "category": "alert",
+        "severity": "warning",
+        "title": "Drift warning · retina-classifier v3",
+        "text": 'Input "brightness" drifted (PSI 0.24). Warning.',
+        "actor": None,
+        "target": {"kind": "deployment", "id": "d_42", "label": "retina-classifier v3"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": False,
+        "created_at": "2026-12-18T09:12:00+05:30",
+    },
+    {
+        "id": "n_3309",
+        "kind": "mention",
+        "category": "mention",
+        "severity": "info",
+        "title": "Asha mentioned you",
+        "text": 'On "Classifier head": "@Chethan adding dropout now."',
+        "actor": _ASHA,
+        "target": {"kind": "comment", "id": "c_77", "label": "Classifier head"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": False,
+        "created_at": "2026-12-18T10:51:00+05:30",
+    },
+    {
+        "id": "n_3305",
+        "kind": "run_finished",
+        "category": "info",
+        "severity": "success",
+        "title": "Run #12 finished",
+        "text": "retina-finetune · val accuracy 0.905 · 1 h 9 m",
+        "actor": None,
+        "target": {"kind": "run", "id": "e12...", "label": "#12"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": False,
+        "created_at": "2026-12-18T11:40:00+05:30",
+    },
+    {
+        "id": "n_3301",
+        "kind": "run_failed",
+        "category": "alert",
+        "severity": "error",
+        "title": "Run #10 failed",
+        "text": "Training ran out of GPU memory at batch 64.",
+        "actor": None,
+        "target": {"kind": "run", "id": "e10...", "label": "#10"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": False,
+        "created_at": "2026-12-18T08:03:00+05:30",
+    },
+    {
+        "id": "n_3288",
+        "kind": "sweep_finished",
+        "category": "info",
+        "severity": "success",
+        "title": "Sweep finished",
+        "text": '"lr × batch × LoRA rank": 24 trials, best 0.912',
+        "actor": None,
+        "target": {"kind": "sweep", "id": "sw_3", "label": "lr × batch × LoRA rank"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": True,
+        "created_at": "2026-12-17T16:20:00+05:30",
+    },
+    {
+        "id": "n_3275",
+        "kind": "export_ready",
+        "category": "info",
+        "severity": "info",
+        "title": "Export ready",
+        "text": "retina-classifier v3 · ONNX · 44.6 MB",
+        "actor": None,
+        "target": {"kind": "artifact", "id": "art_onnx_3", "label": "retina-classifier v3 · ONNX"},
+        "project_id": "p_3f9a1c2b7d10",
+        "read": True,
+        "created_at": "2026-12-14T12:30:00+05:30",
+    },
+]
+
+
+# The command palette's results for "train", as the design shows them.
+SEARCH_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "kind": "actions",
+        "label": "Actions",
+        "items": [
+            {
+                "id": "act_run_pl_5d2e",
+                "kind": "action",
+                "label": 'Start training run from "retina-finetune"',
+                "hint": "⌘R",
+                "target": None,
+                "action": {"action": "run_pipeline", "params": {"pipeline_id": "pl_5d2e"}},
+            },
+            {
+                "id": "act_sweep_pl_5d2e",
+                "kind": "action",
+                "label": "New hyperparameter sweep on Training…",
+                "hint": None,
+                "target": None,
+                "action": {"action": "new_sweep", "params": {"pipeline_id": "pl_5d2e", "node_id": "train"}},
+            },
+        ],
+    },
+    {
+        "kind": "runs",
+        "label": "Runs",
+        "items": [
+            {
+                "id": "e12...",
+                "kind": "run",
+                "label": "#12 retina-finetune · training, epoch 14 of 20",
+                "hint": "Running",
+                "target": {"kind": "run", "id": "e12...", "label": "#12"},
+                "action": None,
+            },
+            {
+                "id": "e11...",
+                "kind": "run",
+                "label": "#11 retina-finetune · trained 1 h 12 m",
+                "hint": "Completed",
+                "target": {"kind": "run", "id": "e11...", "label": "#11"},
+                "action": None,
+            },
+        ],
+    },
+    {
+        "kind": "models",
+        "label": "Models and data",
+        "items": [
+            {
+                "id": "m_retina:3",
+                "kind": "model_version",
+                "label": "retina-classifier v3 · trained on fundus-2025",
+                "hint": "Model",
+                "target": {"kind": "model_version", "id": "m_retina:3", "label": "retina-classifier v3"},
+                "action": None,
+            },
+            {
+                "id": "ds_fundus:train",
+                "kind": "dataset",
+                "label": "fundus-2025 · train split",
+                "hint": "Dataset",
+                "target": {"kind": "dataset", "id": "ds_fundus", "label": "fundus-2025"},
+                "action": None,
+            },
+        ],
+    },
+    {
+        "kind": "pages",
+        "label": "Pages",
+        "items": [
+            {
+                "id": "tpl_tabular",
+                "kind": "template",
+                "label": "Templates › Train a tabular model",
+                "hint": None,
+                "target": None,
+                "action": None,
+            },
+            {
+                "id": "ev_rep_leak",
+                "kind": "evaluation_report",
+                "label": "Evaluation report · training set leakage check",
+                "hint": None,
+                "target": {"kind": "evaluation_report", "id": "ev_rep_leak", "label": "training set leakage check"},
+                "action": None,
+            },
+        ],
+    },
+]

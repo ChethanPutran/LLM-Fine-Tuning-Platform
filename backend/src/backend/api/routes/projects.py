@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
-from backend.api.planned.home_build import ProjectCandidate, ProjectDetail, ProjectOverview
+from backend.api.schemas.projects import ProjectCandidate, ProjectDetail, ProjectOverview
 from backend.controllers.workspace_controller import WorkspaceController
 from backend.core import auth
 from backend.core.audit.events import annotate

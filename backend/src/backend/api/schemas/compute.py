@@ -1,0 +1,290 @@
+"""Request and response models of the compute routes (contracts from docs/design/d21)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, ClassVar, Literal
+
+from pydantic import Field
+
+from backend.api.schemas.base import Contract
+
+
+class ComputeBackend(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "ray",
+        "label": "Ray cluster",
+        "description": "Run steps on a Ray cluster.",
+        "state": "coming_soon",
+    }
+    id: str = Field(description="e.g. local, shared_memory, ray")
+    label: str
+    description: str
+    state: Literal["active", "available", "coming_soon"]
+
+
+class GpuSpec(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"name": "NVIDIA GeForce RTX 4090", "memory_gb": 24.0}
+    name: str
+    memory_gb: float
+
+
+class Machine(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "id": "lab-server-2",
+        "name": "lab-server-2",
+        "status": "online",
+        "last_heartbeat_at": "2026-12-18T11:42:05Z",
+        "hardware": {
+            "cpu_count": 64,
+            "memory_gb": 512.0,
+            "gpus": [
+                {"name": "NVIDIA A100 80GB", "memory_gb": 80.0},
+                {"name": "NVIDIA A100 80GB", "memory_gb": 80.0},
+                {"name": "NVIDIA A100 80GB", "memory_gb": 80.0},
+                {"name": "NVIDIA A100 80GB", "memory_gb": 80.0},
+            ],
+        },
+        "usage": {"cpu_percent": 31.0, "memory_percent": 44.0, "gpu_percent": 63.0, "vram_percent": 55.0},
+        "worker_count": 2,
+        "active_steps": 1,
+    }
+    id: str = Field(description="machine_id (hostname by default)")
+    name: str
+    status: Literal["online", "lost"]
+    last_heartbeat_at: datetime
+    hardware: MachineHardware
+    usage: MachineUsage | None = Field(None, description="None when lost")
+    worker_count: int = Field(description="workers on this machine (1 in local mode)")
+    active_steps: int
+
+
+class MachineHardware(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "cpu_count": 16,
+        "memory_gb": 64.0,
+        "gpus": [{"name": "NVIDIA GeForce RTX 4090", "memory_gb": 24.0}],
+    }
+    cpu_count: int | None = Field(None, description="None if the lost machine never reported it")
+    memory_gb: float | None = Field(None)
+    gpus: list[GpuSpec]
+
+
+class MachineUsage(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "cpu_percent": 12.0,
+        "memory_percent": 36.0,
+        "gpu_percent": None,
+        "vram_percent": None,
+    }
+    cpu_percent: float
+    memory_percent: float
+    gpu_percent: float | None = Field(None, description="None = no GPU")
+    vram_percent: float | None = Field(None)
+
+
+class MachineUtilizationSeries(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "machine_id": "workstation",
+        "name": "workstation",
+        "metric": "gpu",
+        "points": [{"t": "2026-12-17T12:00:00Z", "value": 10.0}, {"t": "2026-12-17T12:05:00Z", "value": 8.0}],
+    }
+    machine_id: str
+    name: str
+    metric: Literal["gpu", "cpu", "memory", "vram"]
+    points: list[UtilizationPoint]
+
+
+class QueueEntry(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "job_id": "5b0e6a52-7d6c-4c1e-9a43-0d7e2b8f1a10",
+        "execution_id": "c1d2e3f4-0000-4000-8000-000000000012",
+        "node_id": "training_1",
+        "label": "Run #12 · training",
+        "job_type": "training",
+        "project_id": "p_1a2b3c4d5e6f",
+        "project_name": "Vision experiments",
+        "state": "running",
+        "machine_id": "workstation",
+        "reserved_memory_gb": 18.0,
+        "queued_at": "2026-12-18T09:10:00Z",
+    }
+    job_id: str
+    execution_id: str
+    node_id: str
+    label: str = Field(description="e.g. 'Run #12 · training'")
+    job_type: str = Field(description="JobType value")
+    project_id: str
+    project_name: str
+    state: Literal["running", "waiting_for_memory", "queued", "paused"]
+    machine_id: str | None = Field(None, description="None until placed")
+    reserved_memory_gb: float
+    queued_at: datetime
+
+
+class UtilizationPoint(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"t": "2026-12-18T11:40:00Z", "value": 87.0}
+    t: datetime
+    value: float = Field(description="percent")
+
+
+COMPUTE_MACHINES_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "id": "workstation",
+        "name": "workstation",
+        "status": "online",
+        "last_heartbeat_at": "2026-12-18T11:42:05+05:30",
+        "hardware": {"cpu_count": 16, "memory_gb": 64.0, "gpus": [{"name": "RTX 4090", "memory_gb": 24.0}]},
+        "usage": {"cpu_percent": 42.0, "memory_percent": 58.0, "gpu_percent": 87.0, "vram_percent": 71.0},
+        "worker_count": 1,
+        "active_steps": 1,
+    },
+    {
+        "id": "lab-server-2",
+        "name": "lab-server-2",
+        "status": "online",
+        "last_heartbeat_at": "2026-12-18T11:42:05+05:30",
+        "hardware": {
+            "cpu_count": 64,
+            "memory_gb": 512.0,
+            "gpus": [
+                {"name": "A100", "memory_gb": 80.0},
+                {"name": "A100", "memory_gb": 80.0},
+                {"name": "A100", "memory_gb": 80.0},
+                {"name": "A100", "memory_gb": 80.0},
+            ],
+        },
+        "usage": {"cpu_percent": 31.0, "memory_percent": 44.0, "gpu_percent": 63.0, "vram_percent": 55.0},
+        "worker_count": 2,
+        "active_steps": 1,
+    },
+    {
+        "id": "laptop",
+        "name": "laptop",
+        "status": "online",
+        "last_heartbeat_at": "2026-12-18T11:42:05+05:30",
+        "hardware": {"cpu_count": 8, "memory_gb": 16.0, "gpus": []},
+        "usage": {"cpu_percent": 12.0, "memory_percent": 36.0, "gpu_percent": None, "vram_percent": None},
+        "worker_count": 1,
+        "active_steps": 0,
+    },
+    {
+        "id": "lab-server-3",
+        "name": "lab-server-3",
+        "status": "lost",
+        "last_heartbeat_at": "2026-12-18T11:36:00+05:30",
+        "hardware": {
+            "cpu_count": None,
+            "memory_gb": None,
+            "gpus": [{"name": "A100", "memory_gb": 40.0}, {"name": "A100", "memory_gb": 40.0}],
+        },
+        "usage": None,
+        "worker_count": 0,
+        "active_steps": 0,
+    },
+]
+
+
+COMPUTE_UTILIZATION_EXAMPLE: list[dict[str, Any]] = [
+    {
+        "machine_id": "workstation",
+        "name": "workstation",
+        "metric": "gpu",
+        "points": [
+            {"t": "2026-12-17T00:00:00+05:30", "value": 10.0},
+            {"t": "2026-12-17T01:00:00+05:30", "value": 8.0},
+            {"t": "2026-12-17T02:00:00+05:30", "value": 6.0},
+            {"t": "2026-12-17T03:00:00+05:30", "value": 5.0},
+            {"t": "2026-12-17T04:00:00+05:30", "value": 5.0},
+            {"t": "2026-12-17T05:00:00+05:30", "value": 6.0},
+            {"t": "2026-12-17T06:00:00+05:30", "value": 30.0},
+            {"t": "2026-12-17T07:00:00+05:30", "value": 72.0},
+            {"t": "2026-12-17T08:00:00+05:30", "value": 88.0},
+            {"t": "2026-12-17T09:00:00+05:30", "value": 91.0},
+            {"t": "2026-12-17T10:00:00+05:30", "value": 85.0},
+            {"t": "2026-12-17T11:00:00+05:30", "value": 80.0},
+            {"t": "2026-12-17T12:00:00+05:30", "value": 86.0},
+            {"t": "2026-12-17T13:00:00+05:30", "value": 90.0},
+            {"t": "2026-12-17T14:00:00+05:30", "value": 92.0},
+            {"t": "2026-12-17T15:00:00+05:30", "value": 88.0},
+            {"t": "2026-12-17T16:00:00+05:30", "value": 70.0},
+            {"t": "2026-12-17T17:00:00+05:30", "value": 40.0},
+            {"t": "2026-12-17T18:00:00+05:30", "value": 35.0},
+            {"t": "2026-12-17T19:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T20:00:00+05:30", "value": 82.0},
+            {"t": "2026-12-17T21:00:00+05:30", "value": 87.0},
+            {"t": "2026-12-17T22:00:00+05:30", "value": 85.0},
+            {"t": "2026-12-17T23:00:00+05:30", "value": 87.0},
+        ],
+    },
+    {
+        "machine_id": "lab-server-2",
+        "name": "lab-server-2",
+        "metric": "gpu",
+        "points": [
+            {"t": "2026-12-17T00:00:00+05:30", "value": 55.0},
+            {"t": "2026-12-17T01:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T02:00:00+05:30", "value": 62.0},
+            {"t": "2026-12-17T03:00:00+05:30", "value": 58.0},
+            {"t": "2026-12-17T04:00:00+05:30", "value": 57.0},
+            {"t": "2026-12-17T05:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T06:00:00+05:30", "value": 63.0},
+            {"t": "2026-12-17T07:00:00+05:30", "value": 64.0},
+            {"t": "2026-12-17T08:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T09:00:00+05:30", "value": 58.0},
+            {"t": "2026-12-17T10:00:00+05:30", "value": 55.0},
+            {"t": "2026-12-17T11:00:00+05:30", "value": 50.0},
+            {"t": "2026-12-17T12:00:00+05:30", "value": 48.0},
+            {"t": "2026-12-17T13:00:00+05:30", "value": 52.0},
+            {"t": "2026-12-17T14:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T15:00:00+05:30", "value": 66.0},
+            {"t": "2026-12-17T16:00:00+05:30", "value": 70.0},
+            {"t": "2026-12-17T17:00:00+05:30", "value": 68.0},
+            {"t": "2026-12-17T18:00:00+05:30", "value": 65.0},
+            {"t": "2026-12-17T19:00:00+05:30", "value": 63.0},
+            {"t": "2026-12-17T20:00:00+05:30", "value": 60.0},
+            {"t": "2026-12-17T21:00:00+05:30", "value": 62.0},
+            {"t": "2026-12-17T22:00:00+05:30", "value": 64.0},
+            {"t": "2026-12-17T23:00:00+05:30", "value": 63.0},
+        ],
+    },
+]
+
+
+COMPUTE_QUEUE_EXAMPLE: list[dict[str, Any]] = [
+    QueueEntry.EXAMPLE,
+    {
+        **QueueEntry.EXAMPLE,
+        "job_id": "5b0e6a52-7d6c-4c1e-9a43-0d7e2b8f1a11",
+        "execution_id": "c1d2e3f4-0000-4000-8000-000000000412",
+        "node_id": "batch_inference_1",
+        "label": "batch-0412 · inference",
+        "job_type": "batch_inference",
+        "machine_id": "lab-server-2",
+        "reserved_memory_gb": 6.0,
+    },
+    {
+        **QueueEntry.EXAMPLE,
+        "job_id": "5b0e6a52-7d6c-4c1e-9a43-0d7e2b8f1a12",
+        "execution_id": "c1d2e3f4-0000-4000-8000-000000000519",
+        "node_id": "training_1",
+        "label": "Sweep trial 19",
+        "state": "waiting_for_memory",
+        "machine_id": None,
+        "reserved_memory_gb": 20.0,
+    },
+    {
+        **QueueEntry.EXAMPLE,
+        "job_id": "5b0e6a52-7d6c-4c1e-9a43-0d7e2b8f1a13",
+        "execution_id": "c1d2e3f4-0000-4000-8000-000000000604",
+        "node_id": "evaluation_1",
+        "label": "Run #4 · evaluation",
+        "job_type": "evaluation",
+        "project_id": "p_2b3c4d5e6f70",
+        "project_name": "Churn tabular",
+        "state": "queued",
+        "machine_id": None,
+        "reserved_memory_gb": 2.0,
+    },
+]

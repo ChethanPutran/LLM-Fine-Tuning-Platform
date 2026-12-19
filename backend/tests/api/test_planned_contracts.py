@@ -1,16 +1,25 @@
 """The planned API contracts (docs/design/d21): examples are valid, routes answer 501, and none is hidden by a real route."""
 
+import importlib
+import pkgutil
 import re
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from backend.api.planned import admin, common, data_train, home_build, ship, studio
-from backend.api.planned.base import PLANNED, Contract, PlannedEndpoint
+from backend.api import schemas
+from backend.api.planned import admin, data_train, home_build, ship, studio
+from backend.api.planned.base import PLANNED, PlannedEndpoint
+from backend.api.schemas import common, evaluation
+from backend.api.schemas.base import Contract
 from backend.main import app
 
-MODULES = [admin, common, data_train, home_build, ship, studio]
+# Contracts of planned routes, and of implemented routes (moved to api/schemas).
+SCHEMA_MODULES = [
+    importlib.import_module(f"{schemas.__name__}.{m.name}") for m in pkgutil.iter_modules(schemas.__path__)
+]
+MODULES = [admin, data_train, home_build, ship, studio, *SCHEMA_MODULES]
 MODELS = [
     obj
     for module in MODULES
@@ -124,5 +133,5 @@ def test_fundus_tile_draws_the_designs_gradient_as_an_svg_data_url() -> None:
 def test_example_thumbnails_are_inline_so_the_contract_preview_shows_them() -> None:
     samples = home_build.DataPreview.EXAMPLE["samples"]
     assert all(s["thumbnail_url"].startswith("data:image/svg+xml") for s in samples)
-    mistakes = ship.EvaluationReport.EXAMPLE["mistakes_preview"]
+    mistakes = evaluation.EvaluationReport.EXAMPLE["mistakes_preview"]
     assert all(m["image_url"].startswith("data:image/svg+xml") for m in mistakes)

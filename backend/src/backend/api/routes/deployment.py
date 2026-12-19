@@ -15,7 +15,7 @@ from backend.api.models import (
     StartDeploymentRequest,
     StatisticsResponse,
 )
-from backend.api.planned.ship import (
+from backend.api.schemas.deployment import (
     DEPLOYMENTS_EXAMPLE,
     DeploymentDetail,
     DeploymentSummary,

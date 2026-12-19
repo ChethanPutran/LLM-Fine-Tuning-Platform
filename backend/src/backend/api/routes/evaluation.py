@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.models import ExecutionStatusResponse, JobCreationResponse, JobStatusResponse
-from backend.api.planned.base import Page
-from backend.api.planned.ship import EvaluationMistake, EvaluationReport, EvaluationReportSummary
+from backend.api.schemas.base import Page
+from backend.api.schemas.evaluation import EvaluationMistake, EvaluationReport, EvaluationReportSummary
 from backend.controllers.evaluation_controller import EvaluationController
 from backend.core.auth import current_project
 from backend.core.evaluation.config import EvaluationConfig

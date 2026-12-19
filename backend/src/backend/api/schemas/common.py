@@ -1,4 +1,4 @@
-"""Planned contracts: shared models (docs/design/d21-screen-api-contracts.md)."""
+"""Contract models and example helpers shared by several areas."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from pydantic import Field
 
-from backend.api.planned.base import Contract
+from backend.api.schemas.base import Contract
 
 
 def svg_data_url(svg: str) -> str:
@@ -100,7 +100,8 @@ class UserRef(Contract):
     initials: str | None = Field(None, description="avatar initials from the full name (e.g. 'AK' for Asha K.)")
 
 
-JobAccepted.model_rebuild()
-ModelSource.model_rebuild()
-ModelVersionSummary.model_rebuild()
-UserRef.model_rebuild()
+class ActorRef(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"user_id": "u_1", "name": "Chethan", "initials": "CH"}
+    user_id: str
+    name: str
+    initials: str
