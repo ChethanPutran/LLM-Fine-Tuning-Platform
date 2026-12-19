@@ -45,6 +45,13 @@ def _build(package: ModelPackage) -> torch.nn.Module:
 
 CASES = [
     ("pack.ssm.DiagonalSSM@1", {"d_model": 8, "d_state": 4}, {"x": ("float32", ["B", 12, 8])}, [3, 12, 8]),
+    (
+        "pack.temporal.TCNBlock@1",
+        {"in_channels": 2, "out_channels": 6, "kernel_size": 3, "dilation": 2},
+        {"x": ("float32", ["B", 2, 10])},
+        [3, 6, 10],
+    ),
+    ("pack.temporal.TCNBlock@1", {"in_channels": 4, "out_channels": 4}, {"x": ("float32", ["B", 4, 5])}, [3, 4, 5]),
     ("pack.diffusion.TimestepEmbedding@1", {"dim": 9, "hidden": 16}, {"t": ("int64", ["B"])}, [3, 16]),
     ("pack.vae.Reparameterize@1", {}, {"mu": ("float32", ["B", 5]), "logvar": ("float32", ["B", 5])}, [3, 5]),
     ("pack.vae.GaussianKL@1", {}, {"mu": ("float32", ["B", 5]), "logvar": ("float32", ["B", 5])}, []),
@@ -137,3 +144,37 @@ def test_pack_categories_are_served_with_the_catalog() -> None:
     ids = {c["id"] for c in served["categories"]}
     assert {"ssm", "generative", "graph", "metric", "vision"} <= ids
     assert all(c.category in ids for c in COMPONENTS.values())
+
+
+def test_tcn_block_matches_a_reference_pytorch_block_and_is_causal() -> None:
+    package = _package(
+        "pack.temporal.TCNBlock@1",
+        {"in_channels": 2, "out_channels": 3, "kernel_size": 2, "dilation": 4},
+        {"x": ("float32", ["B", 2, 16])},
+    )
+    model = _build(package).eval()
+    block = model.layer
+    reference = torch.nn.ModuleDict(
+        {
+            "conv1": torch.nn.Conv1d(2, 3, 2, dilation=4),
+            "conv2": torch.nn.Conv1d(3, 3, 2, dilation=4),
+            "residual": torch.nn.Conv1d(2, 3, 1),
+        }
+    )
+    assert report(analyze(package))["summary"]["parameters"] == sum(p.numel() for p in reference.parameters())
+    reference.load_state_dict({k: v for k, v in block.state_dict().items()})
+    x = torch.randn(3, 2, 16)
+    pad = torch.nn.functional.pad
+    with torch.no_grad():
+        y = torch.relu(reference["conv1"](pad(x, (4, 0))))
+        y = torch.relu(reference["conv2"](pad(y, (4, 0))))
+        expected = torch.relu(y + reference["residual"](x))
+        torch.testing.assert_close(model(x), expected)
+        changed = x.clone()
+        changed[..., 10:] += 5.0  # the future changes; outputs up to step 9 must not
+        torch.testing.assert_close(model(changed)[..., :10], model(x)[..., :10])
+
+
+def test_tcn_block_rejects_a_channel_mismatch() -> None:
+    bad = _package("pack.temporal.TCNBlock@1", {"in_channels": 3, "out_channels": 4}, {"x": ("float32", ["B", 2, 8])})
+    assert any(d["node"] == "layer" for d in report(analyze(bad))["diagnostics"])

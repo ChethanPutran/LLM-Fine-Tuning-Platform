@@ -305,6 +305,16 @@ def _featurize() -> dict[str, Any]:
                 "horizon", "Horizon (steps ahead)", "number", min=1, max=1024, default=_default(C, "horizon"), showWhen=ts
             ),
             _field(
+                "horizon_steps",
+                "Steps to predict",
+                "number",
+                min=1,
+                max=256,
+                default=_default(C, "horizon_steps"),
+                helperText="More than 1 predicts that many consecutive steps (columns target__h1..)",
+                showWhen=ts,
+            ),
+            _field(
                 "image_size", "Image size (px)", "number", min=8, max=1024, default=_default(C, "image_size"),
                 showWhen=image,
             ),

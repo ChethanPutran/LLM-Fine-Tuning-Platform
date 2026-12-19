@@ -1,7 +1,13 @@
-"""Read a table into feature and target arrays."""
+"""Read a table into feature and target arrays.
+
+The target is one column (``target`` or the last column), or several for multi-output regression: comma-separated
+names, or, when no target is given, every ``target__h<k>`` column (`STEP_TARGET`, the multi-step targets the
+time-series featurizer writes). Several columns give ``y`` of shape ``[N, columns]`` and are always regression.
+"""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +17,17 @@ from backend.core.engines.ml.modalities.data import MIN_ROWS, DataError, DataSpe
 
 TABULAR_SUFFIXES = {".csv", ".parquet", ".jsonl", ".json"}
 MAX_AUTO_CLASSES = 20  # an integer target with at most this many values is treated as classes
+STEP_TARGET = re.compile(r"^target__h\d+$")  # one step of a multi-step target, e.g. target__h3
+
+
+def target_columns(columns: list[str], target: str) -> list[str]:
+    """The target column(s) for a ``target`` setting: comma-separated names, or the step columns, or the last one."""
+    if target in columns:
+        return [target]
+    if target:
+        return [name.strip() for name in target.split(",") if name.strip()]
+    steps = [name for name in columns if STEP_TARGET.match(name)]
+    return steps or [columns[-1]]
 
 
 def read_table(path: Path) -> Any:
@@ -31,9 +48,13 @@ def load_tabular(path: Path, target: str, task: str) -> tuple[np.ndarray, np.nda
     frame = read_table(path)
     if len(frame) < MIN_ROWS:
         raise DataError(f"{path.name} has {len(frame)} rows; at least {MIN_ROWS} are needed")
-    target = target or str(frame.columns[-1])
-    if target not in frame.columns:
-        raise DataError(f"Target column '{target}' is not in {path.name} (columns: {', '.join(frame.columns)})")
+    targets = target_columns([str(c) for c in frame.columns], target)
+    for name in targets:
+        if name not in frame.columns:
+            raise DataError(f"Target column '{name}' is not in {path.name} (columns: {', '.join(frame.columns)})")
+    if len(targets) > 1:
+        return _load_multi_target(path, frame, targets, task)
+    target = targets[0]
     features = frame.drop(columns=[target])
     non_numeric = [c for c in features.columns if not pd.api.types.is_numeric_dtype(features[c])]
     if non_numeric:
@@ -64,6 +85,35 @@ def load_tabular(path: Path, target: str, task: str) -> tuple[np.ndarray, np.nda
         if not pd.api.types.is_numeric_dtype(y_raw):
             raise DataError(f"Regression needs a numeric target; '{target}' is {y_raw.dtype}")
         y = y_raw.to_numpy(dtype=np.float32)
+    return x, y, spec
+
+
+def _load_multi_target(path: Path, frame: Any, targets: list[str], task: str) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    """Regression on several target columns (e.g. a forecast of the next H steps): ``y`` is ``[N, len(targets)]``."""
+    import pandas as pd
+
+    if task not in ("auto", "regression"):
+        raise DataError(f"Several target columns ({', '.join(targets[:4])}, ...) need regression, not {task}")
+    non_numeric = [t for t in targets if not pd.api.types.is_numeric_dtype(frame[t])]
+    if non_numeric:
+        raise DataError(f"Regression needs numeric targets; these are not: {', '.join(non_numeric[:8])}")
+    features = frame.drop(columns=targets)
+    non_numeric = [c for c in features.columns if not pd.api.types.is_numeric_dtype(features[c])]
+    if non_numeric:
+        raise DataError(f"Feature columns must be numeric; encode or drop: {', '.join(map(str, non_numeric[:8]))}")
+    x = features.to_numpy(dtype=np.float32)
+    y = frame[targets].to_numpy(dtype=np.float32)
+    if np.isnan(x).any() or np.isnan(y).any():
+        raise DataError("The table contains missing values; fill or drop them first")
+    spec = DataSpec(
+        kind="tabular",
+        task="regression",
+        input_name="",
+        output_name="",
+        target=targets[0],
+        targets=targets,
+        features=[str(c) for c in features.columns],
+    )
     return x, y, spec
 
 

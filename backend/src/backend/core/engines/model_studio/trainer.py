@@ -5,12 +5,13 @@ Plain module: no FastAPI, pipeline-engine or Redis imports. Progress and pause/s
 Data:
 
 - **Tabular** (``.csv``, ``.parquet``, ``.jsonl``): numeric feature columns, one target column (``target_column`` or the
-  last column). Features are standardised with statistics from the training split.
+  last column), or several for multi-output regression (``tabular.data.target_columns``, e.g. a multi-step forecast's
+  ``target__h1..``). Features are standardised with statistics from the training split.
 - **Image folder**: ``root/<class>/<image>``; images are resized to the graph input's ``[C, H, W]`` and scaled to
   ``[0, 1]``. Always classification.
 
 The graph must have one input and one output. Classification uses cross-entropy (output ``[B, classes]``),
-regression uses MSE (output ``[B]`` or ``[B, 1]``). The output folder is self-contained: ``model.py`` (generated),
+regression uses MSE (output ``[B]`` or ``[B, 1]``; ``[B, H]`` for H target columns). The output folder is self-contained: ``model.py`` (generated),
 ``graph.json`` (the trained revision), ``weights.safetensors`` (best validation epoch), ``spec.json`` (how to turn raw
 inputs into tensors and outputs into labels) and ``metrics.json``.
 """
@@ -106,6 +107,14 @@ def _check_fit(spec: DataSpec, in_shape: list[int | None], out_shape: list[int |
                 f"{'…' if n > CLASSES_IN_MESSAGES else ''}), so the graph "
                 f"output must be [B, {n}]; it is {out_shape}. Set the last layer's output size to {n}."
             )
+    elif len(spec.targets) > 1:
+        n = len(spec.targets)
+        if out_shape != [out_shape[0], n]:
+            raise GraphTrainingError(
+                f"The data has {n} target columns ({', '.join(spec.targets[:CLASSES_IN_MESSAGES])}"
+                f"{'…' if n > CLASSES_IN_MESSAGES else ''}), so the graph output must be [B, {n}]; it is {out_shape}. "
+                f"Set the last layer's output size to {n}."
+            )
     elif out_shape not in ([out_shape[0]], [out_shape[0], 1]):
         raise GraphTrainingError(f"Regression needs a graph output of [B] or [B, 1]; it is {out_shape}")
 
@@ -165,7 +174,7 @@ def _metrics(task: str, logits: Any, targets: Any) -> dict[str, float]:
 
     if task == "classification":
         return {"accuracy": float((logits.argmax(dim=-1) == targets).float().mean())}
-    pred = logits.reshape(-1)
+    pred = logits.reshape(targets.shape)  # [B] for one target, [B, H] for several
     err = pred - targets
     mse = float((err**2).mean())
     var = float(((targets - targets.mean()) ** 2).mean())
@@ -264,7 +273,7 @@ def train_graph(params: GraphTrainingParams, hooks: RunHooks | None = None) -> d
                 return out, {}
             return out[0], dict(zip(objective.metrics, out[1:], strict=True))
         if spec.task == "regression":
-            return loss_fn(logits.reshape(-1), target.float()), {}
+            return loss_fn(logits.reshape(target.shape), target.float()), {}
         return loss_fn(logits, target), {}
 
     def compute_loss(logits: Any, target: Any) -> Any:

@@ -5,6 +5,11 @@ validation rows are scored, using the training split's seed; otherwise every row
 
 For classifiers the result also lists every wrong prediction (``mistakes``: sample id, image file or row, true and
 predicted class, confidence), most confident first, which the evaluation step stores beside its report.
+
+A regression model trained on time-series windows (every feature a ``<column>__t-<k>`` lag, see
+`timeseries.windows.is_window_table`) is a forecaster: its result adds sMAPE and MASE (``learning_task: forecasting``).
+MASE's scale is the naive one-step error of the first target column over every row of the evaluated file in file order
+(`naive_scale`), not only the scored rows: the validation rows are a random subset, so they are not a series.
 """
 
 from __future__ import annotations
@@ -21,22 +26,31 @@ from backend.core.engines.ml.modalities.data import split_indices
 from backend.core.engines.ml.modalities.image.data import image_files as _image_files
 from backend.core.engines.ml.modalities.tabular.data import TABULAR_SUFFIXES
 from backend.core.engines.ml.modalities.tabular.data import read_table as _read_table
+from backend.core.engines.ml.modalities.timeseries.windows import is_window_table
 from backend.core.engines.ml.runtime import graph_runtime
-from backend.core.engines.ml.tasks.metrics import classification_metrics, mistakes, regression_metrics
+from backend.core.engines.ml.tasks.metrics import (
+    classification_metrics,
+    forecasting_metrics,
+    mistakes,
+    naive_scale,
+    regression_metrics,
+)
 
 SAMPLES = 5
 
 
 def _tabular(gm: graph_runtime.GraphModel, path: Path) -> tuple[np.ndarray, list[Any]]:
     frame = _read_table(path)
-    features, target = list(gm.spec.get("features") or []), gm.spec.get("target") or ""
-    missing = [c for c in [*features, target] if c not in frame.columns]
+    features = list(gm.spec.get("features") or [])
+    targets = list(gm.spec.get("targets") or [gm.spec.get("target") or ""])
+    missing = [c for c in [*features, *targets] if c not in frame.columns]
     if missing:
         raise GraphTrainingError(
             f"{path.name} lacks column(s) the model was trained with: {', '.join(map(str, missing[:8]))}"
         )
     x = gm.tabular_array(frame[features].to_numpy(dtype=np.float32).tolist())
-    return x, frame[target].tolist()
+    labels = frame[targets].to_numpy().tolist() if len(targets) > 1 else frame[targets[0]].tolist()
+    return x, labels
 
 
 def _images(gm: graph_runtime.GraphModel, root: Path) -> tuple[np.ndarray, list[Any], list[str]]:
@@ -88,6 +102,9 @@ def evaluate_graph_model(
     else:
         raise GraphTrainingError(f"Dataset not found or not supported: {path} (CSV, Parquet, JSONL or an image folder)")
 
+    forecasting = gm.kind == "tabular" and gm.task != "classification" and is_window_table(gm.spec.get("features") or [])
+    scale = naive_scale(_targets(gm, labels).reshape(len(labels), -1)[:, 0]) if forecasting else 0.0
+
     trained = graph_runtime.training_metrics(model_path)
     split = "all"
     ids = list(range(len(x)))  # a sample's id: its row number, or its image's place in the folder listing
@@ -107,6 +124,8 @@ def evaluate_graph_model(
     if gm.task == "classification":
         metrics, details = classification_metrics(out, y, gm.classes)
         details["mistakes"] = mistakes(out, y, gm.classes, ids, files)
+    elif forecasting:
+        metrics = forecasting_metrics(out, y, scale)
     else:
         metrics = regression_metrics(out, y)
     metrics.update({"evaluated_samples": len(x), "samples_per_second": round(len(x) / max(seconds, 1e-6), 1)})
@@ -114,13 +133,15 @@ def evaluate_graph_model(
     report(90, "Collecting sample predictions")
     shown = gm.predictions(out[:SAMPLES])
     samples = [
-        {"target": labels[i] if gm.task == "classification" else float(y[i]), **shown[i]} for i in range(len(shown))
+        {"target": labels[i] if gm.task == "classification" else y[i].tolist(), **shown[i]} for i in range(len(shown))
     ]
     return {
         "metrics": metrics,
         **details,
         "samples": samples,
         "task": gm.task,
+        "learning_task": "forecasting" if forecasting else gm.task,
+        **({"mase_scale": round(scale, 6)} if forecasting else {}),
         "classes": gm.classes,
         "model_path": model_path,
         "dataset_path": dataset_path,
@@ -136,4 +157,5 @@ def headline(result: dict[str, Any]) -> str:
     where = f"{m['evaluated_samples']} {result['split']} samples"
     if result["task"] == "classification":
         return f"accuracy {m['accuracy']}, macro F1 {m['macro_f1']} on {where}"
-    return f"R² {m['r2']}, RMSE {m['rmse']} on {where}"
+    extra = "".join(f", {label} {m[key]}" for key, label in (("smape", "sMAPE"), ("mase", "MASE")) if key in m)
+    return f"R² {m['r2']}, RMSE {m['rmse']}{extra} on {where}"

@@ -47,7 +47,13 @@ TASKS.register(
 )
 TASKS.register(
     "forecasting",
-    Task("forecasting", "Forecasting", ("loss", "mse", "rmse", "mae", "r2"), ("/predict",), ("timeseries",)),
+    Task(
+        "forecasting",
+        "Forecasting",
+        ("loss", "mse", "rmse", "mae", "r2", "smape", "mase"),
+        ("/predict",),
+        ("timeseries",),
+    ),
 )
 TASKS.register(
     "gan",

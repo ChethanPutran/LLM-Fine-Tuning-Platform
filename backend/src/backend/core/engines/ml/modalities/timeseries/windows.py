@@ -1,10 +1,15 @@
 """Turn a series into supervised rows: the last ``window_size`` values of every numeric column predict the target
 ``horizon`` steps after the window. The output is a plain table (``<column>__t-<k>`` features and a ``target`` column),
-so training reads it with the tabular reader."""
+so training reads it with the tabular reader.
+
+With ``horizon_steps`` H > 1 each row predicts H consecutive values instead: columns ``target__h1`` .. ``target__hH``,
+where ``target__h1`` is ``horizon`` steps after the window and each next column one step later. The tabular reader
+takes them together as a multi-column regression target (see `tabular.data.STEP_TARGET`)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +20,12 @@ from backend.core.engines.ml.modalities.tabular.data import read_table
 
 OUTPUT_FILE = "windows.csv"
 TARGET = "target"
+LAG_FEATURE = re.compile(r"^.+__t-\d+$")  # a window feature: <column>__t-<k>, k steps before the window's end
+
+
+def is_window_table(features: Sequence[str]) -> bool:
+    """Whether a table's feature columns are all window lags, i.e. it came from `make_windows` (a forecast)."""
+    return bool(features) and all(LAG_FEATURE.match(str(name)) for name in features)
 
 
 def make_windows(
@@ -25,6 +36,7 @@ def make_windows(
     time_column: str = "",
     window_size: int = 24,
     horizon: int = 1,
+    horizon_steps: int = 1,
     stride: int = 1,
     report: Callable[[float, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -55,20 +67,26 @@ def make_windows(
     if np.isnan(values).any():
         raise DataError("The series contains missing values; fill or drop them first")
     n = len(values)
-    needed = window_size + horizon + MIN_ROWS - 1
+    reach = horizon + horizon_steps - 1  # steps after the window that the last target column needs
+    needed = window_size + reach + MIN_ROWS - 1
     if n < needed:
         raise DataError(
-            f"{path.name} has {n} rows; a window of {window_size} and a horizon of {horizon} need at least {needed}"
+            f"{path.name} has {n} rows; a window of {window_size} and a horizon of {horizon}"
+            f"{f' over {horizon_steps} steps' if horizon_steps > 1 else ''} need at least {needed}"
         )
 
     report(40, "Building windows")
-    starts = np.arange(0, n - window_size - horizon + 1, stride)
+    starts = np.arange(0, n - window_size - reach + 1, stride)
     windows = np.lib.stride_tricks.sliding_window_view(values, window_size, axis=0)  # [n - w + 1, columns, w]
     features = windows[starts].reshape(len(starts), -1)
     names = [f"{c}__t-{window_size - 1 - k}" for c in numeric for k in range(window_size)]
-    labels = values[starts + window_size - 1 + horizon, numeric.index(target)]
+    column = numeric.index(target)
     out = pd.DataFrame(features, columns=names)
-    out[TARGET] = labels
+    if horizon_steps == 1:
+        out[TARGET] = values[starts + window_size - 1 + horizon, column]
+    else:
+        for step in range(1, horizon_steps + 1):
+            out[f"{TARGET}__h{step}"] = values[starts + window_size - 1 + horizon + step - 1, column]
     output_dir.mkdir(parents=True, exist_ok=True)
     out_path = output_dir / OUTPUT_FILE
     out.to_csv(out_path, index=False)
@@ -80,6 +98,7 @@ def make_windows(
             "features": len(names),
             "window_size": window_size,
             "horizon": horizon,
+            "horizon_steps": horizon_steps,
             "stride": stride,
             "target_column": target,
             "columns": numeric,

@@ -1,4 +1,4 @@
-"""Component packs beyond torch.nn (d09 §9): state-space, diffusion, VAE, graph neural network,
+"""Component packs beyond torch.nn (d09 §9): state-space, temporal convolution, diffusion, VAE, graph neural network,
 vision transformer layers and metrics.
 
 These layers have no single ``torch.nn`` class, so each pack component lowers to a small helper module whose source is
@@ -49,6 +49,24 @@ HELPERS: dict[str, str] = {
         n = 2 * steps
         y = torch.fft.irfft(torch.fft.rfft(x.transpose(1, 2), n=n) * torch.fft.rfft(kernel, n=n), n=n)[..., :steps]
         return y.transpose(1, 2) + x * self.d''',
+    "MgirTCNBlock": '''class MgirTCNBlock(nn.Module):
+    """Temporal convolution block (Bai et al. 2018) over [B, C, L]: two dilated causal Conv1d, each with ReLU and dropout,
+    plus a residual (a 1x1 Conv1d when the channel count changes). Output step t sees only inputs up to t."""
+
+    def __init__(
+        self, in_channels: int, out_channels: int, kernel_size: int = 3, dilation: int = 1, dropout: float = 0.0
+    ) -> None:
+        super().__init__()
+        self.pad = (kernel_size - 1) * dilation  # left padding only, so no step sees the future
+        self.conv1 = nn.Conv1d(in_channels, out_channels, kernel_size, dilation=dilation)
+        self.conv2 = nn.Conv1d(out_channels, out_channels, kernel_size, dilation=dilation)
+        self.dropout = nn.Dropout(dropout)
+        self.residual = nn.Conv1d(in_channels, out_channels, 1) if in_channels != out_channels else nn.Identity()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        y = self.dropout(torch.relu(self.conv1(nn.functional.pad(x, (self.pad, 0)))))
+        y = self.dropout(torch.relu(self.conv2(nn.functional.pad(y, (self.pad, 0)))))
+        return torch.relu(y + self.residual(x))''',
     "MgirTimestepEmbedding": '''class MgirTimestepEmbedding(nn.Module):
     """Sinusoidal embedding of diffusion timesteps [B] followed by an MLP, giving [B, hidden]."""
 
@@ -132,6 +150,27 @@ def _ssm(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
     expect_floating(x, "x", "State-space layer")
     expect_dim(env, x, -1, p["d_model"], "d_model", "x", "State-space layer")
     return {"out": x}
+
+
+def _tcn_block(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
+    x = i["x"]
+    expect_rank(x, (3,), "x", "[B, C, L]")
+    expect_floating(x, "x", "TCN block")
+    expect_dim(env, x, 1, p["in_channels"], "in_channels", "x", "TCN block")
+    return {"out": x.with_shape([x.shape[0], sp.Integer(p["out_channels"]), x.shape[2]])}
+
+
+def _tcn_count(p: Params) -> int:
+    cin, cout, k = int(p["in_channels"]), int(p["out_channels"]), int(p["kernel_size"])
+    residual = cin * cout + cout if cin != cout else 0
+    return cout * cin * k + cout + cout * cout * k + cout + residual
+
+
+def _tcn_member(p: Params) -> str:
+    return (
+        f"MgirTCNBlock({p['in_channels']}, {p['out_channels']}, kernel_size={p['kernel_size']}, "
+        f"dilation={p['dilation']}, dropout={float(p['dropout'])!r})"
+    )
 
 
 def _timestep(env: ShapeEnv, p: Params, i: Inputs) -> dict[str, TensorType]:
@@ -257,6 +296,31 @@ def pack_components() -> list[Component]:
             helpers=("MgirDiagonalSSM",),
             color="#0891b2",
             inline=["d_state"],
+        ),
+        Component(
+            id="pack.temporal.TCNBlock",
+            version=1,
+            category="cnn",
+            label="TCN block",
+            summary="Temporal convolution block over [B, C, L]: two dilated causal Conv1d with a residual; "
+            "stack blocks with dilations 1, 2, 4, ... to see far back",
+            inputs=[PortSpec("x", rank="[B, C, L]")],
+            outputs=["out"],
+            params=[
+                Param("in_channels", "int", minimum=1, description="Input channels C", infer_from="x:1"),
+                Param("out_channels", "int", minimum=1, description="Output channels", suggested=32),
+                Param("kernel_size", "int", default=3, minimum=1, maximum=64, description="Kernel size"),
+                Param("dilation", "int", default=1, minimum=1, maximum=4096, description="Gap between kernel taps"),
+                Param("dropout", "float", default=0.0, minimum=0.0, maximum=1.0, description="Dropout after each conv"),
+            ],
+            rule=_tcn_block,
+            count=_tcn_count,
+            member=_tcn_member,
+            call=_call("x"),
+            helpers=("MgirTCNBlock",),
+            docs_url="https://arxiv.org/abs/1803.01271",
+            color="#7c3aed",
+            inline=["out_channels", "dilation"],
         ),
         Component(
             id="pack.diffusion.TimestepEmbedding",
