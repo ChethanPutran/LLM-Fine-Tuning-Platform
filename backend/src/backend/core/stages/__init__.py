@@ -1,13 +1,13 @@
 """Stage handlers: the adapters between a pipeline node and the engines (core/ml, data_collection, model_studio, ...).
 
-One module per stage. The engine loads `build_node_handlers` by name (`pipeline_engine/handlers/registry.py`); a stage
+One module per stage. The engine loads `build_node_handlers` by name (`engine/handlers/registry.py`); a stage
 module may import the engine and any engine-layer package, which is why they live here and not inside those packages.
 """
 
 from typing import Any
 
 from backend.common.enums import NodeType
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+from backend.core.engine.handlers.base_handler import BaseHandler
 
 
 def build_node_handlers() -> dict[str, BaseHandler[Any]]:

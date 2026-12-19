@@ -208,7 +208,7 @@ async def test_training_handler_trains_a_saved_graph(tmp_path: Path, monkeypatch
 
 
 def test_training_catalog_offers_graphs_with_conditional_fields() -> None:
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "training")
     fields = {f["key"]: f for f in stage["fields"] + stage["advancedFields"]}

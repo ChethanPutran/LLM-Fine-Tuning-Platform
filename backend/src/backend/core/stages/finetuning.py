@@ -6,6 +6,7 @@ from typing import Any
 
 from backend.common.job_models import FinetuningJob
 from backend.core.config import settings
+from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.ml.modalities.text.trainer import (
     DEFAULT_CAUSAL_MODEL,
     LMTrainingParams,
@@ -13,7 +14,6 @@ from backend.core.ml.modalities.text.trainer import (
     train_language_model,
 )
 from backend.core.ml.runtime.hooks import RunHooks
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

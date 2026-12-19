@@ -65,7 +65,7 @@ def test_cancel_route_removes_a_known_job_and_refuses_an_unknown_one(
 async def test_statistics_count_running_jobs() -> None:
     """ISS-0052: ``in_progress_jobs`` counted an always-empty dict against a string and was always 0."""
     from backend.common.enums import JobStatus
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
     running, done = DeploymentJob(), DeploymentJob()
@@ -85,7 +85,7 @@ async def test_each_stage_lists_its_own_jobs_with_the_real_total() -> None:
     from backend.controllers.pipeline_controller import PipelineController
     from backend.controllers.tokenization_controller import TokenizationController
     from backend.controllers.training_controller import TrainingController
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
     jobs = [TokenizationJob() for _ in range(5)] + [DataCollectionJob(), TrainingJob()]

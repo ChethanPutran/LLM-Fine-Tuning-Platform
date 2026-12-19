@@ -22,8 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from backend.core.engine.metric_series import METRIC_SERIES_KEY
 from backend.core.ml.training.retention import RetentionPolicy, read_ledger
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 
 logger = logging.getLogger(__name__)
 

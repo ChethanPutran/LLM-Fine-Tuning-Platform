@@ -6,7 +6,7 @@ from typing import Any
 from backend.common.job_models import DataPipelineJob
 from backend.core.data_pipelines import build_dataset
 from backend.core.datasets.store import default_dataset_store
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+from backend.core.engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

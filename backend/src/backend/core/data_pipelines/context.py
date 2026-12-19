@@ -9,7 +9,7 @@ from pathlib import Path
 
 from backend.core.data_pipelines.rows import RunContext, RunStopped, StepError
 from backend.core.datasets.store import DatasetError, DatasetStore
-from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+from backend.core.engine.artifact_resolver import ArtifactResolutionError, check_input_path
 from backend.core.projects import project_of
 
 PAUSE_POLL_SECONDS = 0.5

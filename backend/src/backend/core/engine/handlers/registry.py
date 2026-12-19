@@ -1,4 +1,4 @@
-# backend/core/pipeline_engine/handlers/registry.py
+# backend/core/engine/handlers/registry.py
 """
 Single place that maps pipeline node types to stage handlers.
 
@@ -14,8 +14,8 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.common.enums import NodeType
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
-from backend.core.pipeline_engine.plugins import load_named
+from backend.core.engine.handlers.base_handler import BaseHandler
+from backend.core.engine.plugins import load_named
 
 STAGE_HANDLER_FACTORY = "backend.core.stages:build_node_handlers"
 _factory: Callable[[], dict[str, BaseHandler[Any]]] | None = None

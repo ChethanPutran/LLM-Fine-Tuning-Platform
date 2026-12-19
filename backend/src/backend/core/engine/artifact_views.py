@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from backend.core.pipeline_engine.run_store import CATEGORY_LABELS, RunStore, artifact_label
+from backend.core.engine.run_store import CATEGORY_LABELS, RunStore, artifact_label
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ async def entries(run_store: RunStore, project_id: str, category: str, query: st
 
 def _inside_roots(path: str) -> bool:
     """Outputs are written under the runtime folder (ISS-0043); a stored path resolving elsewhere is never read."""
-    from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
+    from backend.core.engine.artifact_resolver import allowed_input_roots
 
     real = os.path.realpath(path)
     return any(real == str(r) or real.startswith(str(r).rstrip(os.sep) + os.sep) for r in allowed_input_roots())

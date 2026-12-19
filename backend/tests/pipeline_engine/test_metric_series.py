@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from backend.core.pipeline_engine.metric_series import MAX_POINTS, append_point, metric_point
+from backend.core.engine.metric_series import MAX_POINTS, append_point, metric_point
 
 
 def test_lm_and_graph_reports_map_to_one_vocabulary() -> None:
@@ -42,7 +42,7 @@ def test_same_step_merges_and_long_series_are_thinned() -> None:
 @pytest.mark.asyncio
 async def test_throttled_reports_still_reach_the_series() -> None:
     from backend.common.job_models import TrainingJob
-    from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+    from backend.core.engine.handlers.base_handler import BaseHandler
 
     class Handler(BaseHandler):  # type: ignore[type-arg]
         async def execute(self, job: Any) -> Any:

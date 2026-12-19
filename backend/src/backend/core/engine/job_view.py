@@ -24,7 +24,7 @@ def _masked(config: Any) -> Any:
 
 def job_summary(job: Any) -> dict[str, Any]:
     """Compact view of a job for the Active Jobs and History tabs (result and metadata left out)."""
-    from backend.core.pipeline_engine.control import controls, step_scope
+    from backend.core.engine.control import controls, step_scope
 
     data: dict[str, Any] = job.model_dump(mode="json", exclude={"result", "metadata"})
     if "config" in data:

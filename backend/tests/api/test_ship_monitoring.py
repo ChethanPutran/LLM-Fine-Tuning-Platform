@@ -20,9 +20,9 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from backend.core.deployment.deployments import Deployments
+from backend.core.engine.run_store import RunStore
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.monitoring import MetricsCollector, MonitoringStore
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.store import RegistryStore
 from backend.core.rollouts import RolloutController, RolloutEngine, RolloutStore
 

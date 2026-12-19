@@ -6,9 +6,9 @@ from typing import Any
 
 from backend.common.job_models import BatchInferenceJob
 from backend.core.config import settings
+from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.ml.inference.batch import run_batch_inference
 from backend.core.ml.runtime.hooks import RunHooks
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

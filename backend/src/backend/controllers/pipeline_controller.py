@@ -7,9 +7,9 @@ from uuid import UUID
 from backend.common.enums import JobPriority, NodeType
 from backend.common.job_models import BaseJob, JobFactory
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.config import PipelineConfig
-from backend.core.pipeline_engine.job_builder import build_job
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.config import PipelineConfig
+from backend.core.engine.job_builder import build_job
+from backend.core.engine.orchestrator import PipelineOrchestrator
 from backend.core.projects import DEFAULT_PROJECT
 from backend.core.runs.models import Pipeline
 

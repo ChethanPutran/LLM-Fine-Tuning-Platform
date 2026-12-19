@@ -38,7 +38,7 @@ def upgrade() -> None:
 
 def _backfill() -> None:
     """Edges for runs stored before this revision, from their snapshots (the same rule new runs use)."""
-    from backend.core.pipeline_engine.run_store import step_lineage
+    from backend.core.engine.run_store import step_lineage
 
     bind = op.get_bind()
     edges = sa.table(

@@ -20,7 +20,7 @@ from backend.api.routes import runs as run_routes
 from backend.controllers import recipe_controller
 from backend.controllers.dataset_controller import DatasetController
 from backend.core.datasets.store import DatasetStore
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_store import RunStore
 from backend.core.training.recipes import RecipeStore
 from backend.dependencies import controller as controller_deps
 

@@ -33,7 +33,7 @@ async def test_resource_usage_reports_the_queue_size(monkeypatch: pytest.MonkeyP
 
 
 def test_the_orchestrator_counts_its_executor_queue() -> None:
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     assert callable(PipelineOrchestrator.queued_job_count)
     assert not hasattr(PipelineOrchestrator, "get_queued_jobs")

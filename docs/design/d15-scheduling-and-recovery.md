@@ -10,7 +10,7 @@ Related: [d13-training-execution.md](d13-training-execution.md) (checkpoints, co
 
 ## 1. Starting point
 
-From `core/pipeline_engine/scheduler.py`, `executor.py`, `control.py` and `core/shared_memory_orchestration/`:
+From `core/engine/scheduler.py`, `executor.py`, `control.py` and `core/engine/orchestration/`:
 
 - **Readiness.** `PipelineScheduler.get_ready_nodes` returns the nodes whose dependencies are all completed. A strategy then orders them: `FIFOScheduler`, or `PriorityScheduler` with a fixed per-type priority map.
 - **Resource gate.** `_apply_resource_constraints` admits a node only if the free CPU and free memory (GB) cover `node_requirements(node)`. A node's needs come from `config.resources` (`cpu`, `memory_gb`), or else from the fixed table `DEFAULT_MEMORY_GB`, for example `model_training: 1.5`, `model_finetuning: 2.0`, with `FALLBACK_MEMORY_GB = 2.0`.
@@ -151,7 +151,7 @@ flowchart TD
 
 The constants become **defaults for stage types that have no estimator** (scraping, preprocessing). Training, fine-tuning and evaluation jobs get estimates from §2. Users can override any request in the run spec; an override below the estimate produces a warning, not a block. The table stays in the stage catalog as `default_resources` so it is visible and editable rather than hard-coded.
 
-**As built (slice 1, ISS-0005):** `core/pipeline_engine/resource_estimate.py` estimates memory for training, fine-tuning,
+**As built (slice 1, ISS-0005):** `core/engine/resource_estimate.py` estimates memory for training, fine-tuning,
 evaluation and optimization from what is known before the step runs: parameter count from a local `config.json` or a
 scratch model's layer sizes, 16 bytes per parameter for full AdamW training and 4 for LoRA or inference, activations
 (batch × tokens × (layers × hidden × 20 + vocabulary) × 4 bytes) and 0.7 GB of runtime; for evaluation and optimization,

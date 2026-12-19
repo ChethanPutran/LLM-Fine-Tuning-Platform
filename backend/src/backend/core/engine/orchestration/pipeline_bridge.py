@@ -33,7 +33,7 @@ from typing import Any
 from uuid import UUID
 
 from backend.core.config import settings
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
+from backend.core.engine.metric_series import METRIC_SERIES_KEY
 from backend.core.secrets.runtime import with_secrets
 
 from .coordinator import DistributedOrchestrationCoordinator
@@ -82,7 +82,7 @@ def to_json_safe(value: Any) -> Any:
 def serialize_job(job: Any) -> dict[str, Any]:
     """Turn a pipeline job (BaseJob or NodeJobProxy) into a JSON payload."""
     from backend.common.job_models import BaseJob
-    from backend.core.pipeline_engine.executor import NodeJobProxy
+    from backend.core.engine.executor import NodeJobProxy
 
     if isinstance(job, BaseJob):
         return {"kind": "base_job", "class": type(job).__name__, "data": to_json_safe(job.model_dump())}
@@ -94,7 +94,7 @@ def serialize_job(job: Any) -> dict[str, Any]:
 def deserialize_job(payload: dict[str, Any]) -> Any:
     """Rebuild a job serialized with ``serialize_job``."""
     from backend.common import job_models
-    from backend.core.pipeline_engine.executor import NodeJobProxy
+    from backend.core.engine.executor import NodeJobProxy
 
     kind = payload.get("kind")
     data = payload.get("data") or {}
@@ -280,8 +280,8 @@ class SharedMemoryNodeDispatcher:
 
     async def _apply_stage_event(self, event: dict[str, Any]) -> None:
         """A worker's step progress: update the API's job, then report it like a local step would."""
-        from backend.core.pipeline_engine.connections import manager
-        from backend.core.pipeline_engine.handlers import base_handler
+        from backend.core.engine.connections import manager
+        from backend.core.engine.handlers import base_handler
 
         job_id, data = str(event.get("job_id")), event.get("data") or {}
         job = self._jobs.get(job_id)
@@ -298,7 +298,7 @@ class SharedMemoryNodeDispatcher:
 
     async def _forward_progress(self) -> None:
         """Relay worker progress messages to this process's WebSocket clients."""
-        from backend.core.pipeline_engine.connections import manager
+        from backend.core.engine.connections import manager
 
         while True:
             pubsub = self.store.redis.pubsub()
@@ -419,12 +419,12 @@ def build_pipeline_worker(
 ) -> SharedMemoryWorker:
     """Create a worker that executes pipeline nodes; ``join_token`` is a one-time machine registration token."""
     if handlers is None:
-        from backend.core.pipeline_engine.handlers.registry import build_node_handlers
+        from backend.core.engine.handlers.registry import build_node_handlers
 
         handlers = build_node_handlers()
 
     # Pause/stop requests made through the API reach this process via Redis.
-    from backend.core.pipeline_engine.control import controls
+    from backend.core.engine.control import controls
 
     if store is not None and getattr(store, "redis_url", None):
         controls.enable_redis(store.redis_url)
@@ -437,7 +437,7 @@ def build_pipeline_worker(
         # Handlers report progress through base_handler's module-level
         # `manager`; in a worker there are no WebSocket clients, so send it
         # to Redis for the API to forward instead.
-        from backend.core.pipeline_engine.handlers import base_handler
+        from backend.core.engine.handlers import base_handler
 
         publisher = RedisProgressPublisher(store.redis_url if store else None)
         base_handler.manager = publisher

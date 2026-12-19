@@ -7,8 +7,8 @@ from typing import Any
 from backend.common.job_models import DataCollectionJob
 from backend.core.config import settings
 from backend.core.data_collection.collector import MultiSourceCollector, save_documents
-from backend.core.pipeline_engine.control import controls, step_scope
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+from backend.core.engine.control import controls, step_scope
+from backend.core.engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

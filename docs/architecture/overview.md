@@ -20,7 +20,7 @@ only; it does not follow relative imports (the code base uses absolute imports) 
 1. **The folder structure is mostly right.** `core/` is already organised by subsystem and the frontend is already
    organised by screen. A wholesale move would churn about 1,000 files and every import for little gain.
 2. **The real problem is the dependency direction, not the folders.** There are 19 mutual (circular) package pairs.
-   Almost all run through `core/pipeline_engine`, which is both the kernel (scheduling, run control) and the owner of
+   Almost all run through `core/engine`, which is both the kernel (scheduling, run control) and the owner of
    every stage handler, so it imports the whole product, and the product imports it back.
 3. **`core/` is flat.** 49 siblings give no signal about which are platform code, which are ML engines and which are
    product features on top of runs.

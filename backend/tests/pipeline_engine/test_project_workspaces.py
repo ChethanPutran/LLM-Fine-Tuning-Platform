@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend.common.enums import JobStatus
 from backend.common.job_models import DeploymentJob, TrainingJob
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.orchestrator import PipelineOrchestrator
 
 
 def _job(cls: type, project: str, status: JobStatus) -> Any:

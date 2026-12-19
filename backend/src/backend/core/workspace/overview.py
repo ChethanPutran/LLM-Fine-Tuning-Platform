@@ -14,7 +14,7 @@ from typing import Any
 from backend.core.workspace.runs import duration_seconds, parse_time, run_label, run_metric, run_status
 
 RECENT_RUNS = 5
-# Long label of each headline metric (core/pipeline_engine/metric_series.HEADLINE_METRICS) and its direction.
+# Long label of each headline metric (core/engine/metric_series.HEADLINE_METRICS) and its direction.
 METRIC_LABELS = {
     "val_accuracy": "Validation accuracy",
     "val_r2": "Validation R²",
@@ -106,7 +106,7 @@ def project_overview(
     runs: list[dict[str, Any]], artifact_count: int, storage_bytes: int, metric: str | None
 ) -> dict[str, Any]:
     """The Overview's KPI tiles, metric chart and recent runs (ProjectOverview)."""
-    from backend.core.pipeline_engine.metric_series import HEADLINE_METRICS
+    from backend.core.engine.metric_series import HEADLINE_METRICS
 
     name = headline_name(runs, metric)
     series = metric_series(runs, name) if name else []

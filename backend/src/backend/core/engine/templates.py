@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from backend.core.pipeline_engine.stage_catalog import stage_catalog
+from backend.core.engine.stage_catalog import stage_catalog
 
 MODALITY_LABELS: dict[str, str] = {
     "image": "Vision",

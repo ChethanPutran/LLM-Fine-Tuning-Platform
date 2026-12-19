@@ -102,7 +102,7 @@ def test_graph_rejects_lm_only_optimizer(tmp_path: Path) -> None:
 
 
 def test_catalog_shows_shared_controls_for_language_models() -> None:
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     training = next(s for s in stage_catalog() if s["id"] == "training")
     fields = {f["key"]: f for f in training["fields"] + training.get("advancedFields", [])}

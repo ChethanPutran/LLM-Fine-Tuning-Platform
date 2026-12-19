@@ -32,7 +32,7 @@ from backend.core.bundles.service import SUFFIX, dataset_store, graph_store
 from backend.core.config import settings
 from backend.core.database.base import default_url
 from backend.core.datasets.store import DatasetError
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 

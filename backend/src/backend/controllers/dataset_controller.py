@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from backend.core.config import settings
 from backend.core.datasets import explorer
 from backend.core.datasets.store import DatasetError, DatasetStore
-from backend.core.pipeline_engine.artifact_files import describe
+from backend.core.engine.artifact_files import describe
 from backend.core.projects import DEFAULT_PROJECT, project_of
 
 logger = logging.getLogger(__name__)

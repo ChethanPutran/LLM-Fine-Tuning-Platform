@@ -3,7 +3,7 @@
 import pytest
 
 from backend.controllers.pipeline_controller import PipelineController
-from backend.core.pipeline_engine.job_builder import BUILDERS, build_job
+from backend.core.engine.job_builder import BUILDERS, build_job
 
 
 @pytest.mark.parametrize("stage", sorted(BUILDERS))

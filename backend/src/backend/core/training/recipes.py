@@ -46,7 +46,7 @@ def _now() -> str:
 
 def training_fields() -> list[dict[str, Any]]:
     """The training stage's catalog fields (basic, then advanced)."""
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "training")
     return [*stage.get("fields", []), *stage.get("advancedFields", [])]

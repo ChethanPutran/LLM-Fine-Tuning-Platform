@@ -17,7 +17,7 @@ from backend.core.settings_catalog import mask_url_credentials
 
 TOKEN_PREFIX = "mwj_"
 TOKEN_TTL_MINUTES = 60
-WORKER_COMMAND = "python -m backend.core.shared_memory_orchestration.runner pipeline-worker"
+WORKER_COMMAND = "python -m backend.core.engine.orchestration.runner pipeline-worker"
 
 
 class RegistrationUnavailableError(RuntimeError):

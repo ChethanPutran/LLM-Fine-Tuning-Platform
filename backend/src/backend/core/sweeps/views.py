@@ -14,7 +14,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from backend.core.pipeline_engine.run_insights import METRIC_LABELS
+from backend.core.engine.run_insights import METRIC_LABELS
 from backend.core.sweeps.models import FINISHED_TRIAL, LIVE_TRIAL, SweepStatus, TrialStatus
 
 SECONDS_PER_HOUR = 3600

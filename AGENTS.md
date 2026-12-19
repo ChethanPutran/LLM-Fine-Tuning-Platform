@@ -54,12 +54,12 @@ backend/src/backend/
   controllers/                 request -> job creation/execution; no ML code
   common/enums.py              shared enums (NodeStatus, ExecutionEvent, JobType, ...)
   core/config.py               settings (pydantic-settings, reads backend/.env)
-  core/pipeline_engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
+  core/engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
                                artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (BaseHandler, registry); core/stages/ (one handler per stage)
   core/ml/                     runtime/ (RunHooks, record readers, graph loader), serving/ (Docker deploy), optimization/,
                                modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate)
   core/data_collection/        scrapers, polite HTTP client, collector, progress tracker
-  core/shared_memory_orchestration/  Redis-backed multi-worker execution
+  core/engine/orchestration/  Redis-backed multi-worker execution
   stage config models           next to the implementation (source of defaults and limits): core/ml/modalities/text/{preprocessing,tokenization}_config.py,
                                core/ml/optimization/config.py, core/ml/training/{config,finetuning_config}.py, core/ml/evaluation/config.py, core/data_collection/config.py
 frontend/src/
@@ -157,7 +157,7 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
   - Use no refs during render.
   - Keep non-component exports out of component files (fast-refresh rule).
 - **Backend-driven UI.** Stage names, fields, options, defaults and disabled "coming soon" choices come from
-  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/pipeline_engine/stage_catalog.py`).
+  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/engine/stage_catalog.py`).
   - Never hardcode option lists or defaults in the frontend.
   - Add them to the config model or catalog instead.
   - Read defaults with `stageFieldDefault()`.
@@ -182,7 +182,7 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
   5. `stage_catalog.py` for the UI;
   6. `startApi/statusApi` in `frontend/src/constants/pipelineStages.js` if it is a new stage id;
   7. tests.
-- **Run control:** pause, resume and stop go through `core/pipeline_engine/control.py` (`controls`) and the orchestrator's
+- **Run control:** pause, resume and stop go through `core/engine/control.py` (`controls`) and the orchestrator's
   `control_*` methods.
   - Long-running work must check its control (scraper `checkpoint()`, trainer callback) so pause and stop work.
   - Never mutate job or node state directly to fake a stop.

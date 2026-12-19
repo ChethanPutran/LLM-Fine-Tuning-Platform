@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from backend.core.engine.run_store import RunStore, artifact_label
 from backend.core.ml.evaluation.metrics import (
     DEFAULT_DECIMALS,
     HEADLINE_METRICS,
@@ -24,7 +25,6 @@ from backend.core.ml.evaluation.metrics import (
     METRIC_LABELS,
     TILE_METRICS,
 )
-from backend.core.pipeline_engine.run_store import RunStore, artifact_label
 from backend.core.registry.store import RegistryStore
 
 logger = logging.getLogger(__name__)
@@ -298,7 +298,7 @@ class EvaluationReports:
 def _thumbnail(dataset_path: str, file: str, size: int) -> bytes:
     from PIL import Image, UnidentifiedImageError
 
-    from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+    from backend.core.engine.artifact_resolver import ArtifactResolutionError, check_input_path
 
     try:
         check_input_path(dataset_path, "dataset_path")

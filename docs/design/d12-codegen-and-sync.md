@@ -10,7 +10,7 @@ Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR, component lowering templates,
 
 ## 1. Starting point
 
-- `core/pipeline_engine/code_generator.py` (`PipelineCodeGenerator`) generates a Python script that runs a *pipeline* through the engine. It is string-template based and unrelated to model code; it stays as is.
+- `core/engine/code_generator.py` (`PipelineCodeGenerator`) generates a Python script that runs a *pipeline* through the engine. It is string-template based and unrelated to model code; it stays as is.
 - Models are built inside `core/lm/trainer.py::_build_model` from `GPT2Config`/`BertConfig` numbers. There is no model source code to show or export.
 - No libcst, ruff-as-library, Monaco or import tooling exists in the repo yet.
 

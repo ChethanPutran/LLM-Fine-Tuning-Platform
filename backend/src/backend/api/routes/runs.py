@@ -1,7 +1,7 @@
 """Run screens (d21 "Runs", "Lineage", "FailedRun", "Checkpoints"): one run's detail, reproducibility record,
 comparison, audit bundle, failure analysis and checkpoints, built from the orchestrator and the run store.
 
-The views are computed in ``core/pipeline_engine/run_insights.py``; these routes find the run, keep it in the request's
+The views are computed in ``core/engine/run_insights.py``; these routes find the run, keep it in the request's
 project (a run of another project is a 404, as an unknown one) and validate the answer against the screen contracts.
 """
 
@@ -28,11 +28,11 @@ from backend.controllers.recipe_controller import get_recipe_controller
 from backend.core.checkpoints.promote import CheckpointNotFoundError, CheckpointPromoteError, promote_checkpoint
 from backend.core.checkpoints.service import CheckpointService
 from backend.core.config import settings
+from backend.core.engine import run_insights
+from backend.core.engine.artifact_resolver import allowed_input_roots
+from backend.core.engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.run_store import RunStore
 from backend.core.identity.auth import current_principal, current_project
-from backend.core.pipeline_engine import run_insights
-from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.service import ModelRegistry
 from backend.core.registry.store import RegistryNotFoundError
 from backend.core.step_resources import StepResourceStore, step_usage

@@ -21,7 +21,7 @@ import random
 from datetime import UTC, datetime
 from typing import Any
 
-from backend.core.pipeline_engine.run_insights import run_status, training_step
+from backend.core.engine.run_insights import run_status, training_step
 from backend.core.sweeps import pruner, space
 from backend.core.sweeps.models import LIVE_TRIAL, Parameter, Strategy, SweepStatus, TrialStatus
 from backend.core.sweeps.ports import RecipeSource, TrialLauncher

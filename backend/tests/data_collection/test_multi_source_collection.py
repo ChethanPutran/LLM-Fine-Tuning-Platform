@@ -15,7 +15,7 @@ from backend.core.data_collection import sources as sources_module
 from backend.core.data_collection.collector import MultiSourceCollector
 from backend.core.data_collection.config import DataCollectionConfig
 from backend.core.data_collection.sources import FETCHING, SourceScraper
-from backend.core.pipeline_engine.control import PAUSED, STOPPED
+from backend.core.engine.control import PAUSED, STOPPED
 
 
 def make_fake(scraper_id, kind="web", items=10, delay=0.01, fail_after=None, content_fn=None):
@@ -174,7 +174,7 @@ async def test_snapshots_describe_each_scraper_live(fake_sources):
 @pytest.mark.asyncio
 async def test_handler_streams_progress_and_saves_documents(fake_sources, monkeypatch, tmp_path):
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers import base_handler
+    from backend.core.engine.handlers import base_handler
     from backend.core.stages.data_collection import DataCollectionHandler
 
     fake_sources(make_fake("alpha"), make_fake("beta"))
@@ -204,7 +204,7 @@ async def test_handler_streams_progress_and_saves_documents(fake_sources, monkey
 @pytest.mark.asyncio
 async def test_handler_fails_when_nothing_is_collected(fake_sources, monkeypatch, tmp_path):
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers import base_handler
+    from backend.core.engine.handlers import base_handler
     from backend.core.stages.data_collection import DataCollectionHandler
 
     fake_sources(make_fake("broken", fail_after=0))

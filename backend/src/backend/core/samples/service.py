@@ -8,10 +8,10 @@ from itertools import pairwise
 from typing import Any, Protocol
 
 from backend.core.datasets.store import DatasetStore
+from backend.core.engine import templates
 from backend.core.model_studio.instantiate import instantiate as size_template
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
-from backend.core.pipeline_engine import templates
 from backend.core.samples.catalog import Sample, sample
 
 logger = logging.getLogger(__name__)

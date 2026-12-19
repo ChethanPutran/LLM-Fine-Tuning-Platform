@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from backend.core.pipeline_engine.control import PAUSED
+from backend.core.engine.control import PAUSED
 from backend.core.workspace.runs import CANVAS_NODE_STATUS, CANVAS_RUN_STATUS, step_fraction
 
 LOG_TAIL_LINES = 10
@@ -26,7 +26,7 @@ class CodeFormatUnavailableError(ValueError):
 
 
 def stage_ids() -> set[str]:
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     return {str(stage["id"]) for stage in stage_catalog()}
 

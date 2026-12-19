@@ -22,14 +22,14 @@ Rule: contains no product concepts (no "model", "dataset", "deployment"). Anythi
 | `core/data_collection` | scrapers, polite HTTP, collector | |
 | `core/datasets`, `core/model_import` | data and model ingestion | |
 | `core/ml/inference` | batch inference over a stored model | moved from `core/inference` |
-Rule: engines never import `pipeline_engine`, `api`, `controllers`. They report progress through `RunHooks`
+Rule: engines never import `engine`, `api`, `controllers`. They report progress through `RunHooks`
 (already the case for `lm`).
 
 ## L3 `engine`: pipeline kernel
-`core/pipeline_engine` (orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog, run_store),
-`core/shared_memory_orchestration`, `core/execution` (workers, job queue; sees the executor only through `ports.EventEmitter`),
+`core/engine` (orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog, run_store),
+`core/engine/orchestration`, `core/execution` (workers, job queue; sees the executor only through `ports.EventEmitter`),
 `core/compute`; `core/runs` (the pipeline/node/edge vocabulary, no logic) is imported by all of them.
-Rule: never imports `core/stages` or `core/shared_memory_orchestration` (loaded by name, `plugins.py`); `handlers/registry.py` loads the stage handler factory by name, so the engine depends on
+Rule: never imports `core/stages` or `core/engine/orchestration` (loaded by name, `plugins.py`); `handlers/registry.py` loads the stage handler factory by name, so the engine depends on
 the contract `() -> {node type: BaseHandler}`. Public surface: `PipelineOrchestrator`, `controls`, `BaseHandler`,
 `set_handler_factory`, the job/run models.
 

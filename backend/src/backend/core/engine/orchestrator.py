@@ -1,4 +1,4 @@
-# backend/core/pipeline_engine/orchestrator.py
+# backend/core/engine/orchestrator.py
 """Pipeline orchestrator: turns pipeline requests into executions, tracks jobs and runs, and streams progress."""
 
 import asyncio
@@ -14,33 +14,33 @@ from backend.common.enums import ExecutionEvent, JobPriority, JobStatus, NodeTyp
 from backend.common.job_models import BaseJob
 from backend.core.config import settings
 from backend.core.database.base import default_url as run_store_url
-from backend.core.execution.async_executor import AsyncExecutor
-from backend.core.execution.resource_manager import ResourceManager
-from backend.core.pipeline_engine.builder import PipelineBuilder
-from backend.core.pipeline_engine.code_generator import PipelineCodeGenerator
-from backend.core.pipeline_engine.connections import manager
-from backend.core.pipeline_engine.control import (
+from backend.core.engine.builder import PipelineBuilder
+from backend.core.engine.code_generator import PipelineCodeGenerator
+from backend.core.engine.connections import manager
+from backend.core.engine.control import (
     controls,
     execution_key,
     node_key,
     scraper_key,
     step_scope,
 )
-from backend.core.pipeline_engine.dag_validator import DAGValidator
-from backend.core.pipeline_engine.executor import PipelineExecutor
-from backend.core.pipeline_engine.job_view import job_summary
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, headline_metric
-from backend.core.pipeline_engine.optimizer import PipelineOptimizer
-from backend.core.pipeline_engine.plugins import NodeDispatcher, load_named
-from backend.core.pipeline_engine.retry_handler import RetryHandler
-from backend.core.pipeline_engine.run_store import RunStore, pipeline_kind
-from backend.core.pipeline_engine.scheduler import PipelineScheduler, PriorityScheduler
-from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
+from backend.core.engine.dag_validator import DAGValidator
+from backend.core.engine.executor import PipelineExecutor
+from backend.core.engine.job_view import job_summary
+from backend.core.engine.metric_series import METRIC_SERIES_KEY, headline_metric
+from backend.core.engine.optimizer import PipelineOptimizer
+from backend.core.engine.plugins import NodeDispatcher, load_named
+from backend.core.engine.retry_handler import RetryHandler
+from backend.core.engine.run_store import RunStore, pipeline_kind
+from backend.core.engine.scheduler import PipelineScheduler, PriorityScheduler
+from backend.core.engine.state_manager import PipelineStateManager, RedisStateStorage
+from backend.core.execution.async_executor import AsyncExecutor
+from backend.core.execution.resource_manager import ResourceManager
 from backend.core.projects import DEFAULT_PROJECT, request_project
 from backend.core.runs.models import Pipeline, PipelineNode
 
 # The Redis-backed node dispatcher, loaded by name so the engine does not import its backend (plugins.py).
-SHARED_MEMORY_DISPATCHER = "backend.core.shared_memory_orchestration.pipeline_bridge:SharedMemoryNodeDispatcher"
+SHARED_MEMORY_DISPATCHER = "backend.core.engine.orchestration.pipeline_bridge:SharedMemoryNodeDispatcher"
 
 # Step types that pause/stop themselves and keep partial results.
 GRACEFUL_NODE_TYPES = {"data_ingestion"}
@@ -150,7 +150,7 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------------
 
     def _register_all_handlers(self) -> None:
-        from backend.core.pipeline_engine.handlers.registry import (
+        from backend.core.engine.handlers.registry import (
             JOB_TYPE_TO_NODE_TYPE,
             build_node_handlers,
         )
@@ -189,7 +189,7 @@ class PipelineOrchestrator:
 
     def _setup_event_handlers(self) -> None:
         # Long-running handlers stream progress through this hook.
-        from backend.core.pipeline_engine.handlers import base_handler as _base_handler
+        from backend.core.engine.handlers import base_handler as _base_handler
 
         async def stage_report(execution_id: str, node_id: str | None, job_id: str, data: dict[str, Any]) -> None:
             await self._emit_execution_update(

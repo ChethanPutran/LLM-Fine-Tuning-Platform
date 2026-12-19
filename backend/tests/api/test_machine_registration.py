@@ -21,10 +21,10 @@ from backend.core.compute.registration_store import (
     reset_registration_store,
 )
 from backend.core.config import settings
+from backend.core.engine.orchestration.models import WorkerHeartbeat
+from backend.core.engine.orchestration.shared_memory import SharedMemoryStore
+from backend.core.engine.orchestration.worker import SharedMemoryWorker
 from backend.core.identity import store as identity
-from backend.core.shared_memory_orchestration.models import WorkerHeartbeat
-from backend.core.shared_memory_orchestration.shared_memory import SharedMemoryStore
-from backend.core.shared_memory_orchestration.worker import SharedMemoryWorker
 from backend.main import app
 
 TOKEN = re.compile(r"MW_JOIN_TOKEN=(mwj_\S+)")
@@ -88,7 +88,7 @@ def _register(client: TestClient) -> tuple[dict[str, Any], str]:
 def test_registration_returns_a_command_with_a_one_time_token_and_masks_the_redis_password(client: TestClient) -> None:
     body, token = _register(client)
     assert "s3cret" not in body["command"] and "REDIS_URL=redis://***@10.0.4.2:6379/0" in body["command"]
-    assert body["command"].endswith("python -m backend.core.shared_memory_orchestration.runner pipeline-worker")
+    assert body["command"].endswith("python -m backend.core.engine.orchestration.runner pipeline-worker")
     assert "password is hidden" in body["instructions"]
     expires = datetime.fromisoformat(body["token_expires_at"])
     assert timedelta(minutes=59) < expires - datetime.now(UTC) <= timedelta(minutes=60)

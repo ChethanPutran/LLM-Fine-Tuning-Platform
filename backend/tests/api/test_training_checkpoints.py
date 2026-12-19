@@ -22,7 +22,7 @@ from backend.core.checkpoints.apply import apply_retention
 from backend.core.checkpoints.service import CheckpointService
 from backend.core.checkpoints.store import ProjectSettingsStore
 from backend.core.config import settings
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_store import RunStore
 from backend.core.registry.store import RegistryStore
 from backend.core.step_resources import StepResourceStore
 from backend.dependencies import controller as controller_deps

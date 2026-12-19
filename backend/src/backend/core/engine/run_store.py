@@ -160,7 +160,7 @@ LINEAGE_MAX_EDGES = 500
 
 def _input_kinds() -> dict[str, str]:
     """Input field path -> the kind of artifact it takes (data, model, tokenizer, model_graph)."""
-    from backend.core.pipeline_engine.artifact_resolver import INPUT_FIELDS
+    from backend.core.engine.artifact_resolver import INPUT_FIELDS
 
     return {path: kind for fields in INPUT_FIELDS.values() for path, kind, _required in fields}
 

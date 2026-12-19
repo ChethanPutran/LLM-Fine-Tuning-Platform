@@ -48,7 +48,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | A7 | Text scraper sources | Wikipedia, arXiv, web crawler, Gutenberg, Open Library, with pause/stop and live monitor | MVP (keep) | Straightforward | **Done**: `core/data_collection/`, `frontend/src/pages/Dashboard/components/DataCollectionMonitor.jsx` | A-05 |
 | A8 | External storage connectors | S3-compatible, GCS, Azure Blob, NFS; credentials in secret store | v1 (S3 in MVP for internal storage) | Straightforward | Missing | A-04 |
 | A9 | Data graph editor (node canvas) | Typed-port node graph for data processing in the shared editor framework | MVP | Substantial engineering | Partial: stage list with dependencies in `frontend/src/pages/Dashboard/components/BuilderTab.jsx`, `StageBuilderPanel.jsx`; `PipelineVisualizer.jsx` already uses `reactflow` v11 | A-06 |
-| A10 | Data graph execution engine | DAG execution with caching of node outputs by input hash | MVP | Substantial engineering | Partial: `core/pipeline_engine/` (DAG validator, scheduler, executor, artifact resolver) runs coarse stages; no per-node caching by content hash | A-16 |
+| A10 | Data graph execution engine | DAG execution with caching of node outputs by input hash | MVP | Substantial engineering | Partial: `core/engine/` (DAG validator, scheduler, executor, artifact resolver) runs coarse stages; no per-node caching by content hash | A-16 |
 | A11 | Text transforms | Normalise, strip URLs/citations, dedupe (exact + MinHash/LSH), language filter, keywords/entities, chunking | MVP (keep) | Straightforward | **Done**: `core/lm/preprocess.py` | A-07 |
 | A12 | Tokenizer training | BPE, WordPiece, Unigram | MVP (keep) | Straightforward | **Done**: `core/lm/tokenizer.py` | A-07 |
 | A13 | Image transforms | Resize, crop, normalise, colour, format conversion | MVP | Straightforward | Missing | A-07 |
@@ -72,7 +72,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 |---|---|---|---|---|---|---|
 | B1 | Canvas editor core | Pan/zoom, drag from library, connect typed ports, multi-select, undo/redo, copy/paste, autosave | MVP | Substantial engineering | Missing (only the pipeline visualiser exists: `frontend/.../PipelineVisualizer.jsx`) | B-01 |
 | B2 | Auto-layout | ELK layered layout, incremental re-layout | MVP | Straightforward | Missing | B-01 |
-| B3 | Component library panel | Searchable, categorised, rendered from backend manifests | MVP | Straightforward | Partial: pattern exists for stages (`core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages`, `frontend/src/components/StageCatalogGate.jsx`) | B-01 |
+| B3 | Component library panel | Searchable, categorised, rendered from backend manifests | MVP | Straightforward | Partial: pattern exists for stages (`core/engine/stage_catalog.py`, `GET /pipelines/stages`, `frontend/src/components/StageCatalogGate.jsx`) | B-01 |
 | B4 | Schema-driven inspector | Parameter forms from JSON Schema plus UI hints; expression fields | MVP | Substantial engineering | Partial: stage config forms (`StageConfig.jsx`) driven by catalog fields | B-02 |
 | B5 | Graph-level hyperparameters and expressions | `d_model`, `n_heads` referenced by node params; safe expression language | MVP | Substantial engineering | Missing | B-02 |
 | B6 | Multi-input/output, branch, merge, residual | Add/concat/mul/custom merges, multiple heads | MVP | Straightforward | Missing | B-03 |
@@ -99,14 +99,14 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
-| C1 | Structural validation | Cycles, missing required inputs, dangling outputs, port-type compatibility at connect time | MVP | Straightforward | Partial: DAG and input-wiring checks for *pipelines* in `core/pipeline_engine/dag_validator.py`, `POST /pipelines/validate`; nothing for model graphs | C-05 |
+| C1 | Structural validation | Cycles, missing required inputs, dangling outputs, port-type compatibility at connect time | MVP | Straightforward | Partial: DAG and input-wiring checks for *pipelines* in `core/engine/dag_validator.py`, `POST /pipelines/validate`; nothing for model graphs | C-05 |
 | C2 | Parameter constraint checks | Component-declared constraints (for example divisibility, ranges) | MVP | Straightforward | Missing (pipeline config validation via Pydantic only) | C-03 |
 | C3 | Symbolic shape propagation | Per-component shape functions over named symbolic dims with constraint solving | MVP | Substantial engineering | Missing | C-02 |
 | C4 | Shape inference via meta tensors | Use `torch` meta/FakeTensor execution for components without hand-written shape rules | MVP | Substantial engineering | Missing | C-02, C-09 |
 | C5 | Dtype checking | Integer vs float ports, mixed-precision compatibility | MVP | Straightforward | Missing | C-04 |
 | C6 | Device compatibility | Ops/dtypes unsupported on the target (for example bf16 on older GPUs, MPS gaps) | v1 | Straightforward | Missing | C-04 |
 | C7 | Export/backend support checks | Flag ops unsupported by ONNX opset / TorchScript / `torch.export` | v1 | Substantial engineering | Missing | C-06 |
-| C8 | Memory estimation | Params + activations + optimizer state + parallelism, as ranges | v1 | Substantial engineering | Missing; current scheduler uses fixed per-job-type figures (`core/pipeline_engine/scheduler.py`) | C-07 |
+| C8 | Memory estimation | Params + activations + optimizer state + parallelism, as ranges | v1 | Substantial engineering | Missing; current scheduler uses fixed per-job-type figures (`core/engine/scheduler.py`) | C-07 |
 | C9 | Diagnostics with fixes | Severity, location, explanation, one-click fix actions | MVP | Substantial engineering | Missing | C-08 |
 | C10 | Incremental validation | Re-validate only the affected subgraph on edit; under 200 ms | MVP | Substantial engineering | Missing | C-01 |
 | C11 | Custom-code contract checking | Trace custom nodes with meta tensors; mark unverified contracts | v1 | Substantial engineering | Missing | C-09 |
@@ -117,7 +117,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
-| D1 | MGIR → PyTorch module codegen | Readable `nn.Module` per graph/subgraph; `__init__` and `forward`; node-ID comments | MVP | Substantial engineering | Missing. `core/pipeline_engine/code_generator.py` generates a *pipeline runner script*, not model code; its templating approach can be reused | D-01 |
+| D1 | MGIR → PyTorch module codegen | Readable `nn.Module` per graph/subgraph; `__init__` and `forward`; node-ID comments | MVP | Substantial engineering | Missing. `core/engine/code_generator.py` generates a *pipeline runner script*, not model code; its templating approach can be reused | D-01 |
 | D2 | Deterministic output | Stable naming, ordering, formatting (ruff/black) | MVP | Straightforward | Missing | D-02 |
 | D3 | Custom code passthrough | Emit custom-code nodes verbatim into modules | MVP | Straightforward | Missing | D-03 |
 | D4 | Side-by-side code view | Read-only Monaco view with node↔code highlighting | MVP (read-only) | Substantial engineering | Missing | D-05 |
@@ -145,7 +145,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | E9 | LM loop (causal/masked) | Existing trainer kept as a loop type | MVP (keep) | Straightforward | **Done**: `core/lm/trainer.py` | E-03 |
 | E10 | Custom training loop | User-supplied step/fit function with a context API (model, optimizers, loaders, logger, accelerator) | MVP | Substantial engineering | Missing | E-03 |
 | E11 | Callbacks | EMA, sample logging, gradient stats; plugin extensible | v1 | Straightforward | Missing | E-03 |
-| E12 | Pause/resume/stop | At step boundaries; resume from checkpoint | MVP | Substantial engineering | Partial: pause/stop for LM training via controls (`core/pipeline_engine/control.py`); resume after process loss missing | E-09 |
+| E12 | Pause/resume/stop | At step boundaries; resume from checkpoint | MVP | Substantial engineering | Partial: pause/stop for LM training via controls (`core/engine/control.py`); resume after process loss missing | E-09 |
 | E13 | Single CPU | | MVP | Straightforward | **Done** | E-04 |
 | E14 | Single GPU | | MVP | Straightforward | Partial: code path exists, untested on GPU (audit) | E-04 |
 | E15 | Multi-GPU DDP (single node) | Ray Train / torchrun | v1 | Substantial engineering | Missing | E-05 |
@@ -161,15 +161,15 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 
 | # | Feature | Description | Priority | Difficulty | Status (location) | FR |
 |---|---|---|---|---|---|---|
-| F1 | Local worker pool execution | Run jobs in worker processes on the host | MVP (keep) | Straightforward | **Done**: `core/execution/`, `core/pipeline_engine/executor.py` | — |
-| F2 | Multi-process/host coordination via Redis | Shared-memory/Redis coordinator and workers | MVP (keep as single-node executor) | Substantial engineering | Partial: `core/shared_memory_orchestration/`, `docker-compose.shared-memory.yml`; tested, not run across real hosts | — |
+| F1 | Local worker pool execution | Run jobs in worker processes on the host | MVP (keep) | Straightforward | **Done**: `core/execution/`, `core/engine/executor.py` | — |
+| F2 | Multi-process/host coordination via Redis | Shared-memory/Redis coordinator and workers | MVP (keep as single-node executor) | Substantial engineering | Partial: `core/engine/orchestration/`, `docker-compose.shared-memory.yml`; tested, not run across real hosts | — |
 | F3 | Executor interface | Common interface over local pool, Ray, KubeRay | MVP | Substantial engineering | Missing | NFR-E-02 |
 | F4 | Ray cluster backend | Submit runs as Ray jobs / Ray Train trainers | v1 | Substantial engineering | Missing | F-01 |
 | F5 | KubeRay backend | Ray on Kubernetes; namespace per project | v1 | Substantial engineering | Missing | F-01 |
 | F6 | Remote machine registration | Agent bootstrap over SSH; joins as a Ray node or standalone worker | v1 | Substantial engineering | Missing | F-01 |
 | F7 | Resource discovery and inventory | CPU, RAM, GPU model/VRAM/compute capability, disk, network, driver versions | MVP (local) | Straightforward | Partial: psutil CPU/RAM; GPU discovery in `core/execution/resource_manager.py` unverified on GPU | F-02 |
-| F8 | Resource estimation | From validation estimates + recipe; suggest batch size/parallelism | v1 | Substantial engineering | Partial: fixed memory per job type (`core/pipeline_engine/scheduler.py`) | F-03 |
-| F9 | Scheduling, allocation, release | Priority queue, memory/GPU-aware placement | MVP | Substantial engineering | **Done** (memory-based, single node): `core/pipeline_engine/scheduler.py` | F-04 |
+| F8 | Resource estimation | From validation estimates + recipe; suggest batch size/parallelism | v1 | Substantial engineering | Partial: fixed memory per job type (`core/engine/scheduler.py`) | F-03 |
+| F9 | Scheduling, allocation, release | Priority queue, memory/GPU-aware placement | MVP | Substantial engineering | **Done** (memory-based, single node): `core/engine/scheduler.py` | F-04 |
 | F10 | Gang scheduling and quotas | All-or-nothing multi-GPU allocation; per-project quotas | v1 | Substantial engineering | Missing | F-04 |
 | F11 | Utilisation monitoring | Host and per-run CPU/GPU/VRAM/network time series | v1 | Straightforward | Partial: host snapshot at `/system/resources`; not per run | F-05 |
 | F12 | Heartbeats and lost-worker detection | Worker liveness; mark runs failed or retry | v1 | Straightforward | Missing | F-06 |
@@ -231,7 +231,7 @@ The pattern matches the audit. The pieces that make the product distinctive (**B
 | X3 | Roles and quotas | Owner/editor/viewer; compute quotas | v1 | Straightforward | Missing | X-03 |
 | X4 | Versioned REST API | `/api/v1/...`, OpenAPI | MVP | Straightforward | Partial: FastAPI routes exist (`api/routes/`), unversioned | X-01 |
 | X5 | Python SDK + CLI | Submit, import, validate, pull/push graphs | v1 | Substantial engineering | Missing | X-01 |
-| X6 | Plugin system | Entry points + manifest for components, stages, connectors, metrics, targets | v1 (internal in MVP) | Substantial engineering | Partial: stage handler registry in code (`core/pipeline_engine/handlers/registry.py`), stage catalog served to UI | X-02 |
+| X6 | Plugin system | Entry points + manifest for components, stages, connectors, metrics, targets | v1 (internal in MVP) | Substantial engineering | Partial: stage handler registry in code (`core/engine/handlers/registry.py`), stage catalog served to UI | X-02 |
 | X7 | Sandboxed user-code execution | Containers with gVisor/Firecracker options, limits, egress policy | MVP (container), v1 (hardened) | Substantial engineering | Missing | NFR-SEC-01 |
 | X8 | Secret store | Credentials injected into runs | MVP | Straightforward | Missing (`backend/.env` holds secrets; audit says rotate) | NFR-SEC-03 |
 | X9 | Project bundles | Export/import graphs, recipes, manifests, run records | v1 | Straightforward | Missing | X-04 |
@@ -258,12 +258,12 @@ These items are labelled **Research**. Each needs a time-boxed spike and a fallb
 
 | Existing code | Feature rows it serves | Action |
 |---|---|---|
-| `core/pipeline_engine/*` | A9, A10, F9, X10, C1 | Keep; generalise from "stages" to typed data-graph nodes; persist state in Postgres |
-| `core/pipeline_engine/stage_catalog.py` + `GET /pipelines/stages` | B3, B4, X6 | Generalise into the component manifest service |
-| `core/pipeline_engine/code_generator.py` | D1 (approach only) | Keep for pipeline scripts; model codegen is new |
+| `core/engine/*` | A9, A10, F9, X10, C1 | Keep; generalise from "stages" to typed data-graph nodes; persist state in Postgres |
+| `core/engine/stage_catalog.py` + `GET /pipelines/stages` | B3, B4, X6 | Generalise into the component manifest service |
+| `core/engine/code_generator.py` | D1 (approach only) | Keep for pipeline scripts; model codegen is new |
 | `core/lm/*` | A11, A12, E9, E19, H1, H7, H10 | Keep as built-in stages/loop types and the LM template |
 | `core/data_collection/*` | A7 | Keep as source nodes |
-| `core/shared_memory_orchestration/*`, `core/execution/*` | F1, F2, F7 | Keep as local executor behind F3 |
+| `core/engine/orchestration/*`, `core/execution/*` | F1, F2, F7 | Keep as local executor behind F3 |
 | `frontend/.../PipelineVisualizer.jsx` (reactflow v11) | A9, B1 | Migrate to `@xyflow/react`; the shared editor framework grows from here |
 | `core/models/`, `core/training/trainer.py`, `core/rag`, `core/tasks`, `old/` | — | Legacy; decide keep/delete (audit). Do not build on them |
 | `core/deployment/onnx.py`, `torchserve.py`, `tensorflow_serving.py` | H9, H17 | Legacy; rewrite ONNX export on top of generated modules |

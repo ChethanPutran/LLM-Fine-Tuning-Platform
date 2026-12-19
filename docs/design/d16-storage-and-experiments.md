@@ -2,7 +2,7 @@
 
 Purpose: define where the platform keeps metadata, datasets, models, checkpoints and metrics, how they are versioned and linked, and how experiments are tracked, compared and reproduced.
 
-Status: draft. Migration step 1 started 2026-12-18 (`core/pipeline_engine/run_store.py`): a `pipeline_runs` table through SQLAlchemy's async engine holds a JSON snapshot per execution, written at creation, at most every 2 s while running and at the end. The default is SQLite at `RUNTIME_PATH/runs.db`; set `RUN_STORE_URL=postgresql+asyncpg://…` for Postgres. `/pipelines/executions` merges live runs with stored history, and runs left unfinished by a stopped process are marked `interrupted`. Added on 2026-12-18, managed by Alembic:
+Status: draft. Migration step 1 started 2026-12-18 (`core/engine/run_store.py`): a `pipeline_runs` table through SQLAlchemy's async engine holds a JSON snapshot per execution, written at creation, at most every 2 s while running and at the end. The default is SQLite at `RUNTIME_PATH/runs.db`; set `RUN_STORE_URL=postgresql+asyncpg://…` for Postgres. `/pipelines/executions` merges live runs with stored history, and runs left unfinished by a stopped process are marked `interrupted`. Added on 2026-12-18, managed by Alembic:
 
 - Tables:
   - `pipeline_steps` (one row per step: type, status, progress, summary, error);

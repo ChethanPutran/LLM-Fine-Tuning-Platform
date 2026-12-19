@@ -9,7 +9,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from backend.core.pipeline_engine.run_insights import METRIC_LABELS
+from backend.core.engine.run_insights import METRIC_LABELS
 from backend.core.sweeps import space
 from backend.core.sweeps.models import (
     LIVE_TRIAL,

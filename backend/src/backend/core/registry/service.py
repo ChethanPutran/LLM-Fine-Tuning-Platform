@@ -12,8 +12,8 @@ import logging
 import re
 from typing import Any, Protocol
 
+from backend.core.engine.run_store import RunStore, artifact_label
 from backend.core.ml.evaluation.metrics import METRIC_LABELS
-from backend.core.pipeline_engine.run_store import RunStore, artifact_label
 from backend.core.registry.model_files import DEPLOYMENT_STEP, describe_model, model_uri_of
 from backend.core.registry.store import RegistryError, RegistryStore
 

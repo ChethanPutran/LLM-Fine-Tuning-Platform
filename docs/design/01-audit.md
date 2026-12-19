@@ -32,9 +32,9 @@ Status legend:
 | Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
 | Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
 | Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
-| Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline_engine/` | tests |
-| Shared-memory/Redis orchestration across worker processes | `core/shared_memory_orchestration/`, `docker-compose.yml` | tests |
-| Stage catalog served by the backend (fields, options, defaults) | `core/pipeline_engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
+| Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/engine/` | tests |
+| Shared-memory/Redis orchestration across worker processes | `core/engine/orchestration/`, `docker-compose.yml` | tests |
+| Stage catalog served by the backend (fields, options, defaults) | `core/engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
 | UI: pipeline builder, pipeline runs, history, active jobs, execution logs; survives reload | `frontend/src/pages/Dashboard/` | headless UI check |
 | Saved pipelines per project (canvas document, revisions with conflict check, YAML view, latest run drawn on the canvas); project overview (run counts, best headline metric, metric per run, recent runs, storage), activity feed, notifications for finished and failed runs with per-user read state, command-palette search, sidebar counts and executor line, empty states, onboarding checklist (d21 Home and build) | `core/workspace/`, `api/routes/workspace.py`, `/pipelines/definitions`, `/projects/{id}/overview` | `tests/api/test_workspace.py` |
 

@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.deployment.deployer import get_deployer
+from backend.core.engine.run_store import RunStore
 from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError, usage
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.model_files import DEPLOYMENT_STEP, describe_model, model_uri_of
 from backend.core.registry.store import RegistryStore
 

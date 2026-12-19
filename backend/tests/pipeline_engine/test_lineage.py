@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.pipeline_engine.run_store import RunStore, step_lineage
+from backend.core.engine.run_store import RunStore, step_lineage
 
 
 def _url(path: Path) -> str:

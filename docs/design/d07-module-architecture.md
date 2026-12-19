@@ -24,7 +24,7 @@ backend/src/
     graph/                      # module B + C: MGIR, catalog, shape inference, validation
     codegen/                    # module D: lowering, import, sync, project export
     data/                       # module A: datasets, manifests, connectors, profiling, data-graph stages
-    workflow/                   # evolved core/pipeline_engine: DAG executions of data/workflow graphs
+    workflow/                   # evolved core/engine: DAG executions of data/workflow graphs
     runs/                       # module E (control side): recipes, run specs, run state machine
     compute/                    # module F: inventory, scheduler, backends (local, ray, k8s, flower)
     tracking/                   # module G: tracking facade (MLflow), lineage, comparisons
@@ -36,7 +36,7 @@ backend/src/
     distributed/                # DDP/FSDP setup, torch.distributed.checkpoint I/O
     data/                       # manifest → DataLoader / Ray Data / streaming shards
     report.py                   # metrics, logs, progress to Redis streams + MLflow
-    control.py                  # pause/stop polling (port of core/pipeline_engine/control.py)
+    control.py                  # pause/stop polling (port of core/engine/control.py)
   plugins_firstparty/
     text_lm/                    # today's core/lm + core/data_collection, repackaged
     vision/ audio/ tabular/ ... # later
@@ -143,7 +143,7 @@ POST   /graphs/{g}/versions/{v}/inspect {dataset_version, n}  async
 
 **Migration notes:**
 
-- New package. `core/pipeline_engine/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
+- New package. `core/engine/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
 - `core/models/` (GPT/BERT/BART/ViT/VLM classes) is not ported. Equivalent architectures come back as templates, and HF models come back through import.
 
 ## C. Tensor and graph validation (`backend/graph/validate/`)
@@ -152,7 +152,7 @@ POST   /graphs/{g}/versions/{v}/inspect {dataset_version, n}  async
 
 **Internal components:**
 
-- `structural.py`: cycles (except through structural nodes), missing required inputs, port type mismatches, unused outputs (a warning), and subgraph interface consistency. It generalises `core/pipeline_engine/dag_validator.py`, which handles pipelines.
+- `structural.py`: cycles (except through structural nodes), missing required inputs, port type mismatches, unused outputs (a warning), and subgraph interface consistency. It generalises `core/engine/dag_validator.py`, which handles pipelines.
 - `params.py`: JSON Schema validation of node parameters, plus cross-field rules from manifests.
 - `shapes/`:
   - a symbolic dimension engine (SymPy-backed expressions; constraints collected per graph);
@@ -213,7 +213,7 @@ POST /exports/project {graph_version, recipe_version, dataset_versions}       as
 
 **Dependencies:** `graph`, `plugins` (each component manifest supplies its torch lowering template), sandbox pool (imports run user code: tracing executes `forward`).
 
-**Migration notes:** `core/pipeline_engine/code_generator.py` is retired. It writes scripts that drive the pipeline engine; it is not model code.
+**Migration notes:** `core/engine/code_generator.py` is retired. It writes scripts that drive the pipeline engine; it is not model code.
 
 ## E. Training Studio (`backend/runs/` control side, `platform_runtime/` execution side)
 
@@ -290,8 +290,8 @@ POST /sweeps {base_spec, search_space, objective, budget}
 **Internal components:**
 
 - `inventory/`: `ComputePool` (a local pool, a Ray cluster, a Kubernetes namespace via KubeRay, later a Slurm partition) and `Node` (CPU, RAM, GPUs with model/VRAM/compute capability, interconnect group, labels, cost/hour). It is populated by agents (local/BYO nodes) and by backend APIs (Ray `cluster_resources`, Kubernetes node lists).
-- `agent/`: a process on each BYO machine. It runs the resource probe (from `core/execution/resource_manager.py` plus NVML), a heartbeat (from `shared_memory_orchestration` `WorkerHeartbeat`), and a container launcher (Docker/containerd with the gVisor `runsc` runtime). It authenticates with a node token.
-- `scheduler/`: a queue per pool with priorities and quotas. Placement filters on accelerator type, VRAM ≥ the estimate, and same interconnect group for DDP/FSDP. It does gang allocation for multi-rank runs and best-fit packing. Preemption is optional (it requires `checkpoint.on_preempt`). It reuses the memory-reservation idea of `core/pipeline_engine/scheduler.py`, generalised to multi-resource vectors. Details are in [d15](d15-scheduling-and-recovery.md).
+- `agent/`: a process on each BYO machine. It runs the resource probe (from `core/execution/resource_manager.py` plus NVML), a heartbeat (from `engine/orchestration` `WorkerHeartbeat`), and a container launcher (Docker/containerd with the gVisor `runsc` runtime). It authenticates with a node token.
+- `scheduler/`: a queue per pool with priorities and quotas. Placement filters on accelerator type, VRAM ≥ the estimate, and same interconnect group for DDP/FSDP. It does gang allocation for multi-rank runs and best-fit packing. Preemption is optional (it requires `checkpoint.on_preempt`). It reuses the memory-reservation idea of `core/engine/scheduler.py`, generalised to multi-resource vectors. Details are in [d15](d15-scheduling-and-recovery.md).
 - `backends/`:
   - `local`: today's Redis Streams worker pool, extended to launch containers;
   - `ray`: Ray Jobs API plus Ray Train `TorchTrainer` for DDP/FSDP; placement groups for gang scheduling;
@@ -324,7 +324,7 @@ POST /runtime/agents/heartbeat   (agent → control plane, node token)
 
 **Migration notes:**
 
-- `core/shared_memory_orchestration/` becomes `compute/backends/local/` (tasks, leases, retry and stale-claim logic kept) plus `platform/events/` (the stream primitives).
+- `core/engine/orchestration/` becomes `compute/backends/local/` (tasks, leases, retry and stale-claim logic kept) plus `platform/events/` (the stream primitives).
 - `pipeline_bridge.SharedMemoryNodeDispatcher` becomes the local backend's `launch`.
 - `core/execution/` is merged into `compute/inventory` and `agent`, then deleted.
 
@@ -408,7 +408,7 @@ POST /runs {kind: eval|batch_infer, ...}
 - `core/deployment/onnx.py` is replaced.
 - The "coming soon" cloud targets in `GET /deployment/targets` stay disabled until implemented, consistent with the stage-catalog convention.
 
-## Workflow engine (`backend/workflow/`): the evolved `pipeline_engine`
+## Workflow engine (`backend/workflow/`): the evolved `engine`
 
 Not a spec module, but the glue for data graphs and end-to-end workflows (for example, ingest → clean → train → eval → register).
 
@@ -434,7 +434,7 @@ Not a spec module, but the glue for data graphs and end-to-end workflows (for ex
 - **Loader:** the control plane loads **manifests only**, which are declarative and never import plugin code. Plugin code is imported only inside sandboxes and worker images, built with the plugin installed. Exception: first-party plugins marked `trusted`, whose Python shape rules may run in the API.
 - **Registry:** `Plugin`, `PluginVersion`, `Contribution`. Per-project enablement; version pinning recorded in graph versions and run specs.
 - **API:** `GET /plugins`, `POST /plugins {source: pypi|git|wheel}` (admin), `POST /projects/{p}/plugins/{id}/enable`, `GET /api/v2/components?kind=…` ([d18](d18-api-and-plugins.md)).
-- **Migration:** `core/pipeline_engine/handlers/registry.py` (`build_node_handlers`) and `stage_catalog.py` become the `text_lm` plugin's contributions. The stage field schema documented in `stage_catalog.py` (`text | number | select | multiselect | boolean | slider | artifact`, options with `disabled`/`note`, `options_endpoint`) becomes the UI-hint vocabulary layered on JSON Schema.
+- **Migration:** `core/engine/handlers/registry.py` (`build_node_handlers`) and `stage_catalog.py` become the `text_lm` plugin's contributions. The stage field schema documented in `stage_catalog.py` (`text | number | select | multiselect | boolean | slider | artifact`, options with `disabled`/`note`, `options_endpoint`) becomes the UI-hint vocabulary layered on JSON Schema.
 - **Normative definitions:** [d18](d18-api-and-plugins.md).
 
 ## Frontend shell (`frontend/src/`)

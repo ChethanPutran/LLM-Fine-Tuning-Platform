@@ -7,6 +7,7 @@ from functools import partial
 from fastapi import Depends, HTTPException, status
 
 from backend.core.deployment.deployments import Deployments
+from backend.core.engine.run_store import RunStore
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.inference.jobs import BatchJobs
 from backend.core.monitoring import (
@@ -16,7 +17,6 @@ from backend.core.monitoring import (
     get_monitoring_store,
     traffic_24h,
 )
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.service import ModelRegistry
 from backend.core.registry.store import RegistryStore, get_registry_store
 from backend.core.rollouts import (

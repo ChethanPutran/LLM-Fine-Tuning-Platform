@@ -306,7 +306,7 @@ async def test_evaluation_and_optimization_handlers_accept_graph_models(
 
 
 def test_a_training_step_supplies_its_dataset_downstream() -> None:
-    from backend.core.pipeline_engine.artifact_resolver import _output_of
+    from backend.core.engine.artifact_resolver import _output_of
 
     class Node:
         type = "model_training"

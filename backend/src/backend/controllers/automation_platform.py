@@ -12,8 +12,8 @@ from backend.controllers.pipeline_controller import PipelineController
 from backend.core.automations.catalog import LOWER_IS_BETTER
 from backend.core.datasets import explorer
 from backend.core.datasets.store import DatasetStore
+from backend.core.engine.orchestrator import PipelineOrchestrator
 from backend.core.evaluation.reports import EvaluationReports
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.registry.service import ModelRegistry
 from backend.core.registry.store import RegistryError, get_registry_store
 from backend.core.workspace import definitions

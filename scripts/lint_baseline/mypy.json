@@ -61,22 +61,22 @@
  "backend/src/backend/core/models/main.py": {
   "no-untyped-def": 1
  },
- "backend/src/backend/core/pipeline_engine/retry_handler.py": {
+ "backend/src/backend/core/engine/retry_handler.py": {
   "return": 1
  },
- "backend/src/backend/core/pipeline_engine/scheduler.py": {
+ "backend/src/backend/core/engine/scheduler.py": {
   "arg-type": 1
  },
- "backend/src/backend/core/pipeline_engine/stage_catalog.py": {
+ "backend/src/backend/core/engine/stage_catalog.py": {
   "call-arg": 1
  },
- "backend/src/backend/core/shared_memory_orchestration/pipeline_bridge.py": {
+ "backend/src/backend/core/engine/orchestration/pipeline_bridge.py": {
   "arg-type": 1,
   "assignment": 1,
   "attr-defined": 1,
   "union-attr": 2
  },
- "backend/src/backend/core/shared_memory_orchestration/shared_memory.py": {
+ "backend/src/backend/core/engine/orchestration/shared_memory.py": {
   "misc": 3
  },
  "backend/src/backend/core/tasks/tasks.py": {

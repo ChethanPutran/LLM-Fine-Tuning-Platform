@@ -7,11 +7,11 @@ from typing import Any
 
 from backend.common.job_models import EvaluationJob
 from backend.core.config import settings
+from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.evaluation.reports import write_mistakes
 from backend.core.ml.modalities.text.evaluate import evaluate_language_model
 from backend.core.ml.runtime.graph_runtime import is_graph_model
 from backend.core.model_studio.evaluate import evaluate_graph_model, headline
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

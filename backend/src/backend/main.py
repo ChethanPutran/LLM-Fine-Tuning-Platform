@@ -60,6 +60,7 @@ from backend.core.compute.registration_store import reset_registration_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
 from backend.core.config import settings
 from backend.core.data_sources import reset_data_source_store
+from backend.core.engine.connections import manager as websocket_manager
 from backend.core.exceptions import PlatformException
 from backend.core.identity import auth
 from backend.core.identity.auth import TokenAuthMiddleware
@@ -68,7 +69,6 @@ from backend.core.labeling import reset_labeling_store
 from backend.core.logging_config import setup_logging
 from backend.core.model_import import reset_import_analysis_store
 from backend.core.monitoring import reset_monitoring_store, run_collector
-from backend.core.pipeline_engine.connections import manager as websocket_manager
 from backend.core.preferences import reset_preference_store
 from backend.core.registry.store import reset_registry_store
 from backend.core.rollouts import reset_rollout_store

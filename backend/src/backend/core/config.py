@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # Where pipeline nodes run:
     #   "local"         - in the API process (default)
     #   "shared_memory" - on Redis-backed workers started with
-    #                     `python -m backend.core.shared_memory_orchestration.runner pipeline-worker`
+    #                     `python -m backend.core.engine.orchestration.runner pipeline-worker`
     ORCHESTRATION_BACKEND: Literal["local", "shared_memory"] = "local"
     # Max seconds the API waits for one remote node; 0 = no limit.
     SHARED_MEMORY_NODE_TIMEOUT_SECONDS: int = 0

@@ -1,4 +1,4 @@
-# app/core/pipeline_engine/handlers/base_handler.py
+# app/core/engine/handlers/base_handler.py
 """Base class of the stage handlers: job status updates, live progress, and pause/stop checks."""
 
 import asyncio
@@ -10,8 +10,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Generic, TypeVar
 
 from backend.common.job_models import BaseJob
-from backend.core.pipeline_engine.connections import manager
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY, append_point, metric_point
+from backend.core.engine.connections import manager
+from backend.core.engine.metric_series import METRIC_SERIES_KEY, append_point, metric_point
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ class BaseHandler(ABC, Generic[T]):
 
     def _control_for(self, job: T) -> Callable[[], str | None]:
         """User pause/stop state for this job's step ('paused' | 'stopped' | None)."""
-        from backend.core.pipeline_engine.control import controls, step_scope
+        from backend.core.engine.control import controls, step_scope
 
         scope = step_scope(getattr(job, "execution_id", None), getattr(job, "node_id", None), job.job_id)
         return lambda: controls.node_state(*scope)

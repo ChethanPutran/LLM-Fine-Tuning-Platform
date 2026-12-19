@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
-from backend.core.pipeline_engine.run_store import RunStore, log_level
+from backend.core.engine.run_store import RunStore, log_level
 
 
 @pytest_asyncio.fixture
@@ -97,7 +97,7 @@ async def test_summary_counts_lines_warnings_and_errors_per_step(store: RunStore
 @pytest.mark.asyncio
 async def test_old_logs_route_filters_by_step(store: RunStore) -> None:
     """ISS-0061: node_id used to be ignored."""
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     run = uuid4()
     await _fill(store, str(run))

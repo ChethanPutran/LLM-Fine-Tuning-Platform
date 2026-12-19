@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from backend.core.pipeline_engine.stage_catalog import stage_catalog, stage_palette
+from backend.core.engine.stage_catalog import stage_catalog, stage_palette
 from backend.main import app
 
 

@@ -9,11 +9,11 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import EvaluationJob, FinetuningJob, TrainingJob
-from backend.core.pipeline_engine.resource_estimate import (
+from backend.core.engine.resource_estimate import (
     estimate_memory,
     lm_parameters,
 )
-from backend.core.pipeline_engine.scheduler import (
+from backend.core.engine.scheduler import (
     DEFAULT_MEMORY_GB,
     ESTIMATE_KEY,
     node_requirements,

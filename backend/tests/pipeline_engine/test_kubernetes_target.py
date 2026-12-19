@@ -134,7 +134,7 @@ def test_apply_runs_kubectl_with_the_context(tmp_path: Path, monkeypatch: pytest
 async def test_the_deployment_step_takes_the_kubernetes_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.common.job_models import DeploymentJob
     from backend.core.config import settings
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
     from backend.core.stages.deployment import DeploymentHandler
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)

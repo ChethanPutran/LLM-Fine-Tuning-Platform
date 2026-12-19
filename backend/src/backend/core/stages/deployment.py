@@ -9,8 +9,8 @@ from backend.common.job_models import DeploymentJob
 from backend.core.config import settings
 from backend.core.deployment.deployer import get_deployer
 from backend.core.deployment.deployments import API_KEY_SUFFIX, ROUTING_TOKEN_SUFFIX
+from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.ml.serving.config import PLANNED_TARGETS
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

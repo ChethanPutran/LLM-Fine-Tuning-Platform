@@ -11,8 +11,8 @@ from backend.controllers.preprocessing_controller import PreprocessingController
 from backend.controllers.settings_controller import SettingsController
 from backend.controllers.tokenization_controller import TokenizationController
 from backend.controllers.training_controller import TrainingController
-from backend.core.pipeline_engine.connections import manager
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.connections import manager
+from backend.core.engine.orchestrator import PipelineOrchestrator
 
 # Global orchestrator instance
 _orchestrator = None

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from backend.core.pipeline_engine.stage_catalog import stage_catalog
+from backend.core.engine.stage_catalog import stage_catalog
 from backend.core.project_templates import PROJECT_TEMPLATES
 
 

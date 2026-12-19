@@ -18,8 +18,8 @@ from redis.exceptions import RedisError
 from backend.common.enums import NodeStatus
 from backend.core.compute.hardware import machine_id, snapshot
 from backend.core.config import settings
-from backend.core.pipeline_engine.control import PAUSED, controls
-from backend.core.pipeline_engine.scheduler import node_requirements
+from backend.core.engine.control import PAUSED, controls
+from backend.core.engine.scheduler import node_requirements
 
 logger = logging.getLogger(__name__)
 

@@ -12,8 +12,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.pipeline_engine import artifact_files
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine import artifact_files
+from backend.core.engine.run_store import RunStore
 
 
 def _outputs(root: Path) -> dict[str, Path]:

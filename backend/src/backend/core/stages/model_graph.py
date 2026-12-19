@@ -5,8 +5,8 @@ import logging
 from typing import Any
 
 from backend.common.job_models import ModelGraphJob
+from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.model_studio.pin import default_store, pin_model_graph
-from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
 

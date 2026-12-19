@@ -12,14 +12,14 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import ModelGraphJob, TrainingJob
+from backend.core.engine.artifact_resolver import resolve_job_inputs
+from backend.core.engine.stage_catalog import stage_catalog
 from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.config import ModelGraphStageConfig
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.pin import parse_graph_ref, pin_model_graph
 from backend.core.model_studio.store import GraphNotFoundError, ModelGraphStore
 from backend.core.model_studio.templates import get_template
-from backend.core.pipeline_engine.artifact_resolver import resolve_job_inputs
-from backend.core.pipeline_engine.stage_catalog import stage_catalog
 from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
 
 FEATURES = 16

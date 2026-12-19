@@ -32,15 +32,15 @@ It is intentionally small and explicit so you can study the moving parts:
 Start Redis, then run the coordinator and one or more workers:
 
 ```bash
-python -m app.core.shared_memory_orchestration.runner coordinator
-python -m app.core.shared_memory_orchestration.runner worker --worker-id worker-a
-python -m app.core.shared_memory_orchestration.runner worker --worker-id worker-b
+python -m app.core.engine/orchestration.runner coordinator
+python -m app.core.engine/orchestration.runner worker --worker-id worker-a
+python -m app.core.engine/orchestration.runner worker --worker-id worker-b
 ```
 
 Submit a sample task:
 
 ```bash
-python -m app.core.shared_memory_orchestration.runner submit-demo
+python -m app.core.engine/orchestration.runner submit-demo
 ```
 
 ## Extending It

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from backend.core.pipeline_engine.run_store import INTERRUPTED, RunStore
+from backend.core.engine.run_store import INTERRUPTED, RunStore
 
 
 def _run(execution_id: str, status: str, started: str, **extra: Any) -> dict[str, Any]:
@@ -47,7 +47,7 @@ async def test_runs_are_kept_newest_first_and_unfinished_ones_become_interrupted
 
 @pytest.mark.asyncio
 async def test_orchestrator_merges_memory_and_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     store = RunStore(f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
     await store.start()

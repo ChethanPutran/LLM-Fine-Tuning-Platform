@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 from backend.core.database.base import MIGRATIONS
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_store import RunStore
 
 
 def _head() -> str | None:
@@ -169,7 +169,7 @@ async def test_migrations_downgrade_to_base_and_back(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_logs_come_from_the_store_when_the_live_copy_is_gone(tmp_path: Path) -> None:
-    from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+    from backend.core.engine.orchestrator import PipelineOrchestrator
 
     store = RunStore(_url(tmp_path / "runs.db"))
     await store.start()

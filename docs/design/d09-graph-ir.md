@@ -14,9 +14,9 @@ Nothing in the repository represents a neural network as a graph today (see [01-
 
 | Existing piece | Where | How MGIR reuses it |
 |---|---|---|
-| Backend-served stage schemas (`fields`, `options`, `default`, `disabled` for "coming soon") | `core/pipeline_engine/stage_catalog.py`, `GET /api/v1/pipelines/stages` | Same pattern for the component catalog: the backend is the only source of what can be placed on the canvas, and the frontend renders forms from served schemas. |
-| DAG validation (cycle detection, dependency errors) | `core/pipeline_engine/dag_validator.py` | The structural pass reuses the Kahn-style approach; the model validator is a new module because it also checks types and shapes. |
-| Artifact kinds and auto-wiring (`raw_data`, `clean_data`, `model`, ...) | `core/pipeline_engine/artifact_resolver.py` | A new artifact kind `model_graph` (a graph id plus revision) is what the training stage consumes. |
+| Backend-served stage schemas (`fields`, `options`, `default`, `disabled` for "coming soon") | `core/engine/stage_catalog.py`, `GET /api/v1/pipelines/stages` | Same pattern for the component catalog: the backend is the only source of what can be placed on the canvas, and the frontend renders forms from served schemas. |
+| DAG validation (cycle detection, dependency errors) | `core/engine/dag_validator.py` | The structural pass reuses the Kahn-style approach; the model validator is a new module because it also checks types and shapes. |
+| Artifact kinds and auto-wiring (`raw_data`, `clean_data`, `model`, ...) | `core/engine/artifact_resolver.py` | A new artifact kind `model_graph` (a graph id plus revision) is what the training stage consumes. |
 | Hard-coded GPT-2/BERT construction from `n_layer`, `n_head`, `n_embd` | `core/lm/trainer.py::_build_model` | Becomes an MGIR template ("TinyGPT", section 5.2); the numbers move out of the training config into the graph. |
 
 The new code lives in a proposed package `backend/src/backend/core/model_graph/` with sub-modules `ir` (pydantic models), `components` (registry and manifests), `shapes` (symbolic engine), `validate` (passes and diagnostics), `codegen` and `importers` ([d12](d12-codegen-and-sync.md)).

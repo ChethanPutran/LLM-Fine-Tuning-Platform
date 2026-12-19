@@ -104,7 +104,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setattr(studio_routes._controller, "store", graphs)
     monkeypatch.setattr(studio_routes._controller, "dataset_store", datasets)
     monkeypatch.setattr(dataset_routes, "_controller", DatasetController(datasets))
-    from backend.core.pipeline_engine.run_store import RunStore
+    from backend.core.engine.run_store import RunStore
     from backend.dependencies import controller as controller_deps
 
     monkeypatch.setattr(controller_deps, "get_orchestrator", lambda: ORCHESTRATOR)

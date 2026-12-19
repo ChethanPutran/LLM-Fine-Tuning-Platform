@@ -127,7 +127,7 @@ Projects home: sidebar of projects, start cards for a new project, and a recent-
 | Endpoint | Change | Backend notes |
 |---|---|---|
 | `GET /projects` | optional include=stats adds last run, run count, artifact count and last-modified time to each project row | Per project: run_store count of runs and artifacts (run_store.list/artifacts with project_id), newest execution (orchestrator.list_executions_with_history(limit=1, project_id)) for last_run; modified_at = max(project.created_at, newest run started_at, newest graph updated_at, newest dataset created_at). Add a run_store count query rather than listing everything. Without include the response is unchanged. |
-| `GET /system/status` | add orchestration backend and worker pool occupancy for the sidebar footer | general_controller.get_system_status: add orchestration_backend (settings.ORCHESTRATION_BACKEND), workers_total (PIPELINE_WORKERS, or live worker count from shared_memory_orchestration in shared_memory mode) and workers_busy (running steps). Existing fields stay. |
+| `GET /system/status` | add orchestration backend and worker pool occupancy for the sidebar footer | general_controller.get_system_status: add orchestration_backend (settings.ORCHESTRATION_BACKEND), workers_total (PIPELINE_WORKERS, or live worker count from engine/orchestration in shared_memory mode) and workers_busy (running steps). Existing fields stay. |
 
 **Open questions**
 
@@ -387,7 +387,7 @@ Gallery of pipeline templates filtered by modality and search, with a detail pan
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /pipelines/templates` | REPLACE response: template gallery with modality filters (today's hardcoded rag/classification dict is unused by the UI) | Move templates out of PipelineController.get_pipeline_templates into core/pipeline_engine/templates.py as PipelineDocument-based definitions validated against the stage catalog at startup (test). Coming-soon templates listed with disabled=true. Breaking for API clients of the old shape; frontend does not call it today. |
+| `GET /pipelines/templates` | REPLACE response: template gallery with modality filters (today's hardcoded rag/classification dict is unused by the UI) | Move templates out of PipelineController.get_pipeline_templates into core/engine/templates.py as PipelineDocument-based definitions validated against the stage catalog at startup (test). Coming-soon templates listed with disabled=true. Breaking for API clients of the old shape; frontend does not call it today. |
 | `GET /pipelines/templates/{template_id}` | REPLACE response: one template with its flow and pipeline document (Open Preview renders the document read-only) | 404 for unknown id. |
 | `POST /pipelines/templates/{template_id}/instantiate` | REPLACE behaviour: create a saved pipeline in the current project from the template | Writes a /pipelines/definitions row (Workspace contract). Used by Use Template directly, and by POST /projects with template_id. |
 
@@ -930,7 +930,7 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 | `POST /recipes` | Create a recipe | Recipe (201) | settings validated with TrainingConfig (core/training/config.py) — the single source of defaults and limits. |
 | `GET /recipes/{recipe_id}` | Recipe with settings, YAML text, bindings and edits since last run | Recipe | yaml rendered by the backend (pyyaml) from settings so the YAML tab never re-implements serialisation. |
 | `PUT /recipes/{recipe_id}` | Save (from the form: settings; from the YAML tab: yaml). Creates a new revision | Recipe | Exactly one of settings / yaml; 422 with field paths on validation errors (pydantic errors mapped to the catalog field keys). |
-| `POST /recipes/{recipe_id}/estimate` | Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit | RecipeEstimate | Graph models: model_studio validator P6 (training_bytes_estimate) + P7 meta-device dry run; LMs: core/pipeline_engine/resource_estimate.py. Time/throughput from a timed batch on the local device when available, else 'basis' says it is a rough figure. Targets come from the compute registry (Compute screen contract). Cost only when a rate is configured; otherwise null. Runs in a thread with a timeout (~30 s). |
+| `POST /recipes/{recipe_id}/estimate` | Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit | RecipeEstimate | Graph models: model_studio validator P6 (training_bytes_estimate) + P7 meta-device dry run; LMs: core/engine/resource_estimate.py. Time/throughput from a timed batch on the local device when available, else 'basis' says it is a rough figure. Targets come from the compute registry (Compute screen contract). Cost only when a rate is configured; otherwise null. Runs in a thread with a timeout (~30 s). |
 | `POST /recipes/{recipe_id}/run` | Run ▸: start a training pipeline from the recipe's current revision | ExecutionAccepted (202) | Build a pipeline (dataset → training [→ evaluation]) and submit through the orchestrator as POST /pipelines/execute does; record recipe_id/revision on the run for lineage and 'edits since last run'. |
 
 **Open questions**
@@ -943,7 +943,7 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 
 Live view of one run: headline metrics vs the previous run, loss/accuracy/LR charts, memory, ETA, step timeline, pause/stop.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}` (RunDetail) is real (`api/routes/runs.py`, `core/pipeline_engine/run_insights.py`); `origin` is `recipe` for runs started from a recipe. Starter, commit, machine and step memory are not recorded (ISS-0090, ISS-0091).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}` (RunDetail) is real (`api/routes/runs.py`, `core/engine/run_insights.py`); `origin` is `recipe` for runs started from a recipe. Starter, commit, machine and step memory are not recorded (ISS-0090, ISS-0091).
 
 **Uses today**
 
@@ -1085,7 +1085,7 @@ Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, ma
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /pipelines/executions/{execution_id}/nodes/{node_id}/failure` | Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes | FailureAnalysis | New core/pipeline_engine/failure_analysis.py: classify the exception (torch.OutOfMemoryError, data errors, ArtifactResolutionError, ...) with rule-based explanations; peak memory estimate for the suggested settings via resource_estimate / recipe estimate; machine snapshot captured by the handler on failure (core/execution/gpus.py, psutil). 404 when the step did not fail. |
+| `GET /pipelines/executions/{execution_id}/nodes/{node_id}/failure` | Failure analysis of a failed step: error, likely cause, where it failed, log excerpt, machine snapshot, suggested fixes | FailureAnalysis | New core/engine/failure_analysis.py: classify the exception (torch.OutOfMemoryError, data errors, ArtifactResolutionError, ...) with rule-based explanations; peak memory estimate for the suggested settings via resource_estimate / recipe estimate; machine snapshot captured by the handler on failure (core/execution/gpus.py, psutil). 404 when the step did not fail. |
 | `GET /pipelines/executions/{execution_id}/nodes/{node_id}/resources` | Resource samples of a step over time (GPU memory chart with the device limit) | StepResourceUsage | Handlers add gpu/cpu/ram samples to their _report metrics (every N steps); stored like metric series in the run store (new metric names or a new table). Per-run utilisation tracking is missing per 01-audit F. |
 
 **Open questions**
@@ -1172,7 +1172,7 @@ Contract module: `api/planned/ship.py`.
 - Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/inference/jobs.py`
   (counts read from `predictions.jsonl`; `total` may be null while running; ISS-0115).
 - Artifacts: `GET /pipelines/artifacts/summary`, `/entries`, `/overview`, `/preview` over
-  `core/pipeline_engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
+  `core/engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
 
 - Monitoring (`api/routes/monitoring.py` over `core/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
   `alert_rules`, `deployment_alerts`, Alembic revision 0016):
@@ -1528,7 +1528,7 @@ paused and pending steps of the orchestrator's live runs in every project, with 
 |---|---|---|---|
 | `GET /compute/backends` | Executors the platform knows, which one is active and which are planned (header line and 'Ray cluster backend · coming soon'). | list[ComputeBackend] | New core/compute module. 'local' and 'shared_memory' from Settings.ORCHESTRATION_BACKEND (Literal in core/config.py); planned backends in a PLANNED_BACKENDS list, like deployment PLANNED_TARGETS. Admin only (auth.require(principal,'admin')). |
 | `GET /compute/machines` | Machines that can run steps, with hardware, heartbeat state and current utilisation. | list[Machine] | local: one Machine for the API host from psutil + core/execution/gpus.gpu_devices(). shared_memory: group SharedMemoryStore.list_worker_heartbeats() by machine_id; status 'lost' from stale_worker_ids(heartbeat_timeout_seconds). Workers must add hardware and usage to WorkerHeartbeat.metadata (new; runner.py / worker.py). Admin only. |
-| `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.shared_memory_orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
+| `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.engine.orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
 | `GET /compute/utilization` | Per-machine utilisation time series for the chart. | list[MachineUtilizationSeries] | New sampler (background task in the lifespan, plus the worker heartbeats) stores one sample per machine every 5 min in the run store (new table + Alembic revision in core/database/migrations/), with 7-day retention. Machines with no GPU are left out for metric=gpu. |
 | `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Implemented (2026-12-19, `core/compute/costs.py`): GPU-hours of model steps from run step times and GPU utilisation samples, × one rate (`COMPUTE_GPU_HOUR_RATE`, `COMPUTE_CURRENCY`, `COMPUTE_MONTHLY_BUDGET` settings). Per-machine and electricity rates need the machine of each step (ISS-0185). 'basis' text comes from the backend. |
 | `GET /compute/queue` | Steps that are running or waiting, across all projects, with the memory each one reserves. | list[QueueEntry] | From the orchestrator's live executions in every project (not just X-Project-Id; admin only) and scheduler.node_requirements() for reserved_memory_gb. 'waiting_for_memory' needs the scheduler to hold a step whose reservation does not fit; executor._fail_blocked_node fails it today. |

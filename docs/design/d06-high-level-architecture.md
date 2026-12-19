@@ -71,7 +71,7 @@ flowchart TB
     PRJ[Projects and access]
     GE[Graph engine: MGIR store, shape inference, validation, codegen]
     DE[Data engine: datasets, manifests, connectors, data graphs]
-    WF[Workflow engine: evolved pipeline_engine]
+    WF[Workflow engine: evolved engine]
     RM[Run manager: run specs, state machine]
     SCH[Resource scheduler: inventory, placement, quotas]
     TR[Tracking and registry facade]
@@ -135,7 +135,7 @@ The existing `docker-compose.yml` (redis, coordinator, worker, api) is the seed 
 | **Projects and access** | `org`, `user`, `project`, `membership`, API tokens | `get_project`, `check_access(principal, resource, action)` | `project.created` | none |
 | **Graph engine** | `graph`, `graph_version` (MGIR documents), component catalog snapshot, validation reports | `create/update/commit graph`, `validate(graph_version) → report` (sync for small graphs, <500 ms target; async job for custom-code inference), `generate_code(graph_version) → source bundle`, `import_module(source, entry) → graph` (async) | `graph.version_committed`, `graph.validated` | `plugin.installed` (refresh catalog) |
 | **Data engine** | `dataset`, `dataset_version` (manifest URIs + hashes), `connector`, data-graph definitions, dataset profiles | `register/import dataset`, `preview`, `profile`, `get_manifest(version)`, data-graph CRUD | `dataset.version_created`, `dataset.profiled` | `run.succeeded` for data-graph runs (to register output versions) |
-| **Workflow engine** (evolved `pipeline_engine`) | Workflow/data-graph *executions*: node states, retries, artifact wiring between steps | `start_execution(graph, params)`, `control(execution, scope, action)` (pause/resume/stop, today's `RunControls`) | `execution.node_state_changed`, `execution.finished` | `run.state_changed` for nodes that are runs |
+| **Workflow engine** (evolved `engine`) | Workflow/data-graph *executions*: node states, retries, artifact wiring between steps | `start_execution(graph, params)`, `control(execution, scope, action)` (pause/resume/stop, today's `RunControls`) | `execution.node_state_changed`, `execution.finished` | `run.state_changed` for nodes that are runs |
 | **Run manager** | `run`, `run_spec`, `training_recipe`, run state machine, `checkpoint` index | `submit_run(spec) → run_id` (sync, returns immediately), `get_run`, `control_run(action)`, `resume_from(checkpoint)` | `run.submitted`, `run.state_changed`, `run.checkpoint_saved` | `sched.allocated`, `sched.preempted`, `worker.lost`, runtime events from sandboxes |
 | **Resource scheduler** | `compute_pool`, `node` inventory, `allocation`, quotas, cost meters | `estimate(spec) → resources`, `quote(spec)` (sync) | `sched.allocated`, `sched.released`, `sched.preempted`, `node.joined`/`node.lost` | `run.submitted`, `run.state_changed`, agent heartbeats |
 | **Execution backends** (local, Ray, Kubernetes, Flower) | Their own native state (Ray jobs, pods); mapped back to run IDs | `launch(allocation, run_spec) → handle`, `signal(handle, action)`, `status(handle)` (internal, called by the scheduler and run manager) | `backend.launched`, `backend.exited(code)` | none |
@@ -151,7 +151,7 @@ The existing `docker-compose.yml` (redis, coordinator, worker, api) is the seed 
 3. **Events:**
    - Redis Streams, one stream per domain (`ev.graph`, `ev.data`, `ev.run`, `ev.sched`), plus two high-volume streams per run, `run:{id}:metrics` and `run:{id}:events`, that carry the `runtime.*` events ([d13](d13-training-execution.md) §10, [d14](d14-distributed-orchestration.md)), consumer groups per subscriber;
    - at-least-once delivery, so consumers are idempotent and keyed by `event_id`;
-   - this reuses the streams/consumer-group/lease machinery in `core/shared_memory_orchestration/shared_memory.py`;
+   - this reuses the streams/consumer-group/lease machinery in `core/engine/orchestration/shared_memory.py`;
    - state changes are written to Postgres and to an `outbox` table in one transaction, and a relay publishes them, so the database and the events never disagree.
 4. **Envelope:** every event has the same envelope:
 
@@ -200,9 +200,9 @@ erDiagram
 | `api/routes/{data_collection,preprocessing,tokenization,training,finetuning,optimization,evaluation,deployment}.py`: per-stage `add/execute/status/jobs` | Legacy stage APIs | **Keep, then deprecate.** New resource APIs (`/projects`, `/graphs`, `/datasets`, `/runs`) replace them; the stage routes become thin wrappers until the frontend migrates. |
 | `api/routes/pipeline.py` (`/pipelines/*`, `/pipelines/stages`, node controls, settings patch) | Workflow engine API | **Refactor** into `/workflows` and `/executions`; `GET /pipelines/stages` becomes `GET /api/v2/components?kind=workflow_step`, served by the plugin registry ([d18](d18-api-and-plugins.md)). |
 | `api/websocket.py` | Gateway WebSocket | **Reuse**, add topic subscription and an event-bus feed. |
-| `core/pipeline_engine/` (models, builder, optimizer, dag_validator, scheduler, executor, orchestrator, state_manager, control, artifact_resolver, retry_handler, stage_catalog, handlers/) | Workflow engine | **Refactor and keep.** Nodes get typed ports (replacing `artifact_resolver`'s kind inference by convention); state moves from Redis-only (`state_manager.py`) to Postgres; handlers become plugin-provided stages; training nodes submit *runs* to the run manager instead of training in-process. |
-| `core/pipeline_engine/code_generator.py` | none | **Retire** (generates engine-driving scripts, not model code). Model codegen is new (`codegen/`). |
-| `core/shared_memory_orchestration/` (Redis Streams tasks, leases, heartbeats, coordinator, `pipeline_bridge`) | Local execution backend + event bus primitives + node agent prototype | **Reuse and extend.** It becomes the "local" execution backend, and its stream and lease primitives back the event bus. Workers gain container launching. |
+| `core/engine/` (models, builder, optimizer, dag_validator, scheduler, executor, orchestrator, state_manager, control, artifact_resolver, retry_handler, stage_catalog, handlers/) | Workflow engine | **Refactor and keep.** Nodes get typed ports (replacing `artifact_resolver`'s kind inference by convention); state moves from Redis-only (`state_manager.py`) to Postgres; handlers become plugin-provided stages; training nodes submit *runs* to the run manager instead of training in-process. |
+| `core/engine/code_generator.py` | none | **Retire** (generates engine-driving scripts, not model code). Model codegen is new (`codegen/`). |
+| `core/engine/orchestration/` (Redis Streams tasks, leases, heartbeats, coordinator, `pipeline_bridge`) | Local execution backend + event bus primitives + node agent prototype | **Reuse and extend.** It becomes the "local" execution backend, and its stream and lease primitives back the event bus. Workers gain container launching. |
 | `core/execution/` (`resource_manager`, `job_queue`, `distributed_coordinator`, `async_executor`) | Scheduler inventory | **Refactor**: keep psutil/GPU discovery as the agent's resource probe (needs GPU verification); fold or delete the rest. |
 | `core/lm/` (corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving) | Text-modality plugin: data stages, LM training template, LM eval, quantize/prune optimisation, Docker serving | **Repackage** as the first-party `text-lm` plugin. Keep the working code; adapt it to stage and run contracts. |
 | `core/data_collection/` scrapers | Data engine connectors ("web/text sources") | **Repackage** as a connector plugin. |

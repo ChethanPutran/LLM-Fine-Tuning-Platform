@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from backend.core.pipeline_engine.metric_series import headline_metric
+from backend.core.engine.metric_series import headline_metric
 
 # Run status -> what the run lists show (ProjectLastRun / OverviewRun status).
 RUN_STATUS = {

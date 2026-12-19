@@ -20,7 +20,7 @@ from typing import Any
 from backend.common.enums import NodeType
 from backend.core.compute.samples import SAMPLE_EVERY_SECONDS, SampleStore
 from backend.core.config import settings
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_store import RunStore
 
 MONTH_PATTERN = re.compile(r"^(?P<year>\d{4})-(?P<month>0[1-9]|1[0-2])$")
 SECONDS_PER_HOUR = 3600.0
