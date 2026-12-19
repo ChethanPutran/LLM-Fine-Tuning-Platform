@@ -11,7 +11,7 @@ from typing import Any
 import docker.errors
 import pytest
 
-from backend.core.lm import serving
+from backend.core.ml.serving import deploy as serving
 
 
 class _Container:

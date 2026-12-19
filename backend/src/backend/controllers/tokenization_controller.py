@@ -17,7 +17,7 @@ _TOKEN_PREVIEW_COUNT = 50
 
 
 def load_trained_tokenizer(tokenizer_path: str) -> tuple[Any, str]:
-    """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/lm/tokenizer.py``) and its model type.
+    """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/ml/modalities/text/tokenizer.py``) and its model type.
 
     Only a local folder under the readable roots is accepted (ISS-0027): never a Hub name, which would download."""
     import os

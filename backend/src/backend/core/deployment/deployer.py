@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from backend.core.lm.serving import DeploymentError
+from backend.core.ml.serving.deploy import DeploymentError
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class LocalDeployer:
         should_stop: Callable[[], bool],
         **options: Any,
     ) -> dict[str, Any]:
-        from backend.core.lm.serving import deploy_model
+        from backend.core.ml.serving.deploy import deploy_model
 
         return deploy_model(model_path, deployment_id, context_root, report=report, should_stop=should_stop, **options)
 
@@ -95,17 +95,17 @@ class LocalDeployer:
         )
 
     def list_deployments(self) -> list[dict[str, Any]]:
-        from backend.core.lm.serving import list_deployments
+        from backend.core.ml.serving.deploy import list_deployments
 
         return list_deployments()
 
     def remove(self, deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
-        from backend.core.lm.serving import undeploy
+        from backend.core.ml.serving.deploy import undeploy
 
         return undeploy(deployment_id, remove_image)
 
     def restart(self, deployment_id: str) -> dict[str, Any]:
-        from backend.core.lm.serving import restart
+        from backend.core.ml.serving.deploy import restart
 
         return restart(deployment_id)
 
@@ -119,14 +119,14 @@ class LocalDeployer:
         should_stop: Callable[[], bool],
         **options: Any,
     ) -> dict[str, Any]:
-        from backend.core.lm.serving_candidates import start_candidate
+        from backend.core.ml.serving.candidates import start_candidate
 
         return start_candidate(
             model_path, deployment_id, version, context_root, report=report, should_stop=should_stop, **options
         )
 
     def stop_candidate(self, deployment_id: str, version: int | None = None) -> dict[str, Any]:
-        from backend.core.lm.serving_candidates import stop_candidate
+        from backend.core.ml.serving.candidates import stop_candidate
 
         return stop_candidate(deployment_id, version)
 

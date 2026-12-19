@@ -1,6 +1,6 @@
 """Reading a model server's ``GET /metrics`` and turning its cumulative counters into increments.
 
-The server's counters only grow while its process lives (``core/lm/serving_metrics.py``), so a missed scrape loses
+The server's counters only grow while its process lives (``core/ml/serving/metrics.py``), so a missed scrape loses
 nothing: the next difference contains it. A restart shows as a new ``instance`` (or smaller counts); the new totals are
 then the increment. A container first seen long after it started is only remembered, not counted, because its earlier
 requests may already be in the buckets (the platform restarted); at most the requests between the platform's last
@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from backend.core.lm.serving_metrics import METRICS_PATH
+from backend.core.ml.serving.metrics import METRICS_PATH
 
 logger = logging.getLogger(__name__)
 

@@ -26,7 +26,7 @@ CONFIDENT_REASON = "The suggestion model's most likely class."
 
 def load_model(model_path: str, dataset_meta: dict[str, Any]) -> Any:
     """The suggestion model, loaded; LabelingError when it is not a loadable classifier for this dataset's items."""
-    from backend.core.model_studio import graph_runtime
+    from backend.core.ml.runtime import graph_runtime
     from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
 
     try:

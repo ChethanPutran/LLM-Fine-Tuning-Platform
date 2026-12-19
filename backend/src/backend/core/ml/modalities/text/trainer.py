@@ -26,7 +26,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from .corpus import load_texts, resolve_split
+from backend.core.ml.runtime.hooks import RunHooks
+from backend.core.ml.runtime.records import resolve_split
+
+from .corpus import load_texts
 
 if TYPE_CHECKING:
     import torch.nn as nn
@@ -41,19 +44,6 @@ MASKED_TYPES = {"bert", "roberta", "distilbert", "masked", "mlm", "encoder"}
 DEFAULT_CAUSAL_MODEL = "distilgpt2"
 DEFAULT_MASKED_MODEL = "distilbert-base-uncased"
 MIN_TEXTS_FOR_VALIDATION_SPLIT = 5  # fewer training texts than this: no validation split is carved out
-
-
-class TrainingStopped(Exception):
-    """Raised when the user stops a run before any checkpoint was useful."""
-
-
-@dataclass
-class RunHooks:
-    """Callbacks from the training loop (all optional, called from the training thread)."""
-
-    report: Callable[[float | None, str, dict[str, Any]], None] = lambda p, m, metrics: None  # None = keep progress
-    control: Callable[[], str | None] = lambda: None  # "paused" | "stopped" | None
-    checkpoint_saved: Callable[[], None] = lambda: None  # after each checkpoint is written (retention pruning)
 
 
 @dataclass

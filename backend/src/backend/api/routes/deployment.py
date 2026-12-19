@@ -25,7 +25,7 @@ from backend.api.schemas.deployment import (
 from backend.controllers.deployment_controller import DeploymentController
 from backend.core.auth import current_project
 from backend.core.deployment.deployments import DeploymentNotFoundError, DeploymentRequestError, Deployments
-from backend.core.lm.serving import DeploymentError
+from backend.core.ml.serving.deploy import DeploymentError
 from backend.core.projects import DEFAULT_PROJECT
 from backend.dependencies.controller import get_deployment_controller
 from backend.dependencies.ship import get_deployments
@@ -212,7 +212,7 @@ async def list_model_containers(http_request: Request) -> dict[str, Any]:
     import asyncio
 
     from backend.core.deployment.deployer import get_deployer
-    from backend.core.lm.serving import DeploymentError
+    from backend.core.ml.serving.deploy import DeploymentError
 
     try:
         containers = await asyncio.to_thread(get_deployer().list_deployments)
@@ -230,7 +230,7 @@ async def remove_model_containers(
     import asyncio
 
     from backend.core.deployment.deployer import get_deployer
-    from backend.core.lm.serving import DeploymentError
+    from backend.core.ml.serving.deploy import DeploymentError
 
     if await _deployment_project(deployment_id) != current_project(http_request):
         raise HTTPException(status_code=404, detail=f"Deployment {deployment_id} not found")

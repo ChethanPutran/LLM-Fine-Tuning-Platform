@@ -125,7 +125,7 @@ async def health() -> dict[str, str]:
 
 @app.post("/deploy")
 async def deploy(req: DeployRequest) -> StreamingResponse:
-    from backend.core.lm.serving import deploy_model
+    from backend.core.ml.serving.deploy import deploy_model
 
     context_root = _check(req)
     return StreamingResponse(
@@ -151,7 +151,7 @@ async def deploy(req: DeployRequest) -> StreamingResponse:
 @app.post("/candidates")
 async def candidate(req: CandidateRequest) -> StreamingResponse:
     """Build and start a rollout candidate next to a deployment's replicas (serving_candidates.py)."""
-    from backend.core.lm.serving_candidates import start_candidate
+    from backend.core.ml.serving.candidates import start_candidate
 
     context_root = _check(req)
     return StreamingResponse(
@@ -174,7 +174,7 @@ async def candidate(req: CandidateRequest) -> StreamingResponse:
 
 @app.delete("/deployments/{deployment_id}/candidates")
 async def remove_candidates(deployment_id: str, version: int | None = None) -> dict[str, Any]:
-    from backend.core.lm.serving_candidates import stop_candidate
+    from backend.core.ml.serving.candidates import stop_candidate
 
     if not DEPLOYMENT_ID.match(deployment_id):
         raise HTTPException(status_code=422, detail="Invalid deployment id")
@@ -210,14 +210,14 @@ async def kubernetes(req: KubernetesRequest) -> StreamingResponse:
 
 @app.get("/deployments")
 async def deployments() -> list[dict[str, Any]]:
-    from backend.core.lm.serving import list_deployments
+    from backend.core.ml.serving.deploy import list_deployments
 
     return await asyncio.to_thread(list_deployments)
 
 
 @app.delete("/deployments/{deployment_id}")
 async def remove(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
-    from backend.core.lm.serving import undeploy
+    from backend.core.ml.serving.deploy import undeploy
 
     if not DEPLOYMENT_ID.match(deployment_id):
         raise HTTPException(status_code=422, detail="Invalid deployment id")
@@ -226,7 +226,7 @@ async def remove(deployment_id: str, remove_image: bool = False) -> dict[str, An
 
 @app.post("/deployments/{deployment_id}/restart")
 async def restart(deployment_id: str) -> dict[str, Any]:
-    from backend.core.lm.serving import restart
+    from backend.core.ml.serving.deploy import restart
 
     if not DEPLOYMENT_ID.match(deployment_id):
         raise HTTPException(status_code=422, detail="Invalid deployment id")

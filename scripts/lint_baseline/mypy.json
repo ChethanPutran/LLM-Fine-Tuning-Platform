@@ -48,10 +48,6 @@
  "backend/src/backend/core/execution/async_executor.py": {
   "call-arg": 8
  },
- "backend/src/backend/core/finetuning/config.py": {
-  "assignment": 1,
-  "no-untyped-def": 1
- },
  "backend/src/backend/core/logging_config.py": {
   "no-untyped-def": 1
  },
@@ -81,6 +77,10 @@
  },
  "backend/src/backend/core/training/config.py": {
   "type-arg": 1
+ },
+ "backend/src/backend/core/training/finetuning_config.py": {
+  "assignment": 1,
+  "no-untyped-def": 1
  },
  "backend/src/backend/main.py": {
   "no-untyped-def": 9

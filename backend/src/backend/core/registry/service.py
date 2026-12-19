@@ -56,7 +56,7 @@ EXPORT_FORMATS = (
     ("coreml", "Core ML", ".mlpackage"),
     ("edge", "Edge targets", ""),
 )
-# Format -> optimization type of the optimization stage that writes it (core/lm/optimize.py SUPPORTED).
+# Format -> optimization type of the optimization stage that writes it (core/ml/optimization/optimize.py SUPPORTED).
 EXPORT_OPTIMIZATION = {"onnx": "onnx", "int8_state_dict": "quantization"}
 EXPORT_MESSAGES = {
     "onnx": "exported with torch.onnx and checked against PyTorch on a batch the export did not see.",
@@ -430,7 +430,7 @@ class ModelRegistry:
     @staticmethod
     async def _usage(model_uri: str, deployments: list[dict[str, Any]]) -> dict[str, str]:
         """How to call the model: the HTTP snippet of its newest deployment (there is no SDK yet)."""
-        from backend.core.lm.serving import usage
+        from backend.core.ml.serving.deploy import usage
 
         for step in deployments:
             endpoint = (step.get("outputs") or {}).get("endpoint")

@@ -19,8 +19,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from backend.core.lm.optimize import normalize_optimization_type
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.optimization.optimize import normalize_optimization_type
+from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.evaluate import evaluate_graph_model
 
 COPIED_FILES = (graph_runtime.MODEL_FILE, graph_runtime.SPEC_FILE, "graph.json", "objective.py")

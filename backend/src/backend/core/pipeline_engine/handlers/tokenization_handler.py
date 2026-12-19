@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.common.job_models import TokenizationJob
 from backend.core.config import settings
-from backend.core.lm.tokenizer import train_tokenizer
+from backend.core.ml.modalities.text.tokenizer import train_tokenizer
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)

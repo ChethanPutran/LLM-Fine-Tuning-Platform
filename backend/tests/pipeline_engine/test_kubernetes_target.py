@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from backend.core.deployment import kubernetes as k8s
-from backend.core.lm.serving import CONTAINER_PORT, DeploymentError
+from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError
 
 
 def _fake_builder(calls: list[str]):

@@ -134,3 +134,12 @@ Rules:
   report, lineage, compute, batch inference, export).
 - [x] Code-split the bundle (ISS-0010). Branch `chore/frontend-hygiene`.
 - [x] Fix the lint errors that predate the current work (ISS-0009). Branch `chore/frontend-hygiene`.
+
+## Modality and task generalization (docs/architecture/modality-generalization.md)
+- [x] Step 1: extract the neutral runtime and serving into `core/ml` (`lm` and `model_studio` no longer import each other).
+- [x] `core/lm`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/ml/modalities/text`, `optimize.py` in `core/ml/optimization`, aliases dropped.
+- [ ] `ml/optimization` and `ml/modalities/text/evaluate` import each other lazily (perplexity eval, `swap_conv1d`); resolve with the Modality registry in step 2.
+- [ ] Step 2: `Modality`, `Task` and `Backend` registries with text only (the text files already sit under `modalities/text`).
+- [ ] Step 3: re-home the `model_studio` trainer, evaluate and optimize onto the registries (tabular, image folder, classification, regression, GAN).
+- [ ] Step 4: generic `/predict` server contract, and `modality` and `task` fields in the stage configs and the catalog.
+- [ ] Step 5: audio, timeseries and video, each as its own adapter plus tasks.

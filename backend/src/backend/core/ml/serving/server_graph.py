@@ -1,0 +1,107 @@
+"""Server and Dockerfile templates for Model Studio graph models (tabular, image).
+
+    POST /predict     {"inputs": [rows]} or {"images": [base64]}
+
+Source text of files copied into the image by `deploy.build_context`; this module is never imported by the server.
+"""
+
+# Server for a Model Studio graph model; graph_runtime.py is copied next to it (same preprocessing as evaluation).
+GRAPH_SERVER_PY = r"""
+import base64, binascii, io, os, time
+from pathlib import Path
+from typing import Any
+
+import torch
+from fastapi import FastAPI, HTTPException
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
+
+import graph_runtime
+import server_metrics
+
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", "/app/model"))
+MAX_ROWS = int(os.environ.get("MAX_ROWS", "1024"))
+MAX_IMAGES = int(os.environ.get("MAX_IMAGES", "64"))
+torch.set_num_threads(int(os.environ.get("NUM_THREADS", "2")))
+
+gm = graph_runtime.load(MODEL_DIR)
+TRAINED = graph_runtime.training_metrics(MODEL_DIR)
+STARTED = time.time()
+app = FastAPI(title="Modelwright graph model server")
+server_metrics.install(app)  # request counters, GET /metrics and the rollout traffic split
+
+# Optional API key (ISS-0024): set API_KEY in the container to require it on every route but /health.
+_API_KEY = os.environ.get("API_KEY", "")
+
+
+@app.middleware("http")
+async def require_api_key(request, call_next):
+    if _API_KEY and request.url.path != "/health":
+        import hmac
+
+        given = request.headers.get("x-api-key") or request.headers.get("authorization", "").removeprefix("Bearer ")
+        if not hmac.compare_digest(given.encode(), _API_KEY.encode()):
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse({"detail": "Missing or wrong API key"}, status_code=401)
+    return await call_next(request)
+
+
+class PredictRequest(BaseModel):
+    inputs: list[Any] = Field(default_factory=list, description="table rows: objects keyed by feature, or lists")
+    images: list[str] = Field(default_factory=list, description="base64-encoded image files")
+    top_k: int = Field(3, ge=1, le=20)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "uptime_seconds": round(time.time() - STARTED, 1)}
+
+
+@app.get("/info")
+def model_info():
+    return {
+        "model_format": graph_runtime.FORMAT,
+        "task": gm.task,
+        "input": gm.kind,
+        "features": gm.spec.get("features") or None,
+        "image_size": gm.spec.get("image_size") or None,
+        "classes": gm.classes or None,
+        "parameters": gm.parameters(),
+        "optimization": gm.info or None,
+        "metrics": TRAINED.get("metrics"),
+        "endpoints": ["/predict"],
+    }
+
+
+@app.post("/predict")
+def predict(req: PredictRequest):
+    try:
+        if gm.kind == "image_folder":
+            if not req.images or len(req.images) > MAX_IMAGES:
+                raise HTTPException(400, f"Send 1 to {MAX_IMAGES} base64 images in 'images'")
+            images = [Image.open(io.BytesIO(base64.b64decode(b, validate=True))) for b in req.images]
+            preds = gm.predict_images(images, req.top_k)
+        else:
+            if not req.inputs or len(req.inputs) > MAX_ROWS:
+                raise HTTPException(400, f"Send 1 to {MAX_ROWS} rows in 'inputs'")
+            preds = gm.predict_rows(req.inputs, req.top_k)
+    except (graph_runtime.GraphInputError, binascii.Error, UnidentifiedImageError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    server_metrics.METRICS.count_classes([p["label"] for p in preds if isinstance(p, dict) and "label" in p])
+    return {"predictions": preds}
+"""
+
+GRAPH_DOCKERFILE = """FROM python:3.12-slim
+ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN pip install torch=={torch} --index-url https://download.pytorch.org/whl/cpu \\
+ && pip install numpy safetensors pillow fastapi==0.* "uvicorn[standard]"==0.*{extra_packages}
+WORKDIR /app
+COPY graph_runtime.py server.py server_metrics.py /app/
+COPY model /app/model
+RUN useradd --create-home --uid 10001 model
+USER model
+EXPOSE {port}
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{port}/health')"
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "{port}"]
+"""

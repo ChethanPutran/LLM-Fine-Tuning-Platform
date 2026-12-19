@@ -1,7 +1,7 @@
 """Deployments as the Deployments screen sees them: deployment steps of the project joined with their containers.
 
 A deployment is a completed (or running, or failed) deployment step; its id is the step's job id, which is also the
-label on its containers (``core/lm/serving.py``). Status and replica readiness come from the containers Docker
+label on its containers (``core/ml/serving/deploy.py``). Status and replica readiness come from the containers Docker
 reports (a rollout's candidate containers are not replicas); the endpoint, model and options from the step. Traffic
 comes from the monitoring buckets and the active rollout from the rollout store, through the callables the service is
 given (``core/monitoring``, ``core/rollouts``; they depend on this module, not the other way round).
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.deployment.deployer import get_deployer
-from backend.core.lm.serving import CONTAINER_PORT, DeploymentError, usage
+from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError, usage
 from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.model_files import describe_model
 from backend.core.registry.store import RegistryStore
@@ -35,11 +35,11 @@ HEALTH_PATH = "/health"
 HEALTH_TIMEOUT_SECONDS = 3.0
 PREDICT_TIMEOUT_SECONDS = 60.0
 MAX_TRY_BODY_BYTES = 16 * 1024 * 1024
-# Routes 'Try it' may call on a model server (core/lm/serving.py); anything else is refused.
+# Routes 'Try it' may call on a model server (core/ml/serving/deploy.py); anything else is refused.
 TRY_ROUTES = ("/predict", "/generate", "/fill-mask", "/info", "/health")
 GET_ROUTES = ("/info", "/health")
 DEPLOYMENT_SCAN_LIMIT = 500
-CANDIDATE_ROLE = "candidate"  # containers of a rollout's candidate (core/lm/serving_candidates.py)
+CANDIDATE_ROLE = "candidate"  # containers of a rollout's candidate (core/ml/serving/candidates.py)
 ROUTING_TOKEN_SUFFIX = "routing_token"
 API_KEY_SUFFIX = "api_key"
 TARGET_LABELS = {"docker": ("Docker", "Docker on this machine"), "kubernetes": ("Kubernetes manifest", "Kubernetes")}

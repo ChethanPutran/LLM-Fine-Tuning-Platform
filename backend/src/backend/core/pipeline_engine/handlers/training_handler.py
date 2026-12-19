@@ -13,7 +13,8 @@ from backend.core.checkpoints import DEFAULT_POLICY, RetentionPolicy
 from backend.core.checkpoints.apply import apply_retention
 from backend.core.checkpoints.store import get_project_settings_store
 from backend.core.config import settings
-from backend.core.lm.trainer import LMTrainingParams, RunHooks, objective_for, train_language_model
+from backend.core.ml.modalities.text.trainer import LMTrainingParams, objective_for, train_language_model
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.pin import parse_graph_ref
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph

@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.core.config import settings
-from backend.core.lm.tokenizer import train_tokenizer
+from backend.core.ml.modalities.text.tokenizer import train_tokenizer
 
 
 @pytest.fixture

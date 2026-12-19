@@ -104,7 +104,7 @@ class FakeMetrics:
     def add(
         self, url: str, requests: int, errors: int = 0, ms: float = 40.0, classes: dict[str, int] | None = None
     ) -> None:
-        from backend.core.lm.serving_metrics import LATENCY_BUCKETS_MS
+        from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS
 
         doc = self.docs.setdefault(
             url,

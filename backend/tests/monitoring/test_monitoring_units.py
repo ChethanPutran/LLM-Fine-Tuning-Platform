@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.lm.serving_metrics import LATENCY_BUCKETS_MS, server_metrics_source
+from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS, server_metrics_source
 from backend.core.monitoring import histogram
 from backend.core.monitoring.scrape import CounterTracker
 from backend.core.rollouts import plans

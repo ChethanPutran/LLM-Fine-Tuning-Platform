@@ -12,7 +12,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
 
 logger = logging.getLogger(__name__)
 

@@ -29,8 +29,8 @@ from typing import Any
 
 import numpy as np
 
-from backend.core.lm.trainer import RunHooks
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.codegen import generate
 from backend.core.model_studio.mgir import ModelPackage, content_hash
 from backend.core.model_studio.shapes import INTEGRAL

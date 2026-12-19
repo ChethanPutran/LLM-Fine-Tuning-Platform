@@ -1,0 +1,49 @@
+# Module boundaries
+
+Layers, lowest first. A module may import only from its own layer or a lower one. Upward needs go through a registry
+(plugin hook) or a contract in `platform`.
+
+## L0 `platform`: shared kernel (small on purpose)
+`core/config`, `core/db`, `core/sql_store`, `core/exceptions`, `core/logging_config`, `core/background_jobs`,
+`core/settings_catalog`, `core/storage`, `common/enums`, `utils`.
+Rule: contains no product concepts (no "model", "dataset", "deployment"). Anything product-specific stays out.
+
+## L1 `tenancy`: who is acting, in which project
+`core/identity`, `core/auth`, `core/oidc`, `core/projects`, `core/project_templates`, `core/secrets`, `core/audit`,
+`core/workspace`.
+Known issue: `auth <-> identity` is circular; `identity -> pipeline_engine` and `secrets -> pipeline_engine` are
+upward (lazy) imports. Fix in `migration-map.md` (items 1, 2).
+
+## L2 `engines`: ML implementations, pure libraries
+| Module | Purpose | Notes |
+|---|---|---|
+| `core/lm` | corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving for language models | |
+| `core/model_studio` | graph IR, components, validator, codegen, graph trainer/eval/optimize | `lm <-> model_studio` is circular (see item 3) |
+| `core/data_collection` | scrapers, polite HTTP, collector | |
+| `core/datasets`, `core/samples`, `core/labeling`, `core/model_import` | data and model ingestion | |
+| `core/inference` | batch inference | imports `pipeline_engine.job_view` (item 4) |
+Rule: engines never import `pipeline_engine`, `api`, `controllers`. They report progress through `RunHooks`
+(already the case for `lm`).
+
+## L3 `engine`: pipeline kernel
+`core/pipeline_engine` (orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog, run_store),
+`core/shared_memory_orchestration`, `core/execution`, `core/compute`.
+Rule: imports L0 to L2 only through the handler registry. **Stage handlers do not live here** (item 5).
+Public surface: `PipelineOrchestrator`, `controls`, `register_handler`, the job/run models.
+
+## L4 `features`: things built on runs and artifacts
+`core/registry`, `core/checkpoints`, `core/deployment`, `core/rollouts`, `core/monitoring`, `core/sweeps`,
+`core/automations`, `core/bundles`, `core/step_resources`, `core/reports`, `core/data_pipelines`, `core/data_sources`,
+`core/training` (estimates), stage config shells.
+Rule: may import L0 to L3. They must not import each other's private modules; today `rollouts` imports
+`deployment`, `lm`, `monitoring`, `registry` and `monitoring` imports `deployment`, `evaluation`: acceptable
+direction, keep it one way.
+
+## L5 `delivery`
+`api/routes`, `api/schemas`, `controllers`, `dependencies`, `main.py`, `seed`.
+Rule: nothing below imports upward. `api/schemas` is a contract layer and may be imported by anyone (item 6).
+
+## Frontend
+`pages/<Feature>` own their screens; `components/`, `hooks/`, `services/api.jsx`, `utils/` are shared. Rules: a page
+never imports another page; shared code never imports a page; backend data and option lists stay backend-driven
+(`CLAUDE.md`).

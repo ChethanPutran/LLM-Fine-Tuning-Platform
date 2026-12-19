@@ -133,7 +133,7 @@ def _data_collection() -> dict[str, Any]:
 
 
 def _preprocessing() -> dict[str, Any]:
-    from backend.core.preprocessing.config import PreprocessingConfig as C
+    from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig as C
 
     return {
         "id": "preprocessing",
@@ -227,8 +227,8 @@ def _preprocessing() -> dict[str, Any]:
 
 
 def _tokenization() -> dict[str, Any]:
-    from backend.core.lm.tokenizer import SUPPORTED
-    from backend.core.tokenization.config import TokenizationConfig as C
+    from backend.core.ml.modalities.text.tokenization_config import TokenizationConfig as C
+    from backend.core.ml.modalities.text.tokenizer import SUPPORTED
 
     labels = {
         "bpe": "Byte-level BPE (GPT-style)",
@@ -460,7 +460,7 @@ def _training() -> dict[str, Any]:
 
 
 def _finetuning() -> dict[str, Any]:
-    from backend.core.finetuning.config import FinetuningConfig as C
+    from backend.core.training.finetuning_config import FinetuningConfig as C
 
     return {
         "id": "finetuning",
@@ -612,8 +612,8 @@ def _batch_inference() -> dict[str, Any]:
 
 
 def _optimization() -> dict[str, Any]:
-    from backend.core.lm.optimize import SUPPORTED
-    from backend.core.optimization.config import OptimizationConfig as C
+    from backend.core.ml.optimization.config import OptimizationConfig as C
+    from backend.core.ml.optimization.optimize import SUPPORTED
 
     labels = {
         "quantization": "Int8 dynamic quantization (smaller, faster on CPU)",

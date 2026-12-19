@@ -27,7 +27,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .corpus import SPLIT_FILES, load_records, text_of, write_jsonl
+from backend.core.ml.runtime.records import SPLIT_FILES, load_records, write_jsonl
+
+from .corpus import text_of
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+")
 EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")

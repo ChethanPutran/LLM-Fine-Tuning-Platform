@@ -64,7 +64,7 @@ python3 scripts/check_commit_msg.py --title "feat(training): add early stopping"
 `AGENTS.md` (repo root) is the mandatory rule set for every coding agent, Claude Code included. Follow it as if it were
 written here. In short, for new and changed code:
 
-- Pydantic models for data crossing a boundary; stage configs in `core/<stage>/config.py` are the single source of
+- Pydantic models for data crossing a boundary; stage configs (next to their implementation, e.g. `core/ml/optimization/config.py`) are the single source of
   defaults and limits.
 - Type annotations everywhere (`X | None`, `list[str]` in new code); stdlib `logging` via `logging.getLogger(__name__)`; no
   `print()` in `src/`; specific exceptions; no silent `except`.
@@ -86,7 +86,7 @@ React (frontend/src)                      FastAPI (backend/src/backend)
                                                                          │ per step
                                                  resolve_job_inputs ─▶ handler (handlers/*.py)
                                                                          │ thread
-                                                             core/lm/* or core/data_collection/*
+                                                             core/ml/* or core/data_collection/*
                                                                          │
                                                              files under var/ (data, models, deployments)
 ```
@@ -124,16 +124,20 @@ backend/
     core/config.py              Settings (pydantic-settings, backend/.env, RUNTIME_PATH)
     core/pipeline_engine/       orchestrator, executor, scheduler, control, artifact_resolver, stage_catalog,
                                 handlers/ (one per stage, registry.py)
-    core/lm/                    corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
+    core/ml/                    docs/architecture/modality-generalization.md. runtime/ (RunHooks, record readers,
+                                graph_runtime), serving/ (Docker deploy, candidates, metrics, server templates),
+                                optimization/, modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate);
+                                imports no model_studio, pipeline_engine or api
     core/data_collection/       sources.py (scrapers incl. Hugging Face Hub + polite HTTP client), collector.py, progress.py
     core/inference/             batch inference: a stored model over a dataset → predictions.jsonl
     core/datasets/              uploaded datasets (streamed, size-capped, safe unzip); /datasets API and page
     core/storage/               artifact store (local or S3) and the upload/download hook around every stage handler
     core/model_studio/          MGIR models, component catalog, validator (shapes), codegen, dry-run, graph store,
                                 trainer (supervised training of a graph: tabular / image folder)
-                                graph_runtime (standalone loader, copied into the server image), evaluate, optimize
+                                evaluate, optimize
     core/shared_memory_orchestration/   Redis streams, leases, workers, coordinator
-    core/<stage>/config.py      stage config models
+    stage config models         beside the code: ml/modalities/text/*_config.py, ml/optimization/config.py,
+                                training/{config,finetuning_config}.py, evaluation/config.py, data_collection/config.py
     core/tasks, core/models/main.py   task and model lists behind GET /tasks/* (not used by the pipeline)
   config/                       shipped defaults (default_settings.json, pipeline_config.yaml)
   tests/                        data_collection, pipeline_engine, shared_memory, execution
@@ -158,11 +162,11 @@ var/                            runtime output (git-ignored), see Configuration
 |---|---|---|
 | Stage catalog | `core/pipeline_engine/stage_catalog.py` | UI schema per stage: `fields`, `advancedFields`, options, defaults from the config models, disabled "coming soon" options |
 | Handler | `core/pipeline_engine/handlers/*_handler.py` | Turns a job into work; resolves defaults and output paths; reports progress |
-| `RunHooks(report, control)` | `core/lm/trainer.py` | How `core/lm` reports progress and sees pause/stop without importing the engine |
+| `RunHooks(report, control)` | `core/ml/runtime/hooks.py` | How trainers report progress and see pause/stop without importing the engine |
 | `SourceScraper.checkpoint()` | `core/data_collection/sources.py` | Pause waits; stop raises `ScraperStopped`; documents collected so far are kept |
 | `RunControls` | `core/pipeline_engine/control.py` | `apply(key, action)`, `node_state`, `scraper_state`, `clear_prefix` |
 | Model graph (MGIR) | `core/model_studio/` | Components in `components.py` (schema, shape rule, lowering) feed the palette, validator and codegen; `GET /model-studio/components` |
-| Model server | `core/lm/serving.py` | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
+| Model server | `core/ml/serving/deploy.py` (templates in `server_text.py`, `server_graph.py`) | FastAPI image (`/health`, `/info`, `/generate`, `/fill-mask`; `/predict` for graph models) pinned to the host's torch/transformers; containers labelled `llm-platform.deployment` |
 
 ---
 

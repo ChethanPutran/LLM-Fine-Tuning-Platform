@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.diff import node_label
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore

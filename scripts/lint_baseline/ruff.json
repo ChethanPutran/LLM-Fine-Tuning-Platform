@@ -13,7 +13,6 @@
  },
  "backend/src/backend/config/config_provider.py": {
   "D100": 1,
-  "I001": 1,
   "RUF022": 1
  },
  "backend/src/backend/controllers/base_controller.py": {
@@ -66,19 +65,28 @@
  "backend/src/backend/core/execution/worker.py": {
   "BLE001": 3
  },
- "backend/src/backend/core/finetuning/config.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 4,
-  "UP035": 2,
-  "UP045": 2
- },
  "backend/src/backend/core/logging_config.py": {
   "ANN201": 1,
   "D100": 1,
   "I001": 1,
   "UP045": 1
+ },
+ "backend/src/backend/core/ml/modalities/text/preprocessing_config.py": {
+  "D100": 1,
+  "UP006": 2,
+  "UP035": 1
+ },
+ "backend/src/backend/core/ml/modalities/text/tokenization_config.py": {
+  "D100": 1,
+  "UP006": 1,
+  "UP035": 1,
+  "UP045": 1
+ },
+ "backend/src/backend/core/ml/optimization/config.py": {
+  "D100": 1,
+  "UP006": 2,
+  "UP035": 1,
+  "UP045": 4
  },
  "backend/src/backend/core/models/config.py": {
   "D100": 1,
@@ -92,13 +100,6 @@
   "D100": 1,
   "F401": 2,
   "I001": 1
- },
- "backend/src/backend/core/optimization/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1,
-  "UP045": 4
  },
  "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
   "BLE001": 1,
@@ -120,12 +121,6 @@
  },
  "backend/src/backend/core/pipeline_engine/state_manager.py": {
   "BLE001": 11
- },
- "backend/src/backend/core/preprocessing/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1
  },
  "backend/src/backend/core/rag/config.py": {
   "D100": 1,
@@ -158,19 +153,19 @@
   "RUF012": 1,
   "UP042": 2
  },
- "backend/src/backend/core/tokenization/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1,
-  "UP045": 1
- },
  "backend/src/backend/core/training/config.py": {
   "D100": 1,
   "I001": 1,
   "UP006": 3,
   "UP035": 2,
   "UP042": 3,
+  "UP045": 2
+ },
+ "backend/src/backend/core/training/finetuning_config.py": {
+  "ANN204": 1,
+  "D100": 1,
+  "UP006": 4,
+  "UP035": 2,
   "UP045": 2
  },
  "backend/src/backend/dependencies/controller.py": {

@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.common.job_models import PreprocessingJob
 from backend.core.config import settings
-from backend.core.lm.preprocess import PreprocessOptions, preprocess
+from backend.core.ml.modalities.text.preprocess import PreprocessOptions, preprocess
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)

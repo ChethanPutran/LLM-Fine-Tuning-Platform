@@ -36,7 +36,7 @@ class FailureAnalysis(Contract):
             _log_line(3122, "info", "INFO  epoch 3 step 410  loss 0.598  lr 1.9e-3"),
             _log_line(3123, "warning", "WARN  allocator: 23.6 GiB reserved of 23.99 GiB"),
             _log_line(3124, "info", "Traceback (most recent call last):"),
-            _log_line(3125, "info", '  File "core/lm/trainer.py", line 214, in _step'),
+            _log_line(3125, "info", '  File "core/ml/modalities/text/trainer.py", line 214, in _step'),
             _log_line(3126, "info", "    loss = model(batch).loss"),
             _log_line(3127, "error", "torch.OutOfMemoryError: CUDA out of memory."),
             _log_line(3128, "error", "  Tried to allocate 2.10 GiB; 1.12 GiB free"),

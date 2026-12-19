@@ -13,7 +13,7 @@ import pytest
 import torch
 from PIL import Image
 
-from backend.core.lm.trainer import RunHooks
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import GraphTrainingError, GraphTrainingParams, load_trained, train_graph
 

@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from backend.core.lm.serving import (
+from backend.core.ml.serving.deploy import (
     CONTAINER_PORT,
     LABEL,
     ROLE_LABEL,

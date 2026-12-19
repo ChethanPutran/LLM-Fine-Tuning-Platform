@@ -12,7 +12,7 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import ModelGraphJob, TrainingJob
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.config import ModelGraphStageConfig
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.pin import parse_graph_ref, pin_model_graph

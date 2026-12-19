@@ -1,9 +1,9 @@
 """The traffic split of a rollout: start and stop the candidate container, and set the share the replicas forward.
 
 How the split works (d21 Rollout): clients keep calling the deployment's endpoint, that is its replica containers. Each
-replica runs the split from ``core/lm/serving_metrics.py``: told ``PUT /_routing {"candidate_url", "percent"}``
+replica runs the split from ``core/ml/serving/metrics.py``: told ``PUT /_routing {"candidate_url", "percent"}``
 (authorised by the deployment's routing token), it forwards that share of prediction requests to the candidate
-container by name on a Docker network they share (``core/lm/serving_candidates.py``). The candidate is started through
+container by name on a Docker network they share (``core/ml/serving/candidates.py``). The candidate is started through
 the deployer, so it works with the deploy runner too. Only Docker deployments made after this feature have a routing
 token; older ones must be deployed again (ISS-0165).
 
@@ -31,9 +31,9 @@ from backend.core.deployment.deployments import (
     container_url,
     secret_file,
 )
-from backend.core.lm.serving import CONTAINER_PORT
-from backend.core.lm.serving_candidates import candidate_name
-from backend.core.lm.serving_metrics import ROUTING_PATH, ROUTING_TOKEN_HEADER
+from backend.core.ml.serving.candidates import candidate_name
+from backend.core.ml.serving.deploy import CONTAINER_PORT
+from backend.core.ml.serving.metrics import ROUTING_PATH, ROUTING_TOKEN_HEADER
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ class DockerTraffic:
     ) -> str:
         """Build and start the candidate; returns the URL the replicas forward to."""
         from backend.core.config import settings
-        from backend.core.lm.serving import DeploymentError
+        from backend.core.ml.serving.deploy import DeploymentError
 
         routing_token(step)  # fail before a long image build
         settings_of = step.get("settings") or {}
@@ -155,7 +155,7 @@ class DockerTraffic:
 
     async def stop_candidate(self, step: dict[str, Any], version: int) -> None:
         """Remove the candidate's containers (best effort: logged when Docker refuses)."""
-        from backend.core.lm.serving import DeploymentError
+        from backend.core.ml.serving.deploy import DeploymentError
 
         try:
             await asyncio.to_thread(get_deployer().stop_candidate, str(step["job_id"]), version)

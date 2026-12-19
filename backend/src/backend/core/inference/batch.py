@@ -17,8 +17,8 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from backend.core.lm.trainer import RunHooks
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
+from backend.core.ml.runtime.hooks import RunHooks
 
 logger = logging.getLogger(__name__)
 
@@ -131,8 +131,9 @@ def _run_language_model(
 ) -> tuple[int, int, bool]:
     import torch
 
-    from backend.core.lm.corpus import load_texts, resolve_split
-    from backend.core.lm.evaluate import load_model_any
+    from backend.core.ml.modalities.text.corpus import load_texts
+    from backend.core.ml.modalities.text.evaluate import load_model_any
+    from backend.core.ml.runtime.records import resolve_split
 
     model, tok, _ = load_model_any(str(model_path))
     if "MaskedLM" in type(model).__name__:

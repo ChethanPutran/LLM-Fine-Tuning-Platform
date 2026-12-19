@@ -231,7 +231,7 @@ def pipeline_kind(steps: list[dict[str, Any]]) -> str:
     return "data" if types and types <= DATA_STEP_TYPES else "model"
 
 
-# Short variant notes of outputs, by optimization type (core/lm/optimize.py SUPPORTED).
+# Short variant notes of outputs, by optimization type (core/ml/optimization/optimize.py SUPPORTED).
 OPTIMIZATION_TAGS = {"quantization": "int8", "pruning": "pruned", "half_precision": "bf16", "onnx": "onnx"}
 
 

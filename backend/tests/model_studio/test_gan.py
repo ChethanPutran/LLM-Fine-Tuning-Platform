@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 import torch
 
-from backend.core.lm.trainer import RunHooks
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.gan import GanTrainingParams, train_gan
 from backend.core.model_studio.trainer import GraphTrainingError
 

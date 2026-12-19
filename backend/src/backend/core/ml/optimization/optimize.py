@@ -95,7 +95,7 @@ def optimize_model(
     import torch
     import torch.nn as nn
 
-    from .evaluate import evaluate_language_model, load_model_any
+    from backend.core.ml.modalities.text.evaluate import evaluate_language_model, load_model_any
 
     report = report or (lambda p, m: None)
     kind = normalize_optimization_type(optimization_type)

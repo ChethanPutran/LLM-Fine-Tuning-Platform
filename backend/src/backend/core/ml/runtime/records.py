@@ -1,4 +1,6 @@
-"""Read and write text corpora in the formats the pipeline stages exchange."""
+"""Read and write record files (json, jsonl, parquet, csv, txt, folders of them) in the formats the stages exchange.
+
+Modality-neutral: a record is a dict; which field holds the text, pixels or features is the modality adapter's business."""
 
 from __future__ import annotations
 
@@ -8,24 +10,12 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast
 
-TEXT_FIELDS = ("content_clean", "content", "text", "body", "document")
 SPLIT_FILES = {"train": "train.jsonl", "validation": "validation.jsonl", "test": "test.jsonl"}
 DATA_SUFFIXES = {".json", ".jsonl", ".parquet", ".csv", ".txt"}
 
 
 class CorpusError(ValueError):
     pass
-
-
-def text_of(record: dict[str, Any], field: str | None = None) -> str:
-    """The text of one record: `field` if given, else the first known text field."""
-    if field and isinstance(record.get(field), str):
-        return cast(str, record[field])
-    for key in TEXT_FIELDS:
-        value = record.get(key)
-        if isinstance(value, str) and value.strip():
-            return value
-    return ""
 
 
 def _read_json(path: Path) -> list[dict[str, Any]]:
@@ -128,11 +118,6 @@ def load_records(path: str | Path, split: str | None = None, limit: int | None =
             if limit and len(records) >= limit:
                 return records
     return records
-
-
-def load_texts(path: str | Path, split: str | None = None, field: str | None = None, min_chars: int = 1) -> list[str]:
-    texts = [text_of(r, field).strip() for r in load_records(path, split)]
-    return [t for t in texts if len(t) >= min_chars]
 
 
 def write_jsonl(records: Iterable[dict[str, Any]], path: Path) -> int:

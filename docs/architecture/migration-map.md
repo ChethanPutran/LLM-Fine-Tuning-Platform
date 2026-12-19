@@ -1,0 +1,39 @@
+# Migration map
+
+Priority 1 = needed to remove cycles (Step A). Priority 2 = layer grouping (Step B, mechanical).
+"Ambiguous" rows are decisions for the owner, not assumed.
+
+## Step A: break the cycles (small moves)
+
+| # | Current | Proposed | Reason | Import changes | Risk |
+|---|---|---|---|---|---|
+| 1 | `core/auth.py` + `core/identity.py` shared principal/token types | one `core/identity/` package; `auth` depends on it, not the reverse | removes auth <-> identity | about 6 files | low |
+| 2 | `core/secrets` and `core/identity` lazy imports of `pipeline_engine` | pass a callable or use `core/projects` types | remove upward imports | 3 sites | low |
+| 3 | `lm/serving.py` imports `model_studio` | move graph-model serving to `model_studio/serving.py`; `lm` keeps LM serving. Image build selects by model kind | removes lm <-> model_studio | `deployment`, `inference` | medium (the server image copies `graph_runtime`; ambiguous: could also move shared helpers to a new `core/torch_common`; **decision needed**) |
+| 4 | `pipeline_engine/models.py`, `job_view.py` (run/job vocabulary) | new `core/runs/` (contracts only, no logic) | step_resources, checkpoints, inference, deployment, registry import vocabulary, not the engine | about 40 files | medium |
+| 5 | `pipeline_engine/handlers/<stage>_handler.py` | `core/<stage>/handler.py` (training, deployment, inference, data_pipelines, evaluation...); `registry.py` becomes a plain registry populated at startup in `main.py` | engine stops importing 25 packages | `registry.py`, 12 handlers, their tests | medium-high |
+| 6 | `api.schemas` imports from `pipeline_engine/base_handler.py`, `orchestrator.py` | move the shared schemas into `core/runs/` contracts; `api/schemas` re-exports (keeps API unchanged) | removes api <-> engine | 4 files | low |
+| 7 | `backend/config/*` stage defaults importing stage shells | read defaults through each stage's `config.py` via the catalog, not the reverse | removes config <-> engine | 2 files | low |
+| 8 | add `import-linter` contracts (layers + forbidden imports) | `backend/.importlinter` | stops regressions | CI | low |
+
+## Step B: layer folders (optional)
+
+`core/<pkg>` moves to `backend/<layer>/<pkg>` as listed in `module-boundaries.md` (platform, tenancy, engines,
+engine, features). `backend.core.<pkg>` stays importable through thin re-export shims for one release.
+Rewrite imports with a script (`libcst`), run ruff, mypy and the full test suite per layer, one PR per layer.
+
+## Ambiguous placement (needs an owner decision)
+
+| File/package | Candidates | Why unclear |
+|---|---|---|
+| `core/step_resources` | engine vs features | scheduler consults it; it also exposes a user-facing resource view |
+| `core/workspace` | tenancy vs features | mixes ACL with saved views |
+| `core/data_sources` vs `core/data_collection` vs `core/datasets` | merge or keep | three packages in one pipeline stage family |
+| `core/storage` | platform vs engine | artifact hook around every handler |
+| stage config shells (`finetuning`, `optimization`, `preprocessing`, `tokenization`, `evaluation`) | fold into the stage package | 17 to 350 lines each |
+| `core/models`, `core/tasks`, `core/rag` | keep, delete | marked legacy; not removed without your OK |
+
+## Not moved
+
+Frontend (already per feature), `scripts/`, `docs/design/`, docker files, tests (they move with their packages in
+Step B only).

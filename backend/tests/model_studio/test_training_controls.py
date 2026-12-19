@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.core.lm.trainer import RunHooks
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import (
     CHECKPOINT_FILE,
@@ -114,7 +114,7 @@ def test_catalog_shows_shared_controls_for_language_models() -> None:
 
 
 def test_lm_precision_falls_back_on_cpu() -> None:
-    from backend.core.lm.trainer import _precision
+    from backend.core.ml.modalities.text.trainer import _precision
 
     assert _precision("no", use_cpu=True) == ({}, None)
     flags, note = _precision("fp16", use_cpu=True)

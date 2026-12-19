@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.datasets.store import DatasetStore
-from backend.core.lm.corpus import load_texts, resolve_split
-from backend.core.lm.preprocess import PreprocessOptions, preprocess
+from backend.core.ml.modalities.text.corpus import load_texts
+from backend.core.ml.modalities.text.preprocess import PreprocessOptions, preprocess
+from backend.core.ml.runtime.records import resolve_split
 
 # ------------------------------------------------------------------------------------------------------------------
 # Uploads
