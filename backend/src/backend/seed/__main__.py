@@ -10,11 +10,17 @@ from backend.seed.runner import seed_demo
 
 
 def main() -> int:
-    """Seed and print what was made."""
-    report = asyncio.run(seed_demo())
+    """Seed and print what was made. ``--deploy`` also trains and deploys a model in Docker (slow, needs Docker)."""
+    deploy = "--deploy" in sys.argv[1:]
+    report = asyncio.run(seed_demo(deploy))
     sys.stdout.write(
         json.dumps(
-            {"project_id": report.project_id, "already_seeded": report.already_seeded, "created": report.created},
+            {
+                "project_id": report.project_id,
+                "already_seeded": report.already_seeded,
+                "deployment_id": report.deployment_id,
+                "created": report.created,
+            },
             indent=2,
         )
         + "\n"

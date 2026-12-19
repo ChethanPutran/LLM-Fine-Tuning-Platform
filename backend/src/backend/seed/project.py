@@ -14,6 +14,7 @@ from backend.seed.context import DEMO_USER_NAME, DEMO_USER_SUBJECT, SeedContext
 logger = logging.getLogger(__name__)
 
 SAMPLE_ID = "shapes"
+DEPLOY_PIPELINE = "Shapes: train and deploy"  # made by seed.deployment
 PROJECT_NAME = "Demo project"
 DESCRIPTION = (
     "Demo data made by `python -m backend.seed`: a generated dataset, a stopped sweep and a disabled automation."
@@ -63,3 +64,23 @@ async def demo_user(identity: IdentityStore) -> str:
 def identity_store() -> IdentityStore:
     """The process's identity store."""
     return get_identity_store()
+
+
+async def context_of(found: dict[str, Any], datasets: Any, graphs: ModelGraphStore, user_id: str) -> SeedContext:
+    """The context of a demo project an earlier run made (to add an area to it)."""
+    project_id = str(found["id"])
+    graph_ids = [g["id"] for g in graphs.list(project_id)]
+    base = next(d for d in await get_workspace_store().list_definitions(project_id) if d["name"] != DEPLOY_PIPELINE)
+    return SeedContext(
+        project_id=project_id,
+        user_id=user_id,
+        user_name=DEMO_USER_NAME,
+        dataset=datasets.list(project_id)[0],
+        graph_id=str(graph_ids[0]) if graph_ids else None,
+        pipeline_id=str(base["id"]),
+    )
+
+
+async def has_pipeline(project_id: str, name: str) -> bool:
+    """Whether the project has a saved pipeline with this name."""
+    return any(d["name"] == name for d in await get_workspace_store().list_definitions(project_id))

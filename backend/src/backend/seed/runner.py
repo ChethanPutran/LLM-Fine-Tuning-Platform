@@ -10,7 +10,7 @@ from backend.core.config import settings
 from backend.core.labeling.service import LabelingService
 from backend.core.labeling.store import get_labeling_store
 from backend.dependencies.data import get_background_jobs, get_dataset_store
-from backend.seed import data, project, studio, training
+from backend.seed import data, deployment, project, studio, training
 from backend.seed.context import SeedContext
 
 logger = logging.getLogger(__name__)
@@ -23,20 +23,26 @@ class SeedReport:
     project_id: str
     already_seeded: bool
     created: dict[str, int] = field(default_factory=dict)
+    deployment_id: str | None = None
 
 
-async def seed_demo() -> SeedReport:
-    """Create the demo project and fill its areas. Safe to repeat."""
+async def seed_demo(deploy: bool = False) -> SeedReport:
+    """Create the demo project and fill its areas. Safe to repeat. ``deploy`` also trains, deploys and monitors a
+    model in Docker (``deployment.seed_deployment``); it can be added to a demo made without it."""
     from backend.api.routes.model_studio import get_model_studio_controller
 
     identity = project.identity_store()
     user_id = await project.demo_user(identity)
     found = await project.existing_project(identity, user_id)
+    datasets = get_dataset_store()
+    graphs = get_model_studio_controller().store
     if found is not None:
         logger.info("Demo data already present in project %s", found["id"])
-        return SeedReport(project_id=str(found["id"]), already_seeded=True)
-    datasets = get_dataset_store()
-    ctx: SeedContext = await project.create_project(identity, datasets, get_model_studio_controller().store, user_id)
+        report = SeedReport(project_id=str(found["id"]), already_seeded=True)
+        if deploy and not await project.has_pipeline(report.project_id, project.DEPLOY_PIPELINE):
+            await _deploy(await project.context_of(found, datasets, graphs, user_id), report)
+        return report
+    ctx: SeedContext = await project.create_project(identity, datasets, graphs, user_id)
     ctx.count("projects")
     ctx.count("datasets")
     ctx.count("pipelines")
@@ -52,4 +58,13 @@ async def seed_demo() -> SeedReport:
         await identity.delete_project(ctx.project_id)
         raise
     logger.info("Demo data created in project %s under %s: %s", ctx.project_id, settings.RUNTIME_PATH, ctx.created)
-    return SeedReport(project_id=ctx.project_id, already_seeded=False, created=ctx.created)
+    report = SeedReport(project_id=ctx.project_id, already_seeded=False, created=ctx.created)
+    if deploy:
+        await _deploy(ctx, report)
+    return report
+
+
+async def _deploy(ctx: SeedContext, report: SeedReport) -> None:
+    """The Docker step. A failure leaves the rest of the demo in place; run again with ``deploy`` to retry."""
+    report.deployment_id = await deployment.seed_deployment(ctx)
+    report.created.update(ctx.created)
