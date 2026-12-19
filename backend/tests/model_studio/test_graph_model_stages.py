@@ -212,7 +212,7 @@ def test_quantization_needs_linear_layers(tmp_path: Path, classifier: tuple[Path
 def _server(ctx: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("MODEL_DIR", str(ctx / "model"))
     monkeypatch.syspath_prepend(str(ctx))
-    for name in ("server", "graph_runtime"):
+    for name in ("server", "graph_runtime", "server_metrics"):
         sys.modules.pop(name, None)
     module = importlib.import_module("server")
     monkeypatch.setitem(sys.modules, "server", module)
@@ -228,7 +228,7 @@ def test_graph_server_predicts_table_rows(
     optimized = optimize_graph_model(str(model), tmp_path / "q", "quantization")["model_path"]
     ctx = build_context(optimized, tmp_path / "ctx")
     dockerfile = (ctx / "Dockerfile").read_text()
-    assert "COPY graph_runtime.py server.py /app/" in dockerfile and "transformers" not in dockerfile
+    assert "COPY graph_runtime.py server.py server_metrics.py /app/" in dockerfile and "transformers" not in dockerfile
     client = _server(ctx, monkeypatch)
 
     info = client.get("/info").json()
@@ -248,6 +248,12 @@ def test_graph_server_predicts_table_rows(
     assert bad.status_code == 400 and "missing feature" in bad.json()["detail"]
     assert client.post("/predict", json={"inputs": []}).status_code == 400
     assert '"inputs"' in usage("http://localhost:1", optimized)["predict"]
+
+    # Request metrics for the platform's collector (serving_metrics.py): 4 predictions, two 400s, none forwarded.
+    metrics = client.get("/metrics").json()
+    assert metrics["requests"] == 4 and metrics["errors"] == 0 and sum(metrics["latency_hist"]) == 4
+    assert sum(metrics["class_counts"].values()) == 8 and metrics["forwarded"] == 0
+    assert client.put("/_routing", json={"percent": 10}).status_code == 404  # no ROUTING_TOKEN in this container
 
 
 def test_graph_server_predicts_images(

@@ -9,6 +9,7 @@ from typing import Any
 from backend.common.job_models import DeploymentJob
 from backend.core.config import settings
 from backend.core.deployment.deployer import get_deployer
+from backend.core.deployment.deployments import API_KEY_SUFFIX, ROUTING_TOKEN_SUFFIX
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -50,12 +51,14 @@ class DeploymentHandler(BaseHandler[DeploymentJob]):
             deployment_id = str(job.job_id)
             context_root = (Path(settings.DATA_STORAGE_PATH) / "deployments").resolve()
             api_key, key_file = (_new_api_key(context_root, deployment_id) if c.require_api_key else ("", None))
+            # Lets the platform set the rollout traffic split on the replicas (core/rollouts, serving_metrics.py).
+            routing_token = _new_secret_file(context_root, deployment_id, ROUTING_TOKEN_SUFFIX)[0]
             result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: deployer.deploy(
                     c.model_path, deployment_id, context_root,
                     report=lambda p, m: report(p, m), should_stop=lambda: control() == "stopped",
                     replicas=c.replicas, host_port=c.host_port, memory_limit=c.memory_limit, cpus=c.cpus,
-                    bind_address=c.bind_address, api_key=api_key),
+                    bind_address=c.bind_address, api_key=api_key, routing_token=routing_token),
                 min_interval=2.0)
             result.update({"success": True, "model_path": c.model_path,
                            "summary": f"Serving at {result['endpoint']} ({len(result['containers'])} container(s))"
@@ -108,9 +111,14 @@ class DeploymentHandler(BaseHandler[DeploymentJob]):
 
 def _new_api_key(context_root: Path, deployment_id: str) -> tuple[str, Path]:
     """A random key for one deployment, written to a file only the owner can read (never into run logs)."""
+    return _new_secret_file(context_root, deployment_id, API_KEY_SUFFIX)
+
+
+def _new_secret_file(context_root: Path, deployment_id: str, suffix: str) -> tuple[str, Path]:
+    """A random token written to ``<deployment id>.<suffix>``, readable only by the owner (never into run logs)."""
     context_root.mkdir(parents=True, exist_ok=True)
     key = secrets.token_urlsafe(32)
-    path = context_root / f"{deployment_id}.api_key"
+    path = context_root / f"{deployment_id}.{suffix}"
     path.touch(mode=0o600)
     path.chmod(0o600)
     path.write_text(key + "\n", encoding="utf-8")

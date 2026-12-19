@@ -2,8 +2,9 @@
 
 A deployment is a completed (or running, or failed) deployment step; its id is the step's job id, which is also the
 label on its containers (``core/lm/serving.py``). Status and replica readiness come from the containers Docker
-reports; the endpoint, model and options from the step. Request counters do not exist in the model server yet, so
-traffic, latency and monitoring are not reported here (ISS-0114).
+reports (a rollout's candidate containers are not replicas); the endpoint, model and options from the step. Traffic
+comes from the monitoring buckets and the active rollout from the rollout store, through the callables the service is
+given (``core/monitoring``, ``core/rollouts``; they depend on this module, not the other way round).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import logging
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,9 @@ MAX_TRY_BODY_BYTES = 16 * 1024 * 1024
 TRY_ROUTES = ("/predict", "/generate", "/fill-mask", "/info", "/health")
 GET_ROUTES = ("/info", "/health")
 DEPLOYMENT_SCAN_LIMIT = 500
+CANDIDATE_ROLE = "candidate"  # containers of a rollout's candidate (core/lm/serving_candidates.py)
+ROUTING_TOKEN_SUFFIX = "routing_token"
+API_KEY_SUFFIX = "api_key"
 TARGET_LABELS = {"docker": ("Docker", "Docker on this machine"), "kubernetes": ("Kubernetes manifest", "Kubernetes")}
 
 
@@ -90,22 +95,55 @@ def _status(step: dict[str, Any], containers: list[dict[str, Any]] | None, desir
         return ("unknown" if applied else "stopped"), 0
     if containers is None:
         return "unknown", 0
-    ready = sum(1 for c in containers if c.get("status") == "running")
+    ready = sum(1 for c in containers if c.get("status") == "running" and c.get("role") != CANDIDATE_ROLE)
     if ready == 0:
         return "stopped", 0
     return ("healthy" if ready >= desired else "degraded"), ready
 
 
-class Deployments:
-    """The project's deployments, their health, restart and the 'Try it' proxy."""
+TrafficLookup = Callable[[str], Awaitable[dict[str, Any] | None]]
+RolloutLookup = Callable[[str], Awaitable[str | None]]
 
-    def __init__(self, run_store: RunStore, registry: RegistryStore) -> None:
+
+class Deployments:
+    """The project's deployments, their health, restart and the 'Try it' proxy.
+
+    ``traffic`` (deployment id -> last 24 hours' traffic or None) and ``active_rollout`` (deployment id -> rollout id
+    or None) are given by the dependency layer, so this module does not import the subsystems built on it."""
+
+    def __init__(
+        self,
+        run_store: RunStore,
+        registry: RegistryStore,
+        traffic: TrafficLookup | None = None,
+        active_rollout: RolloutLookup | None = None,
+    ) -> None:
         self.run_store = run_store
         self.registry = registry
+        self.traffic = traffic
+        self.active_rollout = active_rollout
 
-    async def _steps(self, project_id: str) -> list[dict[str, Any]]:
+    async def _steps(self, project_id: str | None) -> list[dict[str, Any]]:
         steps = await self.run_store.steps([DEPLOYMENT_STEP], project_id, limit=DEPLOYMENT_SCAN_LIMIT)
         return [s for s in steps if s.get("job_id")]
+
+    async def steps(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        """Deployment steps with a job id, newest first; ``None`` = of every project (the metrics collector)."""
+        return await self._steps(project_id)
+
+    async def step(self, project_id: str, deployment_id: str) -> dict[str, Any]:
+        """The deployment step of ``deployment_id`` ('latest' = the newest) in the project, or DeploymentNotFoundError."""
+        return await self._step(project_id, deployment_id)
+
+    async def served_version(self, project_id: str, step: dict[str, Any]) -> tuple[str | None, int | None]:
+        """(registered model name, version) of the model the deployment step serves, or (None, None)."""
+        model_uri = model_uri_of(step)
+        versions = await self.registry.versions_by_uri(project_id, model_uri) if model_uri else []
+        return (versions[0]["model_name"], versions[0]["version"]) if versions else (None, None)
+
+    async def containers(self) -> dict[str, list[dict[str, Any]]] | None:
+        """Model containers by deployment id (replicas and candidates); None when Docker cannot be asked."""
+        return await self._containers()
 
     async def _containers(self) -> dict[str, list[dict[str, Any]]] | None:
         try:
@@ -144,7 +182,7 @@ class Deployments:
             "endpoint": (step.get("outputs") or {}).get("endpoint"),
             "started_at": started_at if running else None,
             "uptime_seconds": int((datetime.now(UTC) - started_at).total_seconds()) if running and started_at else None,
-            "active_rollout_id": None,
+            "active_rollout_id": await self.active_rollout(deployment_id) if self.active_rollout else None,
         }
 
     async def list_deployments(self, project_id: str) -> list[dict[str, Any]]:
@@ -190,7 +228,7 @@ class Deployments:
             "api_key_required": with_key,
             "health": health
             or {"status": "unknown", "checked_at": datetime.now(UTC), "response_ms": None, "path": HEALTH_PATH},
-            "traffic_24h": None,  # the model server keeps no request counters yet (ISS-0114)
+            "traffic_24h": await self.traffic(summary["deployment_id"]) if self.traffic else None,
             "usage": snippets,
             "input_kind": facts.get("input_kind") if facts.get("input_kind") in ("image_folder", "tabular") else "text",
             "candidate_version": await self._candidate(project_id, summary),
@@ -212,7 +250,11 @@ class Deployments:
 
         endpoint = (step.get("outputs") or {}).get("endpoint")
         if settings.DEPLOY_NETWORK and containers is not None:
-            mine = [c for c in containers.get(str(step["job_id"]), []) if c.get("status") == "running"]
+            mine = [
+                c
+                for c in containers.get(str(step["job_id"]), [])
+                if c.get("status") == "running" and c.get("role") != CANDIDATE_ROLE
+            ]
             if mine:
                 return f"http://{mine[0]['container']}:{CONTAINER_PORT}"
         return str(endpoint) if endpoint else None
@@ -260,15 +302,40 @@ class Deployments:
         return answer
 
 
-def _api_key(deployment_id: str) -> str:
-    """The key the deployment step wrote for its containers (``deployment_handler._new_api_key``)."""
+def secret_file(deployment_id: str, suffix: str) -> str | None:
+    """A token the deployment step wrote for its containers (``deployment_handler._new_secret_file``), or None."""
     from backend.core.config import settings
 
-    path = Path(settings.DATA_STORAGE_PATH).resolve() / "deployments" / f"{deployment_id}.api_key"
+    path = Path(settings.DATA_STORAGE_PATH).resolve() / "deployments" / f"{deployment_id}.{suffix}"
     try:
-        return path.read_text(encoding="utf-8").strip()
-    except OSError as exc:
-        raise DeploymentRequestError("The deployment needs an API key and its key file is missing") from exc
+        return path.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _api_key(deployment_id: str) -> str:
+    """The key the deployment step wrote for its containers (``deployment_handler._new_api_key``)."""
+    key = secret_file(deployment_id, API_KEY_SUFFIX)
+    if key is None:
+        raise DeploymentRequestError("The deployment needs an API key and its key file is missing")
+    return key
+
+
+def api_key_for(step: dict[str, Any]) -> str:
+    """The API key to send to the step's containers ('' when the deployment needs none)."""
+    if not (step.get("settings") or {}).get("require_api_key"):
+        return ""
+    return _api_key(str(step["job_id"]))
+
+
+def container_url(container: dict[str, Any]) -> str | None:
+    """Where this process reaches one model container: by name on ``DEPLOY_NETWORK``, else its published endpoint."""
+    from backend.core.config import settings
+
+    if settings.DEPLOY_NETWORK:
+        return f"http://{container['container']}:{CONTAINER_PORT}"
+    endpoint = container.get("endpoint")
+    return str(endpoint) if endpoint else None
 
 
 def _probe(base: str) -> dict[str, Any]:
