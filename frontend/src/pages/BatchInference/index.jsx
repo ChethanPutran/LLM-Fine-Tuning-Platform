@@ -139,7 +139,7 @@ function JobDetail({ jobId, listPreview, onChanged }) {
       {toolbar}
       <PageHeading
         title={`${model} → ${s.dataset_name}`}
-        subtitle={[s.name, `${s.total.toLocaleString('en-US')} ${s.unit}`, `batch size ${s.batch_size}`, s.runtime_label]
+        subtitle={[s.name, s.total != null && `${s.total.toLocaleString('en-US')} ${s.unit}`, `batch size ${s.batch_size}`, s.runtime_label]
           .filter(Boolean).join(' · ')}
       />
       {notice && <Alert severity="error" onClose={() => setNotice(null)}>{notice}</Alert>}
@@ -149,7 +149,7 @@ function JobDetail({ jobId, listPreview, onChanged }) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 12 }}>
           <span><Dot status={s.status} />{statusLabel(s.status)}</span>
           <Box component="span" sx={{ fontSize: 11, color: 'text.secondary' }}>
-            {`${s.processed.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')} ${s.unit}`}
+            {s.total != null ? `${s.processed.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')} ${s.unit}` : `${s.processed.toLocaleString('en-US')} ${s.unit}`}
           </Box>
           <Box sx={{ flexGrow: 1 }} />
           <Box component="span" sx={{ fontWeight: 600 }}>{`${Math.round(s.progress)}%`}</Box>
