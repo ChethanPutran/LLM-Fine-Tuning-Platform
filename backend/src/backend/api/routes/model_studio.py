@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.planned.common import JobAccepted
+from backend.api.planned.home_build import ModalityTasks
 from backend.api.planned.studio import (
     AttentionMap,
     CustomComponent,
@@ -27,7 +28,6 @@ from backend.api.planned.studio import (
     InspectionRequest,
     LiveRoom,
 )
-from backend.api.planned.home_build import ModalityTasks
 from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
 from backend.core.auth import current_principal, current_project
 from backend.core.model_studio.codegen import CodegenError
