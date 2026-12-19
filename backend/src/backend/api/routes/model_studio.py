@@ -9,6 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.planned.studio import (
+    CustomComponent,
+    CustomComponentInput,
+    CustomComponentTestRequest,
+    CustomComponentTestResult,
     GraphComment,
     GraphCommentInput,
     GraphCommentList,
@@ -24,6 +28,12 @@ from backend.core.auth import current_principal, current_project
 from backend.core.model_studio.codegen import CodegenError
 from backend.core.model_studio.comments import CommentNotFoundError
 from backend.core.model_studio.config import GraphTarget
+from backend.core.model_studio.custom_components import (
+    CustomCodeDisabledError,
+    CustomComponentConflictError,
+    CustomComponentError,
+    CustomComponentNotFoundError,
+)
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
@@ -86,9 +96,99 @@ class ValidateRequest(PackageRequest):
 
 
 @studio_router.get("/components")
-async def get_components(controller: ModelStudioController = Depends(get_model_studio_controller)) -> dict[str, Any]:
-    """Component catalog for the palette and inspector (mirrors GET /pipelines/stages)."""
-    return controller.components()
+async def get_components(
+    request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    """Component catalog for the palette and inspector (mirrors GET /pipelines/stages), plus the project's registered
+    custom components under ``custom_components`` (listed, not usable in graphs yet: ISS-0123)."""
+    return {**controller.components(), "custom_components": await controller.registered_custom(current_project(request))}
+
+
+def _custom_fields(body: CustomComponentInput) -> dict[str, Any]:
+    return body.model_dump(by_alias=True)
+
+
+@studio_router.get("/custom-components", response_model=list[CustomComponent])
+async def list_custom_components(
+    request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> list[dict[str, Any]]:
+    """The project's custom components (drafts and registered), latest change first."""
+    return await controller.list_custom(current_project(request))
+
+
+@studio_router.post("/custom-components", response_model=CustomComponent, status_code=201)
+async def create_custom_component(
+    body: CustomComponentInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Create a draft. The source is parsed to check it, never run."""
+    try:
+        return await controller.create_custom(_custom_fields(body), current_project(request))
+    except CustomComponentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@studio_router.put("/custom-components/{component_id}", response_model=CustomComponent)
+async def update_custom_component(
+    component_id: str,
+    body: CustomComponentInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Update a draft; changing the source of a registered component makes it a draft of its next version."""
+    try:
+        return await controller.update_custom(component_id, _custom_fields(body), current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomComponentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@studio_router.delete("/custom-components/{component_id}", status_code=204)
+async def delete_custom_component(
+    component_id: str, request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> Response:
+    try:
+        await controller.delete_custom(component_id, current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
+@studio_router.post("/custom-components/{component_id}/test", response_model=CustomComponentTestResult)
+async def test_custom_component(
+    component_id: str,
+    request: Request,
+    body: CustomComponentTestRequest | None = None,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """'Run Test': one forward pass in a separate, resource-limited process (not in the API process; d17, ISS-0122),
+    compared with the shape rule. 403 when this server does not run custom code (CUSTOM_CODE_EXECUTION)."""
+    try:
+        return await controller.test_custom(
+            component_id,
+            current_project(request),
+            body.input_shapes if body else None,
+            body.params if body else None,
+        )
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomCodeDisabledError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@studio_router.post("/custom-components/{component_id}/register", response_model=CustomComponent)
+async def register_custom_component(
+    component_id: str, request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    """'Register': needs a passing test of the current source (409 otherwise)."""
+    try:
+        return await controller.register_custom(component_id, current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomComponentConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @studio_router.get("/templates", response_model=list[TemplateChoice], response_model_exclude_none=True)

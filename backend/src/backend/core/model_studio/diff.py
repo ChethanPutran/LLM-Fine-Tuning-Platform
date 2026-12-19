@@ -70,7 +70,7 @@ class _Side:
 
 
 def _node_changes(key: str, before: Node, after: Node, old: _Side, new: _Side) -> list[dict[str, Any]]:
-    base = {"kind": "changed", "node_uid": key, "node_id": after.id, "label": node_label(after)}
+    base: dict[str, Any] = {"kind": "changed", "node_uid": key, "node_id": after.id, "label": node_label(after)}
     changes = []
     if before.id != after.id:
         changes.append({**base, "setting": "id", "before": before.id, "after": after.id})

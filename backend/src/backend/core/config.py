@@ -110,6 +110,12 @@ class Settings(BaseSettings):
     INPUT_PATH_ROOTS: list[Path] = []
     INPUT_PATH_CHECK: bool = True
 
+    # Custom Model Studio components (d17 §4, ISS-0122): "Run Test" runs the user's PyTorch code in a separate,
+    # resource-limited process without the server's environment. That is process isolation, not a sandbox, so
+    # "auto" allows it only while authentication is off (one trusted local user); "on" allows it for every
+    # developer of a multi-user server; "off" refuses it.
+    CUSTOM_CODE_EXECUTION: Literal["auto", "on", "off"] = "auto"
+
     # Deploy runner (ISS-0028): when set, Docker is reached only through this separate process, so the API and the
     # workers need no Docker socket. Start it with `python -m backend.core.deployment.runner`; both sides share the token.
     DEPLOY_RUNNER_URL: str = ""

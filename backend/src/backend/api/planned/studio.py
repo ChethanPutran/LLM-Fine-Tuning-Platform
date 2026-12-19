@@ -1263,58 +1263,6 @@ planned(
 )
 planned(
     router,
-    "GET",
-    "/model-studio/custom-components",
-    screen="ComponentLibrary",
-    summary="The project's custom components (drafts and registered)",
-    response=list[CustomComponent],
-)
-planned(
-    router,
-    "POST",
-    "/model-studio/custom-components",
-    screen="ComponentLibrary",
-    summary="Create a draft custom component",
-    response=CustomComponent,
-    request=CustomComponentInput,
-    status_code=201,
-)
-planned(
-    router,
-    "PUT",
-    "/model-studio/custom-components/{component_id}",
-    screen="ComponentLibrary",
-    summary="Update a draft (a registered component becomes a new draft version)",
-    response=CustomComponent,
-    request=CustomComponentInput,
-)
-planned(
-    router,
-    "DELETE",
-    "/model-studio/custom-components/{component_id}",
-    screen="ComponentLibrary",
-    summary="Delete a draft or unregister a component",
-    status_code=204,
-)
-planned(
-    router,
-    "POST",
-    "/model-studio/custom-components/{component_id}/test",
-    screen="ComponentLibrary",
-    summary="'Run Test': build the module in the sandbox, run one forward pass and compare with the declared shape rule",
-    response=CustomComponentTestResult,
-    request=CustomComponentTestRequest,
-)
-planned(
-    router,
-    "POST",
-    "/model-studio/custom-components/{component_id}/register",
-    screen="ComponentLibrary",
-    summary="'Register': make the draft available in the palette, validator and codegen",
-    response=CustomComponent,
-)
-planned(
-    router,
     "POST",
     "/model-graphs/{graph_id}/inspections",
     screen="TensorInspector",

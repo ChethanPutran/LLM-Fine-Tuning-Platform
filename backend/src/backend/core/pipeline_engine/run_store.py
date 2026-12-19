@@ -16,6 +16,7 @@ revision 0001 first.
 
 from __future__ import annotations
 
+import builtins
 import json
 import logging
 from collections.abc import Sequence
@@ -791,7 +792,9 @@ class RunStore:
         async with self._session() as session:
             return int((await session.execute(query)).scalar_one_or_none() or 0)
 
-    async def runs_with_step(self, step_type: str, project_id: str, limit: int = 200) -> list[dict[str, Any]]:
+    async def runs_with_step(
+        self, step_type: str, project_id: str, limit: int = 200
+    ) -> builtins.list[dict[str, Any]]:
         """Snapshots of the project's runs that have a step of ``step_type``, newest first."""
         has_step = select(PipelineStep.execution_id).where(
             (PipelineStep.execution_id == PipelineRun.execution_id) & (PipelineStep.type == step_type)

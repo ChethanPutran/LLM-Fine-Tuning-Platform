@@ -529,9 +529,17 @@ Browse components by category (built-in, plugin, custom), and write, test and re
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /model-studio/components` | EXTEND existing manifest: source, package and a readable signature per component | Component.manifest(): source = 'built_in' for components.py, 'plugin' for packs registered from an installed plugin (register() records the package name/version), 'custom' for registered project components; signature from port ranks/dtypes (new Component field, written per component like summary). Custom components of the X-Project-Id project are merged into the catalog. |
+| `GET /model-studio/components` | EXTEND existing manifest: source, package and a readable signature per component | Component.manifest(): source = 'built_in' for components.py, 'plugin' for packs registered from an installed plugin (register() records the package name/version), 'custom' for registered project components; signature from port ranks/dtypes (new Component field, written per component like summary). Custom components of the X-Project-Id project are merged into the catalog. **As built (2026-12-19):** the project's registered custom components are returned under a separate `custom_components` key with `usable_in_graphs: false`, not merged into `components`, because the validator and codegen do not know them yet (ISS-0123). |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/custom_components.py`
+(records in `MODEL_STORAGE_PATH/components/<id>.json` with `project_id`; another project's id is a 404). The source is
+parsed, never run, in the API; `forward` must be one `def forward(self, <input ports in order>)`. Shape rule:
+`<output> = <expr>` per line (`out` = the only output); the expression is an input port or a list of sizes over the
+symbols of the input ports' declared shapes and the parameters. "Run Test" runs one forward pass in a separate,
+limited process (d17 §4.4) and answers 403 unless `CUSTOM_CODE_EXECUTION` allows it; default input sizes are B = 2
+and 8 for other symbols. Register needs a passing test of the current `source_hash` (409 otherwise) and gives
+`custom.<Name>@<version>`; editing the source of a registered component makes it a draft of the next version. Delete
+has no "used by a graph" check because no graph can use a custom component yet (ISS-0123).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

@@ -69,7 +69,7 @@ First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/Mod
 | Branching, merging and residual connections; reusable subgraphs | Done | Branching, merging and residuals work. Definitions are reusable subgraphs: group a selection, edit, reuse from the palette, expand; validated with the instance's arguments and incoming types; generated as their own `nn.Module` classes |
 | Tensor shape inspection and intermediate outputs | Partial | Every edge shows its inferred shape (symbolic and at example sizes); intermediate values are not captured |
 | Import existing models | Partial | Hugging Face model names can be fine-tuned, but not shown as graphs |
-| Custom Python/PyTorch components | Missing | Needs the sandboxed runner (d17) |
+| Custom Python/PyTorch components | Partial | Write, test and register per project (`core/model_studio/custom_components.py`, 2026-12-19): the test runs one forward pass in a limited child process and checks the declared shape rule (d17 §4.4). Registered components are listed in the catalog but cannot be used in graphs yet (ISS-0123); no T1 sandbox (ISS-0122) |
 | Comments on graph nodes | Done | Threads pinned to node uids with replies, @mentions and resolve, per graph and project (`core/model_studio/comments.py`, 2026-12-19). Live co-editing (presence, cursors, shared edits) is missing (ISS-0121) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004). Revisions record their number and author; `GET /model-graphs/{id}/diff` compares two revisions (nodes by uid, settings, wiring, size) and `/runs` lists the runs that trained each revision (2026-12-19) |
 

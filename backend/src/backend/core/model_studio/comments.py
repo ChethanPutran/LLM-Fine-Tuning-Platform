@@ -111,9 +111,9 @@ class GraphCommentStore:
 
     @staticmethod
     def _activity(thread: dict[str, Any]) -> str:
-        return max([thread["created_at"], *(r["created_at"] for r in thread["replies"])])
+        return str(max([thread["created_at"], *(r["created_at"] for r in thread["replies"])]))
 
-    def list(self, graph_id: str, status: str = "open") -> dict[str, Any]:
+    def threads(self, graph_id: str, status: str = "open") -> dict[str, Any]:
         """Threads matching ``status`` (open, resolved, all), latest activity first, with both counts."""
         threads = self._read(graph_id)
         labels, slots = self._labels(graph_id), self._colours(threads)
@@ -134,7 +134,8 @@ class GraphCommentStore:
     def _find(threads: list[dict[str, Any]], comment_id: str) -> dict[str, Any]:
         for thread in threads:
             if thread["id"] == comment_id:
-                return thread
+                found: dict[str, Any] = thread
+                return found
         raise CommentNotFoundError(f"Comment '{comment_id}' not found")
 
     # ---- writing -----------------------------------------------------------------------------------------------
@@ -168,7 +169,7 @@ class GraphCommentStore:
             raise ValueError(f"The graph has no node '{node_uid}'; pin the comment to a node of the working copy")
         with self._lock:
             threads = self._read(graph_id)
-            thread = {
+            thread: dict[str, Any] = {
                 "id": f"gc_{uuid.uuid4().hex[:12]}",
                 "number": max((t["number"] for t in threads), default=0) + 1,
                 "project_id": project_id,

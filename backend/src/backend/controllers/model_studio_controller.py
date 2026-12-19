@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from backend.core.config import settings
+from backend.core.model_studio import custom_components as custom
 from backend.core.model_studio.codegen import CodegenError, generate
 from backend.core.model_studio.comments import GraphCommentStore, initials
 from backend.core.model_studio.components import catalog
@@ -32,6 +33,7 @@ class ModelStudioController:
     def __init__(self, store: ModelGraphStore | None = None) -> None:
         self.store = store or ModelGraphStore(settings.MODEL_STORAGE_PATH / "graphs")
         self._comments: GraphCommentStore | None = None
+        self.custom_store = custom.CustomComponentStore(settings.MODEL_STORAGE_PATH / "components")
 
     @property
     def comments(self) -> GraphCommentStore:
@@ -167,6 +169,67 @@ class ModelStudioController:
         snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
         return graph_runs(snapshots, graph_id, revision)
 
+    # ---- custom components ---------------------------------------------------------------------------------
+
+    async def list_custom(self, project_id: str) -> list[dict[str, Any]]:
+        return [custom.public(r) for r in await asyncio.to_thread(self.custom_store.list, project_id)]
+
+    async def registered_custom(self, project_id: str) -> list[dict[str, Any]]:
+        """The project's registered custom components as catalog entries (ISS-0123: not usable in graphs yet)."""
+        records = await asyncio.to_thread(self.custom_store.list, project_id)
+        return [
+            {
+                "id": r["ref"],
+                "name": r["name"],
+                "version": r["version"],
+                "category": r["category"],
+                "label": r["name"],
+                "source": "custom",
+                "inputs": [{"name": p["name"], "shape": p["shape"]} for p in r["ports"] if p["direction"] == "in"],
+                "outputs": [{"name": p["name"], "shape": p["shape"]} for p in r["ports"] if p["direction"] == "out"],
+                "params": r["params"],
+                "shape_rule": r["shape_rule"],
+                "usable_in_graphs": False,
+            }
+            for r in records
+            if r["status"] == "registered"
+        ]
+
+    async def create_custom(self, fields: dict[str, Any], project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.create, fields, project_id))
+
+    async def update_custom(self, component_id: str, fields: dict[str, Any], project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.update, component_id, fields, project_id))
+
+    async def delete_custom(self, component_id: str, project_id: str) -> None:
+        await asyncio.to_thread(self.custom_store.delete, component_id, project_id)
+
+    async def register_custom(self, component_id: str, project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.register, component_id, project_id))
+
+    async def test_custom(
+        self,
+        component_id: str,
+        project_id: str,
+        input_shapes: dict[str, list[int]] | None,
+        params: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Run the component's test in the limited child process (refused unless CUSTOM_CODE_EXECUTION allows it)."""
+        from backend.core.auth import auth_enabled
+
+        if not custom.execution_allowed(settings.CUSTOM_CODE_EXECUTION, auth_enabled()):
+            raise custom.CustomCodeDisabledError(
+                "This server does not run custom code: CUSTOM_CODE_EXECUTION is "
+                f"'{settings.CUSTOM_CODE_EXECUTION}'"
+                + (" and authentication is on" if settings.CUSTOM_CODE_EXECUTION == "auto" else "")
+                + ". An operator can set it to 'on' (see d17 and ISS-0122)."
+            )
+        record = await asyncio.to_thread(self.custom_store.get, component_id, project_id)
+        logger.info("Testing custom component %s (%s) in a child process", component_id, record["name"])
+        result = await asyncio.to_thread(custom.run_test, record, input_shapes, params)
+        await asyncio.to_thread(self.custom_store.record_test, component_id, project_id, result)
+        return result
+
     # ---- co-editing ------------------------------------------------------------------------------------------
 
     @staticmethod
@@ -187,7 +250,7 @@ class ModelStudioController:
         return {m["name"].lower(): m["user_id"] for m in members}
 
     async def list_comments(self, graph_id: str, status: str) -> dict[str, Any]:
-        return await asyncio.to_thread(self.comments.list, graph_id, status)
+        return await asyncio.to_thread(self.comments.threads, graph_id, status)
 
     async def add_comment(
         self, graph_id: str, node_uid: str, text: str, author: dict[str, str], project_id: str
