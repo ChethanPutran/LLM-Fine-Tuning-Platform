@@ -1,5 +1,7 @@
 """Server and Dockerfile templates for Hugging Face language models (text modality).
 
+    POST /predict     {"inputs": str | [str], "parameters": {...}} (the contract every modality serves; the
+                      parameters are those of the route below that matches the model)
     POST /generate    {"prompt", "max_new_tokens", "temperature", "top_p"} (causal models)
     POST /fill-mask   {"text"} with the tokenizer's mask token (masked models)
 
@@ -87,6 +89,14 @@ class FillMaskRequest(BaseModel):
     top_k: int = 5
 
 
+class PredictRequest(BaseModel):
+    inputs: str | list[str]
+    parameters: dict = {}
+
+
+MAX_PREDICT_INPUTS = 16
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "uptime_seconds": round(time.time() - STARTED, 1)}
@@ -101,7 +111,7 @@ def model_info():
         "optimization": info or None,
         "base_model": SUMMARY.get("base_model"),
         "metrics": SUMMARY.get("metrics"),
-        "endpoints": ["/fill-mask"] if MASKED else ["/generate"],
+        "endpoints": ["/predict", "/fill-mask"] if MASKED else ["/predict", "/generate"],
     }
 
 
@@ -135,6 +145,16 @@ def fill_mask(req: FillMaskRequest):
     top = logits[0, pos].softmax(-1).topk(req.top_k)
     return {"predictions": [{"token": tok.decode([int(i)]).strip(), "score": round(float(s), 4)}
                             for s, i in zip(top.values, top.indices)]}
+
+
+@app.post("/predict")
+def predict(req: PredictRequest):
+    texts = [req.inputs] if isinstance(req.inputs, str) else req.inputs
+    if not texts or len(texts) > MAX_PREDICT_INPUTS:
+        raise HTTPException(400, f"Send 1 to {MAX_PREDICT_INPUTS} texts in 'inputs'")
+    if MASKED:
+        return {"predictions": [fill_mask(FillMaskRequest(text=t, **req.parameters))["predictions"] for t in texts]}
+    return {"predictions": [generate(GenerateRequest(prompt=t, **req.parameters)) for t in texts]}
 """
 
 DOCKERFILE = """FROM python:3.12-slim

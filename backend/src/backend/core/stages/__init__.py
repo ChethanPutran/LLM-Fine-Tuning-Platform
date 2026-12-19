@@ -17,6 +17,7 @@ def build_node_handlers() -> dict[str, BaseHandler[Any]]:
     from backend.core.stages.data_pipeline import DataPipelineHandler
     from backend.core.stages.deployment import DeploymentHandler
     from backend.core.stages.evaluation import EvaluationHandler
+    from backend.core.stages.featurize import FeaturizeHandler
     from backend.core.stages.finetuning import FinetuningHandler
     from backend.core.stages.model_graph import ModelGraphHandler
     from backend.core.stages.optimization import OptimizationHandler
@@ -33,6 +34,7 @@ def build_node_handlers() -> dict[str, BaseHandler[Any]]:
         NodeType.OPTIMIZATION.value: OptimizationHandler(),
         NodeType.MODEL_DEPLOYMENT.value: DeploymentHandler(),
         NodeType.TOKENIZATION.value: TokenizationHandler(),
+        NodeType.FEATURIZE.value: FeaturizeHandler(),
         NodeType.BATCH_INFERENCE.value: BatchInferenceHandler(),
         NodeType.MODEL_GRAPH.value: ModelGraphHandler(),
         NodeType.DATA_PIPELINE.value: DataPipelineHandler(),

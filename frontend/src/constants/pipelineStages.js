@@ -11,6 +11,7 @@ export const STAGE_TYPES = {
   DATA_COLLECTION: "data_collection",
   PREPROCESSING: "preprocessing",
   TOKENIZATION: "tokenization",
+  FEATURIZE: "featurize",
   TRAINING: "training",
   FINETUNING: "finetuning",
   EVALUATION: "evaluation",
@@ -35,6 +36,8 @@ const STAGE_API = {
     startApi: bind(apiService.createTokenizerJob),
     statusApi: bind(apiService.getTokenizerStatus),
   },
+  // Runs only inside a pipeline (POST /pipelines/execute): there is no standalone start or status route.
+  [STAGE_TYPES.FEATURIZE]: {},
   [STAGE_TYPES.TRAINING]: {
     startApi: bind(apiService.createTrainingJob),
     statusApi: bind(apiService.getTrainingStatus),

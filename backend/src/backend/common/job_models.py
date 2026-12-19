@@ -21,6 +21,7 @@ from ..config.config_provider import (
 )
 from ..core.datasets.pipeline_build_config import DataPipelineBuildConfig
 from ..core.ml.inference.config import BatchInferenceConfig
+from ..core.ml.modalities.featurize_config import FeaturizeConfig
 from ..core.model_studio.config import ModelGraphStageConfig
 from .enums import JobPriority, JobStatus, JobType, NodeType
 
@@ -139,6 +140,11 @@ class TokenizationJob(BaseJob):
     config: TokenizationConfig = Field(default_factory=TokenizationConfig)
 
 
+class FeaturizeJob(BaseJob):
+    job_type: JobType = JobType.FEATURIZE
+    config: FeaturizeConfig = Field(default_factory=FeaturizeConfig)
+
+
 class TrainingJob(BaseJob):
     job_type: JobType = JobType.TRAINING
     train_model_config: ModelConfig = Field(
@@ -203,6 +209,7 @@ PRIORITY_MAP = {
     JobType.DEPLOYMENT: JobPriority.LOW,
     JobType.EVALUATION: JobPriority.NORMAL,
     JobType.TOKENIZATION: JobPriority.LOW,
+    JobType.FEATURIZE: JobPriority.HIGH,
     JobType.INFERENCE: JobPriority.BACKGROUND,
     JobType.BATCH_INFERENCE: JobPriority.NORMAL,
     JobType.MODEL_GRAPH: JobPriority.HIGH,
@@ -223,6 +230,7 @@ _RESOURCE_MAP: dict[JobType, dict[str, Any]] = {
     JobType.DEPLOYMENT: {"cpu": 2, "memory": "4GB"},
     JobType.EVALUATION: {"gpu": 1, "cpu": 4, "memory": "16GB"},
     JobType.TOKENIZATION: {"cpu": 4, "memory": "8GB"},
+    JobType.FEATURIZE: {"cpu": 2, "memory": "4GB"},
     JobType.INFERENCE: {"gpu": 1, "cpu": 4, "memory": "16GB"},
     JobType.BATCH_INFERENCE: {"cpu": 4, "memory": "8GB"},
     JobType.MODEL_GRAPH: {"cpu": 1, "memory": "1GB"},
@@ -359,6 +367,17 @@ class JobFactory:
         return TokenizationJob(
             config=tokenization_config,
             priority=PRIORITY_MAP.get(JobType.TOKENIZATION, JobPriority.NORMAL),
+            **kwargs,
+        )
+
+    @staticmethod
+    def create_featurize_job(
+        featurize_config: FeaturizeConfig,
+        **kwargs: Any,
+    ) -> FeaturizeJob:
+        return FeaturizeJob(
+            config=featurize_config,
+            priority=PRIORITY_MAP.get(JobType.FEATURIZE, JobPriority.NORMAL),
             **kwargs,
         )
 

@@ -1,0 +1,55 @@
+"""Turn raw data of a modality (a time series today) into what a trainer reads."""
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from backend.common.job_models import FeaturizeJob
+from backend.core.config import settings
+from backend.core.engine.handlers.base_handler import BaseHandler
+from backend.core.ml.modalities import get_modality
+
+logger = logging.getLogger(__name__)
+
+
+class FeaturizeHandler(BaseHandler[FeaturizeJob]):
+    async def execute(self, job: FeaturizeJob) -> dict[str, Any]:
+        await self._mark_started(job)
+        c = job.config
+        try:
+            if not c.dataset_path:
+                raise ValueError("No data: connect a data step or set dataset_path")
+            featurize = get_modality(c.modality).require("featurize")
+            out_dir = (
+                Path(c.output_path)
+                if c.output_path
+                else Path(settings.DATA_STORAGE_PATH) / "featurized" / str(job.job_id)
+            ).resolve()
+            result: dict[str, Any] = await self._run_with_progress(
+                job,
+                lambda report: featurize(
+                    c.dataset_path,
+                    out_dir,
+                    target_column=c.target_column,
+                    time_column=c.time_column,
+                    window_size=c.window_size,
+                    horizon=c.horizon,
+                    stride=c.stride,
+                    report=lambda p, m: report(p, m),
+                ),
+            )
+            st = result["stats"]
+            result.update(
+                {
+                    "success": True,
+                    "dataset_path": result["output_path"],
+                    "summary": f"{st['rows']} windows of {st['window_size']} steps, predicting {st['horizon']} ahead",
+                }
+            )
+            job.result = result
+            await self._mark_completed(job, result)
+            return result
+        except Exception as e:
+            logger.error("Featurize failed: %s", e)
+            await self._mark_failed(job, str(e))
+            raise

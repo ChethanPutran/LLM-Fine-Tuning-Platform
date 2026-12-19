@@ -20,6 +20,7 @@ from backend.core.datasets.config import DatasetConfig
 from backend.core.datasets.pipeline_build_config import DataPipelineBuildConfig
 from backend.core.ml.evaluation.config import EvaluationConfig
 from backend.core.ml.inference.config import BatchInferenceConfig
+from backend.core.ml.modalities.featurize_config import FeaturizeConfig
 from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig
 from backend.core.ml.modalities.text.tokenization_config import TokenizationConfig
 from backend.core.ml.optimization.config import OptimizationConfig
@@ -70,6 +71,7 @@ BUILDERS: dict[str, Callable[[Settings], BaseJob]] = {
     "data_collection": _single(JobFactory.create_data_collection_job, "data_collection_config", DataCollectionConfig),
     "preprocessing": _single(JobFactory.create_preprocessing_job, "preprocessing_config", PreprocessingConfig),
     "tokenization": _single(JobFactory.create_tokenization_job, "tokenization_config", TokenizationConfig),
+    "featurize": _single(JobFactory.create_featurize_job, "featurize_config", FeaturizeConfig),
     "training": _training,
     "finetuning": _finetuning,
     "evaluation": _single(JobFactory.create_evaluation_job, "evaluation_config", EvaluationConfig),

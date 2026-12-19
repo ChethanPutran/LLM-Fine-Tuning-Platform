@@ -269,11 +269,46 @@ LM_FAMILIES = ["gpt", "bert"]
 GRAPH_FAMILY = "graph"
 
 
+def _featurize() -> dict[str, Any]:
+    from backend.core.ml.modalities import MODALITIES
+    from backend.core.ml.modalities.featurize_config import FeaturizeConfig as C
+
+    modalities = [MODALITIES.get(n) for n in MODALITIES]
+    return {
+        "id": "featurize",
+        "name": "Featurize",
+        "color": "#0d9488",
+        "produces": [{"kind": "clean_data", "key": "output_path", "label": "Featurized Data"}],
+        "requires": ["raw_data"],
+        "fields": [
+            _field(
+                "modality",
+                "Data type",
+                "select",
+                default=_default(C, "modality"),
+                options=[_opt(m.name, m.label, disabled=m.featurize is None) for m in modalities],
+                helperText="Text is featurized by the Tokenization step",
+            ),
+            _field("dataset_path", "Input Data", "artifact", accept=["raw_data", "clean_data"], helperText=UPSTREAM_DATA),
+            _field("target_column", "Column to predict", "text", placeholder="empty = the last numeric column"),
+            _field("time_column", "Time column", "text", placeholder="empty = rows are already in time order"),
+            _field("window_size", "Window (steps)", "number", min=2, max=4096, default=_default(C, "window_size")),
+            _field("horizon", "Horizon (steps ahead)", "number", min=1, max=1024, default=_default(C, "horizon")),
+        ],
+        "advancedFields": [
+            _field("stride", "Stride", "number", min=1, max=4096, default=_default(C, "stride")),
+        ],
+    }
+
+
 def _training() -> dict[str, Any]:
+    from backend.core.ml.modalities import MODALITIES
+    from backend.core.ml.tasks import TASKS
     from backend.core.ml.training.config import TrainingConfig as C
 
     lm = {"model_type": LM_FAMILIES}
     graph = {"model_type": [GRAPH_FAMILY]}
+    modalities = [MODALITIES.get(n) for n in MODALITIES]
     return {
         "id": "training",
         "name": "Training",
@@ -291,6 +326,23 @@ def _training() -> dict[str, Any]:
             ("early_stopping_patience", "Early stopping (patience {value})", "toggle"),
         ),
         "fields": [
+            _field(
+                "modality",
+                "Data type",
+                "select",
+                default=_default(C, "modality"),
+                options=[_opt(m.name, m.label, disabled=not m.available) for m in modalities],
+                helperText="What the data is; the other options appear as each data type is built",
+            ),
+            _field(
+                "learning_task",
+                "Task",
+                "select",
+                default=_default(C, "learning_task"),
+                options=[_opt("", "Infer from the model and data")]
+                + [_opt(t.name, t.label) for t in map(TASKS.get, TASKS)],
+                helperText="What is predicted; metrics and the served route follow from it",
+            ),
             _field(
                 "model_type",
                 "Model family",
@@ -733,6 +785,7 @@ BUILDERS = [
     _data_collection,
     _preprocessing,
     _tokenization,
+    _featurize,
     _model_graph,
     _training,
     _finetuning,
@@ -756,6 +809,7 @@ PALETTE: list[dict[str, Any]] = [
             {"label": "Dataset", "stage": None, "note": COMING_SOON},
             {"label": "Collect from web", "stage": "data_collection"},
             {"label": "Preprocess", "stage": "preprocessing"},
+            {"label": "Featurize", "stage": "featurize"},
             {"label": "Augment", "stage": None, "note": COMING_SOON},
         ],
     },

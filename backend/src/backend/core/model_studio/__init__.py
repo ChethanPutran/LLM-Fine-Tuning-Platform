@@ -1,6 +1,20 @@
 """Model Studio: the MGIR graph format, component library, validation, code generation and graph training."""
 
 # Importing the package registers the component packs and the external nodes, so every lookup sees the full library.
+from backend.core.ml.backends import BACKENDS, Backend
 from backend.core.model_studio import component_packs, external
+
+# The graph backend registers from above: core.ml cannot import this package.
+if "torch-graph" not in BACKENDS:
+    BACKENDS.register(
+        "torch-graph",
+        Backend(
+            "torch-graph",
+            "Model Studio graph (PyTorch)",
+            modalities=("tabular", "image", "timeseries"),
+            tasks=("classification", "regression", "forecasting", "gan"),
+            trainer="backend.core.model_studio.trainer:train_graph",
+        ),
+    )
 
 __all__ = ["component_packs", "external"]

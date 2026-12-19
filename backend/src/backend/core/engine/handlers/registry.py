@@ -30,6 +30,7 @@ JOB_TYPE_TO_NODE_TYPE: dict[str, str] = {
     "optimization": NodeType.OPTIMIZATION.value,
     "deployment": NodeType.MODEL_DEPLOYMENT.value,
     "tokenization": NodeType.TOKENIZATION.value,
+    "featurize": NodeType.FEATURIZE.value,
     "batch_inference": NodeType.BATCH_INFERENCE.value,
     "model_graph": NodeType.MODEL_GRAPH.value,
     "data_pipeline": NodeType.DATA_PIPELINE.value,

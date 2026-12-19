@@ -138,11 +138,18 @@ Rules:
 ## Modality and task generalization (docs/architecture/modality-generalization.md)
 - [x] Step 1: extract the neutral runtime and serving into `core/ml` (`lm` and `model_studio` no longer import each other).
 - [x] `core/lm`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/ml/modalities/text`, `optimize.py` in `core/ml/optimization`, aliases dropped.
-- [ ] `ml/optimization` and `ml/modalities/text/evaluate` import each other lazily (perplexity eval, `swap_conv1d`); resolve with the Modality registry in step 2.
-- [ ] Step 2: `Modality`, `Task` and `Backend` registries with text only (the text files already sit under `modalities/text`).
-- [ ] Step 3: re-home the `model_studio` trainer, evaluate and optimize onto the registries (tabular, image folder, classification, regression, GAN).
-- [ ] Step 4: generic `/predict` server contract, and `modality` and `task` fields in the stage configs and the catalog.
-- [ ] Step 5: audio, timeseries and video, each as its own adapter plus tasks.
+- [x] `ml/optimization` and `ml/modalities/text/evaluate` no longer import each other: optimization asks the Modality registry (`swap_conv1d` and the latency probe moved to `modalities/text/models.py`).
+- [x] Step 2: `Modality`, `Task` and `Backend` registries with text only (`ml/registry.py`, `ml/modalities/__init__.py`, `ml/tasks`, `ml/backends.py`).
+- [x] Step 3a: tabular and image readers, `DataSpec`, `DataError` and the split moved from `model_studio/trainer.py` to `ml/modalities/{data,tabular,image}`; both modalities registered, `load_dataset` dispatches through the registry.
+- [x] Step 3b: classification, regression, forecasting and GAN are registered tasks (`ml/tasks`, metric code in `ml/tasks/metrics.py`); the graph backend registers itself from `model_studio/__init__.py`; `model_studio/optimize.py` shares `dir_size` with the neutral optimizer.
+- [x] Step 4b: `learning_task` field in the training config and catalog (options from the task registry, checked against the modality); the new `featurize` stage (config, job, handler, resolver, catalog, palette, frontend map).
+- [x] Step 5 (first modality): time series = windows (`ml/modalities/timeseries/windows.py`) read by the tabular reader and trained by a graph as regression; task `forecasting`.
+- [ ] Audio and video modalities (an adapter plus tasks each).
+- [ ] Image and audio featurizers for the `featurize` stage (image: resize, augment; audio: mel spectrogram).
+- [ ] LSTM/TCN components in the Model Studio library, and forecasting metrics (MASE, sMAPE).
+- [ ] Multi-step forecast horizons (today one value `horizon` steps ahead).
+- [ ] Model Studio's `evaluate` and `optimize` still live in `core/model_studio`; the task registry holds the metric code only. Move them to `ml/evaluation` and `ml/optimization` once a second backend needs them.
+- [ ] `core/ml/inference/batch.py` keeps its own table and image readers; point it at `ml/modalities/{tabular,image}/data.py`.
 
 ## Architecture (docs/architecture/migration-map.md)
 - [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/database`, WebSocket manager in the engine.

@@ -141,6 +141,8 @@ class TrainingConfig(BaseModel):
     max_length: int = Field(
         default=128, ge=16, le=4096, description="Tokens per training block"
     )
+    modality: str = Field(default="text", description="What the data is; see ml.modalities; tabular and image train through a custom graph")
+    learning_task: str = Field(default="", description="What is predicted (see ml.tasks); empty = inferred from the model family and data")
     init: str = Field(default="auto", description="pretrained | scratch | auto (scratch when a tokenizer from the pipeline is given and no model name)")
     tokenizer_path: str = Field(default="", description="Tokenizer directory (e.g. from the tokenization step)")
     max_steps: int = Field(default=200, ge=0, description="Cap on optimisation steps (0 = epochs decide)")

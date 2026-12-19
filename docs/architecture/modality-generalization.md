@@ -1,6 +1,6 @@
 # Generalizing `core/lm` to any data type and task
 
-Status: step 1 done and `core/lm` removed (text files moved under `modalities/text`) (branch refactor/core-ml-runtime); steps 2 to 5 open (TODO.md). Replaces item 3 of `migration-map.md` (`lm <-> model_studio`).
+Status: steps 1 to 5 done for text, tabular, image and time series (registries in `ml/registry.py`, `modalities`, `tasks`, `backends`; the `featurize` stage; `/predict` on the text server; `modality` and `learning_task` in the training config). Audio and video remain (TODO.md). Replaces item 3 of `migration-map.md` (`lm <-> model_studio`).
 
 ## Where things stand (read from the code)
 

@@ -14,8 +14,10 @@ from backend.core.checkpoints.store import get_project_settings_store
 from backend.core.config import settings
 from backend.core.engine.handlers.base_handler import BaseHandler
 from backend.core.engine.metric_series import METRIC_SERIES_KEY
+from backend.core.ml.modalities import get_modality
 from backend.core.ml.modalities.text.trainer import LMTrainingParams, objective_for, train_language_model
 from backend.core.ml.runtime.hooks import RunHooks
+from backend.core.ml.tasks import check_task
 from backend.core.model_studio.pin import parse_graph_ref
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
@@ -53,6 +55,10 @@ class TrainingHandler(BaseHandler[TrainingJob]):
             dataset = job.dataset_config.dataset_path
             if not dataset:
                 raise ValueError("No training data: connect a preprocessing step or set dataset_path")
+            check_task(c.modality, c.learning_task)
+            if c.modality != "text" and job.train_model_config.model_type != GRAPH_MODEL_TYPE:
+                label = get_modality(c.modality).label
+                raise ValueError(f"{label} data trains through a custom graph: set the model family to Custom graph")
             if job.train_model_config.model_type == GRAPH_MODEL_TYPE:
                 return await self._train_graph(job, dataset)
             model_name = _model_name(job)

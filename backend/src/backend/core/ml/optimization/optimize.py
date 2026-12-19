@@ -13,14 +13,12 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import torch.nn as nn
-    from transformers import PreTrainedTokenizerBase
     from transformers.pytorch_utils import Conv1D
 
 logger = logging.getLogger(__name__)
@@ -31,23 +29,6 @@ GRAPH_ONLY = ("onnx",)
 
 
 QUANTIZED_FILE = "weights.quantized.pt"
-
-
-def swap_conv1d(model: Any) -> None:
-    """Replace transformers' Conv1D (GPT-2's transposed Linear) with nn.Linear so dynamic int8 can quantize it."""
-    import torch.nn as nn
-
-    try:
-        from transformers.pytorch_utils import Conv1D
-    except ImportError:
-        return
-    for module in list(model.modules()):
-        for child_name, child in list(module.named_children()):
-            if isinstance(child, Conv1D):
-                lin = nn.Linear(child.weight.shape[0], child.weight.shape[1])
-                lin.weight.data = child.weight.data.t().contiguous()
-                lin.bias.data = child.bias.data
-                setattr(module, child_name, lin)
 
 
 def quantizable_layers(model: Any) -> list[str]:
@@ -68,20 +49,8 @@ def normalize_optimization_type(optimization_type: str) -> str:
     return kind
 
 
-def _dir_size(path: Path) -> int:
+def dir_size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
-
-
-def _latency_ms(model: nn.Module, tok: PreTrainedTokenizerBase, runs: int = 5) -> float:
-    import torch
-
-    enc = tok("The quick brown fox jumps over the lazy dog " * 4, return_tensors="pt")
-    with torch.no_grad():
-        model(**enc)
-        t = time.perf_counter()
-        for _ in range(runs):
-            model(**enc)
-    return round(1000 * (time.perf_counter() - t) / runs, 2)
 
 
 def optimize_model(
@@ -91,11 +60,16 @@ def optimize_model(
     target_sparsity: float = 0.5,
     dataset_path: str | None = None,
     report: Callable[[float, str], None] | None = None,
+    modality: str | None = None,
 ) -> dict[str, Any]:
     import torch
     import torch.nn as nn
 
-    from backend.core.ml.modalities.text.evaluate import evaluate_language_model, load_model_any
+    from backend.core.ml.modalities import get_modality
+
+    mod = get_modality(modality)
+    load_model = mod.require("load_model")
+    probe_latency_ms = mod.require("probe_latency_ms")
 
     report = report or (lambda p, m: None)
     kind = normalize_optimization_type(optimization_type)
@@ -106,17 +80,17 @@ def optimize_model(
         )
 
     report(5, f"Loading {input_model_path}")
-    model, tok, info = load_model_any(input_model_path)
+    model, tok, info = load_model(input_model_path)
     if info.get("format"):
         raise ValueError(f"{input_model_path} is already optimized ({info['format']})")
-    size_before = _dir_size(Path(input_model_path))
-    latency_before = _latency_ms(model, tok)
+    size_before = dir_size(Path(input_model_path))
+    latency_before = probe_latency_ms(model, tok)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     report(30, f"Applying {kind}")
     details: dict[str, Any] = {}
     if kind == "quantization":
-        swap_conv1d(model)
+        mod.prepare_for_quantization(model)
         names = quantizable_layers(model)
         quantize_dynamic: Callable[..., nn.Module] = torch.ao.quantization.quantize_dynamic  # untyped in torch
         qmodel = quantize_dynamic(model, set(names), dtype=torch.qint8)
@@ -173,8 +147,8 @@ def optimize_model(
         shutil.copy(Path(input_model_path) / "training_summary.json", output_dir / "source_training_summary.json")
 
     report(70, "Measuring the optimized model")
-    size_after = _dir_size(output_dir)
-    latency_after = _latency_ms(result_model, tok)
+    size_after = dir_size(output_dir)
+    latency_after = probe_latency_ms(result_model, tok)
     metrics = {
         "size_before_mb": round(size_before / 1e6, 2),
         "size_after_mb": round(size_after / 1e6, 2),
@@ -184,16 +158,17 @@ def optimize_model(
         "speedup": round(latency_before / max(latency_after, 1e-6), 2),
         **details,
     }
-    if dataset_path:
-        report(80, "Comparing perplexity before/after")
+    if dataset_path and mod.evaluate and mod.comparison_metric:
+        metric = mod.comparison_metric
+        report(80, f"Comparing {metric} before/after")
         try:
-            before = evaluate_language_model(input_model_path, dataset_path, max_batches=10)["metrics"]
-            after = evaluate_language_model(str(output_dir), dataset_path, max_batches=10)["metrics"]
-            metrics["perplexity_before"] = before["perplexity"]
-            metrics["perplexity_after"] = after["perplexity"]
+            before = mod.evaluate(input_model_path, dataset_path, max_batches=10)["metrics"]
+            after = mod.evaluate(str(output_dir), dataset_path, max_batches=10)["metrics"]
+            metrics[f"{metric}_before"] = before[metric]
+            metrics[f"{metric}_after"] = after[metric]
         except (OSError, ValueError, RuntimeError, KeyError) as exc:  # missing/unreadable data or model
-            logger.warning("Could not compare perplexity: %s", exc)
-            metrics["perplexity_note"] = f"could not compare perplexity: {exc}"
+            logger.warning("Could not compare %s: %s", metric, exc)
+            metrics[f"{metric}_note"] = f"could not compare {metric}: {exc}"
     return {
         "model_path": str(output_dir),
         "output_path": str(output_dir),

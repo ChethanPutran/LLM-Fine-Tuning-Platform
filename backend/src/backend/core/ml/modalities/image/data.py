@@ -1,0 +1,60 @@
+"""Read an image folder (``root/<class>/<image>``) into arrays."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from backend.core.ml.modalities.data import DataError, DataSpec
+from backend.core.ml.runtime import graph_runtime
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+
+
+def image_files(root: Path) -> list[tuple[Path, str]]:
+    items = []
+    for class_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        for f in sorted(class_dir.rglob("*")):
+            if f.suffix.lower() in IMAGE_SUFFIXES:
+                items.append((f, class_dir.name))
+    return items
+
+
+def load_images(root: Path, size: tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    from PIL import Image
+
+    channels, height, width = size
+    if channels not in (1, 3):
+        raise DataError(f"Image graphs need 1 or 3 input channels, the graph input has {channels}")
+    items = image_files(root)
+    classes = sorted({c for _, c in items})
+    if len(classes) < 2:  # noqa: PLR2004 (classification needs two classes)
+        raise DataError(f"{root} needs at least two class folders with images (found {len(classes)})")
+    index = {c: i for i, c in enumerate(classes)}
+    x = np.empty((len(items), channels, height, width), dtype=np.float32)
+    for i, (f, _) in enumerate(items):
+        with Image.open(f) as img:
+            x[i] = graph_runtime.image_array(img, size)
+    y = np.array([index[c] for _, c in items], dtype=np.int64)
+    spec = DataSpec(
+        kind="image_folder",
+        task="classification",
+        input_name="",
+        output_name="",
+        classes=classes,
+        image_size=[channels, height, width],
+    )
+    return x, y, spec
+
+
+def load_dataset(
+    path: Path, target: str, task: str, in_shape: list[int | None]
+) -> tuple[np.ndarray, np.ndarray, DataSpec]:
+    if len(in_shape) != 4 or any(d is None for d in in_shape[1:]):  # noqa: PLR2004 ([B, C, H, W])
+        raise DataError(f"An image folder needs a graph input of [B, C, H, W]; it is {in_shape}")
+    return load_images(path, (int(in_shape[1]), int(in_shape[2]), int(in_shape[3])))  # type: ignore[arg-type]
+
+
+def accepts(path: Path) -> bool:
+    return path.is_dir()

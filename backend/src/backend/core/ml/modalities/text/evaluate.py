@@ -36,7 +36,7 @@ def load_model_any(model_path: str) -> tuple[PreTrainedModel, PreTrainedTokenize
     info_file = path / "optimization.json"
     info = json.loads(info_file.read_text()) if info_file.exists() else {}
     if info.get("format") == "quantized_state_dict":
-        from backend.core.ml.optimization.optimize import swap_conv1d
+        from .models import swap_conv1d
 
         cfg = AutoConfig.from_pretrained(model_path)
         masked = any(a.endswith("ForMaskedLM") for a in (cfg.architectures or []))

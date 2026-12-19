@@ -49,6 +49,7 @@ DEFAULT_MEMORY_GB = {
     "data_ingestion": 0.5,
     "data_processing": 1.0,
     "tokenization": 1.0,
+    "featurize": 1.0,
     "model_training": 1.5,
     "model_finetuning": 2.0,
     "model_evaluation": 1.0,
