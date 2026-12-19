@@ -61,7 +61,7 @@ class SampleStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -130,7 +130,7 @@ _store: SampleStore | None = None
 
 def get_sample_store() -> SampleStore:
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:  # RUN_STORE_URL changed (tests point it at a temporary database)

@@ -14,6 +14,7 @@ from backend.api.websocket import manager
 from backend.common.enums import ExecutionEvent, JobPriority, JobStatus, NodeType
 from backend.common.job_models import BaseJob
 from backend.core.config import settings
+from backend.core.database.base import default_url as run_store_url
 from backend.core.execution.async_executor import AsyncExecutor
 from backend.core.execution.resource_manager import ResourceManager
 from backend.core.pipeline_engine.builder import PipelineBuilder
@@ -33,7 +34,6 @@ from backend.core.pipeline_engine.models import Pipeline, PipelineNode
 from backend.core.pipeline_engine.optimizer import PipelineOptimizer
 from backend.core.pipeline_engine.retry_handler import RetryHandler
 from backend.core.pipeline_engine.run_store import RunStore, pipeline_kind
-from backend.core.pipeline_engine.run_store import default_url as run_store_url
 from backend.core.pipeline_engine.scheduler import PipelineScheduler, PriorityScheduler
 from backend.core.pipeline_engine.state_manager import PipelineStateManager, RedisStateStorage
 from backend.core.projects import DEFAULT_PROJECT, request_project

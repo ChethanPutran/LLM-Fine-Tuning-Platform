@@ -11,7 +11,10 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from backend.core.pipeline_engine.run_store import Base, default_url
+from backend.core.database.base import (  # tables register on Base as their stores are imported; upgrade does not need them
+    Base,
+    default_url,
+)
 
 config = context.config
 target_metadata = Base.metadata

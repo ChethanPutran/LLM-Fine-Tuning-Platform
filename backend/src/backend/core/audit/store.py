@@ -181,7 +181,7 @@ class AuditStore:
         async with self._lock:
             if self._ready:
                 return
-            from backend.core.pipeline_engine.run_store import migrate
+            from backend.core.database.base import migrate
 
             async with self._engine.begin() as conn:
                 await conn.run_sync(migrate)
@@ -271,7 +271,7 @@ _store: AuditStore | None = None
 
 def get_audit_store() -> AuditStore:
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:  # RUN_STORE_URL changed (tests point it at a temporary database)

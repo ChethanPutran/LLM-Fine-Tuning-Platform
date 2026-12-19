@@ -26,7 +26,6 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
-    Connection,
     DateTime,
     Float,
     Index,
@@ -36,14 +35,14 @@ from sqlalchemy import (
     case,
     delete,
     func,
-    inspect,
     select,
     update,
 )
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
+from backend.core.database.base import Base, migrate
 from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
@@ -52,13 +51,7 @@ UNFINISHED = ("created", "running", "paused", "pending")
 INTERRUPTED = "interrupted"
 
 
-MIGRATIONS = Path(__file__).with_name("migrations")
-LEGACY_REVISION = "0001"  # what the pre-migration create_all() produced
 OUTPUT_KINDS = ("model_path", "output_path", "report_path", "endpoint", "checkpoint", "model_graph")
-
-
-class Base(DeclarativeBase):
-    pass
 
 
 class PipelineRun(Base):
@@ -342,21 +335,6 @@ class RunArtifact(Base):
     kind: Mapped[str] = mapped_column(String(64), index=True)
     uri: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-def migrate(connection: Connection) -> None:
-    """Bring the schema to the latest revision (sync; run through ``AsyncConnection.run_sync``)."""
-    from alembic import command
-    from alembic.config import Config
-
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS))
-    config.attributes["connection"] = connection
-    tables = set(inspect(connection).get_table_names())
-    if "pipeline_runs" in tables and "alembic_version" not in tables:
-        logger.info("Run store predates migrations; stamping it at revision %s", LEGACY_REVISION)
-        command.stamp(config, LEGACY_REVISION)
-    command.upgrade(config, "head")
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -1078,11 +1056,3 @@ def _iso(value: datetime | None) -> str | None:
     if value is None:
         return None
     return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
-
-
-def default_url() -> str:
-    from backend.core.config import settings
-
-    if settings.RUN_STORE_URL:
-        return settings.RUN_STORE_URL
-    return f"sqlite+aiosqlite:///{settings.RUNTIME_PATH / 'runs.db'}"

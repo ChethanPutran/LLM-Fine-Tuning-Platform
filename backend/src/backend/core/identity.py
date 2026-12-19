@@ -268,7 +268,7 @@ class IdentityStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -710,7 +710,7 @@ _store: IdentityStore | None = None
 def get_identity_store() -> IdentityStore:
     global _store
     if _store is None:
-        from backend.core.pipeline_engine.run_store import default_url
+        from backend.core.database.base import default_url
 
         _store = IdentityStore(default_url())
     return _store

@@ -36,7 +36,7 @@ class DataSourceStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -151,7 +151,7 @@ _store: DataSourceStore | None = None
 def get_data_source_store() -> DataSourceStore:
     """The process's store on the run-store database (re-made when ``RUN_STORE_URL`` changes, as in tests)."""
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:

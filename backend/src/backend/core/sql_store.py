@@ -33,7 +33,7 @@ class SqlStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -46,6 +46,6 @@ class SqlStore:
 
 def default_url() -> str:
     """The run-store database URL from the settings."""
-    from backend.core.pipeline_engine.run_store import default_url as run_store_url
+    from backend.core.database.base import default_url as run_store_url
 
     return run_store_url()

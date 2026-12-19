@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.core.pipeline_engine.run_store import Base
+from backend.core.database.base import Base
 
 
 class DataSourceError(ValueError):

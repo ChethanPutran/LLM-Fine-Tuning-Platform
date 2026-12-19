@@ -30,8 +30,9 @@ from backend.core.bundles.import_store import APPLIED, FAILED, ImportStore
 from backend.core.bundles.importer import ApplyTarget, ImportItemError, Resolution, apply_item
 from backend.core.bundles.service import SUFFIX, dataset_store, graph_store
 from backend.core.config import settings
+from backend.core.database.base import default_url
 from backend.core.datasets.store import DatasetError
-from backend.core.pipeline_engine.run_store import RunStore, default_url
+from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 

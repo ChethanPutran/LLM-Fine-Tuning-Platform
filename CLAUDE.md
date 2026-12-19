@@ -189,7 +189,7 @@ var/                            runtime output (git-ignored), see Configuration
 - **Execution:** `ORCHESTRATION_BACKEND` (`local` | `shared_memory`), `PIPELINE_WORKERS`, `REDIS_URL`,
   `SHARED_MEMORY_LEASE_SECONDS`.
 - **Run history:** `RUN_STORE_URL` (empty = SQLite at `var/runs.db`; `postgresql+asyncpg://…` for Postgres). Schema changes
-  are Alembic revisions in `core/pipeline_engine/migrations/`, applied when the orchestrator starts.
+  are Alembic revisions in `core/database/migrations/`, applied when the orchestrator starts.
 - **Auth and scraping:** `API_TOKENS` (bootstrap admin token hashes), `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_ROLE_CLAIM`
   (single sign-on; both empty = no auth), `SCRAPER_ALLOW_PRIVATE_NETWORKS`,
   `INPUT_PATH_ROOTS` / `INPUT_PATH_CHECK` (folders stage inputs may read besides `var/`).

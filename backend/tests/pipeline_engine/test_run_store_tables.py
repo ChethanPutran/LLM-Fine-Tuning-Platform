@@ -9,7 +9,8 @@ from uuid import uuid4
 
 import pytest
 
-from backend.core.pipeline_engine.run_store import MIGRATIONS, RunStore
+from backend.core.database.base import MIGRATIONS
+from backend.core.pipeline_engine.run_store import RunStore
 
 
 def _head() -> str | None:
@@ -66,7 +67,7 @@ def _head() -> str:
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
-    from backend.core.pipeline_engine.run_store import MIGRATIONS
+    from backend.core.database.base import MIGRATIONS
 
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS))
@@ -146,7 +147,7 @@ async def test_migrations_downgrade_to_base_and_back(tmp_path: Path) -> None:
     from alembic.config import Config
     from sqlalchemy import create_engine
 
-    from backend.core.pipeline_engine.run_store import MIGRATIONS
+    from backend.core.database.base import MIGRATIONS
 
     db = tmp_path / "runs.db"
     store = RunStore(_url(db))

@@ -13,7 +13,7 @@ from sqlalchemy import DateTime, String, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.core.pipeline_engine.run_store import Base
+from backend.core.database.base import Base
 
 
 class MachineRegistrationRow(Base):
@@ -48,7 +48,7 @@ class RegistrationStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -114,7 +114,7 @@ _store: RegistrationStore | None = None
 def get_registration_store() -> RegistrationStore:
     """The process-wide store on the run-store database (re-created when RUN_STORE_URL changes, as in tests)."""
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:

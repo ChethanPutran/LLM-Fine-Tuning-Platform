@@ -11,7 +11,7 @@ from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Tex
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.core.pipeline_engine.run_store import Base
+from backend.core.database.base import Base
 
 ROLLOUT_PREFIX = "ro_"
 ACTIVE = ("running", "paused")
@@ -113,7 +113,7 @@ class RolloutStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -241,7 +241,7 @@ def get_rollout_store() -> RolloutStore:
     """The process-wide store on the run-store database."""
     global _store
     if _store is None:
-        from backend.core.pipeline_engine.run_store import default_url
+        from backend.core.database.base import default_url
 
         _store = RolloutStore(default_url())
     return _store

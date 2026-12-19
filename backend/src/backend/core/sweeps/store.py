@@ -14,8 +14,8 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
+from backend.core.database.base import Base
 from backend.core.db import MigratedStore, utc
-from backend.core.pipeline_engine.run_store import Base
 from backend.core.sweeps.models import SweepNotFoundError, SweepStatus, TrialStatus
 
 SWEEP_ID_PREFIX = "sw_"
@@ -198,7 +198,7 @@ _store: SweepStore | None = None
 def get_sweep_store() -> SweepStore:
     """The process's store on the current run-store database."""
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:  # RUN_STORE_URL changed (tests point it at a temporary database)

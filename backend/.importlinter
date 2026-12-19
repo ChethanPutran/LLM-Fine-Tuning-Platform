@@ -9,12 +9,14 @@
 root_package = backend
 include_external_packages = False
 
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
 source_modules =
     backend.core.config
     backend.core.db
+    backend.core.database
     backend.core.sql_store
     backend.core.exceptions
     backend.core.logging_config
@@ -64,10 +66,6 @@ forbidden_modules =
     backend.seed
     backend.config
 allow_indirect_imports = True
-ignored_imports =
-    backend.core.db -> backend.core.pipeline_engine.run_store
-    backend.core.sql_store -> backend.core.pipeline_engine.run_store
-
 
 [importlinter:contract:2]
 name = tenancy does not import higher layers
@@ -117,16 +115,11 @@ forbidden_modules =
     backend.config
 allow_indirect_imports = True
 ignored_imports =
-    backend.core.audit.store -> backend.core.pipeline_engine.run_store
-    backend.core.identity -> backend.core.pipeline_engine.run_store
-    backend.core.secrets.store -> backend.core.pipeline_engine.run_store
     backend.core.workspace.definitions -> backend.core.pipeline_engine.control
     backend.core.workspace.definitions -> backend.core.pipeline_engine.stage_catalog
     backend.core.workspace.overview -> backend.core.pipeline_engine.metric_series
     backend.core.workspace.runs -> backend.core.pipeline_engine.metric_series
     backend.core.workspace.sidebar -> backend.core.execution.gpus
-    backend.core.workspace.store -> backend.core.pipeline_engine.run_store
-
 
 [importlinter:contract:3]
 name = engines does not import higher layers
@@ -171,12 +164,9 @@ ignored_imports =
     backend.core.inference.jobs -> backend.core.pipeline_engine.run_store
     backend.core.inference.jobs -> backend.core.registry.model_files
     backend.core.inference.jobs -> backend.core.registry.store
-    backend.core.labeling.models -> backend.core.pipeline_engine.run_store
-    backend.core.labeling.store -> backend.core.pipeline_engine.run_store
     backend.core.labeling.suggestions -> backend.core.pipeline_engine.artifact_resolver
     backend.core.samples.catalog -> backend.core.pipeline_engine.templates
     backend.core.samples.service -> backend.core.pipeline_engine.templates
-
 
 [importlinter:contract:4]
 name = engine does not import higher layers
@@ -218,7 +208,6 @@ ignored_imports =
     backend.core.pipeline_engine.stage_catalog -> backend.core.training.finetuning_config
     backend.core.shared_memory_orchestration.pipeline_bridge -> backend.api.websocket
 
-
 [importlinter:contract:5]
 name = features does not import higher layers
 type = forbidden
@@ -245,7 +234,6 @@ forbidden_modules =
     backend.seed
     backend.config
 allow_indirect_imports = True
-
 
 [importlinter:contract:6]
 name = core.ml stays free of Model Studio and the engine
