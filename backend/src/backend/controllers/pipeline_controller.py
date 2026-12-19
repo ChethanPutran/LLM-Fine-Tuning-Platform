@@ -8,6 +8,7 @@ from backend.common.enums import JobPriority, NodeType
 from backend.common.job_models import BaseJob, JobFactory
 from backend.controllers.base_controller import BaseController
 from backend.core.pipeline_engine.config import PipelineConfig
+from backend.core.pipeline_engine.job_builder import build_job
 from backend.core.pipeline_engine.models import Pipeline
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.projects import DEFAULT_PROJECT
@@ -150,7 +151,8 @@ class PipelineController(BaseController):
     def _job_from_node(self, node: dict[str, Any]) -> BaseJob | None:
         job_id = node.get("job_id") or node.get("jobId")
         if not job_id:
-            return None
+            # A run started from a document (no job made by the stage's own route): make the same typed job (ISS-0191).
+            return build_job(str(node.get("type") or ""), node.get("config"), str(node.get("name") or ""))
         try:
             return self._get_job(UUID(str(job_id)))
         except ValueError:
