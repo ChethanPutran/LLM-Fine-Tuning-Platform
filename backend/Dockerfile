@@ -26,6 +26,10 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra "$TORCH_EXTRA"
 
-ENV PATH="/app/.venv/bin:$PATH"
+# The commit the image was built from, recorded as each run's code version (an image has no .git). Last, so a new
+# commit does not invalidate the layers above. CI passes it: --build-arg BUILD_COMMIT=<sha>.
+ARG BUILD_COMMIT=""
+ENV PATH="/app/.venv/bin:$PATH" \
+    BUILD_COMMIT=$BUILD_COMMIT
 EXPOSE 8000
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

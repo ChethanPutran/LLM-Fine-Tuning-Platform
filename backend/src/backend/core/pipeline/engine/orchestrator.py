@@ -37,6 +37,7 @@ from backend.core.pipeline.execution.async_executor import AsyncExecutor
 from backend.core.pipeline.execution.resource_manager import ResourceManager
 from backend.core.platform.config import settings
 from backend.core.platform.database.base import default_url as run_store_url
+from backend.core.platform.environment import capture_environment
 from backend.core.tenancy.projects import DEFAULT_PROJECT, request_project
 
 # The Redis-backed node dispatcher, loaded by name so the engine does not import its backend (plugins.py).
@@ -56,6 +57,16 @@ def _to_uuid(value: Any) -> UUID:
 
 
 RUN_SAVE_INTERVAL = 2.0  # seconds between run-store saves of a running execution
+
+
+async def _run_environment() -> dict[str, Any] | None:
+    """The environment a new run records; None (logged) if it cannot be read, as a run must still start."""
+    try:
+        environment = await asyncio.to_thread(capture_environment)
+    except Exception:  # boundary: the record is informational and must never stop a run
+        logger.exception("Could not capture the run environment")
+        return None
+    return environment.model_dump(mode="json")
 
 
 class ExecutionContext:
@@ -89,6 +100,7 @@ class ExecutionContext:
         self.result: dict[str, Any] | None = None
         self.project_id: str = DEFAULT_PROJECT  # the project the run belongs to (ISS-0045)
         self.run_number: int | None = None  # per-project run number ("Run #12"), set when the run starts
+        self.environment: dict[str, Any] | None = None  # RunEnvironment of the process that started the run (ISS-0093)
 
 
 class PipelineOrchestrator:
@@ -653,6 +665,7 @@ class PipelineOrchestrator:
             "failed_nodes": list(ctx.failed_nodes),
             "error": ctx.error,
             "control": controls.get(execution_key(ctx.execution_id)),
+            "environment": ctx.environment,
             "steps": [self._node_summary(ctx, node) for node in ctx.pipeline.nodes.values()],
         }
 
@@ -678,6 +691,7 @@ class PipelineOrchestrator:
                         if isinstance(output.get(k), str)},
             "artifacts": output["artifacts"] if isinstance(output.get("artifacts"), dict) else {},
             "resolved_inputs": meta.get("resolved_inputs"),
+            "input_hashes": output.get("input_hashes") or meta.get("input_hashes"),
             "metric_series": meta.get(METRIC_SERIES_KEY) or [],
             "stats": output["stats"] if isinstance(output.get("stats"), dict) else None,
             "node_id": node.id,
@@ -861,6 +875,7 @@ class PipelineOrchestrator:
         execution_context.project_id = project_id
         execution_context.pipeline_id = pipeline_id
         execution_context.run_number = await self._next_run_number(project_id)
+        execution_context.environment = await _run_environment()
         for node in pipeline.nodes.values():  # the run's jobs belong to its project (ISS-0046)
             job_metadata = getattr(node.job, "metadata", None)
             if isinstance(job_metadata, dict):

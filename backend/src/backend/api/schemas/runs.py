@@ -165,11 +165,14 @@ class RunRecord(Contract):
         ],
         "deterministic": False,
         "cudnn_benchmark": True,
-        "hardware": "1× NVIDIA RTX 4090 24 GB · CUDA 12.4 · driver 550.54",
+        "hardware": "1× NVIDIA GeForce RTX 4090 · CUDA 12.4",
         "software": [
             {"name": "python", "label": "Python", "value": "3.12.7"},
             {"name": "torch", "label": "torch", "value": "2.5.1"},
-            {"name": "torchvision", "label": "torchvision", "value": "0.20.1"},
+            {"name": "transformers", "label": "transformers", "value": "4.47.0"},
+            {"name": "peft", "label": "peft", "value": "0.14.0"},
+            {"name": "numpy", "label": "numpy", "value": "2.2.0"},
+            {"name": "cuda", "label": "CUDA", "value": "12.4"},
         ],
         "started_by": {"user_id": "u_chethan", "name": "Chethan"},
         "started_at": "2026-12-14T04:32:00Z",
@@ -202,8 +205,13 @@ class RunRecord(Contract):
     seeds: list[RunRecordValue] = Field(description="global, data_loader, cuda, in display order")
     deterministic: bool | None = Field(None, description="null when the run did not record it")
     cudnn_benchmark: bool | None = Field(None, description="null when the run did not record it")
-    hardware: str | None = Field(None, description="null when the run did not record it")
-    software: list[RunRecordValue] = Field(description="python, torch, torchvision, cuda, driver, in display order")
+    hardware: str | None = Field(
+        None, description="'CPU' or '<n>× <GPU name> · CUDA <version>'; null when the run did not record it"
+    )
+    software: list[RunRecordValue] = Field(
+        description="python, torch, transformers, peft, numpy (those installed), cuda, and 'platform' (package "
+        "version) when no commit is known, in display order; empty for runs from before the environment was recorded"
+    )
     started_by: RunRecordStartedBy | None = Field(None)
     started_at: datetime | None = Field(None)
     checks: list[ReproducibilityCheck]
@@ -216,7 +224,11 @@ class RunRecordInputsItem(Contract):
     )
     label: str
     ref: str
-    sha256: str | None = Field(None)
+    sha256: str | None = Field(
+        None,
+        description="hex sha256 of the file (or of a folder's sorted relative paths and file hashes) when the step "
+        "read it; null for a hub model name, a commit, or a run from before inputs were hashed",
+    )
 
 
 class RunRecordRerunsItem(Contract):

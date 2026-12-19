@@ -43,5 +43,6 @@ None.
 - `backend/tests/pipeline_engine/test_step_times.py`
 - `backend/tests/shared_memory/test_pipeline_bridge.py`
 - `backend/tests/storage/test_artifact_store.py`
+- `backend/tests/storage/test_content_hash.py`
 
 <!-- module-facts:end -->

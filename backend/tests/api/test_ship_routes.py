@@ -91,6 +91,14 @@ def _runs(paths: dict[str, Path]) -> list[dict[str, Any]]:
         "started_at": "2026-12-18T10:00:00+00:00",
         "project_id": VISION,
         "run_number": 3,
+        "environment": {
+            "code_version": "fedcba9876543210",
+            "code_version_source": "build",
+            "python": "3.12.7",
+            "packages": {"torch": "2.6.0", "transformers": None, "peft": None, "numpy": "2.2.0"},
+            "device": "cpu",
+            "captured_at": "2026-12-18T10:00:00+00:00",
+        },
         "steps": [
             {
                 "node_id": "train",
@@ -100,6 +108,7 @@ def _runs(paths: dict[str, Path]) -> list[dict[str, Any]]:
                 "job_id": "44444444-4444-4444-8444-444444444444",
                 "outputs": {"model_path": model},
                 "resolved_inputs": {"config.dataset_path": data},
+                "input_hashes": {"dataset_config.dataset_path": {"kind": "data", "path": data, "sha256": "cd" * 32}},
             },
             {
                 "node_id": "eval",
@@ -268,6 +277,12 @@ def test_models_register_list_promote_and_stay_in_their_project(client: TestClie
     detail = client.get("/api/v1/models/colours/versions/1").json()
     assert detail["evaluation_report_id"] == EVAL_ID and detail["confusion_matrix"]["labels"] == ["blue", "red"]
     assert detail["deployments"] == [DEPLOY_ID] and detail["reproducibility"]["seed"] == 42
+    assert detail["reproducibility"] == {  # from the producing run (ISS-0111)
+        "code_version": "fedcba9",
+        "environment": "Python 3.12.7 · torch 2.6.0 · CPU",
+        "data_hash": "sha256:" + "cd" * 32,
+        "seed": 42,
+    }
     assert [c["kind"] for c in detail["lineage"]][-2:] == ["model", "deployment"]
 
     assert client.get("/api/v1/models", headers=OTHER_HEADERS).json() == []
