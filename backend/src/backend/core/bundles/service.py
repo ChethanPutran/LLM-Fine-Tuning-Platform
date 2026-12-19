@@ -277,12 +277,17 @@ class BundleExports:
         return Path(settings.RUNTIME_PATH) / "bundles"
 
     def _dir(self, export_id: str) -> Path:
-        if not EXPORT_ID.match(export_id):
-            raise BundleError(f"No bundle export {export_id!r}")
-        return self.root() / export_id
+        """The folder of an existing export. It is looked up among the folders on disk, so the request's id is only
+        compared with names and never becomes part of a path."""
+        root = self.root()
+        if EXPORT_ID.match(export_id) and root.is_dir():
+            for entry in root.iterdir():
+                if entry.name == export_id and entry.is_dir():
+                    return entry
+        raise BundleError(f"No bundle export {export_id!r}")
 
     def _save(self, record: dict[str, Any]) -> None:
-        folder = self._dir(record["id"])
+        folder = self.root() / record["id"]  # an id this service generated, never a request value
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "export.json").write_text(json.dumps(record, indent=2, default=str))
 

@@ -68,7 +68,6 @@ def upgrade() -> None:
         sa.Column("at", sa.DateTime(timezone=True), nullable=False, index=True),
     )
 
-
     op.create_table(
         "invites",
         sa.Column("id", sa.String(16), primary_key=True),

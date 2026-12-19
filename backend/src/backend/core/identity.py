@@ -54,7 +54,18 @@ MAX_TOKEN_DAYS = 3650
 LAST_USED_EVERY = timedelta(minutes=1)
 INVITE_DAYS = 14
 INVITE_TOKEN_PREFIX = "mwi_"
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_MAX_LENGTH = 254
+EMAIL_MIN_DOMAIN_LABELS = 2  # "example.org"
+
+
+def is_email(value: str) -> bool:
+    """A plausible email address: one "@", a non-empty local part, a dotted domain, no whitespace. Checked without a
+    backtracking regex, so a long crafted value cannot slow the server down."""
+    if len(value) > EMAIL_MAX_LENGTH or any(c.isspace() for c in value) or value.count("@") != 1:
+        return False
+    local, domain = value.split("@")
+    labels = domain.split(".")
+    return bool(local) and len(labels) >= EMAIL_MIN_DOMAIN_LABELS and all(labels)
 PROJECT_ID = re.compile(r"^(default|p_[0-9a-f]{12})$")  # how often a token's last_used_at is written
 
 
@@ -452,7 +463,7 @@ class IdentityStore:
         from backend.core.auth import hash_token
 
         email = email.strip().lower()
-        if not EMAIL.match(email):
+        if not is_email(email):
             raise IdentityError(f"{email!r} is not an email address")
         if parse_role(role) is None:
             raise IdentityError(f"Unknown role {role!r}; choose one of {', '.join(ROLES)}")
