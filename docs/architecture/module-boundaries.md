@@ -9,10 +9,10 @@ Layers, lowest first. A module may import only from its own layer or a lower one
 Rule: contains no product concepts (no "model", "dataset", "deployment"). Anything product-specific stays out.
 
 ## L1 `tenancy`: who is acting, in which project
-`core/identity`, `core/auth`, `core/oidc`, `core/projects`, `core/project_templates`, `core/secrets`, `core/audit`,
+`core/identity` (store, auth, oidc), `core/projects`, `core/project_templates`, `core/secrets`, `core/audit`,
 `core/preferences`.
-Known issue: `auth <-> identity` is circular (migration-map item 1). The upward imports into the engine are gone (the
-shared SQL foundation moved to `core/database`).
+`auth <-> identity` is merged into one package, `store` below `auth` and `oidc`. The upward imports into the engine are gone
+(the shared SQL foundation moved to `core/database`).
 
 ## L2 `engines`: ML implementations, pure libraries
 | Module | Purpose | Notes |

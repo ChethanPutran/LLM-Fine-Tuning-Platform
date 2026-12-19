@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------
 
     # sha256 hashes of API tokens, comma separated ("sha256:<hex>"); empty = authentication off.
-    # Create a token with `python -m backend.core.auth`.
+    # Create a token with `python -m backend.core.identity.auth`.
     API_TOKENS: str = ""
 
     # OIDC sign-in (ISS-0001): the issuer URL turns it on. The browser signs in with authorization code + PKCE as a

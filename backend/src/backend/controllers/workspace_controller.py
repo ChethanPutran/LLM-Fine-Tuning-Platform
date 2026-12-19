@@ -11,7 +11,7 @@ from typing import Any
 
 from backend.core.automations import get_automation_store
 from backend.core.config import settings
-from backend.core.identity import Principal, get_identity_store
+from backend.core.identity.store import Principal, get_identity_store
 from backend.core.preferences import get_preference_store
 from backend.core.projects import DEFAULT_PROJECT
 from backend.core.workspace import empty_states, notifications, onboarding, overview, search, sidebar

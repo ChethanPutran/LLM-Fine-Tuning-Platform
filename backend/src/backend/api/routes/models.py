@@ -28,8 +28,8 @@ from backend.api.schemas.models import (
     RegisteredModelSummary,
 )
 from backend.controllers.optimization_controller import OptimizationController
-from backend.core.auth import current_principal, current_project
 from backend.core.config import settings
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.ml.optimization.config import OptimizationConfig
 from backend.core.registry.service import ModelRegistry, RegistryRequestError
 from backend.core.registry.store import RegistryConflictError, RegistryNotFoundError

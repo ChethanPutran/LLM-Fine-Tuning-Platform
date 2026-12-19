@@ -23,7 +23,6 @@ from backend.api.schemas.data_pipelines import (
 )
 from backend.api.schemas.pipelines import PipelineCode
 from backend.controllers.data_pipeline_controller import DataPipelineController
-from backend.core.auth import current_principal, current_project
 from backend.core.data_pipelines import (
     DataPipelineService,
     DocumentError,
@@ -31,6 +30,7 @@ from backend.core.data_pipelines import (
     PreviewTimeout,
     step_catalog,
 )
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.workspace.people import actor_of
 from backend.core.workspace.store import DefinitionNotFoundError, RevisionConflictError
 from backend.dependencies.data_pipelines import get_data_pipeline_controller, get_data_pipeline_service

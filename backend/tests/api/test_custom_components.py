@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core import auth
 from backend.core.config import settings
+from backend.core.identity import auth
 
 from .studio_app import studio_app
 

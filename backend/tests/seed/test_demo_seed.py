@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.identity import get_identity_store
+from backend.core.identity.store import get_identity_store
 from backend.main import app
 from backend.seed import project, runner
 

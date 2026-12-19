@@ -13,10 +13,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.common.enums import NodeStatus
-from backend.core import auth, identity
 from backend.core.audit.store import reset_audit_store
 from backend.core.compute import hardware, samples, service
 from backend.core.config import settings
+from backend.core.identity import auth
+from backend.core.identity import store as identity
 from backend.core.pipeline_engine.control import controls, node_key
 from backend.core.shared_memory_orchestration.models import WorkerHeartbeat
 from backend.main import app

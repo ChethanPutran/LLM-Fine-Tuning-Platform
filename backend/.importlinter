@@ -14,6 +14,7 @@ include_external_packages = False
 
 
 
+
 [importlinter:contract:1]
 name = platform does not import higher layers
 type = forbidden
@@ -29,8 +30,6 @@ source_modules =
     backend.core.storage
 forbidden_modules =
     backend.core.identity
-    backend.core.auth
-    backend.core.oidc
     backend.core.projects
     backend.core.project_templates
     backend.core.secrets
@@ -76,8 +75,6 @@ name = tenancy does not import higher layers
 type = forbidden
 source_modules =
     backend.core.identity
-    backend.core.auth
-    backend.core.oidc
     backend.core.projects
     backend.core.project_templates
     backend.core.secrets

@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import WebSocket
 
-from backend.core.auth import websocket_subprotocol
+from backend.core.identity.auth import websocket_subprotocol
 from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)

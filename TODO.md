@@ -146,4 +146,4 @@ Rules:
 
 ## Architecture (docs/architecture/migration-map.md)
 - [x] Import contracts in CI (`backend/.importlinter`), shared SQL foundation in `core/database`, WebSocket manager in the engine.
-- [ ] Clear the last 3 ignored imports in `.importlinter` (handler move, item 5), then the same-layer cycles (auth/identity).
+- [ ] Clear the last 3 ignored imports in `.importlinter` (handler move, item 5), then the remaining same-layer cycles (see `docs/architecture/migration-map.md`).

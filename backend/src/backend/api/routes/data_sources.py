@@ -24,7 +24,6 @@ from backend.api.schemas.data_sources import (
     HubSearchPage,
     StorageConnection,
 )
-from backend.core import auth
 from backend.core.data_sources import (
     DataSourceError,
     DataSourceNotFoundError,
@@ -33,7 +32,8 @@ from backend.core.data_sources import (
     ProviderUnavailableError,
 )
 from backend.core.datasets.store import DatasetError
-from backend.core.identity import Principal
+from backend.core.identity import auth
+from backend.core.identity.store import Principal
 from backend.dependencies.data import get_data_source_service
 
 router = APIRouter(prefix="/data-sources", tags=["data sources"])

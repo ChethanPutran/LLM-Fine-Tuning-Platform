@@ -370,7 +370,7 @@ def test_batch_jobs_summary_and_predictions_pages(client: TestClient, trained: d
 def test_artifacts_summary_entries_overview_and_preview(
     client: TestClient, trained: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core import identity
+    from backend.core.identity import store as identity
 
     class _Identity:
         async def project(self, project_id: str) -> dict[str, Any]:

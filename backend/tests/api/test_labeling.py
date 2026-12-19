@@ -24,7 +24,7 @@ from backend.core.background_jobs import BackgroundJobs
 from backend.core.config import settings
 from backend.core.datasets import explorer
 from backend.core.datasets.store import DatasetStore
-from backend.core.identity import Principal
+from backend.core.identity.store import Principal
 from backend.core.labeling import agreement, reset_labeling_store
 from backend.dependencies.data import get_background_jobs, get_dataset_store
 

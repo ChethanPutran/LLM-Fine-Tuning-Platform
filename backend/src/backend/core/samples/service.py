@@ -72,7 +72,7 @@ class SampleProjects:
         self.definitions = definitions
 
     async def _project(self, s: Sample, creator: str) -> dict[str, Any]:
-        from backend.core.identity import IdentityError
+        from backend.core.identity.store import IdentityError
 
         base = f"{s.title} (sample)"
         for attempt in range(1, NAME_ATTEMPTS + 1):

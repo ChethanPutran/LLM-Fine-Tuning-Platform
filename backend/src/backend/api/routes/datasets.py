@@ -18,9 +18,9 @@ from backend.api.schemas.datasets import (
     DatasetVersionDiff,
 )
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.auth import current_project
 from backend.core.datasets.explorer import SampleNotFoundError
 from backend.core.datasets.store import KIND_LABELS, KIND_SHORT_LABELS, DatasetError, DatasetTooLargeError
+from backend.core.identity.auth import current_project
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 _controller: DatasetController | None = None

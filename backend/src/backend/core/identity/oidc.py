@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 import jwt
 
 from backend.core.config import settings
-from backend.core.identity import Principal, Role, parse_role, rank
+from backend.core.identity.store import Principal, Role, parse_role, rank
 
 logger = logging.getLogger(__name__)
 

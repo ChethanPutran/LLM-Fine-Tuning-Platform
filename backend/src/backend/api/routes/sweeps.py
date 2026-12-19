@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.recipes import ExecutionAccepted
 from backend.api.schemas.sweeps import Sweep, SweepCreate, SweepTrial
-from backend.core.auth import current_principal, current_project
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.sweeps import SweepError, SweepNotFoundError, SweepService, SweepStateError
 from backend.core.training.recipes import RecipeError, RecipeNotFoundError
 from backend.dependencies.training import get_sweep_service

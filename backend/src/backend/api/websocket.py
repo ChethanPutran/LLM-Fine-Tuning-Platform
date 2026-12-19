@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
-from backend.core.auth import require_websocket_token
+from backend.core.identity.auth import require_websocket_token
 from backend.core.pipeline_engine.connections import manager
 
 logger = logging.getLogger(__name__)

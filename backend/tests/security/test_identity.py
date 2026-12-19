@@ -16,8 +16,9 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from backend.api.routes import auth as auth_routes
-from backend.core import auth, identity, oidc
 from backend.core.config import settings
+from backend.core.identity import auth, oidc
+from backend.core.identity import store as identity
 
 ISSUER = "https://idp.example.test/realms/platform"
 CLIENT_ID = "llm-platform-ui"

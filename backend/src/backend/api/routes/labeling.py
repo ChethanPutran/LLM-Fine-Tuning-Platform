@@ -28,8 +28,8 @@ from backend.api.schemas.labeling import (
     LabelingTask,
     LabelingTaskCreate,
 )
-from backend.core import auth
-from backend.core.identity import Principal
+from backend.core.identity import auth
+from backend.core.identity.store import Principal
 from backend.core.labeling import LabelingError, LabelingForbiddenError, LabelingNotFoundError, LabelingService
 from backend.dependencies.data import get_labeling_service
 

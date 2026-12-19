@@ -15,6 +15,7 @@ also limits their tokens. The tables live in the run-history database (``RUN_STO
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import secrets
@@ -50,12 +51,21 @@ ROLE_DESCRIPTIONS: dict[Role, str] = {
     "admin": "also manages users, tokens and settings",
 }
 ROLE_PREFIX = "llm-platform:"
+TOKEN_PREFIX = "lft_"  # API tokens (`python -m backend.core.identity.auth` creates one); only their hash is stored
 MAX_TOKEN_DAYS = 3650
 LAST_USED_EVERY = timedelta(minutes=1)
 INVITE_DAYS = 14
 INVITE_TOKEN_PREFIX = "mwi_"
 EMAIL_MAX_LENGTH = 254
 EMAIL_MIN_DOMAIN_LABELS = 2  # "example.org"
+
+
+def hash_token(token: str) -> str:
+    return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_token() -> str:
+    return TOKEN_PREFIX + secrets.token_urlsafe(32)
 
 
 def is_email(value: str) -> bool:
@@ -348,7 +358,6 @@ class IdentityStore:
         self, user_id: str, name: str, role: Role | None = None, expires_days: int | None = None
     ) -> tuple[str, dict[str, Any]]:
         """Returns the token (shown once) and its record. ``role`` defaults to, and may not exceed, the owner's."""
-        from backend.core.auth import hash_token, new_token
 
         await self.ready()
         async with self._session() as session, session.begin():
@@ -460,7 +469,6 @@ class IdentityStore:
 
     async def create_invite(self, email: str, role: Role, invited_by: tuple[str, str]) -> tuple[str, dict[str, Any]]:
         """A new invite and its one-time token (returned once). ``invited_by`` is (user id, name)."""
-        from backend.core.auth import hash_token
 
         email = email.strip().lower()
         if not is_email(email):
@@ -495,7 +503,6 @@ class IdentityStore:
 
     async def resend_invite(self, invite_id: str) -> tuple[str, dict[str, Any]]:
         """A new token and validity period for a pending or expired invite; the old link stops working."""
-        from backend.core.auth import hash_token
 
         await self.ready()
         token = INVITE_TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -518,7 +525,6 @@ class IdentityStore:
 
     async def accept_invite(self, token: str, name: str) -> tuple[str, dict[str, Any]]:
         """Create the invited user (a local user with the invite's role and email) and their first API token."""
-        from backend.core.auth import hash_token
 
         await self.ready()
         async with self._session() as session:

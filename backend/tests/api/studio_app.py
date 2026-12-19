@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request, Response
 
 from backend.api.routes import model_studio as routes
 from backend.core.datasets.store import DatasetStore
-from backend.core.identity import Principal
+from backend.core.identity.store import Principal
 from backend.core.model_studio.custom_components import CustomComponentStore
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.templates import get_template

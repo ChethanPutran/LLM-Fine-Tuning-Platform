@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend.core import auth
 from backend.core.config import settings
+from backend.core.identity import auth
 
 
 def _app() -> FastAPI:

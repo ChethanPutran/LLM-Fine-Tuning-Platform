@@ -51,9 +51,7 @@ from backend.api.routes import settings as settings_router
 from backend.api.routes import sweeps as sweeps_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.api.websocket import router as websocket_router
-from backend.core import auth
 from backend.core.audit.store import reset_audit_store
-from backend.core.auth import TokenAuthMiddleware
 from backend.core.automations import reset_automation_store, run_scheduler
 from backend.core.bundles.import_store import reset_import_store
 from backend.core.checkpoints.store import reset_project_settings_store
@@ -63,13 +61,14 @@ from backend.core.compute.samples import reset_sample_store, run_sampler
 from backend.core.config import settings
 from backend.core.data_sources import reset_data_source_store
 from backend.core.exceptions import PlatformException
-from backend.core.identity import reset_identity_store
+from backend.core.identity import auth
+from backend.core.identity.auth import TokenAuthMiddleware
+from backend.core.identity.store import reset_identity_store
 from backend.core.labeling import reset_labeling_store
 from backend.core.logging_config import setup_logging
 from backend.core.model_import import reset_import_analysis_store
 from backend.core.monitoring import reset_monitoring_store, run_collector
 from backend.core.pipeline_engine.connections import manager as websocket_manager
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.core.preferences import reset_preference_store
 from backend.core.registry.store import reset_registry_store
 from backend.core.rollouts import reset_rollout_store

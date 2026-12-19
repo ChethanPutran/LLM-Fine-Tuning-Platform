@@ -40,8 +40,8 @@ from backend.api.schemas.pipelines import (
 )
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.audit.events import annotate
-from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
+from backend.core.identity.auth import current_principal, current_project, require
 from backend.core.pipeline_engine import artifact_views
 from backend.core.pipeline_engine import templates as pipeline_templates
 from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
@@ -521,7 +521,7 @@ async def get_artifact_summary(
     http_request: HttpRequest, run_store: RunStore = Depends(get_run_store)
 ) -> dict[str, Any]:
     """Counts of the current project's artifacts per category, for the Artifacts screen's group list."""
-    from backend.core.identity import get_identity_store
+    from backend.core.identity.store import get_identity_store
 
     project_id = current_project(http_request)
     project = await get_identity_store().project(project_id)

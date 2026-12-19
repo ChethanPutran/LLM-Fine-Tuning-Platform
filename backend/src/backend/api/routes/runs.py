@@ -25,10 +25,10 @@ from backend.api.schemas.runs import RunComparison, RunDetail, RunRecord
 from backend.api.schemas.step_resources import StepResourceUsage
 from backend.controllers.pipeline_controller import PipelineController
 from backend.controllers.recipe_controller import get_recipe_controller
-from backend.core.auth import current_principal, current_project
 from backend.core.checkpoints.promote import CheckpointNotFoundError, CheckpointPromoteError, promote_checkpoint
 from backend.core.checkpoints.service import CheckpointService
 from backend.core.config import settings
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.pipeline_engine import run_insights
 from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator

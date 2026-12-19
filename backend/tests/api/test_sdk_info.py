@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core import identity
 from backend.core.audit.store import reset_audit_store
 from backend.core.config import settings
+from backend.core.identity import store as identity
 from backend.main import app
 
 

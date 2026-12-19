@@ -15,11 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from backend.api.schemas.audit import AUDIT_EVENTS_EXAMPLE, AuditEventDetail, AuditEventPage, AuditFacets
-from backend.core import auth
 from backend.core.audit.events import ACTION_LABELS, RESOURCE_TYPE_LABELS
 from backend.core.audit.store import AuditError, AuditFilter, get_audit_store
 from backend.core.config import settings
-from backend.core.identity import Principal
+from backend.core.identity import auth
+from backend.core.identity.store import Principal
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 

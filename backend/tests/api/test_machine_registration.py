@@ -13,7 +13,6 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core import identity
 from backend.core.audit.store import reset_audit_store
 from backend.core.compute import join
 from backend.core.compute.registration_store import (
@@ -22,6 +21,7 @@ from backend.core.compute.registration_store import (
     reset_registration_store,
 )
 from backend.core.config import settings
+from backend.core.identity import store as identity
 from backend.core.shared_memory_orchestration.models import WorkerHeartbeat
 from backend.core.shared_memory_orchestration.shared_memory import SharedMemoryStore
 from backend.core.shared_memory_orchestration.worker import SharedMemoryWorker

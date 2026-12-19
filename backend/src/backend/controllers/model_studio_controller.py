@@ -354,7 +354,7 @@ class ModelStudioController:
         params: dict[str, Any] | None,
     ) -> dict[str, Any]:
         """Run the component's test in the limited child process (refused unless CUSTOM_CODE_EXECUTION allows it)."""
-        from backend.core.auth import auth_enabled
+        from backend.core.identity.auth import auth_enabled
 
         if not custom.execution_allowed(settings.CUSTOM_CODE_EXECUTION, auth_enabled()):
             raise custom.CustomCodeDisabledError(
@@ -376,8 +376,8 @@ class ModelStudioController:
         """Project members by lower-case name, for @mentions (none without auth: there are no member records)."""
         from sqlalchemy.exc import SQLAlchemyError
 
-        from backend.core.auth import auth_enabled
-        from backend.core.identity import get_identity_store
+        from backend.core.identity.auth import auth_enabled
+        from backend.core.identity.store import get_identity_store
 
         if not auth_enabled():
             return {}

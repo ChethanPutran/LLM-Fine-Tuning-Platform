@@ -239,7 +239,7 @@ var/                            runtime output (git-ignored), see Configuration
 
 ## Security notes
 
-- Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/auth.py`, `core/identity.py`, `core/oidc.py`). With it on, every
+- Auth is opt-in (`API_TOKENS` or `OIDC_ISSUER`; `core/identity/{auth,store,oidc}.py`). With it on, every
   route needs a role: `auth.action_for` maps method and path to an action, and a new route that writes, deploys or
   changes settings must fall under the right prefix or call `auth.require`. Requests act in the project named by
   `X-Project-Id` (`auth.current_project`); a new store of user resources records `project_id` and filters by it. Without auth the platform is for local,

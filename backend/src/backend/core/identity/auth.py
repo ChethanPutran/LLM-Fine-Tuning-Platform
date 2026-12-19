@@ -6,7 +6,7 @@ and the server logs a warning at startup. OIDC sign-in and per-project roles are
 
 Create a token::
 
-    cd backend && .venv/bin/python -m backend.core.auth
+    cd backend && .venv/bin/python -m backend.core.identity.auth
 
 HTTP requests to the API send ``Authorization: Bearer <token>``. Browsers cannot set headers on WebSockets, so they
 offer two subprotocols, ``llm-platform.bearer`` and the token (``new WebSocket(url, ["llm-platform.bearer", token])``);
@@ -30,7 +30,6 @@ are not project-scoped: they check the platform role.
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import logging
 import re
@@ -44,16 +43,24 @@ from fastapi import HTTPException, Request, WebSocket, WebSocketException, statu
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import JSONResponse
 
-from backend.core import oidc
 from backend.core.audit import events as audit_events
 from backend.core.audit.store import AuditRecord, get_audit_store
 from backend.core.config import settings
-from backend.core.identity import ANONYMOUS, ENV_ADMIN, Action, Principal, get_identity_store
+from backend.core.identity import oidc
+from backend.core.identity.store import (
+    ANONYMOUS,
+    ENV_ADMIN,
+    TOKEN_PREFIX,
+    Action,
+    Principal,
+    get_identity_store,
+    hash_token,
+    new_token,
+)
 from backend.core.projects import DEFAULT_PROJECT, request_project
 
 logger = logging.getLogger(__name__)
 
-TOKEN_PREFIX = "lft_"
 WS_SUBPROTOCOL = "llm-platform.bearer"
 _HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
 # Paths under the API prefix that stay open: load balancers and compose health checks call them.
@@ -86,14 +93,6 @@ class AuthConfigError(ValueError):
     """``API_TOKENS`` holds something that is not a token hash."""
 
 
-def hash_token(token: str) -> str:
-    return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
-
-
-def new_token() -> str:
-    return TOKEN_PREFIX + secrets.token_urlsafe(32)
-
-
 def token_hashes(raw: str | None = None) -> list[str]:
     """Parse the configured hashes; a malformed entry is an error (never silently turns authentication off)."""
     raw = settings.API_TOKENS if raw is None else raw
@@ -102,7 +101,7 @@ def token_hashes(raw: str | None = None) -> list[str]:
     if bad:
         raise AuthConfigError(
             f"API_TOKENS must list sha256:<64 hex> hashes; {len(bad)} entry(ies) are not. "
-            "Create tokens with `python -m backend.core.auth` and put only the hash in the setting."
+            "Create tokens with `python -m backend.core.identity.auth` and put only the hash in the setting."
         )
     return entries
 

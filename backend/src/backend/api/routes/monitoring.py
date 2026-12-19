@@ -12,8 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.schemas.base import Page
 from backend.api.schemas.monitoring import ALERTS_EXAMPLE, AlertRule, DeploymentAlert, DeploymentMonitoring
-from backend.core.auth import current_project
 from backend.core.deployment.deployments import DeploymentNotFoundError
+from backend.core.identity.auth import current_project
 from backend.core.monitoring import MonitoringError, MonitoringService
 from backend.dependencies.ship import get_monitoring, page_offset
 

@@ -23,8 +23,8 @@ from backend.api.schemas.deployment import (
     DeploymentTryResponse,
 )
 from backend.controllers.deployment_controller import DeploymentController
-from backend.core.auth import current_project
 from backend.core.deployment.deployments import DeploymentNotFoundError, DeploymentRequestError, Deployments
+from backend.core.identity.auth import current_project
 from backend.core.ml.serving.deploy import DeploymentError
 from backend.core.projects import DEFAULT_PROJECT
 from backend.dependencies.controller import get_deployment_controller

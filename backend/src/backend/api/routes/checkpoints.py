@@ -8,8 +8,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.checkpoints import CheckpointRetentionPolicy
-from backend.core.auth import current_principal, current_project
 from backend.core.checkpoints.service import CheckpointService, RetentionPolicyError
+from backend.core.identity.auth import current_principal, current_project
 from backend.dependencies.training import get_checkpoint_service
 
 router = APIRouter(prefix="/checkpoints", tags=["checkpoints"])

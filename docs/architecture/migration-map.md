@@ -7,8 +7,8 @@ Priority 1 = needed to remove cycles (Step A). Priority 2 = layer grouping (Step
 
 | # | Current | Proposed | Reason | Import changes | Risk |
 |---|---|---|---|---|---|
-| 1 | `core/auth.py` + `core/identity.py` shared principal/token types | one `core/identity/` package; `auth` depends on it, not the reverse | removes auth <-> identity | about 6 files | low |
-| 2 | `core/secrets` and `core/identity` lazy imports of `pipeline_engine` | pass a callable or use `core/projects` types | remove upward imports | 3 sites | low |
+| 1 | **done** `core/auth.py` + `core/identity.py` + `core/oidc.py`; identity imported `hash_token`/`new_token` from auth | one `core/identity/` package (`store.py`, `auth.py`, `oidc.py`); token helpers moved into `store.py`, so `auth` depends on `store`, not the reverse | removes auth <-> identity | about 6 files | low |
+| 2 | **done** `core/secrets` and `core/identity` imports of `pipeline_engine` | gone with the `core/database` split (they only needed `migrate` and `default_url`) | remove upward imports | | low |
 | 3 | **done** (see `modality-generalization.md` step 1): `lm/serving.py` imported `model_studio` | move graph-model serving to `model_studio/serving.py`; `lm` keeps LM serving. Image build selects by model kind | removes lm <-> model_studio | `deployment`, `inference` | medium (the server image copies `graph_runtime`; ambiguous: could also move shared helpers to a new `core/torch_common`; **decision needed**) |
 | 0 | **done** `pipeline_engine/run_store.py` mixed the shared SQL foundation with the run store (12 of the 28 upward imports) | `core/database/` (`base.py`: `Base`, `migrate`, `default_url`, `MIGRATIONS`; `migrations/`); `RunStore` and lineage stay in `pipeline_engine/run_store.py` | platform and tenancy stop importing the engine | 24 files | medium (Alembic path; tests for stamp and upgrade pass) |
 | 4 | `pipeline_engine/models.py`, `job_view.py` (run/job vocabulary) | new `core/runs/` (contracts only, no logic) | step_resources, checkpoints, inference, deployment, registry import vocabulary, not the engine | about 40 files | medium |
