@@ -8,13 +8,41 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.auth import current_project
+from backend.api.planned.common import JobAccepted
+from backend.api.planned.studio import (
+    AttentionMap,
+    CustomComponent,
+    CustomComponentInput,
+    CustomComponentTestRequest,
+    CustomComponentTestResult,
+    GraphComment,
+    GraphCommentInput,
+    GraphCommentList,
+    GraphCommentPatch,
+    GraphCommentReply,
+    GraphDiff,
+    GraphReplyInput,
+    GraphRun,
+    Inspection,
+    InspectionRequest,
+    LiveRoom,
+)
+from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
+from backend.core.auth import current_principal, current_project
 from backend.core.model_studio.codegen import CodegenError
+from backend.core.model_studio.comments import CommentNotFoundError
 from backend.core.model_studio.config import GraphTarget
+from backend.core.model_studio.custom_components import (
+    CustomCodeDisabledError,
+    CustomComponentConflictError,
+    CustomComponentError,
+    CustomComponentNotFoundError,
+)
+from backend.core.model_studio.inspector import InspectionError, InspectionNotFoundError
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
+from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +52,22 @@ _controller = ModelStudioController()
 
 def get_model_studio_controller() -> ModelStudioController:
     return _controller
+
+
+def get_run_store() -> RunStore:
+    """The run history (GET /model-graphs/{id}/runs); 503 when it did not start."""
+    from backend.dependencies.controller import get_orchestrator
+
+    store = get_orchestrator().run_store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Run history is not available (the run store did not start)")
+    return store
+
+
+def _author(request: Request) -> dict[str, str]:
+    """Who saves a revision, as the revision history shows it."""
+    principal = current_principal(request)
+    return {"id": principal.user_id or principal.subject, "name": principal.name}
 
 
 async def _graph_in_project(request: Request) -> None:
@@ -57,9 +101,99 @@ class ValidateRequest(PackageRequest):
 
 
 @studio_router.get("/components")
-async def get_components(controller: ModelStudioController = Depends(get_model_studio_controller)) -> dict[str, Any]:
-    """Component catalog for the palette and inspector (mirrors GET /pipelines/stages)."""
-    return controller.components()
+async def get_components(
+    request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    """Component catalog for the palette and inspector (mirrors GET /pipelines/stages), plus the project's registered
+    custom components under ``custom_components`` (listed, not usable in graphs yet: ISS-0123)."""
+    return {**controller.components(), "custom_components": await controller.registered_custom(current_project(request))}
+
+
+def _custom_fields(body: CustomComponentInput) -> dict[str, Any]:
+    return body.model_dump(by_alias=True)
+
+
+@studio_router.get("/custom-components", response_model=list[CustomComponent])
+async def list_custom_components(
+    request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> list[dict[str, Any]]:
+    """The project's custom components (drafts and registered), latest change first."""
+    return await controller.list_custom(current_project(request))
+
+
+@studio_router.post("/custom-components", response_model=CustomComponent, status_code=201)
+async def create_custom_component(
+    body: CustomComponentInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Create a draft. The source is parsed to check it, never run."""
+    try:
+        return await controller.create_custom(_custom_fields(body), current_project(request))
+    except CustomComponentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@studio_router.put("/custom-components/{component_id}", response_model=CustomComponent)
+async def update_custom_component(
+    component_id: str,
+    body: CustomComponentInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Update a draft; changing the source of a registered component makes it a draft of its next version."""
+    try:
+        return await controller.update_custom(component_id, _custom_fields(body), current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomComponentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@studio_router.delete("/custom-components/{component_id}", status_code=204)
+async def delete_custom_component(
+    component_id: str, request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> Response:
+    try:
+        await controller.delete_custom(component_id, current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
+@studio_router.post("/custom-components/{component_id}/test", response_model=CustomComponentTestResult)
+async def test_custom_component(
+    component_id: str,
+    request: Request,
+    body: CustomComponentTestRequest | None = None,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """'Run Test': one forward pass in a separate, resource-limited process (not in the API process; d17, ISS-0122),
+    compared with the shape rule. 403 when this server does not run custom code (CUSTOM_CODE_EXECUTION)."""
+    try:
+        return await controller.test_custom(
+            component_id,
+            current_project(request),
+            body.input_shapes if body else None,
+            body.params if body else None,
+        )
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomCodeDisabledError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@studio_router.post("/custom-components/{component_id}/register", response_model=CustomComponent)
+async def register_custom_component(
+    component_id: str, request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    """'Register': needs a passing test of the current source (409 otherwise)."""
+    try:
+        return await controller.register_custom(component_id, current_project(request))
+    except CustomComponentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CustomComponentConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @studio_router.get("/templates", response_model=list[TemplateChoice], response_model_exclude_none=True)
@@ -115,7 +249,7 @@ async def create_graph(
     http_request: Request,
     controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> dict[str, Any]:
-    return await controller.create_graph(request.package, current_project(http_request))
+    return await controller.create_graph(request.package, current_project(http_request), _author(http_request))
 
 
 @graphs_router.get("/{graph_id}")
@@ -130,10 +264,13 @@ async def get_graph(
 
 @graphs_router.put("/{graph_id}")
 async def save_graph(
-    graph_id: str, request: PackageRequest, controller: ModelStudioController = Depends(get_model_studio_controller)
+    graph_id: str,
+    request: PackageRequest,
+    http_request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
 ) -> dict[str, Any]:
     try:
-        return await controller.save_graph(graph_id, request.package)
+        return await controller.save_graph(graph_id, request.package, _author(http_request))
     except GraphNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -167,6 +304,166 @@ async def get_revision(
         return await controller.revision(graph_id, revision)
     except GraphNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/diff", response_model=GraphDiff)
+async def diff_revisions(
+    graph_id: str,
+    base: str = Query(..., description="revision hash"),
+    head: str = Query(WORKING_COPY, description="revision hash, or 'working' for the working copy"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Structural diff between two revisions (nodes by uid, settings, edges, size deltas); the GraphDiff screen."""
+    try:
+        return await controller.diff(graph_id, base, head)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/runs", response_model=list[GraphRun])
+async def graph_runs(
+    graph_id: str,
+    request: Request,
+    revision: str | None = Query(None, description="one revision hash; all when omitted"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+    run_store: RunStore = Depends(get_run_store),
+) -> list[dict[str, Any]]:
+    """Pipeline runs of this project that trained a revision of this graph, newest first, with headline metrics."""
+    try:
+        return await controller.runs(graph_id, run_store, current_project(request), revision)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/comments", response_model=GraphCommentList)
+async def list_comments(
+    graph_id: str,
+    status: Literal["open", "resolved", "all"] = Query("open", description="threads to list"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Comment threads on the graph, latest activity first, with the open and resolved counts (CoEditing)."""
+    try:
+        return await controller.list_comments(graph_id, status)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.post("/{graph_id}/comments", response_model=GraphComment, status_code=201)
+async def add_comment(
+    graph_id: str,
+    body: GraphCommentInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Start a thread pinned to a node uid of the working copy."""
+    try:
+        return await controller.add_comment(
+            graph_id, body.node_uid, body.text, _author(request), current_project(request)
+        )
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.post("/{graph_id}/comments/{comment_id}/replies", response_model=GraphCommentReply, status_code=201)
+async def reply_comment(
+    graph_id: str,
+    comment_id: str,
+    body: GraphReplyInput,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    try:
+        return await controller.reply_comment(graph_id, comment_id, body.text, _author(request), current_project(request))
+    except (GraphNotFoundError, CommentNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.patch("/{graph_id}/comments/{comment_id}", response_model=GraphComment)
+async def resolve_comment(
+    graph_id: str,
+    comment_id: str,
+    body: GraphCommentPatch,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Resolve or reopen a thread (records who resolved it and when)."""
+    try:
+        return await controller.resolve_comment(graph_id, comment_id, body.resolved, _author(request))
+    except (GraphNotFoundError, CommentNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/live", response_model=LiveRoom)
+async def live_room(
+    graph_id: str, request: Request, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    """The live room snapshot. There is no live editing room yet (ISS-0121): the caller is the only participant and
+    no live changes are reported; a WebSocket upgrade is not served."""
+    try:
+        return await controller.live_room(graph_id, _author(request))
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.post("/{graph_id}/inspections", response_model=JobAccepted, status_code=202)
+async def start_inspection(
+    graph_id: str,
+    body: InspectionRequest,
+    request: Request,
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """'Run One Batch': run one batch of a dataset through the graph and record per-node tensor statistics. The
+    job id is the inspection id; poll GET .../inspections/{id}."""
+    try:
+        return await controller.start_inspection(graph_id, body.model_dump(), current_project(request))
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InspectionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections", response_model=list[Inspection])
+async def list_inspections(
+    graph_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> list[dict[str, Any]]:
+    """The graph's inspections, latest first."""
+    try:
+        return await controller.list_inspections(graph_id)
+    except GraphNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections/{inspection_id}", response_model=Inspection)
+async def get_inspection(
+    graph_id: str, inspection_id: str, controller: ModelStudioController = Depends(get_model_studio_controller)
+) -> dict[str, Any]:
+    try:
+        return await controller.get_inspection(graph_id, inspection_id)
+    except (GraphNotFoundError, InspectionNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@graphs_router.get("/{graph_id}/inspections/{inspection_id}/attention", response_model=AttentionMap)
+async def get_attention(
+    graph_id: str,
+    inspection_id: str,
+    node: str = Query(..., description="node id"),
+    head: int = Query(0, ge=0, description="head index"),
+    sample: int = Query(0, ge=0, description="sample index in the batch"),
+    query: Literal["cls", "mean"] = Query("cls", description="query token"),
+    controller: ModelStudioController = Depends(get_model_studio_controller),
+) -> dict[str, Any]:
+    """Attention map of one head for one sample of an attention node, pooled to at most 12 x 12."""
+    try:
+        return await controller.inspection_attention(graph_id, inspection_id, node, head, sample, query)
+    except (GraphNotFoundError, InspectionNotFoundError, LookupError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InspectionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @graphs_router.get("/{graph_id}/code")

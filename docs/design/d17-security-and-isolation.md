@@ -131,6 +131,27 @@ Implement T1 first (Phase 0/1). It is **Straightforward** with Docker or Kuberne
 
 Every job gets: CPU and memory limits, pids limit, ephemeral storage limit, wall-clock timeout, GPU count, and a maximum number of concurrent jobs per project. Preview executions (data graph previews, shape-probe runs in Model Studio) get small fixed budgets (e.g. 2 CPU, 4 GB, 60 s) so interactive features cannot be used for mining. Abuse detection: alert on sustained 100% GPU utilisation in jobs with no metrics reported, and on egress volume anomalies.
 
+### 4.4 What runs today: custom component tests (T0 with limits, 2026-12-19)
+
+The first user code the platform runs is the "Run Test" of a custom Model Studio component
+(`POST /model-studio/custom-components/{id}/test`, `core/model_studio/custom_components.py`). Until T1 exists it runs
+at **T0 with limits**, and only where that is acceptable:
+
+- **Not in the API process.** The API only parses the source (`ast`) and evaluates the declarative shape rule with the
+  safe expression evaluator. One forward pass runs in a child process: `python -I core/model_studio/custom_runner.py`,
+  which imports nothing from the platform.
+- **No inherited environment.** The child gets `PATH`, a scratch `HOME`/`TMPDIR` and `OMP_NUM_THREADS=1`: no
+  `backend/.env` values, tokens or store credentials. Its working folder is a temporary directory removed afterwards.
+- **Limits.** The child lowers its own limits before it reads the user's code: CPU seconds, address space and no core
+  dumps (`ModelStudioConfig.custom_test_*`), plus a wall-clock timeout from the API; test inputs are capped in
+  elements. The reply is read from the child's original stdout; what the user's code prints goes to stderr.
+- **Gate.** `CUSTOM_CODE_EXECUTION` (settings): `auto` (default) runs tests only while authentication is off, the
+  single trusted local user of §4.2; `on` lets every project developer run them on a multi-user server (the operator
+  accepts T0); `off` refuses with 403. With auth on the route also needs the write role.
+- **Not contained:** the child runs as the server's user, can read what that user can read and can open network
+  connections. That is the gap to T1 (ISS-0122). Registered custom components are not yet usable in graphs
+  (ISS-0123), so generated code, the dry-run, training and serving still run only core-library code.
+
 ## 5. Network egress policy
 
 Default-deny egress for job containers, with these allowances:

@@ -529,9 +529,17 @@ Browse components by category (built-in, plugin, custom), and write, test and re
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /model-studio/components` | EXTEND existing manifest: source, package and a readable signature per component | Component.manifest(): source = 'built_in' for components.py, 'plugin' for packs registered from an installed plugin (register() records the package name/version), 'custom' for registered project components; signature from port ranks/dtypes (new Component field, written per component like summary). Custom components of the X-Project-Id project are merged into the catalog. |
+| `GET /model-studio/components` | EXTEND existing manifest: source, package and a readable signature per component | Component.manifest(): source = 'built_in' for components.py, 'plugin' for packs registered from an installed plugin (register() records the package name/version), 'custom' for registered project components; signature from port ranks/dtypes (new Component field, written per component like summary). Custom components of the X-Project-Id project are merged into the catalog. **As built (2026-12-19):** the project's registered custom components are returned under a separate `custom_components` key with `usable_in_graphs: false`, not merged into `components`, because the validator and codegen do not know them yet (ISS-0123). |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/custom_components.py`
+(records in `MODEL_STORAGE_PATH/components/<id>.json` with `project_id`; another project's id is a 404). The source is
+parsed, never run, in the API; `forward` must be one `def forward(self, <input ports in order>)`. Shape rule:
+`<output> = <expr>` per line (`out` = the only output); the expression is an input port or a list of sizes over the
+symbols of the input ports' declared shapes and the parameters. "Run Test" runs one forward pass in a separate,
+limited process (d17 §4.4) and answers 403 unless `CUSTOM_CODE_EXECUTION` allows it; default input sizes are B = 2
+and 8 for other symbols. Register needs a passing test of the current `source_hash` (409 otherwise) and gives
+`custom.<Name>@<version>`; editing the source of a registered component makes it a draft of the next version. Delete
+has no "used by a graph" check because no graph can use a custom component yet (ISS-0123).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -563,11 +571,22 @@ Run one batch from a dataset through a graph revision and inspect each node's ou
 | `GET /datasets` | dataset picker ('fundus-2025-clean') |
 | `GET /pipelines/artifacts` | optional checkpoint picker: model artifacts trained from this graph |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/model_studio.py` from `core/model_studio/inspector.py`; the
+four routes below, plus `GET /model-graphs/{graph_id}/inspections` (latest first). As built: the batch runs in a thread
+started by the API (an asyncio task kept by the controller), not as a pipeline job, so there is no memory reservation
+and no stop (ISS-0124); an inspection left unfinished by a restart reads as failed. Records are
+`graphs/<id>/inspections/<id>/inspection.json` with the attention weights as `.npy` next to it; the dataset must be an
+upload of the same project (table: numeric features standardised, last column dropped; image folder, `split` = a sub
+folder); `checkpoint` is a trained graph model folder under the readable roots (its weights and standardisation are
+used). Only nodes lowered to a module are recorded (inline ops such as add or reshape have none); edges join recorded
+nodes through them. `position` is null (the screen lays the graph out); `note` on attention maps is null; `query=cls`
+reads the first token's row, and the CLS token is dropped from the grid when the rest form a square.
+
+| Endpoint | Purpose | Response | Backend notes |
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | New core/model_studio/inspect.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
+| `POST /model-graphs/{graph_id}/inspections` | 'Run One Batch': run one batch through the graph and record per-node tensor statistics | {"job_id": str} (202) | core/model_studio/inspector.py: build the module with trainer.build_module (generated code only), read one batch with the trainer's tabular/image-folder readers, forward hooks on the module of each node (codegen code_map gives member names), MultiheadAttention called with need_weights for attention maps. Runs off the event loop as a job with a memory reservation; honours stop. Result stored under var/models/graphs/<id>/inspections/<job_id>/. job_id doubles as inspection_id. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}` | Status and per-node results of an inspection | Inspection | Reads the stored result; status from the job while running. |
 | `GET /model-graphs/{graph_id}/inspections/{inspection_id}/attention` | Attention map of one head for one sample of an attention node | AttentionMap | Reads stored attention weights; pools the patch grid to at most 12x12 for display. 404 if the node has no attention weights. |
 
@@ -594,7 +613,14 @@ Several people edit one graph live with presence, server-validated changes, comm
 | `PUT /projects/{project_id}/members/{user_id}` | 'Share…': add a member with a role |
 | `POST /model-studio/validate` | inspector shapes/problems (the live channel also pushes validation summaries) |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: comments are served by `api/routes/model_studio.py` from
+`core/model_studio/comments.py` (`comments.json` next to the graph; each thread records its `project_id`; the graph's
+project check answers 404 elsewhere). Author and resolver come from the principal (the local user without auth);
+mentions match `@name` against the graph's commenters and, with auth on, the project's members; text is 1..4000
+characters; a thread must be pinned to a node of the working copy (422 otherwise); `node_label` is the node's current
+label. Presence colour slots are per graph, in order of first appearance. **`GET /live` is a plain GET snapshot, not a
+WebSocket:** there is no live room, so the caller is the only participant, `recent_changes` is empty, `synced` is true
+(the server holds no unsaved edits; edits are saved with PUT) and `validated_by_server` is false (ISS-0121).
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -650,9 +676,15 @@ Compare two revisions of a graph (merged or side by side), list changed settings
 
 | Endpoint | Change | Backend notes |
 |---|---|---|
-| `GET /model-graphs/{graph_id}/revisions` | EXTEND existing response: revision number and author | ModelGraphStore.save records author (principal user id/name, null without auth) in meta.revisions; number = 1-based position in history (existing entries numbered on read). |
+| `GET /model-graphs/{graph_id}/revisions` | EXTEND existing response: revision number and author (implemented) | ModelGraphStore.save records author (principal user id/name; the local user without auth) in meta.revisions; number = 1-based position in history (existing entries numbered on read). Revisions saved before this have no author. |
 
-**New (planned)**
+**New (implemented)**: served by `api/routes/model_studio.py`; diff in `core/model_studio/diff.py`, runs in
+`core/model_studio/graph_runs.py` over `RunStore.runs_with_step`. As built: `head` defaults to `working`, which is the
+latest revision (the store's working copy always equals it; only the layout may differ and the layout is not diffed);
+`DiffNode.position` is null (the screen lays the merged graph out itself); size estimates are null when the two
+revisions use different example batches. Runs come from training steps whose settings name the graph (`graph_artifact`,
+or `model_graph` + `graph_revision`, which the training handler now records); metrics are the last value of each metric
+the training step reported; `name` is `Run #<run number>`; `recipe_hash` leaves out the graph and output fields.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

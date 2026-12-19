@@ -21,6 +21,24 @@ class ModelStudioConfig(BaseModel):
         ge=1,
         description="Largest single activation (elements) the CPU dry-run fallback will allocate",
     )
+    custom_test_timeout_seconds: int = Field(
+        default=60, ge=5, le=600, description="Wall-clock limit of a custom component's test process"
+    )
+    custom_test_cpu_seconds: int = Field(default=60, ge=5, le=600, description="CPU-time limit of that process")
+    custom_test_memory_mb: int = Field(
+        default=4096, ge=1024, description="Address-space limit of that process (PyTorch alone maps about 1 GB)"
+    )
+    custom_test_default_dim: int = Field(
+        default=8, ge=1, le=1024, description="Test size of a port dimension other than B when none is given"
+    )
+    custom_test_batch: int = Field(default=2, ge=1, le=64, description="Test size of the batch symbol B")
+    custom_test_max_elements: int = Field(
+        default=10_000_000, ge=1, description="Largest test input (elements per port)"
+    )
+    max_inspection_batch: int = Field(default=64, ge=1, description="Largest batch the tensor inspector runs")
+    max_custom_source_chars: int = Field(
+        default=20_000, ge=100, description="Longest __init__ or forward source of a custom component"
+    )
 
 
 class GraphTarget(BaseModel):

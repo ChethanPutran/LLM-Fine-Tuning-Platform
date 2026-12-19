@@ -49,13 +49,19 @@ class ModelGraphStore:
             raise GraphNotFoundError(f"Model graph '{graph_id}' not found")
         return path
 
+    def path(self, graph_id: str) -> Path:
+        """The folder of an existing graph (raises GraphNotFoundError), for data kept next to it (comments)."""
+        return self._dir(graph_id)
+
     @staticmethod
     def _write(path: Path, data: Any) -> None:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True))
         tmp.replace(path)
 
-    def create(self, package: ModelPackage, project_id: str = DEFAULT_PROJECT) -> dict[str, Any]:
+    def create(
+        self, package: ModelPackage, project_id: str = DEFAULT_PROJECT, author: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         graph_id = f"mg_{uuid.uuid4().hex[:12]}"
         path = self.root / graph_id
         (path / "revisions").mkdir(parents=True)
@@ -70,10 +76,10 @@ class ModelGraphStore:
             "revisions": [],
         }
         self._write(path / "meta.json", meta)
-        return self.save(graph_id, package)
+        return self.save(graph_id, package, author)
 
-    def save(self, graph_id: str, package: ModelPackage) -> dict[str, Any]:
-        """Store the working copy; add a revision when the semantic content changed."""
+    def save(self, graph_id: str, package: ModelPackage, author: dict[str, str] | None = None) -> dict[str, Any]:
+        """Store the working copy; add a revision when the semantic content changed (``author``: {id, name})."""
         path = self._dir(graph_id)
         meta = json.loads((path / "meta.json").read_text())
         package = package.model_copy(update={"id": graph_id})
@@ -85,7 +91,10 @@ class ModelGraphStore:
             revision_file = path / "revisions" / f"{digest.split(':', 1)[1]}.json"
             if not revision_file.exists():
                 self._write(revision_file, data)
-            meta["revisions"].append({"hash": digest, "created_at": _now(), "parent": meta["revision"]})
+            entry: dict[str, Any] = {"hash": digest, "created_at": _now(), "parent": meta["revision"]}
+            if author:
+                entry["author"] = author
+            meta["revisions"].append(entry)
             meta["revision"] = digest
             created = True
         meta["name"] = package.name
@@ -109,8 +118,16 @@ class ModelGraphStore:
         return data
 
     def revisions(self, graph_id: str) -> list[dict[str, Any]]:
+        """The revision history, newest first; ``number`` is the 1-based position ('rev 3')."""
         meta = json.loads((self._dir(graph_id) / "meta.json").read_text())
-        return list(reversed(meta["revisions"]))
+        return [{**entry, "number": i + 1} for i, entry in reversed(list(enumerate(meta["revisions"])))]
+
+    def revision_entry(self, graph_id: str, digest: str) -> dict[str, Any]:
+        """The history entry of a revision (its latest, when the same content was saved again later)."""
+        for entry in self.revisions(graph_id):
+            if entry["hash"] == digest:
+                return entry
+        raise GraphNotFoundError(f"Revision {digest} of '{graph_id}' not found")
 
     def project(self, graph_id: str) -> str:
         """The project a graph belongs to (raises GraphNotFoundError for an unknown graph)."""

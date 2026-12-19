@@ -4,27 +4,52 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any
 
 from backend.core.config import settings
+from backend.core.model_studio import custom_components as custom
 from backend.core.model_studio.codegen import CodegenError, generate
+from backend.core.model_studio.comments import GraphCommentStore, initials
 from backend.core.model_studio.components import catalog
 from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
+from backend.core.model_studio.diff import diff_packages
 from backend.core.model_studio.dryrun import dry_run
 from backend.core.model_studio.export import export_project
+from backend.core.model_studio.graph_runs import TRAINING_STEP_TYPE, graph_runs
+from backend.core.model_studio.inspector import (
+    InspectionError,
+    InspectionStore,
+    attention_map,
+    run_inspection,
+)
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
 from backend.core.model_studio.templates import TemplateChoice, get_template, listed, ranked
 from backend.core.model_studio.validator import analyze, report
+from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
+
+WORKING_COPY = "working"  # the GraphDiff head that means the saved working copy
 
 
 class ModelStudioController:
     def __init__(self, store: ModelGraphStore | None = None) -> None:
         self.store = store or ModelGraphStore(settings.MODEL_STORAGE_PATH / "graphs")
+        self._comments: GraphCommentStore | None = None
+        self.custom_store = custom.CustomComponentStore(settings.MODEL_STORAGE_PATH / "components")
+        self.dataset_store: Any = None  # the uploads store, made on first use (its constructor creates the folder)
+        self._inspection_tasks: dict[str, asyncio.Task[None]] = {}
+
+    @property
+    def comments(self) -> GraphCommentStore:
+        """The comment store of the current graph store (one instance, so its write lock is shared)."""
+        if self._comments is None or self._comments.graphs is not self.store:
+            self._comments = GraphCommentStore(self.store)
+        return self._comments
 
     @staticmethod
     def components() -> dict[str, Any]:
@@ -105,8 +130,10 @@ class ModelStudioController:
     async def list_graphs(self, project_id: str | None = None) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self.store.list, project_id)
 
-    async def create_graph(self, package: ModelPackage, project_id: str = DEFAULT_PROJECT) -> dict[str, Any]:
-        return await asyncio.to_thread(self.store.create, package, project_id)
+    async def create_graph(
+        self, package: ModelPackage, project_id: str = DEFAULT_PROJECT, author: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.create, package, project_id, author)
 
     async def graph_project(self, graph_id: str) -> str:
         return await asyncio.to_thread(self.store.project, graph_id)
@@ -114,8 +141,10 @@ class ModelStudioController:
     async def get_graph(self, graph_id: str) -> dict[str, Any]:
         return await asyncio.to_thread(self.store.get, graph_id)
 
-    async def save_graph(self, graph_id: str, package: ModelPackage) -> dict[str, Any]:
-        return await asyncio.to_thread(self.store.save, graph_id, package)
+    async def save_graph(
+        self, graph_id: str, package: ModelPackage, author: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.store.save, graph_id, package, author)
 
     async def delete_graph(self, graph_id: str) -> None:
         await asyncio.to_thread(self.store.delete, graph_id)
@@ -125,6 +154,249 @@ class ModelStudioController:
 
     async def revision(self, graph_id: str, digest: str) -> dict[str, Any]:
         return await asyncio.to_thread(self.store.revision, graph_id, digest)
+
+    def _diff_sync(self, graph_id: str, base: str, head: str) -> dict[str, Any]:
+        if head == WORKING_COPY:
+            # The saved working copy is always the latest revision (only the layout may differ, which is not diffed).
+            head = self.store.get(graph_id)["revision"]
+        packages, entries = [], []
+        for digest in (base, head):
+            packages.append(ModelPackage.model_validate(self.store.revision(graph_id, digest)))
+            entry = self.store.revision_entry(graph_id, digest)
+            entries.append({k: entry.get(k) for k in ("hash", "number", "created_at", "parent", "author")})
+        return {"base": entries[0], "head": entries[1], **diff_packages(packages[0], packages[1])}
+
+    async def diff(self, graph_id: str, base: str, head: str = WORKING_COPY) -> dict[str, Any]:
+        """Structural diff between two revisions (``head`` may be the working copy)."""
+        return await asyncio.to_thread(self._diff_sync, graph_id, base, head)
+
+    async def runs(
+        self, graph_id: str, run_store: RunStore, project_id: str, revision: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Stored runs of the project whose training step trained this graph (one revision, or all)."""
+        await self.graph_project(graph_id)  # an unknown graph is a 404, not an empty list
+        snapshots = await run_store.runs_with_step(TRAINING_STEP_TYPE, project_id)
+        return graph_runs(snapshots, graph_id, revision)
+
+    # ---- tensor inspector --------------------------------------------------------------------------------------
+
+    def _datasets(self) -> Any:
+        if self.dataset_store is None:
+            from backend.core.datasets.store import DatasetStore
+
+            self.dataset_store = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)
+        return self.dataset_store
+
+    @property
+    def inspections(self) -> InspectionStore:
+        return InspectionStore(self.store)
+
+    def _prepare_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """Check the request and store the queued record; raises InspectionError with what to change."""
+        from backend.core.datasets.store import DatasetError
+        from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+
+        if not 1 <= request["batch_size"] <= MODEL_STUDIO.max_inspection_batch:
+            raise InspectionError(f"batch_size must be between 1 and {MODEL_STUDIO.max_inspection_batch}")
+        try:
+            dataset = self._datasets().get(request["dataset_id"])
+        except DatasetError as exc:
+            raise InspectionError(f"Unknown dataset '{request['dataset_id']}'; upload it on the Datasets page") from exc
+        if dataset.get("project_id", DEFAULT_PROJECT) != project_id:
+            raise InspectionError(f"Unknown dataset '{request['dataset_id']}'; upload it on the Datasets page")
+        if request.get("checkpoint"):
+            try:
+                check_input_path(request["checkpoint"], "checkpoint")
+            except ArtifactResolutionError as exc:
+                raise InspectionError(str(exc)) from exc
+        revision = request.get("revision") or self.store.get(graph_id)["revision"]
+        entry = self.store.revision_entry(graph_id, revision)
+        return self.inspections.new(
+            graph_id,
+            {
+                "revision": revision,
+                "revision_number": entry["number"],
+                "dataset_id": request["dataset_id"],
+                "dataset_name": dataset.get("name"),
+                "dataset_path": dataset["path"],
+                "split": request.get("split"),
+                "batch_size": request["batch_size"],
+                "seed": request["seed"],
+                "checkpoint": request.get("checkpoint"),
+                "project_id": project_id,
+            },
+        )
+
+    def _inspect_sync(self, graph_id: str, record: dict[str, Any]) -> None:
+        store = self.inspections
+        record["status"] = "running"
+        store.write(graph_id, record)
+        try:
+            package = ModelPackage.model_validate(self.store.revision(graph_id, record["revision"]))
+            result = run_inspection(
+                package,
+                Path(record["dataset_path"]),
+                record["split"],
+                record["batch_size"],
+                record["seed"],
+                store.folder(graph_id, record["id"]),
+                Path(record["checkpoint"]) if record["checkpoint"] else None,
+            )
+            record.update(status="completed", **result)
+        except InspectionError as exc:
+            record.update(status="failed", error=str(exc))
+        except Exception as exc:  # a background job: every failure becomes the inspection's state
+            logger.exception("Inspection %s of %s failed", record["id"], graph_id)
+            record.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+        store.write(graph_id, record)
+
+    async def start_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
+        """Queue one batch through the graph; it runs in a thread, off the event loop. Returns ``{job_id}``."""
+        record = await asyncio.to_thread(self._prepare_inspection, graph_id, request, project_id)
+        task = asyncio.create_task(asyncio.to_thread(self._inspect_sync, graph_id, record))
+        self._inspection_tasks[record["id"]] = task
+        task.add_done_callback(lambda _: self._inspection_tasks.pop(record["id"], None))
+        return {"job_id": record["id"], "execution_id": None}
+
+    @staticmethod
+    def _inspection_view(record: dict[str, Any]) -> dict[str, Any]:
+        hidden = ("dataset_path", "seed", "checkpoint", "project_id")
+        return {k: v for k, v in record.items() if k not in hidden}
+
+    async def list_inspections(self, graph_id: str) -> list[dict[str, Any]]:
+        records = await asyncio.to_thread(self.inspections.list, graph_id, set(self._inspection_tasks))
+        return [self._inspection_view(r) for r in records]
+
+    async def get_inspection(self, graph_id: str, inspection_id: str) -> dict[str, Any]:
+        record = await asyncio.to_thread(self.inspections.get, graph_id, inspection_id, set(self._inspection_tasks))
+        return self._inspection_view(record)
+
+    async def inspection_attention(
+        self, graph_id: str, inspection_id: str, node: str, head: int, sample: int, query: str
+    ) -> dict[str, Any]:
+        record = await self.get_inspection(graph_id, inspection_id)
+        if not (record["nodes"].get(node) or {}).get("has_attention"):  # also keeps the name out of file paths
+            raise LookupError(f"Node '{node}' has no attention weights in this inspection")
+        folder = self.inspections.folder(graph_id, inspection_id)
+        return await asyncio.to_thread(attention_map, folder, node, head, sample, query)
+
+    # ---- custom components ---------------------------------------------------------------------------------
+
+    async def list_custom(self, project_id: str) -> list[dict[str, Any]]:
+        return [custom.public(r) for r in await asyncio.to_thread(self.custom_store.list, project_id)]
+
+    async def registered_custom(self, project_id: str) -> list[dict[str, Any]]:
+        """The project's registered custom components as catalog entries (ISS-0123: not usable in graphs yet)."""
+        records = await asyncio.to_thread(self.custom_store.list, project_id)
+        return [
+            {
+                "id": r["ref"],
+                "name": r["name"],
+                "version": r["version"],
+                "category": r["category"],
+                "label": r["name"],
+                "source": "custom",
+                "inputs": [{"name": p["name"], "shape": p["shape"]} for p in r["ports"] if p["direction"] == "in"],
+                "outputs": [{"name": p["name"], "shape": p["shape"]} for p in r["ports"] if p["direction"] == "out"],
+                "params": r["params"],
+                "shape_rule": r["shape_rule"],
+                "usable_in_graphs": False,
+            }
+            for r in records
+            if r["status"] == "registered"
+        ]
+
+    async def create_custom(self, fields: dict[str, Any], project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.create, fields, project_id))
+
+    async def update_custom(self, component_id: str, fields: dict[str, Any], project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.update, component_id, fields, project_id))
+
+    async def delete_custom(self, component_id: str, project_id: str) -> None:
+        await asyncio.to_thread(self.custom_store.delete, component_id, project_id)
+
+    async def register_custom(self, component_id: str, project_id: str) -> dict[str, Any]:
+        return custom.public(await asyncio.to_thread(self.custom_store.register, component_id, project_id))
+
+    async def test_custom(
+        self,
+        component_id: str,
+        project_id: str,
+        input_shapes: dict[str, list[int]] | None,
+        params: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Run the component's test in the limited child process (refused unless CUSTOM_CODE_EXECUTION allows it)."""
+        from backend.core.auth import auth_enabled
+
+        if not custom.execution_allowed(settings.CUSTOM_CODE_EXECUTION, auth_enabled()):
+            raise custom.CustomCodeDisabledError(
+                "This server does not run custom code: CUSTOM_CODE_EXECUTION is "
+                f"'{settings.CUSTOM_CODE_EXECUTION}'"
+                + (" and authentication is on" if settings.CUSTOM_CODE_EXECUTION == "auto" else "")
+                + ". An operator can set it to 'on' (see d17 and ISS-0122)."
+            )
+        record = await asyncio.to_thread(self.custom_store.get, component_id, project_id)
+        logger.info("Testing custom component %s (%s) in a child process", component_id, record["name"])
+        result = await asyncio.to_thread(custom.run_test, record, input_shapes, params)
+        await asyncio.to_thread(self.custom_store.record_test, component_id, project_id, result)
+        return result
+
+    # ---- co-editing ------------------------------------------------------------------------------------------
+
+    @staticmethod
+    async def project_people(project_id: str) -> dict[str, str]:
+        """Project members by lower-case name, for @mentions (none without auth: there are no member records)."""
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from backend.core.auth import auth_enabled
+        from backend.core.identity import get_identity_store
+
+        if not auth_enabled():
+            return {}
+        try:
+            members = await get_identity_store().members(project_id)
+        except SQLAlchemyError:
+            logger.exception("Could not read the members of project %s for mentions", project_id)
+            return {}
+        return {m["name"].lower(): m["user_id"] for m in members}
+
+    async def list_comments(self, graph_id: str, status: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.comments.threads, graph_id, status)
+
+    async def add_comment(
+        self, graph_id: str, node_uid: str, text: str, author: dict[str, str], project_id: str
+    ) -> dict[str, Any]:
+        members = await self.project_people(project_id)
+        return await asyncio.to_thread(self.comments.add, graph_id, node_uid, text, author, project_id, members)
+
+    async def reply_comment(
+        self, graph_id: str, comment_id: str, text: str, author: dict[str, str], project_id: str
+    ) -> dict[str, Any]:
+        members = await self.project_people(project_id)
+        return await asyncio.to_thread(self.comments.reply, graph_id, comment_id, text, author, members)
+
+    async def resolve_comment(
+        self, graph_id: str, comment_id: str, resolved: bool, by: dict[str, str]
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.comments.set_resolved, graph_id, comment_id, resolved, by)
+
+    def _live_room_sync(self, graph_id: str, you: dict[str, str]) -> dict[str, Any]:
+        """The room snapshot as far as the server knows it: there is no live room yet (ISS-0121), so the only
+        participant is the caller, nothing is pending on the server (edits are saved with PUT) and no change by
+        someone else has arrived live."""
+        revisions = self.store.revisions(graph_id)
+        person = {**you, "initials": initials(you["name"]), "color": self.comments.colour_of(graph_id, you["id"])}
+        return {
+            "graph_id": graph_id,
+            "revision_number": revisions[0]["number"] if revisions else 0,
+            "synced": True,
+            "validated_by_server": False,
+            "participants": [{"user": person, "you": True, "node_uid": None, "editing": False, "cursor": None}],
+            "recent_changes": [],
+        }
+
+    async def live_room(self, graph_id: str, you: dict[str, str]) -> dict[str, Any]:
+        return await asyncio.to_thread(self._live_room_sync, graph_id, you)
 
     async def revision_code(self, graph_id: str, digest: str | None) -> dict[str, Any]:
         if digest:
