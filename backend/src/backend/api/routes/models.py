@@ -185,15 +185,16 @@ async def get_export_formats(
         raise _http_error(exc) from exc
 
 
-def _export_folder(artifact_name: str | None, model_name: str, version: int) -> Path:
-    """A new folder under the model storage for one export (the name is cleaned; a suffix keeps it unique)."""
+def _export_name(artifact_name: str | None, model_name: str, version: int) -> str:
+    """The export's display name: the requested one, or "<model>-v<version>", limited to safe characters."""
     wanted = artifact_name or f"{model_name}-v{version}"
-    safe = "".join(c if c.isalnum() or c in SAFE_NAME_CHARS else "_" for c in wanted).strip(".") or "export"
-    root = (Path(settings.MODEL_STORAGE_PATH) / "exports").resolve()
-    folder = (root / f"{safe}-{uuid.uuid4().hex[:8]}").resolve()
-    if not folder.is_relative_to(root):
-        raise HTTPException(status_code=400, detail="The export name must stay inside the exports folder")
-    return folder
+    return "".join(c if c.isalnum() or c in SAFE_NAME_CHARS else "_" for c in wanted).strip(".") or "export"
+
+
+def _export_folder() -> Path:
+    """A new folder under the model storage for one export. The name is a random id, so no request value is part
+    of the path; the export's display name is kept in the job's tags."""
+    return Path(settings.MODEL_STORAGE_PATH).resolve() / "exports" / f"export-{uuid.uuid4().hex}"
 
 
 @router.post("/{model_name}/versions/{version}/exports", response_model=JobAccepted, status_code=202)
@@ -215,8 +216,12 @@ async def start_export(
     config = OptimizationConfig(
         optimization_type=optimization_type,
         input_model_path=model_uri,
-        output_model_path=str(_export_folder(body.artifact_name, model_name, version)),
+        output_model_path=str(_export_folder()),
     )
-    result = await controller.add_job(config=config, tags=["export", body.format], auto_execute=True)
+    result = await controller.add_job(
+        config=config,
+        tags=["export", body.format, f"name:{_export_name(body.artifact_name, model_name, version)}"],
+        auto_execute=True,
+    )
     logger.info("Export of %s v%d to %s started as job %s", model_name, version, body.format, result["job_id"])
     return {"job_id": result["job_id"], "execution_id": result.get("execution_id")}
