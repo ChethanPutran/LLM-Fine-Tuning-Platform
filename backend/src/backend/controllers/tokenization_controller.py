@@ -7,7 +7,7 @@ from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
 from backend.config.config_provider import TokenizationConfig
 from backend.controllers.base_controller import BaseController
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -17,14 +17,14 @@ _TOKEN_PREVIEW_COUNT = 50
 
 
 def load_trained_tokenizer(tokenizer_path: str) -> tuple[Any, str]:
-    """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/lm/tokenizer.py``) and its model type.
+    """A tokenizer the tokenization stage saved (``tokenizer.json``, ``core/ml/modalities/text/tokenizer.py``) and its model type.
 
     Only a local folder under the readable roots is accepted (ISS-0027): never a Hub name, which would download."""
     import os
 
     from transformers import PreTrainedTokenizerFast
 
-    from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
+    from backend.core.engine.artifact_resolver import allowed_input_roots
 
     # Always confined to the readable roots, whatever INPUT_PATH_CHECK says: this route reads files a request names.
     folder = os.path.realpath(os.path.expanduser(tokenizer_path))

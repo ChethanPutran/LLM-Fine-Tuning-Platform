@@ -1,17 +1,18 @@
 # app/dependencies/controller.py
 
 from fastapi import Depends
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
-from backend.controllers.data_collection_controller import DataCollectionController
-from backend.controllers.preprocessing_controller import PreprocessingController
-from backend.controllers.training_controller import TrainingController
-from backend.controllers.optimization_controller import OptimizationController
-from backend.controllers.deployment_controller import DeploymentController
-from backend.controllers.tokenization_controller import TokenizationController
-from backend.controllers.pipeline_controller import PipelineController
-from backend.controllers.settings_controller import SettingsController
-from backend.controllers.general_controller import GeneralController
 
+from backend.controllers.data_collection_controller import DataCollectionController
+from backend.controllers.deployment_controller import DeploymentController
+from backend.controllers.general_controller import GeneralController
+from backend.controllers.optimization_controller import OptimizationController
+from backend.controllers.pipeline_controller import PipelineController
+from backend.controllers.preprocessing_controller import PreprocessingController
+from backend.controllers.settings_controller import SettingsController
+from backend.controllers.tokenization_controller import TokenizationController
+from backend.controllers.training_controller import TrainingController
+from backend.core.engine.connections import manager
+from backend.core.engine.orchestrator import PipelineOrchestrator
 
 # Global orchestrator instance
 _orchestrator = None
@@ -25,6 +26,10 @@ def get_orchestrator() -> PipelineOrchestrator:
 
         _orchestrator = PipelineOrchestrator(num_workers=settings.PIPELINE_WORKERS)
     return _orchestrator
+
+
+# The WebSocket manager (engine) resolves run and job owners through this accessor; the lambda looks the name up at call time.
+manager.orchestrator_provider = lambda: get_orchestrator()
 
 
 async def get_settings_controller(

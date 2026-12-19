@@ -20,12 +20,13 @@ from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import projects as project_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core import auth, identity
 from backend.core.config import settings
 from backend.core.datasets.store import DatasetStore
+from backend.core.engine.metric_series import headline_metric
+from backend.core.engine.run_store import RunStore
+from backend.core.identity import auth
+from backend.core.identity import store as identity
 from backend.core.model_studio.store import ModelGraphStore
-from backend.core.pipeline_engine.metric_series import headline_metric
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.workspace import store as workspace_store
 from backend.dependencies import controller as controller_deps
 

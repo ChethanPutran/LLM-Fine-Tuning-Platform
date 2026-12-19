@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.schemas.base import Page
 from backend.api.schemas.rollouts import ROLLOUTS_EXAMPLE, Rollout, RolloutCreate, RolloutSeries, RolloutSummary
-from backend.core.auth import current_principal, current_project
 from backend.core.deployment.deployments import DeploymentNotFoundError
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.rollouts import RolloutConflictError, RolloutError, RolloutNotFoundError, RolloutService
 from backend.dependencies.ship import get_rollouts, page_offset
 

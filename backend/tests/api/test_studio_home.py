@@ -23,10 +23,11 @@ from backend.api.routes import projects as project_routes
 from backend.api.routes import sample_projects as sample_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core import auth, identity
 from backend.core.automations import AutomationService, get_automation_store, reset_automation_store, tick
 from backend.core.config import settings
 from backend.core.datasets.store import DatasetStore
+from backend.core.identity import auth
+from backend.core.identity import store as identity
 from backend.core.model_studio.codegen import generate
 from backend.core.model_studio.mgir import ModelPackage, content_hash
 from backend.core.model_studio.store import ModelGraphStore
@@ -103,7 +104,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setattr(studio_routes._controller, "store", graphs)
     monkeypatch.setattr(studio_routes._controller, "dataset_store", datasets)
     monkeypatch.setattr(dataset_routes, "_controller", DatasetController(datasets))
-    from backend.core.pipeline_engine.run_store import RunStore
+    from backend.core.engine.run_store import RunStore
     from backend.dependencies import controller as controller_deps
 
     monkeypatch.setattr(controller_deps, "get_orchestrator", lambda: ORCHESTRATOR)

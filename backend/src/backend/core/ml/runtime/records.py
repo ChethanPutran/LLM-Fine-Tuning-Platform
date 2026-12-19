@@ -1,0 +1,130 @@
+"""Read and write record files (json, jsonl, parquet, csv, txt, folders of them) in the formats the stages exchange.
+
+Modality-neutral: a record is a dict; which field holds the text, pixels or features is the modality adapter's business."""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import Any, cast
+
+SPLIT_FILES = {"train": "train.jsonl", "validation": "validation.jsonl", "test": "test.jsonl"}
+DATA_SUFFIXES = {".json", ".jsonl", ".parquet", ".csv", ".txt"}
+
+
+class CorpusError(ValueError):
+    pass
+
+
+def _read_json(path: Path) -> list[dict[str, Any]]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        for key in ("documents", "data", "records", "items"):
+            if isinstance(data.get(key), list):
+                data = data[key]
+                break
+        else:
+            data = [data]
+    if not isinstance(data, list):
+        raise CorpusError(f"{path} does not contain a list of documents")
+    return [d if isinstance(d, dict) else {"content": str(d)} for d in data]
+
+
+def _read_jsonl(path: Path) -> Iterator[dict[str, Any]]:
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                item = json.loads(line)
+                yield item if isinstance(item, dict) else {"content": str(item)}
+
+
+def _read_parquet(path: Path) -> list[dict[str, Any]]:
+    import pandas as pd
+
+    return cast(list[dict[str, Any]], pd.read_parquet(path).to_dict(orient="records"))
+
+
+def _read_csv(path: Path) -> list[dict[str, Any]]:
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _read_txt(path: Path) -> list[dict[str, Any]]:
+    # Blank-line separated paragraphs become documents.
+    text = path.read_text(encoding="utf-8", errors="replace")
+    blocks = [b.strip() for b in text.split("\n\n")]
+    return [{"content": b, "source": path.name} for b in blocks if b]
+
+
+def _read_file(path: Path) -> Iterable[dict[str, Any]]:
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        return _read_json(path)
+    if suffix == ".jsonl":
+        return _read_jsonl(path)
+    if suffix == ".parquet":
+        return _read_parquet(path)
+    if suffix == ".csv":
+        return _read_csv(path)
+    if suffix == ".txt":
+        return _read_txt(path)
+    raise CorpusError(f"Unsupported data file: {path}")
+
+
+def resolve_split(path: str | Path, split: str) -> Path | None:
+    """The file for `split` inside a preprocessed dataset directory, if any."""
+    p = Path(path)
+    if p.is_dir() and (p / SPLIT_FILES[split]).exists():
+        return p / SPLIT_FILES[split]
+    return None
+
+
+def load_records(path: str | Path, split: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
+    """
+    Load records from a file or directory. For a preprocessed dataset
+    directory, `split` picks train/validation (default: all splits).
+    """
+    p = Path(path)
+    if not str(path):
+        raise CorpusError("No input data given")
+    if not p.exists():
+        raise CorpusError(f"Input data not found: {p}")
+    files: list[Path]
+    if p.is_dir():
+        if split and (split_file := resolve_split(p, split)):
+            files = [split_file]
+        elif resolve_split(p, "train"):
+            files = [f for s in SPLIT_FILES if (f := resolve_split(p, s))]
+        else:
+            files = sorted(
+                f
+                for f in p.rglob("*")
+                if f.is_file()
+                and f.suffix.lower() in DATA_SUFFIXES
+                and not f.name.startswith(("_", "."))
+                and f.name != "stats.json"
+            )
+        if not files:
+            raise CorpusError(f"No data files in {p}")
+    else:
+        files = [p]
+    records: list[dict[str, Any]] = []
+    for f in files:
+        for record in _read_file(f):
+            records.append(record)
+            if limit and len(records) >= limit:
+                return records
+    return records
+
+
+def write_jsonl(records: Iterable[dict[str, Any]], path: Path) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = 0
+    with path.open("w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+            n += 1
+    return n

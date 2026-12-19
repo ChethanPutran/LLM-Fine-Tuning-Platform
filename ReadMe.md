@@ -37,7 +37,7 @@ modular system with:
   execution history, live logs, and statistics dashboards (Recharts).
 
 ### Backend Orchestration
-- DAG validation, topological scheduling, and execution (`pipeline_engine/`).
+- DAG validation, topological scheduling, and execution (`engine/`).
 - Async job execution with a worker pool, job queue, and resource manager
   (`execution/`).
 - Retry policies with backoff, pipeline state persistence, and artifact resolution
@@ -109,15 +109,15 @@ modular system with:
 │   │   │   ├── evaluation/         # Quality metric computation
 │   │   │   ├── rag/                # FAISS-based retrieval-augmented generation
 │   │   │   ├── deployment/         # TorchServe / TF-Serving / ONNX pipelines + factory
-│   │   │   ├── pipeline_engine/    # DAG builder/validator, orchestrator, executor,
+│   │   │   ├── engine/    # DAG builder/validator, orchestrator, executor,
 │   │   │   │                       # scheduler, retries, state, handlers per stage
 │   │   │   ├── execution/          # Async executor, job queue, workers, resource manager
-│   │   │   ├── shared_memory_orchestration/  # Alternative multi-process orchestration
+│   │   │   ├── engine/orchestration/  # Alternative multi-process orchestration
 │   │   │   └── config.py, exceptions.py, logging_config.py
 │   │   ├── config/                 # Settings provider + JSON settings/backups
 │   │   ├── dependencies/           # FastAPI dependency injection wiring
 │   │   └── utils/                  # Validators, helpers, artifact reference utils
-│   ├── tests/                      # pytest suite (execution, pipeline_engine)
+│   ├── tests/                      # pytest suite (execution, engine)
 │   ├── Dockerfile
 │   ├── pyproject.toml              # uv-managed dependencies (Python 3.12+)
 │   └── uv.lock
@@ -209,7 +209,7 @@ store for step outputs. Runtime output (data, models, logs) is written to `./var
 1. **Build** — In the Dashboard, add stages and connect them into a DAG. The UI
    enforces artifact compatibility (e.g., *Training* requires `clean_data`; the
    *Fine-tuning* stage accepts a `model` or `finetuned_model` as its base).
-2. **Validate & schedule** — The backend's `pipeline_engine` validates the DAG,
+2. **Validate & schedule** — The backend's `engine` validates the DAG,
    topologically sorts the stages, and hands jobs to the execution engine.
 3. **Execute** — Workers run each stage via dedicated handlers
    (`handlers/data_collection_handler.py`, `finetuning_handler.py`, etc.).

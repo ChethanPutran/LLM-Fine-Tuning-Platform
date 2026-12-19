@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.core.identity import IdentityStore, Principal, get_identity_store
+from backend.core.identity.store import IdentityStore, Principal, get_identity_store
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.samples import SampleProjects
 from backend.core.workspace.store import get_workspace_store

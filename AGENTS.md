@@ -54,12 +54,14 @@ backend/src/backend/
   controllers/                 request -> job creation/execution; no ML code
   common/enums.py              shared enums (NodeStatus, ExecutionEvent, JobType, ...)
   core/config.py               settings (pydantic-settings, reads backend/.env)
-  core/pipeline_engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
-                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (one per stage)
-  core/lm/                     the ML implementation: corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving
+  core/engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
+                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (BaseHandler, registry); core/stages/ (one handler per stage)
+  core/ml/                     runtime/ (RunHooks, record readers, graph loader), serving/ (Docker deploy), optimization/,
+                               modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate)
   core/data_collection/        scrapers, polite HTTP client, collector, progress tracker
-  core/shared_memory_orchestration/  Redis-backed multi-worker execution
-  core/<stage>/config.py       Pydantic config model per stage (source of defaults and limits)
+  core/engine/orchestration/  Redis-backed multi-worker execution
+  stage config models           next to the implementation (source of defaults and limits): core/ml/modalities/text/{preprocessing,tokenization}_config.py,
+                               core/ml/optimization/config.py, core/ml/training/{config,finetuning_config}.py, core/ml/evaluation/config.py, core/data_collection/config.py
 frontend/src/
   services/api.jsx             the only place that calls the backend
   constants/pipelineStages.js  stage id -> API calls; definitions are LOADED from GET /pipelines/stages
@@ -104,7 +106,7 @@ Target Python 3.12. Every item applies to new and changed code.
 **Data contracts.**
 - Anything crossing a module, process or network boundary is a Pydantic v2 model: API bodies, stage configs, events and
   job metadata that the UI reads.
-- Stage configs live in `core/<stage>/config.py`, with real constraints (`Field(ge=..., le=...)`). They are the single
+- Stage configs live next to their implementation (see the architecture map), with real constraints (`Field(ge=..., le=...)`). They are the single
   source of defaults, and the stage catalog reads them.
 - A free-form `dict[str, Any]` is acceptable only at the edge (raw scraper payloads, user JSON settings) and is validated
   into a model as soon as possible.
@@ -144,9 +146,9 @@ Target Python 3.12. Every item applies to new and changed code.
   `asyncio.to_thread`).
 - Keep a reference to every `asyncio.create_task`, and cancel it on shutdown or stop.
 
-**Imports.** Absolute imports (`from backend.core.lm import trainer`). No wildcard imports. No import-time side effects
+**Imports.** Absolute imports (`from backend.core.ml.modalities.text import trainer`). No wildcard imports. No import-time side effects
 (no network, model loading or file writes at import). Heavy ML imports (`torch`, `transformers`) belong inside the
-functions of `core/lm` or handlers where practical, so the API starts fast.
+functions of `core/ml` or handlers where practical, so the API starts fast.
 
 ## 6. JavaScript / React (`frontend/`)
 
@@ -155,7 +157,7 @@ functions of `core/lm` or handlers where practical, so the API starts fast.
   - Use no refs during render.
   - Keep non-component exports out of component files (fast-refresh rule).
 - **Backend-driven UI.** Stage names, fields, options, defaults and disabled "coming soon" choices come from
-  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/pipeline_engine/stage_catalog.py`).
+  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/engine/stage_catalog.py`).
   - Never hardcode option lists or defaults in the frontend.
   - Add them to the config model or catalog instead.
   - Read defaults with `stageFieldDefault()`.
@@ -168,19 +170,19 @@ functions of `core/lm` or handlers where practical, so the API starts fast.
 
 ## 7. Architecture boundaries (do not cross)
 
-- **Request flow:** route → controller → orchestrator or handler → `core/lm` / `core/data_collection`.
+- **Request flow:** route → controller → orchestrator or handler → `core/ml` / `core/data_collection`.
   - Routes validate input and shape responses. They hold no ML or business logic.
-  - `core/lm` contains plain functions and classes with no FastAPI, pipeline-engine or Redis imports. It receives a
+  - `core/ml` contains plain functions and classes with no FastAPI, pipeline-engine or Redis imports. It receives a
     `RunHooks(report, control)` for progress and pause/stop.
 - **Adding or changing a stage** touches, in this order:
   1. the config model;
-  2. the `core/lm` (or other core) implementation;
-  3. the handler in `core/pipeline_engine/handlers/` (registered in `registry.py`);
+  2. the `core/ml` (or other core) implementation;
+  3. the handler in `core/stages/` (registered in `core/stages/__init__.py`);
   4. `INPUT_FIELDS` / `NODE_OUTPUTS` in `artifact_resolver.py` if it consumes or produces artifacts;
   5. `stage_catalog.py` for the UI;
   6. `startApi/statusApi` in `frontend/src/constants/pipelineStages.js` if it is a new stage id;
   7. tests.
-- **Run control:** pause, resume and stop go through `core/pipeline_engine/control.py` (`controls`) and the orchestrator's
+- **Run control:** pause, resume and stop go through `core/engine/control.py` (`controls`) and the orchestrator's
   `control_*` methods.
   - Long-running work must check its control (scraper `checkpoint()`, trainer callback) so pause and stop work.
   - Never mutate job or node state directly to fake a stop.

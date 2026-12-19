@@ -8,10 +8,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
-from backend.api.websocket import manager
 from backend.controllers.general_controller import GeneralController
-from backend.core.auth import current_project, require_websocket_token
 from backend.core.config import settings
+from backend.core.engine.connections import manager
+from backend.core.identity.auth import current_project, require_websocket_token
 from backend.dependencies.controller import get_general_controller
 
 logger = logging.getLogger(__name__)

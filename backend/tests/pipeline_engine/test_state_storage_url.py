@@ -1,6 +1,6 @@
 """The orchestrator's Redis state store must use the configured REDIS_URL (ISS-0033)."""
 
-from backend.core.pipeline_engine.state_manager import RedisStateStorage
+from backend.core.engine.state_manager import RedisStateStorage
 
 
 def test_state_storage_uses_redis_url() -> None:
@@ -12,7 +12,7 @@ def test_state_storage_uses_redis_url() -> None:
 
 
 def test_orchestrator_passes_settings_redis_url(monkeypatch) -> None:
-    from backend.core.pipeline_engine import orchestrator as orch_module
+    from backend.core.engine import orchestrator as orch_module
 
     monkeypatch.setattr(orch_module.settings, "REDIS_URL", "redis://compose-redis:6379/0")
     orchestrator = orch_module.PipelineOrchestrator(num_workers=1)

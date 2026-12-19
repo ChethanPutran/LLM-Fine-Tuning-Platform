@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.common import JobAccepted
 from backend.api.schemas.model_import import ImportAnalyseRequest, ImportAnalysis, ImportRequest, ImportSource
-from backend.core.auth import current_principal, current_project
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.model_import import (
     AnalysisNotFoundError,
     ModelImportError,

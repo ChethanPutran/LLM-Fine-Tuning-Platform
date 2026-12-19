@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.datasets.store import DatasetStore
-from backend.core.lm.corpus import load_texts, resolve_split
-from backend.core.lm.preprocess import PreprocessOptions, preprocess
+from backend.core.ml.modalities.text.corpus import load_texts
+from backend.core.ml.modalities.text.preprocess import PreprocessOptions, preprocess
+from backend.core.ml.runtime.records import resolve_split
 
 # ------------------------------------------------------------------------------------------------------------------
 # Uploads
@@ -180,7 +181,7 @@ def test_no_test_file_without_a_test_split_and_too_much_held_out_is_refused(tmp_
 
 
 def test_preprocessing_catalog_offers_the_test_split() -> None:
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "preprocessing")
     field = next(f for f in stage["fields"] if f["key"] == "test_split")
@@ -247,7 +248,7 @@ async def test_huggingface_source_reports_a_missing_split(monkeypatch: pytest.Mo
 
 def test_hf_fields_show_only_for_the_hf_source() -> None:
     from backend.core.data_collection.config import DataCollectionConfig
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
 
     stage = next(s for s in stage_catalog() if s["id"] == "data_collection")
     hf = {f["key"]: f for f in stage["advancedFields"] if f["key"].startswith("hf_")}

@@ -166,7 +166,7 @@ class ComputeCostReport(Contract):
 
 class MachineRegistration(Contract):
     EXAMPLE: ClassVar[dict[str, Any]] = {
-        "command": "REDIS_URL=redis://***@10.0.4.2:6379/0 MW_JOIN_TOKEN=mwj_9c… python -m backend.core.shared_memory_orchestration.runner pipeline-worker",
+        "command": "REDIS_URL=redis://***@10.0.4.2:6379/0 MW_JOIN_TOKEN=mwj_9c… python -m backend.core.engine.orchestration.runner pipeline-worker",
         "token_expires_at": "2026-12-18T12:42:00Z",
         "instructions": "Run this on the new machine from a checkout with the backend installed.",
     }

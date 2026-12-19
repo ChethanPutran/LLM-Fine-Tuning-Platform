@@ -7,8 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.api.routes import pipeline as routes
-from backend.core.pipeline_engine import templates
-from backend.core.pipeline_engine.templates import TemplateDef, TemplateInputDef, TemplateStepDef
+from backend.core.engine import templates
+from backend.core.engine.templates import TemplateDef, TemplateInputDef, TemplateStepDef
 
 
 def _client() -> TestClient:

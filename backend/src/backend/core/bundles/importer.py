@@ -27,8 +27,8 @@ from pydantic import ValidationError
 
 from backend.core.bundles.archive import ManifestItem, extract_files
 from backend.core.bundles.service import dataset_store, graph_store
+from backend.core.engine.run_store import RunStore
 from backend.core.model_studio.mgir import ModelPackage
-from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 

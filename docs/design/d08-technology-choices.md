@@ -19,7 +19,7 @@ Used by [d06](d06-high-level-architecture.md) and [d07](d07-module-architecture.
 | Backend framework | FastAPI (keep) + SQLAlchemy 2 + Alembic + Pydantic v2 | Litestar |
 | Distributed execution | Ray (Ray Train → torch DDP/FSDP); torchrun inside for non-Ray backends | Lightning Fabric + torchrun |
 | Cluster | Optional Kubernetes via KubeRay (+ Kueue); local Docker by default; Slurm later | Slurm |
-| Workflow engine | Own (evolved `pipeline_engine`) | Dagster / Temporal |
+| Workflow engine | Own (evolved `engine`) | Dagster / Temporal |
 | Metadata DB | PostgreSQL | none serious |
 | Object storage | S3 API; MinIO locally | SeaweedFS / Garage |
 | Dataset versioning | Own content-addressed manifests; lakeFS integration optional | DVC |
@@ -122,7 +122,7 @@ A Slurm adapter (Ray-on-Slurm or `sbatch` + torchrun) follows when there is user
 
 | Option | Strengths | Weaknesses for us |
 |---|---|---|
-| **Own (evolved `pipeline_engine`)** | Already works and is tested: DAG execution, per-node pause/resume/stop, pending-node edits, retries, artifact wiring, WebSocket events, stage catalog | Must add durability (Postgres) and typed ports ourselves |
+| **Own (evolved `engine`)** | Already works and is tested: DAG execution, per-node pause/resume/stop, pending-node edits, retries, artifact wiring, WebSocket events, stage catalog | Must add durability (Postgres) and typed ports ourselves |
 | Prefect | Pythonic, dynamic flows, good UI | Its own UI/state model would duplicate ours; fine-grained pause of running steps is not its model |
 | Dagster | Asset-oriented (fits datasets), strong lineage | Code-defined assets clash with user-drawn graphs; heavy |
 | Argo Workflows / Kubeflow Pipelines | Kubernetes-native, scalable | Kubernetes required; laptop profile impossible |
@@ -269,7 +269,7 @@ Label: **S**.
 
 ## 18. Other choices (brief)
 
-- **Events and queues:** Redis Streams. Kept from `shared_memory_orchestration`, which already uses consumer groups and leases. NATS JetStream or Kafka are considered only if event volume outgrows Redis; metrics are batched per rank, so this is unlikely early.
+- **Events and queues:** Redis Streams. Kept from `engine/orchestration`, which already uses consumer groups and leases. NATS JetStream or Kafka are considered only if event volume outgrows Redis; metrics are batched per rank, so this is unlikely early.
 - **Frontend state and data:** TanStack Query (server cache) plus Zustand (editor state); JSON Schema forms with `@rjsf/mui`, or our own renderer extended from `StageConfig.jsx` (decided in [d10](d10-visual-editor.md)).
 - **Metric charts:** Recharts (already used) for small charts. For long live series, uPlot or ECharts. Recharts slows down with tens of thousands of points.
 - **Symbolic shapes:** SymPy for the expression engine (it is also what PyTorch's ShapeEnv uses), wrapped so that a faster engine can replace it.

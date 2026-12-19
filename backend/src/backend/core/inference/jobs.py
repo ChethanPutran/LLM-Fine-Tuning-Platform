@@ -16,10 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.config import settings
-from backend.core.deployment.deployments import model_uri_of
-from backend.core.inference.batch import PREDICTIONS_FILE
-from backend.core.pipeline_engine.run_store import RunStore, artifact_label
-from backend.core.registry.model_files import describe_model
+from backend.core.engine.run_store import RunStore, artifact_label
+from backend.core.ml.inference.batch import PREDICTIONS_FILE
+from backend.core.registry.model_files import describe_model, model_uri_of
 from backend.core.registry.store import RegistryStore
 
 logger = logging.getLogger(__name__)
@@ -223,7 +222,7 @@ class BatchJobs:
             "progress": 100.0 if status == "completed" else float(step.get("progress") or 0),
             "rows_per_second": rate,
             "eta_seconds": eta,
-            # An unreadable input fails the job (core/inference/batch.py) rather than being skipped (ISS-0115).
+            # An unreadable input fails the job (core/ml/inference/batch.py) rather than being skipped (ISS-0115).
             "failed_inputs": 0,
             "failed_reason": None,
             "class_counts": [{"label": c, "short_label": None, "count": counts[c]} for c in ordered],

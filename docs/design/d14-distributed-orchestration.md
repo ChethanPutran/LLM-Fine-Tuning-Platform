@@ -13,7 +13,7 @@ Related: [d13-training-execution.md](d13-training-execution.md) (what runs insid
 From [01-audit.md](01-audit.md) and the code:
 
 - **In-process worker pool.** `PipelineOrchestrator(num_workers=4)` runs pipeline nodes as asyncio tasks. Blocking stage work, such as training, runs in a thread via `asyncio.to_thread` (`handlers/base_handler.py`).
-- **Redis shared-memory orchestration** (`core/shared_memory_orchestration/`), enabled with `ORCHESTRATION_BACKEND=shared_memory`:
+- **Redis shared-memory orchestration** (`core/engine/orchestration/`), enabled with `ORCHESTRATION_BACKEND=shared_memory`:
   - **Transport.** Tasks are `OrchestrationTask` records on the Redis stream `shared-memory:tasks`, read through the consumer group `shared-memory-workers` (at-least-once delivery).
   - **Leases.** A running worker renews its lease with `XCLAIM` every `lease_timeout/3` seconds. Idle messages are reclaimed with `XAUTOCLAIM` once their lease times out.
   - **Retries.** Retries go through the delayed sorted set `shared-memory:delayed`, which the coordinator drains.

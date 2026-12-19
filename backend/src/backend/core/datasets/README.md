@@ -10,7 +10,7 @@ This module holds the dataset configuration model and the store for uploaded dat
 ## Responsibilities
 
 - Accept uploads (streamed, size-capped, safe unzip), list them per project and hand their paths to pipeline steps.
-- Loading and splitting for training happen in `core/lm` (corpus, preprocess), not here.
+- Loading and splitting for training happen in `core/ml/modalities/text` (corpus, preprocess), not here.
 
 ## Extension Points
 

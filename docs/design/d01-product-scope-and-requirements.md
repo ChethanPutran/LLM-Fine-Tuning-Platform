@@ -24,10 +24,10 @@ The repository is an LLM text pipeline platform (see [01-audit.md](01-audit.md))
 
 | Today | Becomes |
 |---|---|
-| Stage pipeline (`core/pipeline_engine/`) with DAG validation, scheduler, pause/resume/stop | The **data/workflow graph** layer (module A and cross-module orchestration) |
+| Stage pipeline (`core/engine/`) with DAG validation, scheduler, pause/resume/stop | The **data/workflow graph** layer (module A and cross-module orchestration) |
 | Stage catalog served by `GET /pipelines/stages` (`stage_catalog.py`) | The seed of the **schema-driven component/plugin catalog** ([d18-api-and-plugins.md](d18-api-and-plugins.md)) |
 | `core/lm/*` (preprocess, tokenizer, trainer, evaluate, optimize, serving) | The first set of built-in **stages** and the reference "LM" template; no longer the whole product |
-| Redis/shared-memory worker pool (`core/shared_memory_orchestration/`, `core/execution/`) | The **single-node executor**; Ray becomes the distributed executor ([d14-distributed-orchestration.md](d14-distributed-orchestration.md)) |
+| Redis/shared-memory worker pool (`core/engine/orchestration/`, `core/execution/`) | The **single-node executor**; Ray becomes the distributed executor ([d14-distributed-orchestration.md](d14-distributed-orchestration.md)) |
 | `reactflow` v11 already used in `PipelineVisualizer.jsx` | Upgraded to React Flow (xyflow) as the **shared graph editor framework** ([d10-visual-editor.md](d10-visual-editor.md)) |
 | In-memory/Redis job state | **Postgres** metadata + **S3-compatible** object storage ([d16-storage-and-experiments.md](d16-storage-and-experiments.md)) |
 

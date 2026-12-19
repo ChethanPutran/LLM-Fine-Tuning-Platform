@@ -15,7 +15,7 @@ The `app.core` package contains the domain logic for Modelwright. API routes and
 - `evaluation`: Computes task and quality metrics.
 - `rag`: Provides retrieval-augmented generation primitives.
 - `deployment`: Packages and serves models through supported serving targets.
-- `pipeline_engine`: Builds, validates, schedules, executes, and tracks DAG pipelines.
+- `engine`: Builds, validates, schedules, executes, and tracks DAG pipelines.
 - `execution`: Provides async workers, queues, resource management, and distributed coordination helpers.
 - `tasks`: Lists task categories, task types, datasets, and model suggestions.
 
@@ -27,4 +27,4 @@ The `app.core` package contains the domain logic for Modelwright. API routes and
 
 ## Development Notes
 
-Keep business logic in these modules rather than in API routes. When adding a new pipeline stage, update the relevant core module, add or update a pipeline handler in `pipeline_engine/handlers`, and expose it through the controller/API layer only after the core behavior is testable.
+Keep business logic in these modules rather than in API routes. When adding a new pipeline stage, update the relevant core module, add or update a pipeline handler in `engine/handlers`, and expose it through the controller/API layer only after the core behavior is testable.

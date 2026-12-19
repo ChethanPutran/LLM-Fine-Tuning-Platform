@@ -17,7 +17,7 @@ What exists today (verified in code, see the audit):
 | Corpus I/O | `core/lm/corpus.py` | Reads json/jsonl/parquet/csv/txt into a list of dicts, `train.jsonl` / `validation.jsonl` split files, `load_records` loads everything into memory. | Becomes the **text reader** behind the dataset abstraction; in-memory loading replaced by streaming. |
 | Text preprocessing | `core/lm/preprocess.py` | clean → filter (length, language, exact and MinHash/LSH near-dup) → enrich → chunk → split by document; writes `train.jsonl`, `validation.jsonl`, `stats.json`. | Decomposed into **text transform nodes** (section 5.3). |
 | Upload | `POST /api/v1/preprocessing/upload` | Reads the whole upload into memory, writes it under `DATA_STORAGE_PATH/uploads`, starts preprocessing. | Replaced by resumable upload to the object store (section 4.1). |
-| Stage graph | `core/pipeline_engine/` | DAG of stages, artifact auto-wiring by kind (`artifact_resolver.py`: `raw_data`, `clean_data`, `tokenizer`, `model`...), stage schemas served from `stage_catalog.py`. | Generalised into the **data pipeline graph** (section 5) and the workflow graph. |
+| Stage graph | `core/engine/` | DAG of stages, artifact auto-wiring by kind (`artifact_resolver.py`: `raw_data`, `clean_data`, `tokenizer`, `model`...), stage schemas served from `stage_catalog.py`. | Generalised into the **data pipeline graph** (section 5) and the workflow graph. |
 
 Artifacts are currently **file paths** on a shared volume (the shared-memory compose file mounts `./data` and `./models` into the API and every worker for this reason). There is no dataset identity, schema, version or lineage beyond a path string.
 

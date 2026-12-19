@@ -16,8 +16,8 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, ca
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
+from backend.core.database.base import Base
 from backend.core.monitoring import histogram
-from backend.core.pipeline_engine.run_store import Base
 
 RULE_PREFIX = "rl_"
 ALERT_PREFIX = "al_"
@@ -140,7 +140,7 @@ class MonitoringStore:
             return
         async with self._lock:
             if not self._ready:
-                from backend.core.pipeline_engine.run_store import migrate
+                from backend.core.database.base import migrate
 
                 async with self._engine.begin() as conn:
                     await conn.run_sync(migrate)
@@ -424,7 +424,7 @@ def get_monitoring_store() -> MonitoringStore:
     """The process-wide store on the run-store database."""
     global _store
     if _store is None:
-        from backend.core.pipeline_engine.run_store import default_url
+        from backend.core.database.base import default_url
 
         _store = MonitoringStore(default_url())
     return _store

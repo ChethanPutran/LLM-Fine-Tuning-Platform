@@ -1,0 +1,371 @@
+"""
+Build and run the Docker image of a stored model; the HTTP servers it contains are the templates in
+`server_text.py` (language models) and `server_graph.py` (graph models). Neutral: nothing here knows the modality.
+
+Container routes, by template:
+
+    GET  /health      {"status": "ok"}
+    GET  /info        model details (architecture, parameters, optimization)
+    POST /generate    {"prompt", "max_new_tokens", "temperature", "top_p"} (causal models)
+    POST /fill-mask   {"text"} with the tokenizer's mask token (masked models)
+    POST /predict     {"inputs": [rows]} or {"images": [base64]} (models trained from a Model Studio graph)
+
+The image pins the same torch/transformers versions as this backend, so models
+saved here (including int8 state dicts) load identically inside it.
+The dependency layer comes first in the Dockerfile, so Docker caches it and
+later deployments only copy the model.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import logging
+import shutil
+import socket
+import time
+import urllib.request
+from collections.abc import Callable
+from http import HTTPStatus
+from pathlib import Path
+from typing import Any, cast
+
+from backend.core.ml.runtime import graph_runtime
+from backend.core.ml.serving.metrics import server_metrics_source
+from backend.core.ml.serving.server_graph import GRAPH_DOCKERFILE, GRAPH_SERVER_PY
+from backend.core.ml.serving.server_text import DOCKERFILE, SERVER_PY
+
+logger = logging.getLogger(__name__)
+
+LABEL = "llm-platform.deployment"
+ROLE_LABEL = f"{LABEL}.role"  # "candidate" on a rollout's candidate containers
+VERSION_LABEL = f"{LABEL}.version"  # registry version a candidate container serves
+CONTAINER_PORT = 8000
+BUILD_LOG_INTERVAL_SECONDS = 5  # report a build log line at least this often
+RESTART_TIMEOUT_SECONDS = 10  # how long a container may take to stop before Docker kills it
+
+
+class DeploymentError(RuntimeError):
+    pass
+
+
+def _client() -> Any:
+    """A connected Docker client (docker SDK objects are untyped)."""
+    try:
+        import docker
+
+        client = docker.from_env()
+        client.ping()
+        return client
+    except Exception as exc:
+        raise DeploymentError(
+            f"Docker is not reachable: {exc}. Start Docker and make sure this user can use it."
+        ) from exc
+
+
+def _published_port(container: Any) -> int:
+    """The host port Docker assigned to a started container's server port."""
+    container.reload()
+    bindings = (container.attrs.get("NetworkSettings", {}).get("Ports") or {}).get(f"{CONTAINER_PORT}/tcp") or []
+    if not bindings:
+        raise DeploymentError(f"Docker did not publish a port for {container.name}")
+    return int(bindings[0]["HostPort"])
+
+
+def _free_port(preferred: int | None = None, host: str = "127.0.0.1") -> int:
+    if preferred:
+        with socket.socket() as s:
+            try:
+                s.bind((host, preferred))
+                return preferred
+            except OSError as exc:
+                raise DeploymentError(f"Port {preferred} is already in use") from exc
+    with socket.socket() as s:
+        s.bind((host, 0))
+        return cast(int, s.getsockname()[1])
+
+
+def _versions() -> dict[str, str]:
+    import torch
+    import transformers
+
+    return {"torch": torch.__version__.split("+")[0], "transformers": transformers.__version__}
+
+
+def build_context(model_path: str, context_dir: Path) -> Path:
+    src = Path(model_path)
+    if not src.is_dir():
+        raise DeploymentError(f"Model directory not found: {model_path}")
+    graph = graph_runtime.is_graph_model(src)
+    if not graph and not any((src / f).exists() for f in ("config.json", "optimization.json")):
+        raise DeploymentError(f"{model_path} is not a saved model (no config.json or spec.json)")
+    if context_dir.exists():
+        shutil.rmtree(context_dir)
+    context_dir.mkdir(parents=True)
+    shutil.copytree(src, context_dir / "model", ignore=shutil.ignore_patterns("checkpoints", "lora_adapter", "*.part"))
+    if graph:
+        shutil.copy(graph_runtime.__file__, context_dir / "graph_runtime.py")
+        server, dockerfile = GRAPH_SERVER_PY, GRAPH_DOCKERFILE
+    else:
+        server, dockerfile = SERVER_PY, DOCKERFILE
+    (context_dir / "server.py").write_text(server.lstrip(), encoding="utf-8")
+    (context_dir / "server_metrics.py").write_text(server_metrics_source(), encoding="utf-8")
+    extra = ""
+    if graph and graph_runtime.read_json(src / graph_runtime.OPTIMIZATION_FILE).get("format") == "onnx":
+        import onnxruntime
+
+        extra = f" onnxruntime=={onnxruntime.__version__}"
+    (context_dir / "Dockerfile").write_text(
+        dockerfile.format(port=CONTAINER_PORT, extra_packages=extra, **_versions()), encoding="utf-8"
+    )
+    (context_dir / ".dockerignore").write_text("**/__pycache__\n", encoding="utf-8")
+    _world_readable(context_dir)
+    return context_dir
+
+
+def _world_readable(root: Path) -> None:
+    """COPY keeps file modes; the server runs as a non-root user, so it must be able to read (not write) the model."""
+    for path in [root, *root.rglob("*")]:
+        if path.is_symlink():
+            continue
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
+def network_name(deployment_id: str) -> str:
+    """The Docker network a deployment's replicas share with its rollout candidates (when DEPLOY_NETWORK is empty)."""
+    return f"llm-model-net-{deployment_id.replace('-', '')[:12]}"
+
+
+def image_tag(deployment_id: str) -> str:
+    return f"llm-platform/model-{deployment_id.replace('-', '')[:12]}:latest"
+
+
+def build_image(
+    model_path: str,
+    deployment_id: str,
+    context_root: Path,
+    report: Callable[[float | None, str], None],
+    should_stop: Callable[[], bool] = lambda: False,
+    tag: str | None = None,
+) -> tuple[str, Any, Path]:
+    """Build the model server image with the local Docker daemon; returns (tag, image, build context).
+    ``deployment_id`` names the build context folder; ``tag`` defaults to ``image_tag(deployment_id)``."""
+    client = _client()
+    tag = tag or image_tag(deployment_id)
+    report(5, "Preparing Docker build context")
+    ctx = build_context(model_path, context_root / deployment_id)
+
+    report(10, f"Building image {tag} (first build downloads torch; later builds reuse the cached layer)")
+    log_tail: list[str] = []
+    last = time.time()
+    for chunk in client.api.build(path=str(ctx), tag=tag, rm=True, decode=True, labels={LABEL: deployment_id}):
+        if should_stop():
+            raise DeploymentError("Deployment stopped by the user during the image build")
+        if "error" in chunk:
+            raise DeploymentError(f"Image build failed: {chunk['error'].strip()}\n" + "".join(log_tail[-15:]))
+        line = (chunk.get("stream") or chunk.get("status") or "").rstrip()
+        if line:
+            log_tail.append(line + "\n")
+            if line.startswith("Step") or time.time() - last > BUILD_LOG_INTERVAL_SECONDS:
+                last = time.time()
+                report(None, f"build: {line[:160]}")
+    image = client.images.get(tag)
+    return tag, image, ctx
+
+
+def deploy_model(
+    model_path: str,
+    deployment_id: str,
+    context_root: Path,
+    replicas: int = 1,
+    host_port: int | None = None,
+    memory_limit: str = "2g",
+    cpus: float = 2.0,
+    report: Callable[[float | None, str], None] | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
+    health_timeout: float = 180.0,
+    bind_address: str = "127.0.0.1",
+    api_key: str = "",
+    network: str | None = None,
+    routing_token: str = "",
+) -> dict[str, Any]:
+    """Build the model image and run it. Ports bind to ``bind_address`` (loopback unless asked otherwise);
+    with ``api_key`` every route but /health needs ``X-API-Key`` or a bearer token. ``routing_token`` lets the platform
+    set the rollout traffic split on these containers (``serving_metrics``).
+
+    ``network`` (default ``DEPLOY_NETWORK``) is for a deployer that runs in a container, like the Compose deploy
+    runner: the model containers join that Docker network and are health-checked there by name, and Docker picks
+    each host port unless ``host_port`` is given. Endpoints are still reported as ``http://localhost:<host port>``."""
+    import docker.errors
+
+    from backend.core.config import settings
+
+    network = settings.DEPLOY_NETWORK if network is None else network
+    report = report or (lambda p, m: None)
+    client = _client()
+    short = deployment_id.replace("-", "")[:12]
+    tag, image, ctx = build_image(model_path, deployment_id, context_root, report, should_stop)
+
+
+    containers = []
+    ports = []
+    for i in range(max(1, replicas)):
+        if should_stop():
+            break
+        wanted = host_port + i if host_port else None
+        # In a container the deployer cannot probe the host's ports: Docker assigns one (None) or refuses a busy one.
+        port: int | None = wanted if network else _free_port(wanted, bind_address)
+        name = f"llm-model-{short}-{i}"
+        try:
+            client.containers.get(name).remove(force=True)
+        except docker.errors.DockerException as exc:  # usually NotFound: no old container to replace
+            logger.debug("No old container %s to remove: %s", name, exc)
+        report(60 + 10 * i / max(1, replicas), f"Starting container {name}" + (f" on port {port}" if port else ""))
+        c = client.containers.run(
+            tag,
+            detach=True,
+            name=name,
+            ports={f"{CONTAINER_PORT}/tcp": (bind_address, port)},
+            **({"network": network} if network else {}),
+            labels={LABEL: deployment_id, f"{LABEL}.replica": str(i)},
+            mem_limit=memory_limit,
+            nano_cpus=int(cpus * 1e9),
+            environment={
+                "NUM_THREADS": str(max(1, int(cpus))),
+                **({"API_KEY": api_key} if api_key else {}),
+                **({"ROUTING_TOKEN": routing_token} if routing_token else {}),
+            },
+            restart_policy={"Name": "unless-stopped"},
+        )
+        containers.append(c)
+        ports.append(port if port else _published_port(c))
+
+    report(75, "Waiting for the model server to become healthy")
+    endpoints = [f"http://localhost:{p}" for p in ports]
+    # Where this process reaches each server: the published port, or the container by name on the shared network.
+    probes = [f"http://{c.name}:{CONTAINER_PORT}" if network else ep for c, ep in zip(containers, endpoints, strict=True)]
+    wait_healthy(containers, probes, health_timeout, should_stop)
+
+    info = {}
+    try:
+        request = urllib.request.Request(probes[0] + "/info", headers={"X-API-Key": api_key} if api_key else {})
+        with urllib.request.urlopen(request, timeout=10) as r:
+            info = json.loads(r.read())
+    except (OSError, http.client.HTTPException, ValueError) as exc:  # ValueError: invalid JSON
+        logger.warning("Could not read model info from %s: %s", endpoints[0], exc)
+    return {
+        "endpoint": endpoints[0],
+        "endpoints": endpoints,
+        "deployment_id": deployment_id,
+        "image": tag,
+        "image_id": image.id,
+        "image_size_mb": round(image.attrs.get("Size", 0) / 1e6, 1),
+        "containers": [{"id": c.id[:12], "name": c.name, "port": p} for c, p in zip(containers, ports, strict=True)],
+        "model_info": info,
+        "routes": ", ".join(f"POST {e}" for e in info.get("endpoints") or []),
+        "usage": usage(endpoints[0], model_path, with_key=bool(api_key)),
+        "build_context": str(ctx),
+        "bind_address": bind_address,
+        "api_key_required": bool(api_key),
+    }
+
+
+def wait_healthy(
+    containers: list[Any], probes: list[str], health_timeout: float, should_stop: Callable[[], bool]
+) -> None:
+    """Wait until every probe URL answers /health; fail when a container exits or the time is up."""
+    deadline = time.time() + health_timeout
+    pending = set(probes)
+    while pending and time.time() < deadline:
+        if should_stop():
+            raise DeploymentError("Deployment stopped by the user while waiting for health")
+        for ep in list(pending):
+            try:
+                with urllib.request.urlopen(ep + "/health", timeout=3) as r:
+                    if r.status == HTTPStatus.OK:
+                        pending.discard(ep)
+            except (OSError, http.client.HTTPException) as exc:  # not up yet; URLError is an OSError
+                logger.debug("Health check of %s failed: %s", ep, exc)
+        for c in containers:
+            c.reload()
+            if c.status in ("exited", "dead", "restarting") or c.attrs.get("RestartCount", 0) > 0:
+                logs = c.logs(tail=30).decode(errors="replace")
+                raise DeploymentError(f"Container {c.name} exited while starting:\n{logs}")
+        time.sleep(2)
+    if pending:
+        raise DeploymentError(f"Model server did not become healthy within {health_timeout:.0f}s: {sorted(pending)}")
+
+
+def usage(endpoint: str, model_path: str, with_key: bool = False) -> dict[str, str]:
+    """Example requests for the deployment summary (``$API_KEY`` stands for the key when one is required)."""
+    key = ' -H "X-API-Key: $API_KEY"' if with_key else ""
+    post = f"curl -X POST {endpoint}/{{path}}{key} -H 'Content-Type: application/json' -d '{{body}}'"
+    out = {"health": f"curl {endpoint}/health", "info": f"curl{key} {endpoint}/info"}
+    if not graph_runtime.is_graph_model(model_path):
+        out["generate"] = post.format(path="generate", body=json.dumps({"prompt": "Hello", "max_new_tokens": 40}))
+        return out
+    spec = graph_runtime.read_json(Path(model_path) / graph_runtime.SPEC_FILE)
+    if spec.get("kind") == "image_folder":
+        out["predict"] = (
+            f"curl -X POST {endpoint}/predict{key} -H 'Content-Type: application/json' "
+            f'-d "{{\\"images\\": [\\"$(base64 -w0 image.png)\\"]}}"'
+        )
+    else:
+        row = {f: 0 for f in spec.get("features") or []}
+        out["predict"] = post.format(path="predict", body=json.dumps({"inputs": [row]}))
+    return out
+
+
+def list_deployments() -> list[dict[str, Any]]:
+    client = _client()
+    out = []
+    for c in client.containers.list(all=True, filters={"label": LABEL}):
+        ports = (c.attrs.get("NetworkSettings", {}).get("Ports") or {}).get(f"{CONTAINER_PORT}/tcp") or []
+        port = ports[0]["HostPort"] if ports else None
+        out.append(
+            {
+                "deployment_id": c.labels.get(LABEL),
+                "container": c.name,
+                # Rollout candidates carry their registry version (serving_candidates.py); replicas carry none.
+                "role": c.labels.get(ROLE_LABEL) or "replica",
+                "model_version": int(c.labels[VERSION_LABEL]) if c.labels.get(VERSION_LABEL, "").isdigit() else None,
+                "restart_count": int(c.attrs.get("RestartCount") or 0),
+                "id": c.id[:12],
+                "status": c.status,
+                "image": (c.image.tags or [c.image.id])[0],
+                "endpoint": f"http://localhost:{port}" if port else None,
+                "started_at": (c.attrs.get("State") or {}).get("StartedAt"),
+            }
+        )
+    return out
+
+
+def restart(deployment_id: str) -> dict[str, Any]:
+    """Restart every container of a deployment (the Deployments screen's Restart)."""
+    client = _client()
+    restarted = []
+    for c in client.containers.list(all=True, filters={"label": f"{LABEL}={deployment_id}"}):
+        c.restart(timeout=RESTART_TIMEOUT_SECONDS)
+        restarted.append(c.name)
+    return {"deployment_id": deployment_id, "restarted_containers": restarted}
+
+
+def undeploy(deployment_id: str, remove_image: bool = False) -> dict[str, Any]:
+    import docker.errors
+
+    client = _client()
+    removed = []
+    for c in client.containers.list(all=True, filters={"label": f"{LABEL}={deployment_id}"}):
+        c.remove(force=True)
+        removed.append(c.name)
+    try:  # the network rollouts create for a deployment's replicas and candidates (serving_candidates.py)
+        client.networks.get(network_name(deployment_id)).remove()
+    except docker.errors.DockerException as exc:  # usually NotFound: the deployment never had a rollout
+        logger.debug("No rollout network to remove for %s: %s", deployment_id, exc)
+    if remove_image:
+        short = deployment_id.replace("-", "")[:12]
+        try:
+            client.images.remove(f"llm-platform/model-{short}:latest", force=True)
+        except docker.errors.DockerException as exc:  # best effort: the image may be gone or still in use
+            logger.warning("Could not remove the image of deployment %s: %s", deployment_id, exc)
+    return {"deployment_id": deployment_id, "removed_containers": removed}

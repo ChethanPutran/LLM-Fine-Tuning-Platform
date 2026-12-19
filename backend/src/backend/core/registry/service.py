@@ -10,12 +10,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from typing import Any
+from typing import Any, Protocol
 
-from backend.core.deployment.deployments import DEPLOYMENT_STEP, model_uri_of
-from backend.core.evaluation.reports import METRIC_LABELS, EvaluationReports
-from backend.core.pipeline_engine.run_store import RunStore, artifact_label
-from backend.core.registry.model_files import describe_model
+from backend.core.engine.run_store import RunStore, artifact_label
+from backend.core.ml.evaluation.metrics import METRIC_LABELS
+from backend.core.registry.model_files import DEPLOYMENT_STEP, describe_model, model_uri_of
 from backend.core.registry.store import RegistryError, RegistryStore
 
 logger = logging.getLogger(__name__)
@@ -56,12 +55,22 @@ EXPORT_FORMATS = (
     ("coreml", "Core ML", ".mlpackage"),
     ("edge", "Edge targets", ""),
 )
-# Format -> optimization type of the optimization stage that writes it (core/lm/optimize.py SUPPORTED).
+# Format -> optimization type of the optimization stage that writes it (core/ml/optimization/optimize.py SUPPORTED).
 EXPORT_OPTIMIZATION = {"onnx": "onnx", "int8_state_dict": "quantization"}
 EXPORT_MESSAGES = {
     "onnx": "exported with torch.onnx and checked against PyTorch on a batch the export did not see.",
     "int8_state_dict": "dynamic int8 quantization of the Linear layers, saved as a state dict.",
 }
+
+
+class ModelEvaluations(Protocol):
+    """The evaluation reports, as the registry reads them (`evaluation.reports.EvaluationReports` implements this)."""
+
+    async def list_reports(self, project_id: str, model_uri: str | None = None) -> list[dict[str, Any]]: ...
+
+    async def latest_for_model(
+        self, project_id: str, model_uri: str
+    ) -> tuple[dict[str, Any], dict[str, Any]] | None: ...
 
 
 class RegistryRequestError(RegistryError):
@@ -75,7 +84,7 @@ def _short(execution_id: str) -> str:
 class ModelRegistry:
     """Builds the registry responses for one project."""
 
-    def __init__(self, run_store: RunStore, store: RegistryStore, reports: EvaluationReports) -> None:
+    def __init__(self, run_store: RunStore, store: RegistryStore, reports: ModelEvaluations) -> None:
         self.run_store = run_store
         self.store = store
         self.reports = reports
@@ -430,7 +439,7 @@ class ModelRegistry:
     @staticmethod
     async def _usage(model_uri: str, deployments: list[dict[str, Any]]) -> dict[str, str]:
         """How to call the model: the HTTP snippet of its newest deployment (there is no SDK yet)."""
-        from backend.core.lm.serving import usage
+        from backend.core.ml.serving.deploy import usage
 
         for step in deployments:
             endpoint = (step.get("outputs") or {}).get("endpoint")

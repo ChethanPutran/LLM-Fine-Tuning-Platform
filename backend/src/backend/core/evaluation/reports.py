@@ -16,7 +16,15 @@ import os
 from pathlib import Path
 from typing import Any
 
-from backend.core.pipeline_engine.run_store import RunStore, artifact_label
+from backend.core.engine.run_store import RunStore, artifact_label
+from backend.core.ml.evaluation.metrics import (
+    DEFAULT_DECIMALS,
+    HEADLINE_METRICS,
+    HIGHER_IS_BETTER,
+    METRIC_DECIMALS,
+    METRIC_LABELS,
+    TILE_METRICS,
+)
 from backend.core.registry.store import RegistryStore
 
 logger = logging.getLogger(__name__)
@@ -28,31 +36,6 @@ REPORT_SCAN_LIMIT = 1000
 THUMBNAIL_MAX_SIDE = 512
 PREVIOUS_VERSION = "previous_version"
 
-# Display names, served with the data so the UI holds no copy (CLAUDE.md: backend-driven UI).
-METRIC_LABELS = {
-    "accuracy": "Accuracy",
-    "macro_f1": "Macro F1",
-    "loss": "Loss",
-    "rmse": "RMSE",
-    "mae": "MAE",
-    "mse": "MSE",
-    "r2": "R²",
-    "perplexity": "Perplexity",
-    "token_accuracy": "Token accuracy",
-}
-HIGHER_IS_BETTER = {"accuracy", "macro_f1", "r2", "token_accuracy"}
-HEADLINE_METRICS = {
-    "classification": ("accuracy", "macro_f1"),
-    "regression": ("rmse", "r2"),
-    "language_model": ("perplexity", "token_accuracy"),
-}
-TILE_METRICS = {
-    "classification": ("accuracy", "macro_f1", "loss"),
-    "regression": ("rmse", "mae", "r2"),
-    "language_model": ("perplexity", "token_accuracy", "loss"),
-}
-METRIC_DECIMALS = {"loss": 4, "perplexity": 2}
-DEFAULT_DECIMALS = 3
 LEAKAGE_NOT_RUN = {
     "status": "not_run",
     "method": "the evaluation stage does not check for train/test near-duplicates yet",
@@ -315,7 +298,7 @@ class EvaluationReports:
 def _thumbnail(dataset_path: str, file: str, size: int) -> bytes:
     from PIL import Image, UnidentifiedImageError
 
-    from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+    from backend.core.engine.artifact_resolver import ArtifactResolutionError, check_input_path
 
     try:
         check_input_path(dataset_path, "dataset_path")

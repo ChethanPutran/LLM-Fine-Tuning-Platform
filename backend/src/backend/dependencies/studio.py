@@ -49,7 +49,7 @@ def get_sample_projects() -> SampleProjects:
     """The sample-project service over the identity, dataset, graph and saved-pipeline stores."""
     from backend.api.routes.model_studio import get_model_studio_controller
     from backend.core.datasets.store import DatasetStore
-    from backend.core.identity import get_identity_store
+    from backend.core.identity.store import get_identity_store
     from backend.core.workspace.store import get_workspace_store
 
     datasets = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)

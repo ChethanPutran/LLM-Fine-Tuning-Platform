@@ -6,14 +6,13 @@
   "BLE001": 1
  },
  "backend/src/backend/api/websocket.py": {
-  "BLE001": 9
+  "BLE001": 4
  },
  "backend/src/backend/common/enums.py": {
   "UP042": 5
  },
  "backend/src/backend/config/config_provider.py": {
   "D100": 1,
-  "I001": 1,
   "RUF022": 1
  },
  "backend/src/backend/controllers/base_controller.py": {
@@ -42,20 +41,6 @@
   "BLE001": 4,
   "PLR2004": 2
  },
- "backend/src/backend/core/deployment/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1,
-  "UP045": 3
- },
- "backend/src/backend/core/evaluation/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 5,
-  "UP035": 2,
-  "UP045": 1
- },
  "backend/src/backend/core/exceptions.py": {
   "ANN204": 6,
   "D100": 1
@@ -66,19 +51,54 @@
  "backend/src/backend/core/execution/worker.py": {
   "BLE001": 3
  },
- "backend/src/backend/core/finetuning/config.py": {
-  "ANN204": 1,
-  "D100": 1,
-  "I001": 1,
-  "UP006": 4,
-  "UP035": 2,
-  "UP045": 2
- },
  "backend/src/backend/core/logging_config.py": {
   "ANN201": 1,
   "D100": 1,
   "I001": 1,
   "UP045": 1
+ },
+ "backend/src/backend/core/ml/evaluation/config.py": {
+  "D100": 1,
+  "UP006": 5,
+  "UP035": 2,
+  "UP045": 1
+ },
+ "backend/src/backend/core/ml/modalities/text/preprocessing_config.py": {
+  "D100": 1,
+  "UP006": 2,
+  "UP035": 1
+ },
+ "backend/src/backend/core/ml/modalities/text/tokenization_config.py": {
+  "D100": 1,
+  "UP006": 1,
+  "UP035": 1,
+  "UP045": 1
+ },
+ "backend/src/backend/core/ml/optimization/config.py": {
+  "D100": 1,
+  "UP006": 2,
+  "UP035": 1,
+  "UP045": 4
+ },
+ "backend/src/backend/core/ml/serving/config.py": {
+  "D100": 1,
+  "UP006": 2,
+  "UP035": 1,
+  "UP045": 3
+ },
+ "backend/src/backend/core/ml/training/config.py": {
+  "D100": 1,
+  "UP006": 3,
+  "UP035": 2,
+  "UP042": 3,
+  "UP045": 2
+ },
+ "backend/src/backend/core/ml/training/finetuning_config.py": {
+  "ANN204": 1,
+  "D100": 1,
+  "UP006": 4,
+  "UP035": 2,
+  "UP045": 2
  },
  "backend/src/backend/core/models/config.py": {
   "D100": 1,
@@ -93,39 +113,29 @@
   "F401": 2,
   "I001": 1
  },
- "backend/src/backend/core/optimization/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1,
-  "UP045": 4
- },
- "backend/src/backend/core/pipeline_engine/artifact_resolver.py": {
+ "backend/src/backend/core/engine/artifact_resolver.py": {
   "BLE001": 1,
   "S112": 1
  },
- "backend/src/backend/core/pipeline_engine/builder.py": {
+ "backend/src/backend/core/engine/builder.py": {
   "BLE001": 1,
   "T201": 26
  },
- "backend/src/backend/core/pipeline_engine/control.py": {
+ "backend/src/backend/core/engine/connections.py": {
+  "BLE001": 5
+ },
+ "backend/src/backend/core/engine/control.py": {
   "BLE001": 1
  },
- "backend/src/backend/core/pipeline_engine/handlers/base_handler.py": {
+ "backend/src/backend/core/engine/handlers/base_handler.py": {
   "UP046": 1
  },
- "backend/src/backend/core/pipeline_engine/orchestrator.py": {
+ "backend/src/backend/core/engine/orchestrator.py": {
   "BLE001": 2,
   "RUF006": 1
  },
- "backend/src/backend/core/pipeline_engine/state_manager.py": {
+ "backend/src/backend/core/engine/state_manager.py": {
   "BLE001": 11
- },
- "backend/src/backend/core/preprocessing/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 2,
-  "UP035": 1
  },
  "backend/src/backend/core/rag/config.py": {
   "D100": 1,
@@ -134,17 +144,17 @@
   "UP035": 1,
   "UP045": 1
  },
- "backend/src/backend/core/shared_memory_orchestration/models.py": {
+ "backend/src/backend/core/engine/orchestration/models.py": {
   "UP042": 2
  },
- "backend/src/backend/core/shared_memory_orchestration/pipeline_bridge.py": {
+ "backend/src/backend/core/engine/orchestration/pipeline_bridge.py": {
   "BLE001": 2,
   "S110": 2
  },
- "backend/src/backend/core/shared_memory_orchestration/runner.py": {
+ "backend/src/backend/core/engine/orchestration/runner.py": {
   "T201": 1
  },
- "backend/src/backend/core/shared_memory_orchestration/worker.py": {
+ "backend/src/backend/core/engine/orchestration/worker.py": {
   "BLE001": 1
  },
  "backend/src/backend/core/tasks/__init__.py": {
@@ -158,32 +168,14 @@
   "RUF012": 1,
   "UP042": 2
  },
- "backend/src/backend/core/tokenization/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 1,
-  "UP035": 1,
-  "UP045": 1
- },
- "backend/src/backend/core/training/config.py": {
-  "D100": 1,
-  "I001": 1,
-  "UP006": 3,
-  "UP035": 2,
-  "UP042": 3,
-  "UP045": 2
- },
  "backend/src/backend/dependencies/controller.py": {
-  "D100": 1,
-  "I001": 1
+  "D100": 1
  },
  "backend/src/backend/main.py": {
   "ANN001": 4,
   "ANN201": 7,
   "D100": 1,
-  "F401": 1,
   "F541": 1,
-  "I001": 2,
   "RUF010": 2
  },
  "backend/src/backend/utils/artifact_refs.py": {

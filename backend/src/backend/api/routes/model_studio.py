@@ -27,7 +27,8 @@ from backend.api.schemas.graph_comments import (
 from backend.api.schemas.inspections import AttentionMap, Inspection, InspectionRequest
 from backend.api.schemas.model_studio import GraphDiff, GraphRun, ModalityTasks
 from backend.controllers.model_studio_controller import WORKING_COPY, ModelStudioController
-from backend.core.auth import current_principal, current_project
+from backend.core.engine.run_store import RunStore
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.model_studio.codegen import CodegenError
 from backend.core.model_studio.comments import CommentNotFoundError
 from backend.core.model_studio.config import GraphTarget
@@ -42,7 +43,6 @@ from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import GraphNotFoundError
 from backend.core.model_studio.templates import TemplateChoice
 from backend.core.model_studio.wizard import modality_tasks
-from backend.core.pipeline_engine.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 

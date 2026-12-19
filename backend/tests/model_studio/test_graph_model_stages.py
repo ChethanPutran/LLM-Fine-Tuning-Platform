@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from safetensors.torch import load_file
 
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.evaluate import evaluate_graph_model
 from backend.core.model_studio.optimize import optimize_graph_model
 from backend.core.model_studio.templates import get_template
@@ -222,7 +222,7 @@ def _server(ctx: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 def test_graph_server_predicts_table_rows(
     classifier: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core.lm.serving import build_context, usage
+    from backend.core.ml.serving.deploy import build_context, usage
 
     model, data = classifier
     optimized = optimize_graph_model(str(model), tmp_path / "q", "quantization")["model_path"]
@@ -259,7 +259,7 @@ def test_graph_server_predicts_table_rows(
 def test_graph_server_predicts_images(
     image_model: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core.lm.serving import build_context
+    from backend.core.ml.serving.deploy import build_context
 
     model, imgs = image_model
     client = _server(build_context(str(model), tmp_path / "ctx"), monkeypatch)
@@ -285,8 +285,8 @@ async def test_evaluation_and_optimization_handlers_accept_graph_models(
 ) -> None:
     from backend.common.job_models import EvaluationJob, OptimizationJob
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers.evaluation_handler import EvaluationHandler
-    from backend.core.pipeline_engine.handlers.optimization_handler import OptimizationHandler
+    from backend.core.stages.evaluation import EvaluationHandler
+    from backend.core.stages.optimization import OptimizationHandler
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path / "data")
     monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")
@@ -306,7 +306,7 @@ async def test_evaluation_and_optimization_handlers_accept_graph_models(
 
 
 def test_a_training_step_supplies_its_dataset_downstream() -> None:
-    from backend.core.pipeline_engine.artifact_resolver import _output_of
+    from backend.core.engine.artifact_resolver import _output_of
 
     class Node:
         type = "model_training"
@@ -319,7 +319,7 @@ def test_onnx_export_runs_evaluates_and_deploys(
     classifier: tuple[Path, Path], image_model: tuple[Path, Path], tmp_path: Path
 ) -> None:
     """ISS-0006: ONNX export is an optimization of graph models, checked with onnxruntime."""
-    from backend.core.lm.serving import build_context
+    from backend.core.ml.serving.deploy import build_context
 
     model_dir, data = classifier
     result = optimize_graph_model(str(model_dir), tmp_path / "onnx", "onnx", dataset_path=str(data))
@@ -342,7 +342,7 @@ def test_onnx_export_runs_evaluates_and_deploys(
 
 
 def test_onnx_export_is_refused_for_language_models(tmp_path: Path) -> None:
-    from backend.core.lm.optimize import optimize_model
+    from backend.core.ml.optimization.optimize import optimize_model
 
     with pytest.raises(ValueError, match="Model Studio graph"):
         optimize_model(str(tmp_path), tmp_path / "out", "onnx")

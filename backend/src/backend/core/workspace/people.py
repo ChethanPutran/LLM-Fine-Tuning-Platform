@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.core.identity import Principal
+from backend.core.identity.store import Principal
 
 
 def initials(name: str) -> str:

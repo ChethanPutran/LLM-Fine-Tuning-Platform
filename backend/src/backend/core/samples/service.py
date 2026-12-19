@@ -8,10 +8,10 @@ from itertools import pairwise
 from typing import Any, Protocol
 
 from backend.core.datasets.store import DatasetStore
+from backend.core.engine import templates
 from backend.core.model_studio.instantiate import instantiate as size_template
 from backend.core.model_studio.mgir import ModelPackage
 from backend.core.model_studio.store import ModelGraphStore
-from backend.core.pipeline_engine import templates
 from backend.core.samples.catalog import Sample, sample
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ class SampleProjects:
         self.definitions = definitions
 
     async def _project(self, s: Sample, creator: str) -> dict[str, Any]:
-        from backend.core.identity import IdentityError
+        from backend.core.identity.store import IdentityError
 
         base = f"{s.title} (sample)"
         for attempt in range(1, NAME_ATTEMPTS + 1):

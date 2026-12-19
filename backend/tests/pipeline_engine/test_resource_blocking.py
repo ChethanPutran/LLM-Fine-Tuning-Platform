@@ -5,8 +5,8 @@ from uuid import uuid4
 import pytest
 
 from backend.common.enums import NodeType
-from backend.core.pipeline_engine.executor import PipelineExecutor
-from backend.core.pipeline_engine.models import NodeConfig, Pipeline, PipelineNode
+from backend.core.engine.executor import PipelineExecutor
+from backend.core.runs.models import NodeConfig, Pipeline, PipelineNode
 
 
 class _State:

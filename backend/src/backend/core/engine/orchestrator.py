@@ -1,0 +1,1335 @@
+# backend/core/engine/orchestrator.py
+"""Pipeline orchestrator: turns pipeline requests into executions, tracks jobs and runs, and streams progress."""
+
+import asyncio
+import logging
+from collections import Counter
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.common.enums import ExecutionEvent, JobPriority, JobStatus, NodeType
+from backend.common.job_models import BaseJob
+from backend.core.config import settings
+from backend.core.database.base import default_url as run_store_url
+from backend.core.engine.builder import PipelineBuilder
+from backend.core.engine.code_generator import PipelineCodeGenerator
+from backend.core.engine.connections import manager
+from backend.core.engine.control import (
+    controls,
+    execution_key,
+    node_key,
+    scraper_key,
+    step_scope,
+)
+from backend.core.engine.dag_validator import DAGValidator
+from backend.core.engine.executor import PipelineExecutor
+from backend.core.engine.job_view import job_summary
+from backend.core.engine.metric_series import METRIC_SERIES_KEY, headline_metric
+from backend.core.engine.optimizer import PipelineOptimizer
+from backend.core.engine.plugins import NodeDispatcher, load_named
+from backend.core.engine.retry_handler import RetryHandler
+from backend.core.engine.run_store import RunStore, pipeline_kind
+from backend.core.engine.scheduler import PipelineScheduler, PriorityScheduler
+from backend.core.engine.state_manager import PipelineStateManager, RedisStateStorage
+from backend.core.execution.async_executor import AsyncExecutor
+from backend.core.execution.resource_manager import ResourceManager
+from backend.core.projects import DEFAULT_PROJECT, request_project
+from backend.core.runs.models import Pipeline, PipelineNode
+
+# The Redis-backed node dispatcher, loaded by name so the engine does not import its backend (plugins.py).
+SHARED_MEMORY_DISPATCHER = "backend.core.engine.orchestration.pipeline_bridge:SharedMemoryNodeDispatcher"
+
+# Step types that pause/stop themselves and keep partial results.
+GRACEFUL_NODE_TYPES = {"data_ingestion"}
+
+logger = logging.getLogger(__name__)
+
+
+def _to_uuid(value: Any) -> UUID:
+    """Normalize a UUID or str into a UUID instance."""
+    if isinstance(value, UUID):
+        return value
+    return UUID(str(value))
+
+
+RUN_SAVE_INTERVAL = 2.0  # seconds between run-store saves of a running execution
+
+
+class ExecutionContext:
+    """Tracks state of a single pipeline execution."""
+
+    def __init__(
+        self,
+        execution_id: UUID,
+        pipeline: Pipeline,
+        user_id: str | None,
+        priority: JobPriority,
+        start_time: datetime,
+    ) -> None:
+        self.execution_id = execution_id
+        self.pipeline = pipeline
+        self.user_id = user_id
+        self.priority = priority
+        self.start_time = start_time
+        self.end_time: datetime | None = None
+        self.status: str = "created"
+        self.error: str | None = None
+        self.optimization_summary: dict[str, Any] = {}
+        self.execution_plan: list[list[str]] = []
+        self.generated_code_path: str | None = None
+        self.completed_nodes: list[str] = []
+        self.failed_nodes: list[str] = []
+        self.node_results: dict[str, Any] = {}
+        self.errors: dict[str, str] = {}
+        self.pipeline_id: str | None = None  # the saved pipeline (/pipelines/definitions) the run was started from
+        self.retry_counts: dict[str, int] = {}
+        self.result: dict[str, Any] | None = None
+        self.project_id: str = DEFAULT_PROJECT  # the project the run belongs to (ISS-0045)
+        self.run_number: int | None = None  # per-project run number ("Run #12"), set when the run starts
+
+
+class PipelineOrchestrator:
+    """
+    Main orchestrator that connects all components.
+    Single source of truth for pipeline execution.
+    """
+
+    def __init__(self, num_workers: int = 4) -> None:
+        self.redis = RedisStateStorage(url=settings.REDIS_URL)
+        self.state_manager = PipelineStateManager(self.redis)
+        self.scheduler = PipelineScheduler(PriorityScheduler())
+        self.resource_manager = ResourceManager()
+        self.retry_handler = RetryHandler()
+        self.pipeline_optimizer = PipelineOptimizer()
+        self.code_generator = PipelineCodeGenerator()
+
+        self.pipeline_builder = PipelineBuilder(
+            name="Global Pipeline",
+            description="Pipeline builder for user-defined pipelines",
+        )
+
+        self.pipeline_executor = PipelineExecutor(
+            state_manager=self.state_manager,
+            scheduler=self.scheduler,
+            retry_handler=self.retry_handler,
+            resource_provider=self.resource_manager.get_available_resources,
+        )
+
+        self.async_executor = AsyncExecutor(
+            self.pipeline_executor, self.resource_manager, num_workers
+        )
+
+        self.active_executions: dict[UUID, ExecutionContext] = {}
+        self._jobs: dict[UUID, BaseJob] = {}
+        self._job_metadata: dict[UUID, dict[str, Any]] = {}
+        self.active_jobs: dict[UUID, BaseJob] = {}
+        self.node_dispatcher: NodeDispatcher | None = None
+        # Durable run history (ISS-0004); opened in start(). Saves are throttled per run while it runs.
+        self.run_store: RunStore | None = None
+        self._run_saved_at: dict[str, float] = {}
+
+        self._register_all_handlers()
+        self._setup_event_handlers()
+
+    # ------------------------------------------------------------------
+    # Lookups
+    # ------------------------------------------------------------------
+
+    def get_active_jobs(self) -> list[dict[str, Any]]:
+        return [job.model_dump() for job in self.active_jobs.values()]
+
+    async def queued_job_count(self) -> int:
+        """Jobs waiting in the in-process executor's queue."""
+        return await self.async_executor.job_queue.get_queue_size()
+
+    # ------------------------------------------------------------------
+    # Handler registration
+    # ------------------------------------------------------------------
+
+    def _register_all_handlers(self) -> None:
+        from backend.core.engine.handlers.registry import (
+            JOB_TYPE_TO_NODE_TYPE,
+            build_node_handlers,
+        )
+
+        self.handlers = build_node_handlers()
+        worker_handler_aliases = {
+            job_type: self.handlers[node_type]
+            for job_type, node_type in JOB_TYPE_TO_NODE_TYPE.items()
+        }
+
+        from backend.core.secrets.runtime import with_secrets
+        from backend.core.storage.step_artifacts import with_artifacts
+
+        for node_type, handler in self.handlers.items():
+            self.pipeline_executor.register_node_handler(node_type, with_artifacts(with_secrets(handler.execute)))
+        for job_type, handler in worker_handler_aliases.items():
+            for worker in self.async_executor.workers:
+                worker.register_handler(job_type, with_artifacts(with_secrets(handler.execute)))
+
+        logger.info("Registered %d job handlers", len(self.handlers))
+
+    # ------------------------------------------------------------------
+    # Validation
+    # ------------------------------------------------------------------
+
+    async def validate_pipeline(self, pipeline_json: dict[str, Any]) -> bool:
+        validator = await DAGValidator.from_dict(pipeline_json)
+        is_valid, errors = validator.validate()
+        if not is_valid:
+            raise ValueError(f"Invalid pipeline definition: {errors}")
+        return is_valid
+
+    # ------------------------------------------------------------------
+    # Event handlers
+    # ------------------------------------------------------------------
+
+    def _setup_event_handlers(self) -> None:
+        # Long-running handlers stream progress through this hook.
+        from backend.core.engine.handlers import base_handler as _base_handler
+
+        async def stage_report(execution_id: str, node_id: str | None, job_id: str, data: dict[str, Any]) -> None:
+            await self._emit_execution_update(
+                {"execution_id": execution_id, "node_id": node_id, **data}, job_id=job_id)
+
+        _base_handler.stage_reporter = stage_report
+
+        @self.pipeline_executor.on(ExecutionEvent.NODE_STARTED)
+        async def on_node_started(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            node_id = data.get("node_id")
+            job_id = data.get("job_id")
+            node_name = data.get("node_name")
+            node_type = data.get("node_type")
+
+            if execution_id is None or node_id is None:
+                logger.error("Invalid NODE_STARTED event: missing execution_id or node_id")
+                return
+
+            execution_id = _to_uuid(execution_id)
+            node_id_str = str(node_id)
+
+            logger.info(
+                "Node %s (%s) started for execution %s",
+                node_name, node_type, execution_id,
+            )
+
+            await self._emit_execution_update(
+                {
+                    "execution_id": str(execution_id),
+                    "node_id": node_id_str,
+                    "node_status": "running",
+                    "progress": 0,
+                    "message": f"Node {node_name or node_id_str} started",
+                    "level": "info",
+                },
+                job_id=job_id,
+            )
+
+        @self.pipeline_executor.on(ExecutionEvent.NODE_COMPLETED)
+        async def on_node_completed(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            node_id = data.get("node_id")
+            job_id = data.get("job_id")
+            result = data.get("result")
+
+            if execution_id is None or node_id is None:
+                logger.error("Invalid NODE_COMPLETED event: missing execution_id or node_id")
+                return
+
+            execution_id = _to_uuid(execution_id)
+            node_id_str = str(node_id)
+
+            logger.info("Node %s completed for execution %s", node_id_str, execution_id)
+
+            if execution_id in self.active_executions:
+                ctx = self.active_executions[execution_id]
+                if node_id_str not in ctx.completed_nodes:
+                    ctx.completed_nodes.append(node_id_str)
+                ctx.node_results[node_id_str] = result
+
+                if len(ctx.completed_nodes) == len(ctx.pipeline.nodes):
+                    ctx.status = "completed"
+                    ctx.end_time = datetime.now(UTC)
+                    await self._notify_execution_complete(execution_id, ctx)
+            else:
+                logger.warning("Execution %s not found in active executions", execution_id)
+
+            await self._emit_execution_update(
+                {
+                    "execution_id": str(execution_id),
+                    "node_id": node_id_str,
+                    "node_status": "completed",
+                    "progress": 100,
+                    "result": result,
+                    "message": f"Node {node_id_str} completed",
+                    "level": "success",
+                },
+                job_id=job_id,
+            )
+
+        @self.pipeline_executor.on(ExecutionEvent.NODE_FAILED)
+        async def on_node_failed(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            node_id = data.get("node_id")
+            job_id = data.get("job_id")
+            error = data.get("error")
+
+            if execution_id is None or node_id is None:
+                logger.error("Invalid NODE_FAILED event: missing execution_id or node_id")
+                return
+
+            execution_id = _to_uuid(execution_id)
+            node_id_str = str(node_id)
+
+            logger.error(
+                "Node %s failed for execution %s: %s",
+                node_id_str, execution_id, error,
+            )
+
+            if data.get("stopped"):
+                ctx = self.active_executions.get(execution_id)
+                if ctx is not None:
+                    if node_id_str not in ctx.failed_nodes:
+                        ctx.failed_nodes.append(node_id_str)
+                    ctx.errors[node_id_str] = str(error)
+                await self._emit_execution_update(
+                    {
+                        "execution_id": str(execution_id),
+                        "node_id": node_id_str,
+                        "node_status": "cancelled",
+                        "error": str(error),
+                        "message": str(error),
+                        "level": "warning",
+                    },
+                    job_id=job_id,
+                )
+                return
+
+            ctx = self.active_executions.get(execution_id)
+            if ctx is not None:
+                if node_id_str not in ctx.failed_nodes:
+                    ctx.failed_nodes.append(node_id_str)
+                ctx.errors[node_id_str] = str(error)
+                ctx.status = "failed"
+                ctx.end_time = datetime.now(UTC)
+                await self._notify_execution_failed(execution_id, ctx)
+
+            await self._emit_execution_update(
+                {
+                    "execution_id": str(execution_id),
+                    "node_id": node_id_str,
+                    "node_status": "failed",
+                    "progress": 0,
+                    "error": str(error),
+                    "message": f"Node {node_id_str} failed: {error}",
+                    "level": "error",
+                },
+                job_id=job_id,
+            )
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_STARTED)
+        async def on_pipeline_started(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            pipeline_name = data.get("pipeline_name")
+
+            if execution_id is None:
+                logger.error("Invalid PIPELINE_STARTED event: missing execution_id")
+                return
+
+            execution_id = _to_uuid(execution_id)
+            logger.info("Pipeline %s started (execution: %s)", pipeline_name, execution_id)
+
+            if execution_id in self.active_executions:
+                self.active_executions[execution_id].status = "running"
+                self.active_executions[execution_id].start_time = datetime.now(UTC)
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "running",
+                "pipeline_name": pipeline_name,
+                "message": f"Pipeline {pipeline_name} started",
+                "level": "info",
+            })
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_PAUSED)
+        async def on_pipeline_paused(data: dict[str, Any]) -> None:
+            execution_id = _to_uuid(data["execution_id"])
+            if execution_id in self.active_executions:
+                self.active_executions[execution_id].status = "paused"
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "paused",
+                "message": "Pipeline paused: no new step will start until it is resumed",
+                "level": "warning",
+            })
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_RESUMED)
+        async def on_pipeline_resumed(data: dict[str, Any]) -> None:
+            execution_id = _to_uuid(data["execution_id"])
+            if execution_id in self.active_executions:
+                self.active_executions[execution_id].status = "running"
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "running",
+                "message": "Pipeline resumed",
+                "level": "info",
+            })
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_COMPLETED)
+        async def on_pipeline_completed(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            status = data.get("status", "completed")
+
+            if execution_id is None:
+                logger.error("Invalid PIPELINE_COMPLETED event: missing execution_id")
+                return
+
+            execution_id_str = _to_uuid(execution_id)
+            logger.info("Pipeline %s completed with status: %s", execution_id_str, status)
+
+            if execution_id_str in self.active_executions:
+                self.active_executions[execution_id_str].status = status
+                self.active_executions[execution_id_str].end_time = datetime.now(UTC)
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id_str),
+                "pipeline_status": status,
+                "message": f"Pipeline completed with status: {status}",
+                "level": "success" if status == "completed" else "error",
+            })
+
+        @self.pipeline_executor.on(ExecutionEvent.PIPELINE_FAILED)
+        async def on_pipeline_failed(data: dict[str, Any]) -> None:
+            execution_id = data.get("execution_id")
+            error = data.get("error")
+
+            if execution_id is None:
+                logger.error("Invalid PIPELINE_FAILED event: missing execution_id")
+                return
+
+            execution_id_str = _to_uuid(execution_id)
+            logger.error("Pipeline %s failed: %s", execution_id_str, error)
+
+            cancelled = bool(data.get("cancelled"))
+            if execution_id_str in self.active_executions:
+                self.active_executions[execution_id_str].status = "cancelled" if cancelled else "failed"
+                self.active_executions[execution_id_str].end_time = datetime.now(UTC)
+                self.active_executions[execution_id_str].error = str(error)
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id_str),
+                "pipeline_status": "cancelled" if cancelled else "failed",
+                "error": str(error),
+                "message": str(error) if cancelled else f"Pipeline failed: {error}",
+                "level": "warning" if cancelled else "error",
+            })
+
+    # ==================== Job Management ====================
+
+    async def execute_job(
+        self, job_id: UUID, project_id: str | None = None, pipeline_id: str | None = None
+    ) -> dict[str, Any]:
+        """Execute a single registered job; ``project_id`` and ``pipeline_id`` are recorded on its run when given."""
+        job = self._jobs.get(job_id)
+        if not job:
+            logger.error("Job %s not found for execution", job_id)
+            return {
+                "job_id": str(job_id),
+                "execution_id": None,
+                "status": "error",
+                "error": f"Job {job_id} not found",
+            }
+
+        try:
+            pipeline = self._build_single_job_pipeline(job)
+
+            result = await self._execute_pipeline(
+                pipeline,
+                user_id=job.user_id,
+                priority=job.priority,
+                project_id=project_id or DEFAULT_PROJECT,
+                pipeline_id=pipeline_id,
+            )
+
+            execution_id = result.get("execution_id")
+
+            try:
+                job.execution_id = UUID(str(execution_id)) if execution_id else None
+            except (ValueError, TypeError, AttributeError):
+                logger.warning("Could not store execution_id on job %s", job_id)
+
+            return {
+                "job_id": str(job_id),
+                "execution_id": str(execution_id) if execution_id else None,
+                "status": result.get("status", "started"),
+                "message": "Job execution started successfully",
+            }
+
+        except Exception as e:
+            logger.exception("Failed to execute job %s", job_id)
+            return {
+                "job_id": str(job_id),
+                "execution_id": None,
+                "status": "error",
+                "error": str(e),
+            }
+
+    def _build_single_job_pipeline(self, job: BaseJob) -> Pipeline:
+        metadata = self._job_metadata.get(job.job_id)
+        if not metadata:
+            raise ValueError(
+                f"No registered metadata for job {job.job_id}; "
+                "was register_job called for this job?"
+            )
+
+        builder = PipelineBuilder(
+            name=f"{job.job_type.value}-{job.job_id}",
+            description=f"Single-job pipeline for {job.job_id}",
+        )
+        builder.add_node(
+            name=metadata["name"],
+            node_type=metadata["node_type"],
+            resources=metadata["resources"],
+            retry_policy=metadata["retry_policy"],
+            metadata=metadata["metadata"],
+            position=(0, 0),
+            job=job,
+        )
+        return builder.build()
+
+    def register_job(self, job: BaseJob, metadata: dict[str, Any]) -> UUID:
+        """Register a job in the orchestrator."""
+        # Ensure the job_id is available to event handlers.
+        metadata.setdefault("metadata", {})
+        metadata["metadata"]["job_id"] = str(job.job_id)
+
+        self.add_node_to_pipeline(
+            name=metadata["name"],
+            node_type=metadata["node_type"],
+            resources=metadata["resources"],
+            metadata=metadata["metadata"],
+            retry_policy=metadata["retry_policy"],
+            position=metadata["position"],
+            job=job,
+        )
+        # Jobs made through the per-stage routes belong to the request's project (ISS-0046).
+        job.metadata.setdefault("project_id", request_project.get() or DEFAULT_PROJECT)
+        self._jobs[job.job_id] = job
+        self._job_metadata[job.job_id] = metadata
+        logger.info("Job %s registered with type %s", job.job_id, job.job_type.value)
+        return job.job_id
+
+    async def remove_job(self, job_id: UUID) -> bool:
+        job = self._jobs.get(job_id)
+        if not job:
+            logger.error("Job %s not found for removal", job_id)
+            return False
+        if job.execution_id:
+            await self.cancel_execution(job.execution_id)
+        job.mark_removed()
+        await self._persist_jobs([job])
+        await manager.notify_job_update(str(job_id), {
+            "status": "removed",
+            "message": "Job removed by user",
+        })
+        return True
+
+    def get_job(self, job_id: UUID) -> BaseJob | None:
+        return self._jobs.get(job_id)
+
+    def job_project(self, job_id: Any) -> str | None:
+        """The project a job belongs to; None for an unknown job."""
+        try:
+            job = self._jobs.get(_to_uuid(job_id))
+        except ValueError:
+            return None
+        if job is None:
+            return None
+        return str((job.metadata or {}).get("project_id") or DEFAULT_PROJECT)
+
+    def message_project(self, data: dict[str, Any]) -> str | None:
+        """The project a live update belongs to, from the execution or job it names; None if it names neither."""
+        inner = data.get("data")
+        sources: list[dict[str, Any]] = [data, inner] if isinstance(inner, dict) else [data]
+        for source in sources:
+            execution_id = source.get("execution_id")
+            if execution_id:
+                try:
+                    ctx = self.active_executions.get(_to_uuid(execution_id))
+                except ValueError:
+                    ctx = None
+                if ctx is not None:
+                    return ctx.project_id
+            job_id = source.get("job_id")
+            if job_id:
+                project = self.job_project(job_id)
+                if project is not None:
+                    return project
+        return None
+
+    def update_job(self, job_id: UUID, **kwargs: Any) -> bool:
+        job = self._jobs.get(job_id)
+        if job:
+            for key, value in kwargs.items():
+                if hasattr(job, key):
+                    setattr(job, key, value)
+            job.updated_at = datetime.now(UTC)
+            return True
+        return False
+
+    def list_executions(self, limit: int = 20, project_id: str | None = None) -> list[dict[str, Any]]:
+        """Most recent pipeline executions of this process, newest first; ``project_id`` keeps one project's."""
+        contexts = sorted(
+            (c for c in self.active_executions.values() if project_id is None or c.project_id == project_id),
+            key=lambda c: c.start_time,
+            reverse=True,
+        )
+        return [self._execution_entry(ctx) for ctx in contexts[:limit]]
+
+    async def list_executions_with_history(self, limit: int = 20, project_id: str | None = None) -> list[dict[str, Any]]:
+        """Runs in memory plus earlier ones from the run store, newest first."""
+        current = self.list_executions(limit, project_id)
+        stored = (
+            await self.run_store.list(limit, exclude={r["execution_id"] for r in current}, project_id=project_id)
+            if self.run_store is not None
+            else []
+        )
+        merged = current + stored
+        merged.sort(key=lambda r: r.get("started_at") or "", reverse=True)
+        for run in merged[:limit]:  # entries are fresh dicts (snapshots), so they are annotated in place
+            run["headline_metric"] = headline_metric(run.get("steps") or [])
+            run["pipeline_kind"] = pipeline_kind(run.get("steps") or [])
+        return merged[:limit]
+
+    async def _next_run_number(self, project_id: str) -> int:
+        """The next per-project run number: one more than the highest number among stored and live runs."""
+        live = [c.run_number or 0 for c in self.active_executions.values() if c.project_id == project_id]
+        stored = await self.run_store.max_run_number(project_id) if self.run_store is not None else 0
+        return max([stored, *live]) + 1
+
+    async def _persist_run(self, execution_id: Any, force: bool = False) -> None:
+        """Save the run's snapshot; at most every RUN_SAVE_INTERVAL seconds unless forced (start and end)."""
+        if self.run_store is None:
+            return
+        key = _to_uuid(execution_id)
+        ctx = self.active_executions.get(key)
+        if ctx is None:
+            return
+        now = asyncio.get_running_loop().time()
+        if not force and now - self._run_saved_at.get(str(key), 0.0) < RUN_SAVE_INTERVAL:
+            return
+        self._run_saved_at[str(key)] = now
+        try:
+            await self.run_store.save(self._execution_entry(ctx))
+        except Exception:  # history must never break a run
+            logger.exception("Could not persist run %s", key)
+        await self._persist_jobs([j for j in self._jobs.values() if j.execution_id == key])
+
+    async def _persist_jobs(self, jobs: list[BaseJob]) -> None:
+        """Save the jobs' list view to the run store (ISS-0004); configs are not stored."""
+        if self.run_store is None or not jobs:
+            return
+        try:
+            await self.run_store.save_jobs([job_summary(job) for job in jobs])
+        except Exception:  # history must never break a run
+            logger.exception("Could not persist %d job(s)", len(jobs))
+
+    def _execution_entry(self, ctx: "ExecutionContext") -> dict[str, Any]:
+        return {
+            "execution_id": str(ctx.execution_id),
+            "pipeline_name": ctx.pipeline.name,
+            "pipeline_id": ctx.pipeline_id,
+            "project_id": ctx.project_id,
+            "run_number": ctx.run_number,
+            "status": ctx.status,
+            "started_at": ctx.start_time.isoformat() if ctx.start_time else None,
+            "ended_at": ctx.end_time.isoformat() if ctx.end_time else None,
+            "nodes": len(ctx.pipeline.nodes),
+            "completed_nodes": list(ctx.completed_nodes),
+            "failed_nodes": list(ctx.failed_nodes),
+            "error": ctx.error,
+            "control": controls.get(execution_key(ctx.execution_id)),
+            "steps": [self._node_summary(ctx, node) for node in ctx.pipeline.nodes.values()],
+        }
+
+    def _node_summary(self, ctx: ExecutionContext, node: PipelineNode) -> dict[str, Any]:
+        job = node.job
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        config = getattr(job, "config", None)
+        if config is not None and hasattr(config, "model_dump"):
+            settings_view = config.model_dump(mode="json")
+        else:
+            settings_view = dict(node.config.parameters or {})
+        progress = getattr(job, "progress", None) if job is not None else None
+        meta = getattr(job, "metadata", None) or {}
+        live = meta.get("stage_status") or {}
+        output = (node.metadata or {}).get("output") or getattr(job, "result", None) or {}
+        if not isinstance(output, dict):
+            output = {}
+        return {
+            "message": live.get("message"),
+            "summary": output.get("summary"),
+            "outputs": {k: output[k] for k in ("output_path", "model_path", "endpoint", "routes", "report_path",
+                                                    "checkpoint", "model_graph")
+                        if isinstance(output.get(k), str)},
+            "artifacts": output["artifacts"] if isinstance(output.get("artifacts"), dict) else {},
+            "resolved_inputs": meta.get("resolved_inputs"),
+            "metric_series": meta.get(METRIC_SERIES_KEY) or [],
+            "stats": output["stats"] if isinstance(output.get("stats"), dict) else None,
+            "node_id": node.id,
+            "name": node.name,
+            "type": node.type.value,
+            "status": status,
+            "started_at": node.start_time.isoformat() if node.start_time else None,
+            "ended_at": node.end_time.isoformat() if node.end_time else None,
+            "job_id": str(job.job_id) if job is not None else None,
+            "progress": progress,
+            "error": node.error,
+            "control": controls.node_state(ctx.execution_id, node.id),
+            "depends_on": ctx.pipeline.get_dependencies(node.id),
+            "settings": settings_view,
+            "editable": status == "pending",
+            "graceful": node.type.value in GRACEFUL_NODE_TYPES,
+        }
+
+    async def update_node_settings(self, execution_id: UUID, node_id: str,
+                                   changes: dict[str, Any]) -> dict[str, Any]:
+        """
+        Change the settings of a step that has not started yet. A running or
+        finished step can't change; re-run the pipeline for that.
+        """
+        ctx, node = self._find_node(execution_id, node_id)
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        if status != "pending":
+            raise ValueError(f"Step '{node.name}' is {status}; only steps that haven't started can be edited")
+        job = node.job
+        config = getattr(job, "config", None)
+        if job is not None and config is not None and hasattr(config, "model_dump"):
+            merged = {**config.model_dump(), **changes}
+            job.config = type(config)(**merged)  # validates
+            node.config.parameters = {**(node.config.parameters or {}), **changes}
+        else:
+            node.config.parameters = {**(node.config.parameters or {}), **changes}
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "node_id": node_id,
+            "message": f"{node.name}: settings changed ({', '.join(sorted(changes))})",
+            "level": "info",
+        }, job_id=str(job.job_id) if job is not None else None)
+        return self._node_summary(ctx, node)
+
+    def list_jobs(
+        self,
+        job_type: str | None = None,
+        status: str | None = None,
+        user_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        project_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Jobs, newest first. Inside an API request they are limited to the request's project (ISS-0046)."""
+        jobs_list = list(self._jobs.values())
+        jobs_list.sort(key=lambda x: x.created_at, reverse=True)
+        project_id = project_id or request_project.get()
+        if project_id:
+            jobs_list = [
+                j for j in jobs_list if str((j.metadata or {}).get("project_id") or DEFAULT_PROJECT) == project_id
+            ]
+
+        if job_type:
+            jobs_list = [j for j in jobs_list if j.job_type.value == job_type]
+        if status:
+            jobs_list = [j for j in jobs_list if j.status.value == status]
+        if user_id:
+            jobs_list = [j for j in jobs_list if j.user_id == user_id]
+
+        total = len(jobs_list)
+        paginated_jobs = jobs_list[offset:offset + limit]
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "jobs": paginated_jobs,
+        }
+
+    async def list_jobs_with_history(
+        self, status: str | None = None, limit: int = 100, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """This process's jobs (list view), then stored ones from earlier processes, newest first."""
+        project_id = project_id or request_project.get() or DEFAULT_PROJECT
+        live = [job_summary(j) for j in self.list_jobs(status=status, limit=limit, project_id=project_id)["jobs"]]
+        if self.run_store is None or len(live) >= limit:
+            return live
+        stored = await self.run_store.list_jobs(
+            project_id, status, limit - len(live), exclude={str(j) for j in self._jobs}
+        )
+        return [*live, *stored]
+
+    async def job_record(self, job_id: str) -> dict[str, Any] | None:
+        """A job's list view, from memory or, after a restart, from the run store."""
+        try:
+            job = self._jobs.get(_to_uuid(job_id))
+        except ValueError:
+            return None
+        if job is not None:
+            return job_summary(job)
+        if self.run_store is None:
+            return None
+        return await self.run_store.get_job(str(_to_uuid(job_id)))
+
+    # ==================== Pipeline Builder ====================
+
+    def add_node_to_pipeline(
+        self,
+        name: str,
+        node_type: NodeType,
+        resources: dict[str, Any],
+        retry_policy: dict[str, Any],
+        metadata: dict[str, Any],
+        position: tuple[Any, ...],
+        job: Any | None = None,
+    ) -> "PipelineOrchestrator":
+        self.pipeline_builder.add_node(
+            name=name,
+            node_type=node_type,
+            resources=resources,
+            retry_policy=retry_policy or {"max_retries": 3, "strategy": "exponential"},
+            metadata=metadata,
+            position=position,
+            job=job,
+        )
+        return self
+
+    def add_edge_to_pipeline(
+        self, source: str, target: str, condition: str, label: str
+    ) -> "PipelineOrchestrator":
+        self.pipeline_builder.add_edge(source, target, condition, label)
+        return self
+
+    def clear_pipeline(self) -> "PipelineOrchestrator":
+        return self
+
+    def get_pipeline(self) -> Pipeline:
+        return self.pipeline_builder.build()
+
+    # ==================== Execution ====================
+
+    async def execute_current_pipeline(
+        self,
+        user_id: str | None = None,
+        priority: JobPriority = JobPriority.NORMAL,
+    ) -> dict[str, Any]:
+        pipeline = self.pipeline_builder.build()
+        return await self._execute_pipeline(pipeline, user_id, priority)
+
+    async def _execute_pipeline(
+        self,
+        pipeline: Pipeline,
+        user_id: str | None = None,
+        priority: JobPriority = JobPriority.NORMAL,
+        project_id: str = DEFAULT_PROJECT,
+        pipeline_id: str | None = None,
+    ) -> dict[str, Any]:
+        optimization_result = self.pipeline_optimizer.optimize(pipeline)
+        pipeline = optimization_result.pipeline
+        execution_id = uuid4()
+
+        generated_code = self.code_generator.generate(
+            pipeline=pipeline,
+            execution_plan=optimization_result.execution_plan,
+            optimization_summary=optimization_result.summary,
+            execution_id=execution_id,
+            user_id=user_id,
+            priority=priority,
+        )
+
+        execution_context = ExecutionContext(
+            execution_id=execution_id,
+            pipeline=pipeline,
+            user_id=user_id,
+            priority=priority,
+            start_time=datetime.now(UTC),
+        )
+        execution_context.optimization_summary = optimization_result.summary
+        execution_context.execution_plan = optimization_result.execution_plan
+        execution_context.generated_code_path = generated_code["path"]
+        execution_context.project_id = project_id
+        execution_context.pipeline_id = pipeline_id
+        execution_context.run_number = await self._next_run_number(project_id)
+        for node in pipeline.nodes.values():  # the run's jobs belong to its project (ISS-0046)
+            job_metadata = getattr(node.job, "metadata", None)
+            if isinstance(job_metadata, dict):
+                job_metadata["project_id"] = project_id
+                job_metadata["run_number"] = execution_context.run_number
+        self.active_executions[execution_id] = execution_context
+        await self._persist_run(execution_id, force=True)
+
+        logger.info(
+            "Created optimized execution %s for pipeline %s: %s",
+            execution_id,
+            pipeline.name,
+            optimization_result.summary,
+        )
+
+        await self.state_manager.save_state(execution_id, pipeline)
+
+        asyncio.create_task(
+            self._execute_pipeline_async(execution_id, pipeline, execution_context)
+        )
+
+        return {
+            "execution_id": execution_id,
+            "pipeline_id": pipeline.id,
+            "pipeline_name": pipeline.name,
+            "status": "started",
+            "optimization": optimization_result.summary,
+            "execution_plan": optimization_result.execution_plan,
+            "generated_code_path": generated_code["path"],
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+
+    async def _execute_pipeline_async(
+        self,
+        execution_id: UUID,
+        pipeline: Pipeline,
+        context: ExecutionContext,
+    ) -> None:
+        try:
+            context.status = "running"
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "running",
+                "pipeline_name": pipeline.name,
+                "optimization": context.optimization_summary,
+                "execution_plan": context.execution_plan,
+                "generated_code_path": context.generated_code_path,
+                "message": "Execution started",
+                "level": "info",
+            })
+
+            result = await self.pipeline_executor.execute_pipeline(
+                pipeline=pipeline,
+                execution_id=execution_id,
+                resource_availability=await self.resource_manager.get_available_resources(),
+            )
+
+            context.status = result["status"]
+            context.end_time = datetime.now(UTC)
+            context.result = result
+
+            await self.state_manager.save_state(execution_id, pipeline)
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": result["status"],
+                "optimization": context.optimization_summary,
+                "execution_plan": context.execution_plan,
+                "generated_code_path": context.generated_code_path,
+                "duration": (context.end_time - context.start_time).total_seconds(),
+                "message": f"Execution completed with status {result['status']}",
+                "level": "success" if result["status"] == "completed" else "error",
+            })
+
+            logger.info(
+                "Execution %s completed with status: %s",
+                execution_id, result["status"],
+            )
+
+        except Exception as e:
+            logger.exception("Execution %s failed: %s", execution_id, e)
+            context.status = "failed"
+            context.error = str(e)
+
+            for job_id, job in self._jobs.items():
+                if getattr(job, "execution_id", None) == execution_id:
+                    job.mark_failed(str(e))
+                    await manager.notify_job_update(str(job_id), {
+                        "status": "failed",
+                        "error": str(e),
+                    })
+                    break
+
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "pipeline_status": "failed",
+                "error": str(e),
+                "message": f"Execution failed: {e}",
+                "level": "error",
+            })
+
+        finally:
+            await self.state_manager.cleanup_checkpoints(execution_id)
+
+    async def get_execution_status(self, execution_id: UUID) -> dict[str, Any]:
+        if execution_id not in self.active_executions:
+            pipeline = await self.state_manager.load_state(execution_id)
+            if pipeline:
+                return {
+                    "execution_id": execution_id,
+                    "status": "completed",
+                    "pipeline": pipeline.name,
+                }
+            return {"error": "Execution not found"}
+
+        context = self.active_executions[execution_id]
+        return {
+            "execution_id": execution_id,
+            "status": context.status,
+            "pipeline_name": context.pipeline.name,
+            "completed_nodes": len(context.completed_nodes),
+            "failed_nodes": len(context.failed_nodes),
+            "total_nodes": len(context.pipeline.nodes),
+            "progress": len(context.completed_nodes) / len(context.pipeline.nodes) * 100
+            if context.pipeline.nodes else 0,
+            "optimization": context.optimization_summary,
+            "execution_plan": context.execution_plan,
+            "generated_code_path": context.generated_code_path,
+            "start_time": context.start_time.isoformat(),
+            "end_time": context.end_time.isoformat() if context.end_time else None,
+            "node_results": context.node_results,
+            "errors": context.errors,
+        }
+
+    async def cancel_execution(self, execution_id: UUID) -> bool:
+        if execution_id in self.active_executions:
+            context = self.active_executions[execution_id]
+            if context.status == "running":
+                cancelled = self.pipeline_executor.cancel_pipeline(execution_id)
+                if cancelled:
+                    context.status = "cancelled"
+                    for job_id, job in self._jobs.items():
+                        if getattr(job, "execution_id", None) == execution_id:
+                            job.mark_cancelled()
+                            await manager.notify_job_update(str(job_id), {
+                                "status": "cancelled",
+                                "message": "Execution cancelled by user",
+                            })
+                            break
+                    logger.info("Execution %s cancelled", execution_id)
+                return cancelled
+        return False
+
+    # ==================== Pause / resume / stop ====================
+
+    async def control_execution(self, execution_id: UUID, action: str) -> dict[str, Any]:
+        """Pause or resume a whole pipeline (stop is cancel_execution)."""
+        if action == "stop":
+            ok = await self.cancel_execution(execution_id)
+            return {"execution_id": str(execution_id), "action": action, "applied": ok}
+        ctx = self.active_executions.get(execution_id)
+        if ctx is None:
+            raise KeyError(f"Execution {execution_id} not found")
+        if ctx.status not in ("running", "paused", "created", "pending"):
+            raise ValueError(f"Execution is {ctx.status}; nothing to {action}")
+        state = controls.apply(execution_key(execution_id), action)
+        # Running steps that support it pause themselves; reflect that now.
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "message": "Pause requested: running steps pause where they can; no new step starts"
+            if action == "pause" else "Resume requested",
+            "level": "warning" if action == "pause" else "info",
+        })
+        return {"execution_id": str(execution_id), "action": action, "state": state}
+
+    def _find_node(self, execution_id: UUID, node_id: str) -> tuple[ExecutionContext, PipelineNode]:
+        ctx = self.active_executions.get(execution_id)
+        if ctx is None:
+            raise KeyError(f"Execution {execution_id} not found")
+        node = ctx.pipeline.nodes.get(node_id)
+        if node is None:
+            raise KeyError(f"Step {node_id} not found in execution {execution_id}")
+        return ctx, node
+
+    async def control_node(self, execution_id: UUID, node_id: str, action: str) -> dict[str, Any]:
+        """
+        Pause, resume or stop one step. Data collection pauses/stops
+        cooperatively (a stopped collection keeps its documents and the
+        pipeline continues). Other steps: stop cancels a running step;
+        pause holds a step that has not started yet.
+        """
+        _ctx, node = self._find_node(execution_id, node_id)
+        status = node.status.value if hasattr(node.status, "value") else str(node.status)
+        if status in ("completed", "failed", "cancelled", "skipped"):
+            raise ValueError(f"Step '{node.name}' is already {status}")
+        graceful = node.type.value in GRACEFUL_NODE_TYPES
+        running = self.pipeline_executor.is_node_running(execution_id, node_id)
+        if action == "stop":
+            self.pipeline_executor.stop_node(execution_id, node_id, graceful=graceful)
+            note = ("Stopping: keeping what it collected so far" if graceful and running
+                    else "Stopping" if running else "Will be skipped")
+        else:
+            controls.apply(node_key(execution_id, node_id), action)
+            if action == "pause":
+                note = ("Pausing" if graceful or not running
+                        else "This step can't pause mid-run; the pause only holds steps that haven't started")
+            else:
+                note = "Resumed"
+        await self._emit_execution_update({
+            "execution_id": str(execution_id),
+            "node_id": node_id,
+            "message": f"{node.name}: {note}",
+            "level": "warning" if action != "resume" else "info",
+        }, job_id=str(node.job.job_id) if node.job is not None else None)
+        return {"execution_id": str(execution_id), "node_id": node_id, "action": action,
+                "running": running, "graceful": graceful, "note": note}
+
+    async def control_job(self, job_id: UUID, action: str) -> dict[str, Any]:
+        """Pause/resume/stop the step that runs a job (or a standalone job)."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise KeyError(f"Job {job_id} not found")
+        execution_id = getattr(job, "execution_id", None)
+        node_id = getattr(job, "node_id", None)
+        if execution_id and node_id and _to_uuid(execution_id) in self.active_executions:
+            return await self.control_node(_to_uuid(execution_id), node_id, action)
+        # Standalone job (not part of a pipeline run): only cooperative control.
+        scope = step_scope(None, None, job_id)
+        controls.apply(node_key(*scope), action)
+        return {"job_id": str(job_id), "action": action}
+
+    async def control_scraper(self, job_id: UUID, scraper_id: str, action: str) -> dict[str, Any]:
+        """Pause/resume/stop one scraper of a data collection job."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise KeyError(f"Job {job_id} not found")
+        execution_id = getattr(job, "execution_id", None)
+        scope = step_scope(execution_id, getattr(job, "node_id", None), job_id)
+        state = controls.apply(scraper_key(*scope, scraper_id), action)
+        if execution_id:
+            await self._emit_execution_update({
+                "execution_id": str(execution_id),
+                "node_id": getattr(job, "node_id", None),
+                "message": f"Scraper {scraper_id}: {action} requested",
+                "level": "warning" if action != "resume" else "info",
+            }, job_id=str(job_id))
+        return {"job_id": str(job_id), "scraper_id": scraper_id, "action": action, "state": state}
+
+    # ==================== Logs ====================
+
+    async def get_execution_logs(
+        self, execution_id: UUID, node_id: str = "*"
+    ) -> list[str] | None:
+        step = None if node_id in ("*", "", None) else node_id
+        if step is not None and self.run_store is not None:  # stored lines keep their step (ISS-0061)
+            return await self.run_store.logs(str(execution_id), step) or None
+        logs = await self.state_manager.get_logs(execution_id)
+        if not logs and self.run_store is not None:  # after a restart, or once the Redis copy expired
+            logs = await self.run_store.logs(str(execution_id)) or None
+        if logs and step is not None:  # live lines read "<time> - [level] [node] message"
+            logs = [line for line in logs if f"] [{step}] " in str(line)]
+        return logs
+
+    async def get_execution_metrics(self, execution_id: UUID, node_id: str | None = None) -> dict[str, Any]:
+        """Stored chart points of a run, ``{node_id: {metric: [[step, value], ...]}}`` (ISS-0004)."""
+        if self.run_store is None:
+            return {}
+        await self._persist_run(execution_id, force=True)
+        return await self.run_store.metrics(str(execution_id), node_id)
+
+    async def list_artifacts(
+        self, kind: str | None = None, limit: int = 100, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Outputs of stored runs (models, datasets, reports, endpoints), newest first."""
+        if self.run_store is None:
+            return []
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.artifacts(kind, limit, project_id)
+
+    async def lineage(
+        self, uri: str, project_id: str | None = None, direction: str = "both", depth: int = 20
+    ) -> dict[str, Any]:
+        """What ``uri`` was made from and what was made from it, across stored runs (d16 §3)."""
+        if self.run_store is None:
+            return {"uri": uri, "nodes": [], "edges": []}
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.lineage(uri, project_id, direction, depth)
+
+    async def artifact_uri(self, uri: str, project_id: str | None = None) -> str | None:
+        """The stored URI of an output a run of ``project_id`` recorded (``None`` if there is none)."""
+        if self.run_store is None:
+            return None
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.artifact_uri(uri, project_id)
+
+    async def path_projects(self, path: str) -> set[str]:
+        """Projects whose runs produced ``path`` or a folder above it (ISS-0046)."""
+        if self.run_store is None:
+            return set()
+        for execution_id in list(self.active_executions):
+            await self._persist_run(execution_id, force=True)
+        return await self.run_store.path_projects(path)
+
+    async def execution_project(self, execution_id: Any) -> str | None:
+        """The project a run belongs to, from memory or the run store; None for an unknown run."""
+        try:
+            ctx = self.active_executions.get(_to_uuid(execution_id))
+        except ValueError:
+            return None
+        if ctx is not None:
+            return ctx.project_id
+        if self.run_store is None:
+            return None
+        stored = await self.run_store.get(str(execution_id))
+        return str(stored.get("project_id") or DEFAULT_PROJECT) if stored else None
+
+    async def execution_snapshot(self, execution_id: str) -> dict[str, Any] | None:
+        """One run as ``/pipelines/executions`` lists it: live from memory, else from the run store; None if unknown."""
+        try:
+            ctx = self.active_executions.get(_to_uuid(execution_id))
+        except ValueError:
+            return None
+        if ctx is not None:
+            return self._execution_entry(ctx)
+        if self.run_store is None:
+            return None
+        return await self.run_store.get(str(execution_id))
+
+    # ==================== Notifications ====================
+
+    async def _emit_execution_update(
+        self,
+        data: dict[str, Any],
+        *,
+        job_id: str | None = None,
+    ) -> None:
+        """
+        Push a single execution_update frame to every connected WS client.
+
+        `job_id` is attached to the payload when provided so the frontend
+        can match the update back to a specific stage (stages are keyed by
+        jobId in the UI, not by the backend's ephemeral node id).
+        """
+        execution_id = data.get("execution_id")
+        if not execution_id:
+            logger.warning("_emit_execution_update called without execution_id")
+            return
+
+        payload = {
+            "timestamp": data.get("timestamp") or datetime.now(UTC).isoformat(),
+            "level": data.get("level", "info"),
+            **data,
+        }
+        if job_id:
+            payload["job_id"] = str(job_id)
+
+        envelope = {
+            "type": "execution_update",
+            "execution_id": str(execution_id),
+            "data": payload,
+        }
+        await self._persist_run(execution_id, force="pipeline_status" in payload)
+
+        # Keep a server-side log so the Execution Logs tab works after a
+        # page reload or for runs started from another client.
+        if payload.get("message"):
+            try:
+                node = payload.get("node_id")
+                prefix = f"[{payload['level']}]" + (f" [{node}]" if node else "")
+                await self.state_manager.append_log(_to_uuid(execution_id), f"{prefix} {payload['message']}")
+                if self.run_store is not None:
+                    await self.run_store.append_log(
+                        str(execution_id), str(payload["message"]), level=str(payload["level"]), node_id=node
+                    )
+            except Exception:
+                logger.debug("Could not store execution log line", exc_info=True)
+
+        logger.debug("Emitting execution update: %s", envelope)
+
+        try:
+            await manager.broadcast_to_all_clients(envelope)
+        except Exception as e:
+            logger.error("Failed to broadcast execution update: %s", e)
+
+    async def _broadcast_status(self, status_update: dict[str, Any]) -> None:
+        """
+        Legacy generic broadcaster. Kept for non-execution payloads
+        (e.g. ad-hoc diagnostics). For execution updates prefer
+        `_emit_execution_update` so the payload shape matches what the
+        frontend expects.
+        """
+        logger.debug("Status update: %s", status_update)
+        try:
+            await manager.broadcast_to_all_clients(status_update)
+        except Exception as e:
+            logger.error("Failed to broadcast status update: %s", e)
+
+    async def _notify_execution_complete(self, execution_id: UUID, context: ExecutionContext) -> None:
+        logger.info(
+            "Execution %s complete: %d nodes succeeded",
+            execution_id, len(context.completed_nodes),
+        )
+
+    async def _notify_execution_failed(self, execution_id: UUID, context: ExecutionContext) -> None:
+        logger.error(
+            "Execution %s failed: %d nodes failed",
+            execution_id, len(context.failed_nodes),
+        )
+
+    # ==================== Statistics ====================
+
+    async def get_statistics(
+        self, job_type: str | None = None, user_id: str | None = None, project_id: str | None = None
+    ) -> dict[str, Any]:
+        """Counts of this process's jobs of ``job_type`` (all types when None) in the request's project."""
+        jobs = self.list_jobs(job_type=job_type, user_id=user_id, limit=len(self._jobs) or 1, project_id=project_id)[
+            "jobs"
+        ]
+        by_status = Counter(job.status for job in jobs)
+        durations = [
+            (job.completed_at - job.started_at).total_seconds()
+            for job in jobs
+            if job.status == JobStatus.COMPLETED and job.started_at and job.completed_at
+        ]
+        return {
+            "total_jobs": len(jobs),
+            "in_progress_jobs": by_status[JobStatus.RUNNING],
+            "completed_jobs": by_status[JobStatus.COMPLETED],
+            "failed_jobs": by_status[JobStatus.FAILED],
+            "cancelled_jobs": by_status[JobStatus.CANCELLED],
+            "removed_jobs": by_status[JobStatus.REMOVED],
+            "average_duration": sum(durations) / len(durations) if durations else 0.0,
+            "status": "success",
+            "message": "Statistics retrieved successfully",
+            "error": None,
+            "tags": [],
+        }
+
+    # ==================== Lifecycle ====================
+
+    async def start(self) -> None:
+        if settings.ORCHESTRATION_BACKEND == "shared_memory":
+            controls.enable_redis(settings.REDIS_URL)
+            self.node_dispatcher = load_named(SHARED_MEMORY_DISPATCHER)()
+            await self.node_dispatcher.start()
+            self.pipeline_executor.set_node_dispatcher(self.node_dispatcher)
+            logger.info("Pipeline nodes will run on shared-memory (Redis) workers")
+        await self.async_executor.start()
+        try:
+            store = RunStore(run_store_url())
+            await store.start()
+            self.run_store = store
+        except (SQLAlchemyError, ImportError, OSError, ValueError) as exc:  # run without history rather than fail
+            logger.error("Run store unavailable, run history will not survive a restart: %s", exc)
+        logger.info("Pipeline orchestrator started")
+
+    async def stop(self) -> None:
+        await self.async_executor.stop()
+        if self.run_store is not None:
+            for execution_id in list(self.active_executions):
+                await self._persist_run(execution_id, force=True)
+            await self.run_store.close()
+            self.run_store = None
+        if self.node_dispatcher is not None:
+            self.pipeline_executor.set_node_dispatcher(None)
+            await self.node_dispatcher.stop()
+            self.node_dispatcher = None
+        logger.info("Pipeline orchestrator stopped")

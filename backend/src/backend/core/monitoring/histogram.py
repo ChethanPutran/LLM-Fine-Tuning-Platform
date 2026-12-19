@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 
-from backend.core.lm.serving_metrics import LATENCY_BUCKETS_MS
+from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS
 
 BOUNDS: tuple[float, ...] = LATENCY_BUCKETS_MS
 SLOTS = len(BOUNDS) + 1  # the last slot holds everything slower than the last bound

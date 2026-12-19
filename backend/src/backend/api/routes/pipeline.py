@@ -40,11 +40,11 @@ from backend.api.schemas.pipelines import (
 )
 from backend.controllers.pipeline_controller import PipelineController
 from backend.core.audit.events import annotate
-from backend.core.auth import current_principal, current_project, require
 from backend.core.datasets.store import DatasetError
-from backend.core.pipeline_engine import artifact_views
-from backend.core.pipeline_engine import templates as pipeline_templates
-from backend.core.pipeline_engine.run_store import LOG_LEVELS, RunStore
+from backend.core.engine import artifact_views
+from backend.core.engine import templates as pipeline_templates
+from backend.core.engine.run_store import LOG_LEVELS, RunStore
+from backend.core.identity.auth import current_principal, current_project, require
 from backend.core.projects import project_of
 from backend.core.workspace import definitions
 from backend.core.workspace.people import actor_of
@@ -468,7 +468,7 @@ async def _local_artifact(uri: str, http_request: HttpRequest, controller: Pipel
     stored = await controller.orchestrator.artifact_uri(uri, current_project(http_request))
     if stored is None or "://" in stored:
         raise HTTPException(status_code=404, detail="No local artifact with that path in this project")
-    from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
+    from backend.core.engine.artifact_resolver import allowed_input_roots
 
     # Outputs are written under the runtime folder (ISS-0043); never serve a stored path that resolves elsewhere.
     real = os.path.realpath(stored)
@@ -485,7 +485,7 @@ async def get_artifact_details(
     controller: PipelineController = Depends(get_pipeline_controller),
 ) -> dict[str, Any]:
     """Size, files and the first records of an output of the current project's runs."""
-    from backend.core.pipeline_engine.artifact_files import describe
+    from backend.core.engine.artifact_files import describe
 
     stored = await _local_artifact(uri, http_request, controller)
     return {"uri": stored, **await asyncio.to_thread(describe, stored)}
@@ -498,7 +498,7 @@ async def download_artifact(
     controller: PipelineController = Depends(get_pipeline_controller),
 ) -> FileResponse:
     """An output of the current project's runs: the file itself, or a folder as a zip."""
-    from backend.core.pipeline_engine.artifact_files import ArtifactTooLarge, zip_artifact
+    from backend.core.engine.artifact_files import ArtifactTooLarge, zip_artifact
 
     stored = await _local_artifact(uri, http_request, controller)
     path = Path(stored)
@@ -521,7 +521,7 @@ async def get_artifact_summary(
     http_request: HttpRequest, run_store: RunStore = Depends(get_run_store)
 ) -> dict[str, Any]:
     """Counts of the current project's artifacts per category, for the Artifacts screen's group list."""
-    from backend.core.identity import get_identity_store
+    from backend.core.identity.store import get_identity_store
 
     project_id = current_project(http_request)
     project = await get_identity_store().project(project_id)
@@ -721,7 +721,7 @@ async def update_execution_node_settings(
 @router.get("/stages")
 async def get_stage_catalog() -> dict[str, Any]:
     """Stages the builder can add, with their settings forms and options, and the palette that lists them."""
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog, stage_palette
+    from backend.core.engine.stage_catalog import stage_catalog, stage_palette
 
     return {"stages": stage_catalog(), "palette": stage_palette()}
 

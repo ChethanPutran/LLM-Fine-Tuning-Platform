@@ -7,7 +7,7 @@ from uuid import UUID
 
 from backend.common.enums import JobPriority
 from backend.common.job_models import BaseJob
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.orchestrator import PipelineOrchestrator
 
 logger = logging.getLogger(__name__)
 

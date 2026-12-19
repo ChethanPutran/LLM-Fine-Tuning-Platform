@@ -26,8 +26,8 @@ from typing import Any
 import psutil
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.core.engine.metric_series import METRIC_SERIES_KEY
 from backend.core.execution.gpus import gpu_devices
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 from backend.core.step_resources.store import StepResourceStore
 
 logger = logging.getLogger(__name__)

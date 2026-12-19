@@ -9,7 +9,7 @@ from fastapi import Depends
 from backend.controllers.data_pipeline_controller import DataPipelineController
 from backend.core.data_pipelines import DataPipelineService, get_preview_store
 from backend.core.datasets.store import default_dataset_store
-from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.engine.orchestrator import PipelineOrchestrator
 from backend.core.workspace.store import get_workspace_store
 from backend.dependencies.controller import get_orchestrator
 

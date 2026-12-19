@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.pipeline_engine.run_store import RunStore, step_lineage
+from backend.core.engine.run_store import RunStore, step_lineage
 
 
 def _url(path: Path) -> str:
@@ -123,7 +123,7 @@ async def test_migration_backfills_lineage_for_runs_already_stored(tmp_path: Pat
     from alembic.config import Config
     from sqlalchemy import create_engine
 
-    from backend.core.pipeline_engine.run_store import MIGRATIONS
+    from backend.core.database.base import MIGRATIONS
 
     db = tmp_path / "runs.db"
     store = RunStore(_url(db))

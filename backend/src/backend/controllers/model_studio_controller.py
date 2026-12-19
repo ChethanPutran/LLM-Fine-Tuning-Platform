@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.config import settings
+from backend.core.engine.run_store import RunStore
 from backend.core.model_studio import custom_components as custom
 from backend.core.model_studio.codegen import CodegenError, generate
 from backend.core.model_studio.comments import GraphCommentStore, initials
@@ -28,7 +29,6 @@ from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.targets import check_target
 from backend.core.model_studio.templates import TemplateChoice, get_template, listed, ranked
 from backend.core.model_studio.validator import analyze, report
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
@@ -222,7 +222,7 @@ class ModelStudioController:
     def _prepare_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
         """Check the request and store the queued record; raises InspectionError with what to change."""
         from backend.core.datasets.store import DatasetError
-        from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, check_input_path
+        from backend.core.engine.artifact_resolver import ArtifactResolutionError, check_input_path
 
         if not 1 <= request["batch_size"] <= MODEL_STUDIO.max_inspection_batch:
             raise InspectionError(f"batch_size must be between 1 and {MODEL_STUDIO.max_inspection_batch}")
@@ -354,7 +354,7 @@ class ModelStudioController:
         params: dict[str, Any] | None,
     ) -> dict[str, Any]:
         """Run the component's test in the limited child process (refused unless CUSTOM_CODE_EXECUTION allows it)."""
-        from backend.core.auth import auth_enabled
+        from backend.core.identity.auth import auth_enabled
 
         if not custom.execution_allowed(settings.CUSTOM_CODE_EXECUTION, auth_enabled()):
             raise custom.CustomCodeDisabledError(
@@ -376,8 +376,8 @@ class ModelStudioController:
         """Project members by lower-case name, for @mentions (none without auth: there are no member records)."""
         from sqlalchemy.exc import SQLAlchemyError
 
-        from backend.core.auth import auth_enabled
-        from backend.core.identity import get_identity_store
+        from backend.core.identity.auth import auth_enabled
+        from backend.core.identity.store import get_identity_store
 
         if not auth_enabled():
             return {}

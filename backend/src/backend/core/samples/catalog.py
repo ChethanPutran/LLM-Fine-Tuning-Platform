@@ -1,6 +1,6 @@
 """The sample projects: what each generates and how its pipeline is built from a pipeline template.
 
-``pipeline_template_id`` names a template of ``core/pipeline_engine/templates.py``; the sample keeps the template's
+``pipeline_template_id`` names a template of ``core/engine/templates.py``; the sample keeps the template's
 steps except ``skip``, fills ``settings`` per stage (``{dataset}`` and ``{graph}`` are replaced by the created
 dataset's path and graph id) and, with ``graph_template``, saves a Model Studio graph sized for the data first.
 """
@@ -108,7 +108,7 @@ def sample(sample_id: str) -> Sample:
 
 def sample_projects() -> list[dict[str, Any]]:
     """The SampleProject list; a sample whose pipeline template cannot be built here is listed as unavailable."""
-    from backend.core.pipeline_engine import templates
+    from backend.core.engine import templates
 
     out = []
     for s in SAMPLES:

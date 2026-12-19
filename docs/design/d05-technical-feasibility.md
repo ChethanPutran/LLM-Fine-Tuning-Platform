@@ -26,7 +26,7 @@ The current repository is a useful starting point for modules A, E, F, G and H i
 |---|---|---|
 | Upload, import from HF Hub / Kaggle / URLs, connect S3/GCS/Azure | S | `fsspec`, `huggingface_hub`, `datasets`, cloud SDKs. Resumable uploads (tus or S3 multipart) are routine. |
 | Per-modality readers (image, audio, video, text, tabular, time series, graph, 3D) | E | Each modality has a good library (Pillow/torchvision, torchaudio/soundfile, PyAV/decord, Arrow/Polars, PyG/DGL, Open3D/trimesh). The work is a common *dataset manifest* abstraction over all of them plus previews and statistics for each. Eight modalities times (read, preview, stats, augment) is a lot of surface. |
-| Visual data pipeline editor | E | The current stage DAG engine (`core/pipeline_engine/`) already executes DAGs with typed artifacts (`artifact_resolver.NODE_OUTPUTS`); it needs typed ports, a canvas, and stages for non-text modalities. Prior art: KNIME, Orange, Dataiku, ComfyUI (for the canvas pattern). |
+| Visual data pipeline editor | E | The current stage DAG engine (`core/engine/`) already executes DAGs with typed artifacts (`artifact_resolver.NODE_OUTPUTS`); it needs typed ports, a canvas, and stages for non-text modalities. Prior art: KNIME, Orange, Dataiku, ComfyUI (for the canvas pattern). |
 | Cleaning, augmentation, splitting | S per op, E overall | Albumentations, torchvision v2 transforms, audiomentations, nlpaug. Group-aware and time-aware splitting is well known but needs metadata. |
 | Annotation and labeling | E (integrate) / E+ (build) | Building a labeling tool for 8 modalities is a product in itself (Label Studio, CVAT). Recommendation: integrate Label Studio / CVAT through a connector plugin, don't build. |
 | Synthetic data generation | S for templates, R for "generate a realistic dataset for any task" | Simple generators (sklearn `make_*`, procedural images, LLM-prompted text) are easy. Fidelity and privacy guarantees for arbitrary domains are open research. |
@@ -87,9 +87,9 @@ What makes it hard: (1) the IR must be expressive enough for real research model
 
 | Capability | Label | Reasoning |
 |---|---|---|
-| Local worker pool, discovery of CPU/RAM | S | Exists (`core/execution/resource_manager.py`, `core/shared_memory_orchestration/`). |
+| Local worker pool, discovery of CPU/RAM | S | Exists (`core/execution/resource_manager.py`, `core/engine/orchestration/`). |
 | GPU discovery and VRAM tracking | S | NVML (`pynvml`), `torch.cuda`, Ray resource detection. |
-| Remote machines joining as workers ("bring your own node") | E | Agent process that registers with the control plane, authenticates, reports resources and pulls work. The existing Redis Streams worker (`shared_memory_orchestration/worker.py`) is a prototype of this. |
+| Remote machines joining as workers ("bring your own node") | E | Agent process that registers with the control plane, authenticates, reports resources and pulls work. The existing Redis Streams worker (`engine/orchestration/worker.py`) is a prototype of this. |
 | Cluster backends (Kubernetes via KubeRay, Slurm) | E | Integrations exist; the engineering is multi-tenancy, images, storage mounts and quota. |
 | Cloud GPU provisioning | E | SkyPilot-style provisioning or Ray autoscaler; cost tracking from provider pricing APIs. |
 | Scheduling, allocation, quotas, preemption | E | Single-cluster gang scheduling is solved (Kueue, Volcano, Ray placement groups); a multi-backend global scheduler is real work. |
@@ -237,7 +237,7 @@ The hard parts are scale (video and 3D), preview rendering in the browser (video
 | E DDP/FSDP | E | Launch, checkpoint layout, debugging | none | Ray Train, torchrun |
 | E TP/PP for arbitrary graphs | R | Automatic sharding | none | Megatron, DTensor, Alpa |
 | E Federated | E | Separate runtime and trust model | none | Flower, NVFlare |
-| F Local and remote worker pool | S–E | Auth, agent lifecycle | `shared_memory_orchestration/` (streams, leases, heartbeats) | Ray, Celery |
+| F Local and remote worker pool | S–E | Auth, agent lifecycle | `engine/orchestration/` (streams, leases, heartbeats) | Ray, Celery |
 | F Cluster backends and cloud provisioning | E | Multi-tenancy, images, quota | none | KubeRay, Kueue, SkyPilot |
 | F Failure recovery | E | Checkpoint plus elastic restart semantics | pause/stop controls (`control.py`), retry handler | torchrun elastic, Ray Train |
 | F Heterogeneous single-job training | R | Stragglers, slow links | none | DiLoCo, Hivemind, HetPipe |

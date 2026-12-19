@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from backend.core.deployment import kubernetes as k8s
-from backend.core.lm.serving import CONTAINER_PORT, DeploymentError
+from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError
 
 
 def _fake_builder(calls: list[str]):
@@ -134,8 +134,8 @@ def test_apply_runs_kubectl_with_the_context(tmp_path: Path, monkeypatch: pytest
 async def test_the_deployment_step_takes_the_kubernetes_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.common.job_models import DeploymentJob
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers.deployment_handler import DeploymentHandler
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.stage_catalog import stage_catalog
+    from backend.core.stages.deployment import DeploymentHandler
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)
     monkeypatch.setattr(k8s, "build_image", _fake_builder([]))

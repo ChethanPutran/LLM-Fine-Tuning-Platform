@@ -13,9 +13,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.core.data_pipelines import engine, graph, writer
-from backend.core.data_pipelines.config import DataPipelineBuildConfig
 from backend.core.data_pipelines.context import control_checkpoint, make_context
 from backend.core.data_pipelines.steps.output import OutputSettings
+from backend.core.datasets.pipeline_build_config import DataPipelineBuildConfig
 from backend.core.datasets.store import DatasetStore, safe_filename
 
 logger = logging.getLogger(__name__)

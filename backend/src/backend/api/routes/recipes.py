@@ -21,7 +21,7 @@ from backend.api.schemas.recipes import (
     RecipeWrite,
 )
 from backend.controllers.recipe_controller import get_recipe_controller
-from backend.core.auth import current_principal, current_project
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.training.recipes import RecipeError, RecipeNotFoundError
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])

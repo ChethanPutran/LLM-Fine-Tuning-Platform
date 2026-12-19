@@ -9,8 +9,8 @@ from backend.api.routes.model_studio import get_model_studio_controller
 from backend.api.schemas.code_sync import CodeSyncRequest, CodeSyncResult
 from backend.api.schemas.model_studio import InstantiatedModel, InstantiateModelTemplateRequest
 from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.auth import current_project
 from backend.core.datasets.store import DatasetError
+from backend.core.identity.auth import current_project
 from backend.core.model_studio.code_sync import CodeSyncConflictError, CodeSyncError
 from backend.core.model_studio.instantiate import TemplateFitError, TemplateNotFoundError
 

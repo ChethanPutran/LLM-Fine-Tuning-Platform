@@ -1,7 +1,7 @@
 """The metrics collector: every minute, scrape each running model container and file the increments.
 
 Design (d21 Monitoring, docs/design/d22 §3.4): the model servers keep cumulative counters and serve them on
-``GET /metrics`` (``core/lm/serving_metrics.py``); this collector pulls them. Pulling keeps the containers free of
+``GET /metrics`` (``core/ml/serving/metrics.py``); this collector pulls them. Pulling keeps the containers free of
 platform credentials and addresses, survives missed scrapes (counters are cumulative) and needs no queue.
 
 One tick (``collect_once``):
@@ -34,13 +34,13 @@ from backend.core.deployment.deployments import (
     Deployments,
     api_key_for,
     container_url,
-    model_uri_of,
 )
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.monitoring import alerts, drift
 from backend.core.monitoring.histogram import empty
 from backend.core.monitoring.scrape import CounterTracker, ScrapeError, fetch_metrics
 from backend.core.monitoring.store import MonitoringStore
+from backend.core.registry.model_files import model_uri_of
 
 logger = logging.getLogger(__name__)
 

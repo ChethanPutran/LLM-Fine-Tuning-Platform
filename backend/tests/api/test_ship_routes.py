@@ -19,13 +19,13 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from backend.core.engine.run_store import RunStore
 from backend.core.evaluation.reports import write_mistakes
-from backend.core.inference.batch import run_batch_inference
-from backend.core.inference.config import BatchInferenceConfig
+from backend.core.ml.inference.batch import run_batch_inference
+from backend.core.ml.inference.config import BatchInferenceConfig
 from backend.core.model_studio.evaluate import evaluate_graph_model
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.store import RegistryStore
 
 VISION, OTHER = "vision", "other"
@@ -370,7 +370,7 @@ def test_batch_jobs_summary_and_predictions_pages(client: TestClient, trained: d
 def test_artifacts_summary_entries_overview_and_preview(
     client: TestClient, trained: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core import identity
+    from backend.core.identity import store as identity
 
     class _Identity:
         async def project(self, project_id: str) -> dict[str, Any]:

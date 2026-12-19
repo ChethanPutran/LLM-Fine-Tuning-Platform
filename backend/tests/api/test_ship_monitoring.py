@@ -20,9 +20,9 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from backend.core.deployment.deployments import Deployments
+from backend.core.engine.run_store import RunStore
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.monitoring import MetricsCollector, MonitoringStore
-from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.store import RegistryStore
 from backend.core.rollouts import RolloutController, RolloutEngine, RolloutStore
 
@@ -104,7 +104,7 @@ class FakeMetrics:
     def add(
         self, url: str, requests: int, errors: int = 0, ms: float = 40.0, classes: dict[str, int] | None = None
     ) -> None:
-        from backend.core.lm.serving_metrics import LATENCY_BUCKETS_MS
+        from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS
 
         doc = self.docs.setdefault(
             url,

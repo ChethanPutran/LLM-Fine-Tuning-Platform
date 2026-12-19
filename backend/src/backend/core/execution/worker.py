@@ -5,15 +5,13 @@ import logging
 import traceback
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ...common.enums import JobStatus
 from ...common.job_models import BaseJob
 from .job_queue import JobQueue
+from .ports import EventEmitter
 from .resource_manager import ResourceManager
-
-if TYPE_CHECKING:
-    from ..pipeline_engine.executor import PipelineExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +20,7 @@ class Worker:
     Worker that processes jobs from the queue
     Implements Command pattern for job execution
     """
-    def __init__(self, worker_id: str, executor: 'PipelineExecutor', job_queue: JobQueue, resource_manager: ResourceManager) -> None:
+    def __init__(self, worker_id: str, executor: EventEmitter, job_queue: JobQueue, resource_manager: ResourceManager) -> None:
         self.worker_id = worker_id
         self.executor = executor
         self.job_queue = job_queue

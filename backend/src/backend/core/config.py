@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # Where pipeline nodes run:
     #   "local"         - in the API process (default)
     #   "shared_memory" - on Redis-backed workers started with
-    #                     `python -m backend.core.shared_memory_orchestration.runner pipeline-worker`
+    #                     `python -m backend.core.engine.orchestration.runner pipeline-worker`
     ORCHESTRATION_BACKEND: Literal["local", "shared_memory"] = "local"
     # Max seconds the API waits for one remote node; 0 = no limit.
     SHARED_MEMORY_NODE_TIMEOUT_SECONDS: int = 0
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------
 
     # sha256 hashes of API tokens, comma separated ("sha256:<hex>"); empty = authentication off.
-    # Create a token with `python -m backend.core.auth`.
+    # Create a token with `python -m backend.core.identity.auth`.
     API_TOKENS: str = ""
 
     # OIDC sign-in (ISS-0001): the issuer URL turns it on. The browser signs in with authorization code + PKCE as a

@@ -19,8 +19,8 @@ from ..config.config_provider import (
     TokenizationConfig,
     TrainingConfig,
 )
-from ..core.data_pipelines.config import DataPipelineBuildConfig
-from ..core.inference.config import BatchInferenceConfig
+from ..core.datasets.pipeline_build_config import DataPipelineBuildConfig
+from ..core.ml.inference.config import BatchInferenceConfig
 from ..core.model_studio.config import ModelGraphStageConfig
 from .enums import JobPriority, JobStatus, JobType, NodeType
 

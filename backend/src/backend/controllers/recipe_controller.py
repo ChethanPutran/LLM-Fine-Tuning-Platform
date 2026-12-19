@@ -222,7 +222,7 @@ class RecipeController:
         """Formula estimate of the recipe on the machines that run steps; ``settings`` (unsaved form values) are
         laid over the saved revision's."""
         from backend.core.compute.service import machines as compute_machines
-        from backend.core.training.config import TrainingConfig
+        from backend.core.ml.training.config import TrainingConfig
         from backend.dependencies import controller as controller_deps
 
         machines = await compute_machines(controller_deps.get_orchestrator())

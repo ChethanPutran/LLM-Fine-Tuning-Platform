@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.routes import settings as settings_routes
 from backend.core.config import settings
-from backend.core.identity import Principal
+from backend.core.identity.store import Principal
 from backend.core.settings_catalog import settings_catalog
 
 

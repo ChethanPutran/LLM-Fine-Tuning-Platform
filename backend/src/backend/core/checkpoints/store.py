@@ -13,9 +13,9 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.core.checkpoints.retention import DEFAULT_POLICY, RetentionPolicy
+from backend.core.database.base import Base
 from backend.core.db import MigratedStore
-from backend.core.pipeline_engine.run_store import Base
+from backend.core.ml.training.retention import DEFAULT_POLICY, RetentionPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ _store: ProjectSettingsStore | None = None
 def get_project_settings_store() -> ProjectSettingsStore:
     """The process's store on the current run-store database."""
     global _store
-    from backend.core.pipeline_engine.run_store import default_url
+    from backend.core.database.base import default_url
 
     url = default_url()
     if _store is None or _store.url != url:  # RUN_STORE_URL changed (tests point it at a temporary database)

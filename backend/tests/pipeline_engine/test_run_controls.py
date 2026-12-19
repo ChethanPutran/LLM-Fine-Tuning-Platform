@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from backend.common.enums import NodeStatus, NodeType
-from backend.core.pipeline_engine.control import (
+from backend.core.engine.control import (
     PAUSED,
     STOPPED,
     RunControls,
@@ -15,8 +15,8 @@ from backend.core.pipeline_engine.control import (
     node_key,
     scraper_key,
 )
-from backend.core.pipeline_engine.executor import PipelineExecutor
-from backend.core.pipeline_engine.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
+from backend.core.engine.executor import PipelineExecutor
+from backend.core.runs.models import NodeConfig, Pipeline, PipelineEdge, PipelineNode
 
 
 class _State:

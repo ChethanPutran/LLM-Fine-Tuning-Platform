@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from backend.api.schemas.projects import ProjectCandidate, ProjectDetail, ProjectOverview
 from backend.controllers.workspace_controller import WorkspaceController
-from backend.core import auth
 from backend.core.audit.events import annotate
-from backend.core.identity import IdentityError, Principal, Role, get_identity_store
+from backend.core.identity import auth
+from backend.core.identity.store import IdentityError, Principal, Role, get_identity_store
 from backend.core.project_templates import PROJECT_TEMPLATES, ProjectTemplate
 from backend.core.workspace.store import get_workspace_store
 

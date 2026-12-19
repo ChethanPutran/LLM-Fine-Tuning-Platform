@@ -22,7 +22,7 @@ from backend.api.schemas.workspace import (
     SidebarSummary,
 )
 from backend.controllers.workspace_controller import WorkspaceController
-from backend.core.auth import current_principal, current_project
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.workspace import notifications as notification_rules
 from backend.core.workspace.overview import page
 from backend.core.workspace.store import get_workspace_store

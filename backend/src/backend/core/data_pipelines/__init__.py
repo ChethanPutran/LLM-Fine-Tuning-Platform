@@ -8,12 +8,13 @@
 """
 
 from backend.core.data_pipelines.build import build_dataset
-from backend.core.data_pipelines.config import DEFAULT_SAMPLE_ROWS, MAX_SAMPLE_ROWS, DataPipelineBuildConfig
+from backend.core.data_pipelines.config import DEFAULT_SAMPLE_ROWS, MAX_SAMPLE_ROWS
 from backend.core.data_pipelines.graph import DocumentError
 from backend.core.data_pipelines.rows import PreviewTimeout, RunStopped, StepError
 from backend.core.data_pipelines.service import DataPipelineService, PreviewNotFoundError
 from backend.core.data_pipelines.steps import step_catalog
 from backend.core.data_pipelines.store import PreviewStore, get_preview_store, reset_preview_store
+from backend.core.datasets.pipeline_build_config import DataPipelineBuildConfig
 
 __all__ = [
     "DEFAULT_SAMPLE_ROWS",

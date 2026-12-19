@@ -101,9 +101,9 @@ A new stage touches these places, in order:
 
 1. a config model in `backend/src/backend/core/<stage>/config.py`;
 2. the implementation, in `core/lm/` or another core package;
-3. a handler in `core/pipeline_engine/handlers/`, registered in `registry.py`;
-4. the artifact inputs and outputs in `core/pipeline_engine/artifact_resolver.py`;
-5. the UI schema in `core/pipeline_engine/stage_catalog.py`;
+3. a handler in `core/engine/handlers/`, registered in `registry.py`;
+4. the artifact inputs and outputs in `core/engine/artifact_resolver.py`;
+5. the UI schema in `core/engine/stage_catalog.py`;
 6. the start and status API calls in `frontend/src/services/api.jsx` and `frontend/src/constants/pipelineStages.js`;
 7. tests in `backend/tests/pipeline_engine/`.
 

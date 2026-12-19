@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from backend.core.lm.serving import CONTAINER_PORT, DeploymentError, build_image
+from backend.core.ml.serving.deploy import CONTAINER_PORT, DeploymentError, build_image
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ def write_manifests(docs: list[dict[str, Any]], path: Path) -> Path:
 
 def _push(image: Any, local_tag: str, registry: str, report: Callable[[float | None, str], None]) -> str:
     """Tag the image for ``registry`` and push it; returns the remote reference."""
-    from backend.core.lm.serving import _client
+    from backend.core.ml.serving.deploy import _client
 
     repository = f"{registry.rstrip('/')}/{local_tag.split('/', 1)[-1].split(':', 1)[0]}"
     image.tag(repository, tag="latest")

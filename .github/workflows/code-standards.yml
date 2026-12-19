@@ -3,6 +3,7 @@
 # The code base predates these rules, so they are a ratchet (scripts/lint_ratchet.py): findings already recorded in
 # scripts/lint_baseline/*.json are tolerated, a new one fails. Make `ruff` a REQUIRED status check in the branch
 # ruleset, and `mypy` too: it is blocking now that its baseline is stable on CI's dependency versions.
+# `architecture` runs the import contracts in backend/.importlinter (layers, docs/architecture/module-boundaries.md).
 name: code-standards
 
 on:
@@ -13,6 +14,7 @@ on:
       - "scripts/**"
       - "ruff.toml"
       - "backend/pyproject.toml"
+      - "backend/.importlinter"
       - ".github/workflows/code-standards.yml"
   pull_request:
     branches: [main]
@@ -83,3 +85,25 @@ jobs:
 
       - name: Type ratchet (no new findings)
         run: backend/.venv/bin/python scripts/lint_ratchet.py mypy
+
+  architecture:
+    name: architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/.python-version
+
+      # Keep in step with the version locked in backend/uv.lock (dev group). Reads the source only: no app dependencies.
+      - run: pip install import-linter==2.18
+
+      - name: Import contracts (no new upward imports)
+        working-directory: backend
+        env:
+          PYTHONPATH: src
+        run: lint-imports

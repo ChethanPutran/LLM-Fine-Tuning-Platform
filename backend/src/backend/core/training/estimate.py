@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from backend.core.pipeline_engine.resource_estimate import (
+from backend.core.engine.resource_estimate import (
     GB,
     RUNTIME_GB,
     ModelShape,

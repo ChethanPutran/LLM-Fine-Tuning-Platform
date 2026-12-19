@@ -19,7 +19,7 @@ from backend.api.models import (
     TrainTokenizerRequest,
 )
 from backend.controllers.tokenization_controller import TokenizationController
-from backend.core.auth import current_project
+from backend.core.identity.auth import current_project
 from backend.dependencies.controller import get_tokenization_controller
 
 logger = logging.getLogger(__name__)

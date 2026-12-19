@@ -14,8 +14,8 @@ from typing import Any
 import psutil
 
 from backend.core.config import settings
+from backend.core.engine.metric_series import METRIC_SERIES_KEY
 from backend.core.execution.gpus import gpu_devices
-from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 from backend.core.step_resources.store import StepResourceStore
 
 GIB = 1024**3

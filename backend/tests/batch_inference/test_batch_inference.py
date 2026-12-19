@@ -14,9 +14,9 @@ from PIL import Image
 
 from backend.common.enums import NodeType
 from backend.common.job_models import BatchInferenceJob
-from backend.core.inference.batch import BatchInferenceError, run_batch_inference
-from backend.core.inference.config import BatchInferenceConfig
-from backend.core.lm.trainer import RunHooks
+from backend.core.ml.inference.batch import BatchInferenceError, run_batch_inference
+from backend.core.ml.inference.config import BatchInferenceConfig
+from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.templates import get_template
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
 
@@ -157,7 +157,7 @@ async def test_handler_wires_inputs_and_reports_a_summary(
     tabular: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from backend.core.config import settings
-    from backend.core.pipeline_engine.handlers.registry import build_node_handlers
+    from backend.core.engine.handlers.registry import build_node_handlers
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)
     job = BatchInferenceJob(config=BatchInferenceConfig(model_path=str(tabular[0]), dataset_path=str(tabular[1])))
@@ -168,8 +168,8 @@ async def test_handler_wires_inputs_and_reports_a_summary(
 
 
 def test_inputs_wire_from_upstream_and_the_catalog_lists_the_stage() -> None:
-    from backend.core.pipeline_engine.artifact_resolver import INPUT_FIELDS, NODE_OUTPUTS
-    from backend.core.pipeline_engine.stage_catalog import stage_catalog
+    from backend.core.engine.artifact_resolver import INPUT_FIELDS, NODE_OUTPUTS
+    from backend.core.engine.stage_catalog import stage_catalog
 
     assert {f for f, _, _ in INPUT_FIELDS["batch_inference"]} == {"config.model_path", "config.dataset_path"}
     assert NODE_OUTPUTS["batch_inference"] == {"predictions": "output_path"}

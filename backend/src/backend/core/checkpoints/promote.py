@@ -14,8 +14,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from backend.core.pipeline_engine.run_insights import GRAPH_CHECKPOINT_FILE, scan_checkpoints
-from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.engine.run_insights import GRAPH_CHECKPOINT_FILE, scan_checkpoints
+from backend.core.engine.run_store import RunStore
 from backend.core.registry.service import ModelRegistry
 
 logger = logging.getLogger(__name__)

@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.core.model_studio import graph_runtime
+from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.trainer import (
     TABULAR_SUFFIXES,
     GraphTrainingError,

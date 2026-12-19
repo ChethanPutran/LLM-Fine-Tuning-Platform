@@ -14,13 +14,13 @@ from backend.api.schemas.automations import (
     AutomationWrite,
 )
 from backend.api.schemas.base import Page
-from backend.core.auth import current_principal, current_project
 from backend.core.automations import (
     AutomationConflictError,
     AutomationError,
     AutomationNotFoundError,
     AutomationService,
 )
+from backend.core.identity.auth import current_principal, current_project
 from backend.core.workspace.people import actor_of
 from backend.dependencies.studio import get_automation_service
 

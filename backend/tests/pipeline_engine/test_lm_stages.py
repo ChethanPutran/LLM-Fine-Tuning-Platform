@@ -8,10 +8,10 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import FinetuningJob, PreprocessingJob, TrainingJob
-from backend.core.lm.corpus import load_texts
-from backend.core.lm.preprocess import PreprocessOptions, chunk_words, clean_text, preprocess
-from backend.core.pipeline_engine.artifact_resolver import ArtifactResolutionError, resolve_job_inputs
-from backend.core.pipeline_engine.models import Pipeline, PipelineEdge, PipelineNode
+from backend.core.engine.artifact_resolver import ArtifactResolutionError, resolve_job_inputs
+from backend.core.ml.modalities.text.corpus import load_texts
+from backend.core.ml.modalities.text.preprocess import PreprocessOptions, chunk_words, clean_text, preprocess
+from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
 
 TOPIC_SENTENCES = [
     "Volcanoes form where magma from the mantle reaches the surface of the Earth.",
@@ -73,7 +73,7 @@ def test_preprocess_dedupes_filters_and_splits(raw_corpus, tmp_path):
 def test_tokenizer_trains_and_loads_with_autotokenizer(raw_corpus, tmp_path):
     from transformers import AutoTokenizer
 
-    from backend.core.lm.tokenizer import train_tokenizer
+    from backend.core.ml.modalities.text.tokenizer import train_tokenizer
 
     data = preprocess(str(raw_corpus), tmp_path / "p", PreprocessOptions())["output_path"]
     for kind in ("bpe", "wordpiece", "unigram"):
@@ -84,11 +84,12 @@ def test_tokenizer_trains_and_loads_with_autotokenizer(raw_corpus, tmp_path):
 
 
 def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path):
-    from backend.core.lm.evaluate import evaluate_language_model
-    from backend.core.lm.optimize import optimize_model
-    from backend.core.lm.serving import build_context
-    from backend.core.lm.tokenizer import train_tokenizer
-    from backend.core.lm.trainer import LMTrainingParams, RunHooks, train_language_model
+    from backend.core.ml.modalities.text.evaluate import evaluate_language_model
+    from backend.core.ml.modalities.text.tokenizer import train_tokenizer
+    from backend.core.ml.modalities.text.trainer import LMTrainingParams, train_language_model
+    from backend.core.ml.optimization.optimize import optimize_model
+    from backend.core.ml.runtime.hooks import RunHooks
+    from backend.core.ml.serving.deploy import build_context
 
     data = preprocess(str(raw_corpus), tmp_path / "p", PreprocessOptions(chunk_size_words=40))["output_path"]
     tok = train_tokenizer(data, tmp_path / "tok", "bpe", vocab_size=400, min_frequency=1)["output_path"]
@@ -140,7 +141,7 @@ def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path)
 
     from fastapi.testclient import TestClient
 
-    from backend.core.lm.serving import SERVER_PY
+    from backend.core.ml.serving.deploy import SERVER_PY
 
     sys.path.insert(0, str(ctx))  # the server imports server_metrics.py from its build context
     for key in ("", "s3cret"):
@@ -263,8 +264,9 @@ def test_resume_from_outside_the_allowed_roots_is_refused():
 
 
 def test_stopped_lm_run_keeps_a_checkpoint_and_resumes(raw_corpus, tmp_path):
-    from backend.core.lm.tokenizer import train_tokenizer
-    from backend.core.lm.trainer import LMTrainingParams, RunHooks, latest_checkpoint, train_language_model
+    from backend.core.ml.modalities.text.tokenizer import train_tokenizer
+    from backend.core.ml.modalities.text.trainer import LMTrainingParams, latest_checkpoint, train_language_model
+    from backend.core.ml.runtime.hooks import RunHooks
 
     data = preprocess(str(raw_corpus), tmp_path / "p", PreprocessOptions(chunk_size_words=40))["output_path"]
     tok = train_tokenizer(data, tmp_path / "tok", "bpe", vocab_size=400, min_frequency=1)["output_path"]

@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field, field_validator
 from backend.common.enums import JobPriority
 from backend.core.data_collection.config import DataCollectionConfig
 from backend.core.datasets.config import DatasetConfig
-from backend.core.deployment.config import DeploymentConfig
-from backend.core.finetuning.config import FinetuningConfig
+from backend.core.engine.config import PipelineConfig
+from backend.core.ml.modalities.text.preprocessing_config import PreprocessingConfig
+from backend.core.ml.modalities.text.tokenization_config import TokenizationConfig
+from backend.core.ml.optimization.config import OptimizationConfig
+from backend.core.ml.serving.config import DeploymentConfig
+from backend.core.ml.training.config import TrainingConfig
+from backend.core.ml.training.finetuning_config import FinetuningConfig
 from backend.core.models.config import ModelConfig
-from backend.core.optimization.config import OptimizationConfig
-from backend.core.pipeline_engine.config import PipelineConfig
-from backend.core.preprocessing.config import PreprocessingConfig
-from backend.core.tokenization.config import TokenizationConfig
-from backend.core.training.config import TrainingConfig
 
 # ---------------------------------------------------------------------------
 # Request models
