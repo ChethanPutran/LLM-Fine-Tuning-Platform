@@ -88,8 +88,9 @@ def _torch_devices() -> list[GpuDevice]:
     return devices
 
 
-def gpu_devices(nvml: Any = None) -> list[GpuDevice]:
-    """Every visible GPU; NVML first, then torch.cuda, else an empty list."""
+def gpu_devices(nvml: Any = None, torch_fallback: bool = True) -> list[GpuDevice]:
+    """Every visible GPU; NVML first, then torch.cuda (unless ``torch_fallback`` is off: importing torch takes
+    seconds, too long for a worker heartbeat), else an empty list."""
     if nvml is None:
         try:
             import pynvml
@@ -102,6 +103,8 @@ def gpu_devices(nvml: Any = None) -> list[GpuDevice]:
             return _nvml_devices(nvml)
         except nvml.NVMLError as exc:  # no driver library, no device permissions, ...
             logger.debug("NVML unavailable (%s); trying torch.cuda", exc)
+    if not torch_fallback:
+        return []
     try:
         return _torch_devices()
     except (ImportError, RuntimeError) as exc:

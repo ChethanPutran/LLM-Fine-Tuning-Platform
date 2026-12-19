@@ -105,7 +105,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
 | Resource estimation | Partial: fixed memory figures per job type |
 | Scheduling, allocation and release | Done (memory based) |
-| Utilisation monitoring | Partial: `/system/resources`, not tracked per run |
+| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 7 days) and a cross-project step queue on the Compute screen (`core/compute`); not tracked per run |
 | Failed or disconnected workers, checkpoint recovery | Missing |
 | Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing |
 | Cost tracking | Missing |

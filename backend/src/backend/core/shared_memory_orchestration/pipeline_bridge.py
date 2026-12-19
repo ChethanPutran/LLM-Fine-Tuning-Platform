@@ -34,6 +34,7 @@ from uuid import UUID
 
 from backend.core.config import settings
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
+from backend.core.secrets.runtime import with_secrets
 
 from .coordinator import DistributedOrchestrationCoordinator
 from .models import OrchestrationTask, TaskState
@@ -395,7 +396,6 @@ def make_node_task_handler(handlers: dict[str, Any]) -> Callable[[OrchestrationT
         if handler is None:
             raise LookupError(f"This worker has no handler for node type {node_type!r}")
         job = deserialize_job(task.payload.get("job") or {})
-        from backend.core.secrets.runtime import with_secrets
         from backend.core.storage.step_artifacts import with_artifacts
 
         execute = with_artifacts(with_secrets(getattr(handler, "execute", handler)))

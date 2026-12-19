@@ -1418,7 +1418,16 @@ Workspace view of the machines that run steps, their live and 24 h utilisation, 
 | `GET /settings/catalog` | execution section, ORCHESTRATION_BACKEND value: which executor is active (also returned in ComputeBackend.state, so the screen does not need this call). |
 | `GET /jobs/{job_id}` | Opening a queue row's job (status, progress, control). |
 
-**New (planned)**
+**New (implemented)**: `GET /compute/backends`, `/compute/machines`, `/compute/utilization` and `/compute/queue`
+are served by `api/routes/compute.py` from `core/compute/` (platform admins; `/compute/` is workspace-wide).
+Machines: the API host in local mode (psutil and `execution/gpus`), else the shared-memory workers' heartbeats grouped
+by machine (workers now send their hardware and usage; `lost` after 60 s without one). Utilisation: a lifespan task
+samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 7 days. Queue: running,
+paused and pending steps of the orchestrator's live runs in every project, with `node_requirements` memory; the
+`waiting_for_memory` state is never reported because the executor fails a step that does not fit. `GET /compute/costs`
+and `POST /compute/machines/registrations` stay planned (ISS-0083).
+
+**Endpoints**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|

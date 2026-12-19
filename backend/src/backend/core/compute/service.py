@@ -1,0 +1,142 @@
+"""Executors, machines and the step queue, read from the settings, the hardware, the worker heartbeats and the
+orchestrator's live runs (d21 "Compute").
+
+In local mode the API host is the only machine. In shared-memory mode the machines are those whose workers sent a
+heartbeat (grouped by ``machine_id``); a machine none of whose workers has been heard from for
+``HEARTBEAT_LOST_SECONDS`` is ``lost``. Workers put their hardware and usage in the heartbeat's metadata.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+from redis.exceptions import RedisError
+
+from backend.common.enums import NodeStatus
+from backend.core.compute.hardware import machine_id, snapshot
+from backend.core.config import settings
+from backend.core.pipeline_engine.control import PAUSED, controls
+from backend.core.pipeline_engine.scheduler import node_requirements
+
+logger = logging.getLogger(__name__)
+
+HEARTBEAT_LOST_SECONDS = 60
+
+BACKENDS: list[dict[str, str]] = [
+    {"id": "local", "label": "Local executor", "description": "Steps run on a worker pool in the API process."},
+    {
+        "id": "shared_memory",
+        "label": "Shared workers",
+        "description": "Several machines take steps from one Redis queue.",
+    },
+]
+# Executors that are designed but not built (shown as "coming soon"), like deployment's PLANNED_TARGETS.
+PLANNED_BACKENDS: list[dict[str, str]] = [
+    {"id": "ray", "label": "Ray cluster", "description": "Run steps on a Ray cluster."},
+]
+
+
+def backends() -> list[dict[str, str]]:
+    active = settings.ORCHESTRATION_BACKEND
+    return [{**b, "state": "active" if b["id"] == active else "available"} for b in BACKENDS] + [
+        {**b, "state": "coming_soon"} for b in PLANNED_BACKENDS
+    ]
+
+
+def _running_steps(orchestrator: Any) -> int:
+    return sum(
+        1
+        for ctx in orchestrator.active_executions.values()
+        for node in ctx.pipeline.nodes.values()
+        if node.status == NodeStatus.RUNNING
+    )
+
+
+async def machines(orchestrator: Any) -> list[dict[str, Any]]:
+    """The machines that run steps, with hardware, heartbeat state and current usage."""
+    if settings.ORCHESTRATION_BACKEND == "local":
+        found = await asyncio.to_thread(snapshot)
+        name = machine_id()
+        return [
+            {
+                "id": name,
+                "name": name,
+                "status": "online",
+                "last_heartbeat_at": datetime.now(UTC),
+                **found,
+                "worker_count": 1,
+                "active_steps": _running_steps(orchestrator),
+            }
+        ]
+    store = getattr(getattr(orchestrator, "node_dispatcher", None), "store", None)
+    if store is None:
+        return []
+    try:
+        heartbeats = await store.list_worker_heartbeats()
+    except RedisError as exc:
+        logger.error("Could not read worker heartbeats from Redis: %s", exc)
+        return []
+    now = datetime.now(UTC).timestamp()
+    grouped: dict[str, list[Any]] = {}
+    for beat in heartbeats:
+        grouped.setdefault(beat.machine_id, []).append(beat)
+    out = []
+    for mid, beats in sorted(grouped.items()):
+        latest = max(beats, key=lambda b: b.last_seen)
+        online = now - latest.last_seen.timestamp() < HEARTBEAT_LOST_SECONDS
+        hardware = latest.metadata.get("hardware") or {}
+        out.append(
+            {
+                "id": mid,
+                "name": mid,
+                "status": "online" if online else "lost",
+                "last_heartbeat_at": latest.last_seen,
+                "hardware": {
+                    "cpu_count": hardware.get("cpu_count"),
+                    "memory_gb": hardware.get("memory_gb"),
+                    "gpus": hardware.get("gpus") or [],
+                },
+                "usage": (latest.metadata.get("usage") or None) if online else None,
+                "worker_count": len(beats),
+                "active_steps": sum(
+                    b.active_tasks for b in beats if now - b.last_seen.timestamp() < HEARTBEAT_LOST_SECONDS
+                ),
+            }
+        )
+    return out
+
+
+def queue(orchestrator: Any, project_names: dict[str, str]) -> list[dict[str, Any]]:
+    """Steps of live runs in every project that are running, paused or waiting to start, with their reservation."""
+    local = settings.ORCHESTRATION_BACKEND == "local"
+    entries = []
+    for ctx in orchestrator.active_executions.values():
+        if ctx.status not in ("created", "running", "paused", "pending"):
+            continue
+        run = f"Run #{ctx.run_number}" if ctx.run_number else f"Run {str(ctx.execution_id)[:8]}"
+        for node in ctx.pipeline.nodes.values():
+            if node.status not in (NodeStatus.RUNNING, NodeStatus.PENDING, NodeStatus.RETRYING):
+                continue
+            running = node.status == NodeStatus.RUNNING
+            paused = controls.node_state(ctx.execution_id, node.id) == PAUSED
+            job = node.job
+            node_type = str(getattr(node.type, "value", node.type))
+            entries.append(
+                {
+                    "job_id": str(getattr(job, "job_id", None) or f"{ctx.execution_id}:{node.id}"),
+                    "execution_id": str(ctx.execution_id),
+                    "node_id": node.id,
+                    "label": f"{run} · {node.name}",
+                    "job_type": str(getattr(getattr(job, "job_type", None), "value", None) or node_type),
+                    "project_id": ctx.project_id,
+                    "project_name": project_names.get(ctx.project_id, ctx.project_id),
+                    "state": "paused" if paused else "running" if running else "queued",
+                    "machine_id": machine_id() if running and local else None,
+                    "reserved_memory_gb": node_requirements(node, ctx.pipeline)[1],
+                    "queued_at": ctx.start_time,
+                }
+            )
+    return entries

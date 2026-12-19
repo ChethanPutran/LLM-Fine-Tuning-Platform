@@ -1,5 +1,6 @@
 """Workspace administration tables (d21 "Workspace and admin"): the append-only audit log, project secrets
-with their use log, and team invites.
+with their use log, team invites,
+and machine utilisation samples.
 
 Revision ID: 0012
 Revises: 0007
@@ -81,9 +82,20 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("accepted_user_id", sa.String(36), nullable=True),
     )
+    op.create_table(
+        "machine_samples",
+        sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+        sa.Column("machine_id", sa.String(255), nullable=False, index=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False, index=True),
+        sa.Column("cpu_percent", sa.Float, nullable=False),
+        sa.Column("memory_percent", sa.Float, nullable=False),
+        sa.Column("gpu_percent", sa.Float, nullable=True),
+        sa.Column("vram_percent", sa.Float, nullable=True),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("machine_samples")
     op.drop_table("invites")
     op.drop_table("secret_uses")
     op.drop_table("secrets")

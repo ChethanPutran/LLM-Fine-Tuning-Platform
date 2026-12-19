@@ -1611,38 +1611,6 @@ AUDIT_EVENTS_EXAMPLE: dict[str, Any] = {
 
 planned(
     router,
-    "GET",
-    "/compute/backends",
-    screen="Compute",
-    summary="Executors the platform knows, which one is active and which are planned (header line and 'Ray cluster backend · coming soon').",
-    response=list[ComputeBackend],
-    example=[
-        {
-            "id": "local",
-            "label": "Local executor",
-            "description": "Steps run on a worker pool in the API process.",
-            "state": "active",
-        },
-        {
-            "id": "shared_memory",
-            "label": "Shared workers",
-            "description": "Several machines take steps from one Redis queue.",
-            "state": "available",
-        },
-        ComputeBackend.EXAMPLE,
-    ],
-)
-planned(
-    router,
-    "GET",
-    "/compute/machines",
-    screen="Compute",
-    summary="Machines that can run steps, with hardware, heartbeat state and current utilisation.",
-    response=list[Machine],
-    example=COMPUTE_MACHINES_EXAMPLE,
-)
-planned(
-    router,
     "POST",
     "/compute/machines/registrations",
     screen="Compute",
@@ -1653,33 +1621,11 @@ planned(
 planned(
     router,
     "GET",
-    "/compute/utilization",
-    screen="Compute",
-    summary="Per-machine utilisation time series for the chart.",
-    response=list[MachineUtilizationSeries],
-    example=COMPUTE_UTILIZATION_EXAMPLE,
-    query={
-        "metric": "Literal['gpu','cpu','memory','vram'] - default gpu",
-        "hours": "int - window, default 24, max 168",
-    },
-)
-planned(
-    router,
-    "GET",
     "/compute/costs",
     screen="Compute",
     summary="This month's compute cost by project, against the workspace budget.",
     response=ComputeCostReport,
     query={"month": "str - YYYY-MM, default current month"},
-)
-planned(
-    router,
-    "GET",
-    "/compute/queue",
-    screen="Compute",
-    summary="Steps that are running or waiting, across all projects, with the memory each one reserves.",
-    response=list[QueueEntry],
-    example=COMPUTE_QUEUE_EXAMPLE,
 )
 planned(
     router,

@@ -14,16 +14,25 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextvars import ContextVar
 from typing import Any
 
-from backend.core.pipeline_engine.handlers.registry import JOB_TYPE_TO_NODE_TYPE
+from backend.common.enums import NodeType
 from backend.core.secrets.store import NAME_PATTERN, SecretAccessError, get_secret_store
 
 logger = logging.getLogger(__name__)
 
 REFERENCE_PREFIX = "secret://"
-# Node type -> stage id of GET /pipelines/stages (the stage catalog calls data processing "preprocessing").
+# Node type -> stage id of GET /pipelines/stages. Spelled out rather than read from the handler registry, whose
+# import takes seconds and would block a worker's event loop.
 STAGE_OF_NODE_TYPE: dict[str, str] = {
-    node_type: ("preprocessing" if job_type == "data_processing" else job_type)
-    for job_type, node_type in JOB_TYPE_TO_NODE_TYPE.items()
+    NodeType.DATA_INGESTION.value: "data_collection",
+    NodeType.DATA_PROCESSING.value: "preprocessing",
+    NodeType.TOKENIZATION.value: "tokenization",
+    NodeType.MODEL_TRAINING.value: "training",
+    NodeType.MODEL_FINETUNING.value: "finetuning",
+    NodeType.MODEL_EVALUATION.value: "evaluation",
+    NodeType.OPTIMIZATION.value: "optimization",
+    NodeType.MODEL_DEPLOYMENT.value: "deployment",
+    NodeType.BATCH_INFERENCE.value: "batch_inference",
+    NodeType.MODEL_GRAPH.value: "model_graph",
 }
 
 _step_secrets: ContextVar[dict[str, str] | None] = ContextVar("step_secrets", default=None)
