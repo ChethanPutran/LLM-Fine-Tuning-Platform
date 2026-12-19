@@ -261,6 +261,41 @@ Each node type is defined by a plugin manifest (params JSON schema, ports with s
 
 `corpus.load_records` becomes the text reader for "existing file" sources; the LM trainer reads via `open_dataset` with `fields=["text"]`. For compatibility the sink can still export `train.jsonl`/`validation.jsonl`, so the existing `TrainingHandler` keeps working during migration. Tokenisation stays a separate step (it produces a tokenizer artifact, not a dataset), but a `tokenize` transform is added for pre-tokenised datasets.
 
+### 5.5 What is built (2026-12-19)
+
+The first slice of the data graph backs the DataPipeline screen (d21 "DataPipeline"). Package `core/data_pipelines/`:
+
+| Module | Responsibility |
+|---|---|
+| `steps/` | The step catalog: one `StepDef` per step with a pydantic settings model (defaults, limits, form labels), its run function and the one-line summary shown under its title. `GET /data-pipelines/steps` is generated from it; steps without a run function are listed disabled ("Coming soon"). |
+| `graph.py` | Document checks (known and available steps, valid settings, edges between nodes, no cycle, at most one output), run order, how several inputs merge, node summaries and the YAML view. |
+| `rows.py`, `engine.py` | Rows (id, values, an image reference with a list of planned operations) and the run of every step up to one node. Resize, crop and augment only record operations; pixels are decoded once, when a preview shows a sample or a build writes the file. |
+| `preview.py`, `profile.py` | A sampled run as before/after samples (PNG files plus an inline thumbnail), schema, column statistics, per-step row counts and diagnostics (step errors, missing columns, rare classes, mixed image sizes at the output). |
+| `build.py`, `writer.py` | A full run written as a dataset version through `DatasetStore.new_folder` / `register`, with `produced_by = {execution_id, pipeline_id, pipeline_name, revision}` and a `dataset.json` manifest (rows, splits, schema, normalisation, per-step counts). |
+| `store.py`, `service.py`, `context.py` | Cached previews (`data_previews`), the operations behind `/data-pipelines`, and the per-project context: sources read only the project's datasets and folders under `RUNTIME_PATH` / `INPUT_PATH_ROOTS` (ISS-0027). |
+
+Steps built: sources `image_folder` (class sub-folders give the label) and `table_file` (CSV, JSON Lines, JSON); image transforms
+`remove_bad_files` (undecodable files, byte-identical duplicates), `labels_from_csv`, `resize_normalise`, `center_crop`,
+`augment` (flip, rotation, colour jitter, N copies of train rows); table transforms `filter_rows`, `select_columns`,
+`dedupe_rows`; `split` (train/validation/test, stratified by a label column, seeded); `write_dataset` (image folder, CSV
+or JSON Lines). All random choices are seeded by row id and node id, so a preview shows exactly what a build writes.
+
+Merging inputs: a step with several inputs takes the rows present in all of them with their values combined; the output
+step takes every row of every input (a split and an augment of its train rows both feed it).
+
+Storage (D22 §3.3, Alembic 0015): a data pipeline is a saved pipeline document with `pipeline_definitions.kind = 'data'`
+(the Workspace's saved pipelines are `training`, and every saved-pipeline query filters by kind), so revisions and
+optimistic concurrency (`base_revision`, 409) are one code path. `data_previews` caches a preview's result and files
+folder (`var/temp/previews/<id>`) for 24 hours; a new revision drops the old revision's previews.
+
+Execution: a preview runs in a thread off the event loop on a fixed random sample (default 200 source rows, at most
+1000) with a 60 s limit; a step error comes back as an error diagnostic and is not cached. A build is a `data_pipeline`
+job (`handlers/data_pipeline_handler.py`) started as a one-step run in the pipeline's project: progress is reported per
+step and per row written, pause waits and stop raises, and a stopped or failed build removes what it wrote.
+
+Differences from sections 5.1–5.3, recorded as issues: no content-hash step cache (ISS-0156), augmentation is offline
+(ISS-0157), previews are not sandboxed (ISS-0159), no Hub source yet (ISS-0155), no Parquet without pyarrow (ISS-0158).
+
 ## 6. Synthetic data generation
 
 | Approach | Examples | Difficulty |
