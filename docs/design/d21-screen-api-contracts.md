@@ -46,7 +46,7 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints are registered as planned.
+- 190 new endpoints were registered as planned; 173 remain planned after the data and training backends (2026-12-19).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -705,6 +705,8 @@ Contract module: `api/planned/data_train.py`.
 
 Overview of one dataset version: size, class balance, splits, quality checks, image sizes and how many runs used it.
 
+**Implemented (2026-12-19):** `GET /datasets/{id}`, `/statistics`, `/quality`, `/quality/{check_id}/items` and `/versions` are real (`api/routes/datasets.py`, `core/datasets/explorer.py`). Versions are the uploads of the same file name in a project; limits in ISS-0095.
+
 **Uses today**
 
 | Endpoint | What the screen uses |
@@ -734,6 +736,8 @@ Overview of one dataset version: size, class balance, splits, quality checks, im
 
 Deep view of a dataset version: samples, statistics with histograms, quality checks, version history with diffs.
 
+**Implemented (2026-12-19):** `GET /datasets/{id}/samples`, `/samples/{sample_id}/content` (with `thumb`) and `/versions/{version}/diff` are real (`core/datasets/explorer.py`); limits in ISS-0095.
+
 **Uses today**
 
 | Endpoint | What the screen uses |
@@ -756,6 +760,8 @@ Deep view of a dataset version: samples, statistics with histograms, quality che
 ### DataSources
 
 Browse public hubs and connected storage, search Hugging Face datasets with license and fit notes, and import one as a new dataset version.
+
+**Still planned (2026-12-19):** no Hub search/import service or storage-connection registry (ISS-0098).
 
 **Uses today**
 
@@ -784,6 +790,8 @@ Browse public hubs and connected storage, search Hugging Face datasets with lice
 ### Labeling
 
 Label images of an unlabelled dataset in an uncertainty-ordered queue, with model suggestions, labeler agreement, export and saving as a dataset version.
+
+**Still planned (2026-12-19):** no labeling subsystem (ISS-0098).
 
 **Uses today**
 
@@ -816,6 +824,8 @@ Label images of an unlabelled dataset in an uncertainty-ordered queue, with mode
 
 Edit a saved training recipe (form or YAML) bound to a model graph revision and dataset version, see a resource/time estimate and run it.
 
+**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` stays planned (ISS-0096).
+
 **Uses today**
 
 | Endpoint | What the screen uses |
@@ -846,6 +856,8 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 
 Live view of one run: headline metrics vs the previous run, loss/accuracy/LR charts, memory, ETA, step timeline, pause/stop.
 
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}` (RunDetail) is real (`api/routes/runs.py`, `core/pipeline_engine/run_insights.py`); `origin` is `recipe` for runs started from a recipe. Starter, commit, machine and step memory are not recorded (ISS-0090, ISS-0091).
+
 **Uses today**
 
 | Endpoint | What the screen uses |
@@ -871,6 +883,8 @@ Live view of one run: headline metrics vs the previous run, loss/accuracy/LR cha
 ### Sweeps
 
 Monitor a hyperparameter sweep: best result and config, pruned trials, compute used, LR-vs-accuracy scatter, best-so-far curve, trial table; pause/stop and train the best config.
+
+**Still planned (2026-12-19):** no sweep subsystem (ISS-0097).
 
 **Uses today**
 
@@ -898,6 +912,8 @@ Monitor a hyperparameter sweep: best result and config, pruned trials, compute u
 ### Checkpoints
 
 Browse a run's checkpoints by epoch with kept/pruned state and retention, resume from one, promote one to a model version, download weights.
+
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. `GET`/`PUT /checkpoints/retention` and `POST .../promote` stay planned (ISS-0094).
 
 **Uses today**
 
@@ -931,6 +947,8 @@ Browse a run's checkpoints by epoch with kept/pruned state and retention, resume
 
 Chain from deployment back to raw data for a model version, the producing run's reproducibility record and checks, and the comparison with an earlier re-run.
 
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/record`, `/compare` and `/audit-bundle` are real (`api/routes/runs.py`); the record's gaps are ISS-0093.
+
 **Uses today**
 
 | Endpoint | What the screen uses |
@@ -961,6 +979,8 @@ Chain from deployment back to raw data for a model version, the producing run's 
 ### FailedRun
 
 Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, machine state) and offer one-click fixes such as retrying with a smaller batch.
+
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` stays planned (ISS-0091).
 
 **Uses today**
 
@@ -1015,6 +1035,8 @@ Line numbers are the stored row ids (increasing, not contiguous); cursors are `a
 ### Federated
 
 PREVIEW: monitor a federated training job across sites (status, per-round global accuracy, per-site contributions) and edit its federated settings.
+
+**Still planned (2026-12-19):** no federated subsystem (ISS-0098).
 
 **Uses today**
 

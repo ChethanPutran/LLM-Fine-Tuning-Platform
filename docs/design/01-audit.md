@@ -54,7 +54,7 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Augmentation | Missing | |
 | Train/validation/test split | Partial | Train and validation only |
 | Visualization and analysis | Partial | A `stats.json` file is written; nothing is shown in the UI |
-| Dataset versioning | Missing | |
+| Dataset versioning | Partial | Uploads of the same file name are versions of one dataset: version list, statistics, quality checks, samples and diffs per version (`core/datasets/explorer.py`); no immutable version store (ISS-0095) |
 | Quality validation and leakage detection | Missing | Duplicate removal only |
 | Node-based data pipeline editor | Partial | The builder is a stage list with dependencies, not a node canvas |
 
@@ -116,9 +116,10 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (live in local and shared-memory modes); no run comparison |
 | CPU and GPU monitoring per run | Missing |
-| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab; no retention service or browser |
+| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`); no retention service or promote (ISS-0094) |
+| Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/training/recipes.py`); no estimate (ISS-0096) |
 | Hyperparameter comparison | Missing |
-| Reproducibility record (code version, environment, data hash, seed) | Missing (only the seed is stored) |
+| Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); no code version, environment or data hash (ISS-0093) |
 | Model and dataset versioning | Missing |
 | MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
 
@@ -148,7 +149,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage, either directly or as a pinned `model_graph` artifact from a Model Graph step; LM architectures are still part of the training config |
 | Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
-| Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; no reproducibility record) |
+| Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; a run record with checks, run comparison and an audit bundle, but inputs are not hashed and the environment is not captured, ISS-0093) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
 | Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; no sandbox |
 
