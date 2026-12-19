@@ -4,11 +4,13 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from backend.api.schemas.settings import RuntimeSettingsPatch
 from backend.controllers.settings_controller import SettingsController
 from backend.core.platform.settings_catalog import SettingSection, settings_catalog
+from backend.core.tenancy.audit import events as audit_events
 from backend.core.tenancy.identity import auth
 from backend.core.tenancy.identity.store import Principal
 from backend.dependencies.controller import get_settings_controller
@@ -40,6 +42,28 @@ async def get_settings_catalog(principal: Principal = Depends(auth.current_princ
     """The configuration that takes effect, by section, read-only (set in backend/.env). Admins only: it names
     the platform's infrastructure; secrets are reported as set or not set."""
     auth.require(principal, "admin")
+    return settings_catalog()
+
+
+@router.patch("/runtime", response_model=list[SettingSection])
+async def update_runtime_settings(
+    body: RuntimeSettingsPatch,
+    request: Request,
+    principal: Principal = Depends(auth.current_principal),
+    controller: SettingsController = Depends(get_settings_controller),
+) -> list[SettingSection]:
+    """Change the settings the catalog marks ``editable`` (admins only; audited). Values are checked against the limits
+    in the catalog (422 names the field), saved under the runtime folder where they override backend/.env, and applied
+    at once. Returns the updated catalog."""
+    auth.require(principal, "admin")
+    changes = await controller.update_runtime_settings(body)
+    audit_events.annotate(
+        request,
+        resource_id="runtime",
+        resource_label="Runtime settings",
+        summary=", ".join(f"{key} {before} → {after}" for key, (before, after) in changes.items()) or "no change",
+        changes={key: (str(before), str(after)) for key, (before, after) in changes.items()},
+    )
     return settings_catalog()
 
 

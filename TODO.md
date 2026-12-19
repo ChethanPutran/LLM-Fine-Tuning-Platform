@@ -120,8 +120,10 @@ Rules:
   table. Same branch.
 - [x] Settings catalog (ISS-0060): Settings shows the configuration that takes effect, from `GET /settings/catalog`;
   no settings data in the frontend. Branch `feat/settings-catalog`.
-- [ ] Editable runtime settings: make chosen settings (pipeline workers, upload limit, scraper rate limits) editable
+- [x] Editable runtime settings: make chosen settings (pipeline workers, upload limit, scraper rate limits) editable
   from the Settings screen, validated and applied by the backend, added to the catalog as each is wired.
+  `PATCH /settings/runtime` (admin, audited) for `PIPELINE_WORKERS`, `MAX_UPLOAD_MB` and the new
+  `SCRAPER_MAX_REQUESTS_PER_SECOND`; saved in `var/config/runtime_settings.json`. Branch `feat/editable-runtime-settings`.
 - [x] API contracts for every proposed screen, written before the screens (d21): planned endpoints with models and
   examples in `api/planned/`, answering 501 until implemented. Branch `feat/api-contracts`.
 - [ ] Implement the planned endpoints screen by screen (d21); each implementation removes its `planned(...)` call.

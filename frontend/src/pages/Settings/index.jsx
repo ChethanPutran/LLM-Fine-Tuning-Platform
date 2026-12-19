@@ -1,13 +1,15 @@
 // Settings as the design's preferences window: a toolbar of icon tabs (the catalog's sections) over a form of right-
 // aligned "Label:" rows. Everything comes from GET /settings/catalog; the section is in the URL (?section=storage).
-// Values are set in backend/.env, so the form is read-only and each control names the variable that sets it.
+// Values are set in backend/.env and each control names the variable that sets it. Fields the catalog marks `editable`
+// (with their min/max/step) can be changed here: Save sends PATCH /settings/runtime and shows its 422 errors by field.
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, IconButton, LinearProgress, Paper, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, LinearProgress, Paper, Tooltip, Typography } from '@mui/material';
 import { Refresh } from '@mui/icons-material';
 import { useSearchParams } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import { DesignIcon, PageHeading, ToolbarActions, designPageSx } from '../../components/ui';
 import { MONO_STACK } from '../../components/Theme';
+import { changedValues, fieldErrors } from './settingsForm';
 
 // Pictures for the icon keys the catalog names.
 const SECTION_ICONS = {
@@ -26,7 +28,36 @@ const boxSx = {
 const hintSx = { fontSize: 11, color: 'text.secondary' };
 const lineSx = { display: 'flex', gap: '8px', alignItems: 'center' };
 
-function Control({ field }) {
+// How an editable setting takes effect, from the catalog.
+const applyNote = (field) => [
+  field.requires_restart ? 'Takes effect after a restart.' : 'Applies when saved.',
+  field.overridden ? 'Saved here; overrides backend/.env.' : '',
+].filter(Boolean).join(' ');
+
+function EditableNumber({ field, draft, error, onDraft }) {
+  const range = [field.min, field.max].every((v) => v !== null && v !== undefined) ? `${field.min}–${field.max}` : '';
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <Box sx={lineSx}>
+        <Box
+          component="input" type="number" id={`s-${field.key}`} value={draft ?? textValue(field)}
+          min={field.min ?? undefined} max={field.max ?? undefined} step={field.step ?? 'any'}
+          onChange={(e) => onDraft(field.key, e.target.value)} aria-invalid={Boolean(error)}
+          title={`${field.key}${range ? ` (${range})` : ''}`}
+          sx={{ ...boxSx, width: 72, borderColor: error ? 'error.main' : 'line.frame' }}
+        />
+        {range && <Box component="span" sx={hintSx}>{range}</Box>}
+      </Box>
+      {error && <Box component="span" role="alert" sx={{ ...hintSx, color: 'error.main' }}>{error}</Box>}
+      <Box component="span" sx={hintSx}>{[field.help, applyNote(field)].filter(Boolean).join(' ')}</Box>
+    </Box>
+  );
+}
+
+function Control({ field, draft, error, onDraft }) {
+  if (field.editable && field.type === 'number') {
+    return <EditableNumber field={field} draft={draft} error={error} onDraft={onDraft} />;
+  }
   const title = `Set by ${field.key} in backend/.env`;
   if (field.type === 'choice') {
     return (
@@ -84,6 +115,9 @@ export default function Settings() {
   const [sections, setSections] = useState(null);
   const [error, setError] = useState(null);
   const [version, setVersion] = useState(0); // bump to load again
+  const [drafts, setDrafts] = useState({}); // edited values of editable fields, by key
+  const [errors, setErrors] = useState({}); // the backend's validation errors, by key ('' = not tied to a field)
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,7 +127,11 @@ export default function Settings() {
     return () => { cancelled = true; };
   }, [version]);
 
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const reload = useCallback(() => { setDrafts({}); setErrors({}); setVersion((v) => v + 1); }, []);
+  const onDraft = useCallback((key, value) => {
+    setDrafts((d) => ({ ...d, [key]: value }));
+    setErrors((e) => { const { [key]: _dropped, ...rest } = e; return rest; });
+  }, []);
   const current = (sections || []).find((s) => s.id === searchParams.get('section')) || sections?.[0] || null;
   const openSection = (id) => setSearchParams((params) => {
     const next = new URLSearchParams(params);
@@ -101,9 +139,21 @@ export default function Settings() {
     return next;
   }, { replace: true });
 
+  const allFields = (sections || []).flatMap((s) => s.groups.flatMap((g) => g.fields));
+  const changes = changedValues(allFields, drafts);
+  const hasChanges = Object.keys(changes).length > 0;
+  const sectionEditable = Boolean(current?.groups.some((g) => g.fields.some((f) => f.editable)));
+  const save = () => {
+    setSaving(true);
+    apiService.updateRuntimeSettings(changes)
+      .then((list) => { setSections(list); setDrafts({}); setErrors({}); })
+      .catch((err) => setErrors(fieldErrors(err)))
+      .finally(() => setSaving(false));
+  };
+
   return (
     <Box sx={{ ...designPageSx(16, 20) }}>
-      <PageHeading title="Settings" subtitle="The configuration in effect · set in backend/.env" />
+      <PageHeading title="Settings" subtitle="The configuration in effect · set in backend/.env; a few can be changed here" />
       <ToolbarActions>
         <Tooltip title="Reload">
           <IconButton size="small" onClick={reload}><Refresh fontSize="small" /></IconButton>
@@ -111,6 +161,7 @@ export default function Settings() {
       </ToolbarActions>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {errors[''] && <Alert severity="error" sx={{ mb: 2 }}>{errors['']}</Alert>}
       {sections === null && <LinearProgress />}
 
       {current && (
@@ -148,11 +199,21 @@ export default function Settings() {
             {current.groups.flatMap((g) => g.fields).map((field) => (
               <Box key={field.key} sx={{ display: 'contents' }}>
                 <Box component="label" htmlFor={`s-${field.key}`} sx={{ textAlign: { sm: 'right' }, pt: labelPad(field) }}>{`${field.label}:`}</Box>
-                <Control field={field} />
+                <Control field={field} draft={drafts[field.key]} error={errors[field.key]} onDraft={onDraft} />
               </Box>
             ))}
+            {sectionEditable && (
+              <Box sx={{ gridColumn: { sm: 2 }, display: 'flex', gap: '8px' }}>
+                <Button size="small" variant="contained" disabled={!hasChanges || saving} onClick={save}>Save</Button>
+                <Button size="small" disabled={!hasChanges || saving} onClick={() => { setDrafts({}); setErrors({}); }}>
+                  Discard
+                </Button>
+              </Box>
+            )}
             <Box sx={{ gridColumn: { sm: 2 }, ...hintSx }}>
-              These values are set in backend/.env. Change a variable (each control names it) and restart the API.
+              {sectionEditable
+                ? 'Fields with a range can be changed here (admins). The others are set in backend/.env: change the variable each names and restart the API.'
+                : 'These values are set in backend/.env. Change a variable (each control names it) and restart the API.'}
             </Box>
           </Box>
         </Paper>

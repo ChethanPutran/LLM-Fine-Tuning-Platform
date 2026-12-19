@@ -43,6 +43,7 @@ class AuditActionOption(Contract):
         "bundle_exported",
         "bundle_imported",
         "machine_registered",
+        "settings_changed",
         "resource_deleted",
     ]
     label: str = Field(description="text of the action chip")
@@ -180,6 +181,7 @@ class AuditResourceTypeOption(Contract):
         "deployment",
         "bundle",
         "machine",
+        "setting",
     ]
     label: str
 

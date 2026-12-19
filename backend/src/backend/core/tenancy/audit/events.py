@@ -40,6 +40,7 @@ ACTION_LABELS: dict[str, str] = {
     "bundle_exported": "exported bundle",
     "bundle_imported": "imported bundle",
     "machine_registered": "registered machine",
+    "settings_changed": "changed settings",
     "resource_deleted": "deleted",
 }
 
@@ -55,6 +56,7 @@ RESOURCE_TYPE_LABELS: dict[str, str] = {
     "deployment": "Deployments",
     "bundle": "Bundles",
     "machine": "Machines",
+    "setting": "Settings",
 }
 
 OUTCOMES = ("success", "denied", "failed")
@@ -105,6 +107,7 @@ RULES: tuple[AuditRule, ...] = (
     _rule("POST", "/bundles/exports", "bundle_exported", "bundle"),
     _rule("POST", f"/bundles/imports/{_ID}/apply", "bundle_imported", "bundle"),
     _rule("POST", "/compute/machines/registrations", "machine_registered", "machine"),
+    _rule("PATCH", "/settings/runtime", "settings_changed", "setting"),
 )
 
 

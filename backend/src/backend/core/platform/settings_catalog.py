@@ -1,8 +1,9 @@
 """The Settings screen's content (``GET /settings/catalog``): the platform configuration that takes effect.
 
-Every entry is a value the code reads from ``backend/.env`` (``core/platform/config.py``), shown read-only with the variable
-that sets it; changing one means editing ``.env`` and restarting the API. Secrets are reported as set or not set, never
-shown, and credentials inside URLs are masked. Settings that nothing reads are not listed (ISS-0060).
+Every entry is a value the code reads from ``backend/.env`` (``core/platform/config.py``), shown with the variable that
+sets it; changing one means editing ``.env`` and restarting the API. The few in ``runtime_settings.py`` are ``editable``:
+an admin changes them from the screen (``PATCH /settings/runtime``) within the limits given here. Secrets are reported as
+set or not set, never shown, and credentials inside URLs are masked. Settings that nothing reads are not listed (ISS-0060).
 """
 
 from __future__ import annotations
@@ -12,9 +13,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from backend.core.platform import runtime_settings
 from backend.core.platform.config import Settings, settings
 
 FieldType = Literal["text", "number", "boolean", "path", "list", "secret", "choice"]
+# Input step of an editable setting that is not a whole number (requests per second).
+STEP_FRACTION = 0.1
 
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@")
 
@@ -47,6 +51,12 @@ class SettingField(BaseModel):
     value: Any = Field(None, description="The effective value; for a secret, whether it is set")
     help: str = ""
     options: list[SettingOption] = Field(default_factory=list, description="For a choice: the values it may take")
+    editable: bool = Field(default=False, description="Whether an admin may change it here (PATCH /settings/runtime)")
+    min: float | None = Field(default=None, description="For an editable number: the lowest value accepted")
+    max: float | None = Field(default=None, description="For an editable number: the highest value accepted")
+    step: float | None = Field(default=None, description="For an editable number: 1 for whole numbers")
+    requires_restart: bool = Field(default=False, description="For an editable setting: a change applies after a restart")
+    overridden: bool = Field(default=False, description="The value was saved from the Settings screen and overrides .env")
 
 
 class SettingGroup(BaseModel):
@@ -79,7 +89,14 @@ def _field(
         value = raw.value
     else:
         value = raw
-    return SettingField(key=key, label=label, type=type_, value=value, help=help_, options=options or [])
+    field = SettingField(key=key, label=label, type=type_, value=value, help=help_, options=options or [])
+    if key in runtime_settings.EDITABLE_KEYS:
+        field.editable = True
+        field.min, field.max = runtime_settings.limits(key)
+        field.step = 1 if isinstance(raw, int) else STEP_FRACTION
+        field.requires_restart = key in runtime_settings.RESTART_REQUIRED_KEYS
+        field.overridden = runtime_settings.is_overridden(cfg, key)
+    return field
 
 
 def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
@@ -125,7 +142,13 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                                 SettingOption(value="shared_memory", label="Shared workers (Redis queue)"),
                             ],
                         ),
-                        f("PIPELINE_WORKERS", "Parallel steps", "number", "Steps that run at once in local mode."),
+                        f(
+                            "PIPELINE_WORKERS",
+                            "Parallel steps",
+                            "number",
+                            "Workers of the local job pool; a change resizes it at once (steps are not capped by it, "
+                            "ISS-0194).",
+                        ),
                         f("REDIS_URL", "Redis", "text", "Used by shared_memory mode."),
                         f("SHARED_MEMORY_LEASE_SECONDS", "Worker lease (s)", "number"),
                         f("SHARED_MEMORY_NODE_TIMEOUT_SECONDS", "Step timeout (s)", "number", "0 means no limit."),
@@ -178,7 +201,14 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                 SettingGroup(
                     title="Inputs and uploads",
                     fields=[
-                        f("MAX_UPLOAD_MB", "Upload limit (MB)", "number"),
+                        f("MAX_UPLOAD_MB", "Upload limit (MB)", "number", "Checked from the next upload."),
+                        f(
+                            "SCRAPER_MAX_REQUESTS_PER_SECOND",
+                            "Scraper rate ceiling (requests/s)",
+                            "number",
+                            "Each scraper is held to it, whatever its run asks for; applies from the next run "
+                            "(shared workers: after they restart).",
+                        ),
                         f(
                             "INPUT_PATH_ROOTS",
                             "Extra input folders",

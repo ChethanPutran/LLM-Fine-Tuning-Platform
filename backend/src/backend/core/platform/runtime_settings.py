@@ -1,0 +1,124 @@
+"""Settings an admin may change from the Settings screen while the platform runs (TODO.md "Editable runtime settings").
+
+Only the settings in ``RuntimeSettingsUpdate`` are editable: a small, explicit allow-list, each with its limits. A saved
+value is kept in ``<USER_CONFIG_PATH>/runtime_settings.json`` (``var/config`` by default), overrides ``backend/.env``, and is
+applied to the process's ``Settings`` at start-up (``config.py``) and at once when saved. Nothing here writes ``.env`` or
+the process environment (ISS-0022). The model is the single source of the limits the catalog shows and the API enforces.
+
+This module imports no other backend module, so ``config.py`` can apply the saved values when it creates ``settings``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+from annotated_types import Ge, Le
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+logger = logging.getLogger(__name__)
+
+OVERRIDES_FILE_NAME = "runtime_settings.json"
+
+
+class SettingsHolder(Protocol):
+    """What this module needs of ``Settings``: where the saved values live (the editable values are set by name)."""
+
+    USER_CONFIG_PATH: Path
+
+
+class RuntimeSettingsUpdate(BaseModel):
+    """The editable settings and their limits. A field left out (or null) keeps its current value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    PIPELINE_WORKERS: int | None = Field(
+        None, ge=1, le=64, description="Workers in the local job pool; resized at once"
+    )
+    MAX_UPLOAD_MB: int | None = Field(
+        None, ge=1, le=102_400, description="Largest dataset upload in MB; checked from the next upload"
+    )
+    SCRAPER_MAX_REQUESTS_PER_SECOND: float | None = Field(
+        None, ge=0.1, le=20, description="Ceiling on each scraper's request rate; applies from the next run"
+    )
+
+    @model_validator(mode="after")
+    def _names_a_setting(self) -> RuntimeSettingsUpdate:
+        if not self.values():
+            raise ValueError("Give at least one setting to change")
+        return self
+
+    def values(self) -> dict[str, Any]:
+        """The settings this update changes."""
+        return self.model_dump(exclude_none=True)
+
+
+EDITABLE_KEYS: tuple[str, ...] = tuple(RuntimeSettingsUpdate.model_fields)
+
+# Settings whose new value reaches the code only when the process starts again. None today: the pool is resized, and
+# the upload limit and the scraper ceiling are read when they are used.
+RESTART_REQUIRED_KEYS: frozenset[str] = frozenset()
+
+
+def limits(key: str) -> tuple[float | None, float | None]:
+    """The (minimum, maximum) an editable setting may take, from the model's constraints."""
+    lowest: float | None = None
+    highest: float | None = None
+    for constraint in RuntimeSettingsUpdate.model_fields[key].metadata:
+        if isinstance(constraint, Ge):
+            lowest = float(cast(float, constraint.ge))
+        elif isinstance(constraint, Le):
+            highest = float(cast(float, constraint.le))
+    return lowest, highest
+
+
+def overrides_path(user_config_path: Path) -> Path:
+    return user_config_path / OVERRIDES_FILE_NAME
+
+
+def load_overrides(path: Path) -> dict[str, Any]:
+    """The saved values; an unreadable or invalid file is logged and ignored, so the platform still starts."""
+    if not path.exists():
+        return {}
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return RuntimeSettingsUpdate.model_validate(saved).values() if saved else {}
+    except (OSError, json.JSONDecodeError, ValidationError) as exc:
+        logger.error("Ignoring the saved runtime settings in %s: %s", path, exc)
+        return {}
+
+
+def apply_saved(cfg: SettingsHolder) -> dict[str, Any]:
+    """Start-up: apply the saved values to ``cfg`` (they override ``backend/.env``); returns them."""
+    saved = load_overrides(overrides_path(cfg.USER_CONFIG_PATH))
+    for key, value in saved.items():
+        setattr(cfg, key, value)
+    return saved
+
+
+def save(cfg: SettingsHolder, update: RuntimeSettingsUpdate) -> dict[str, tuple[Any, Any]]:
+    """Persist the update next to the earlier saved values, apply it to ``cfg`` and return the changes (before, after).
+
+    The file is replaced atomically, so a crash never leaves half a file."""
+    path = overrides_path(cfg.USER_CONFIG_PATH)
+    merged = {**load_overrides(path), **update.values()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".tmp")
+    partial.write_text(json.dumps(merged, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(partial, path)
+    changes: dict[str, tuple[Any, Any]] = {}
+    for key, value in update.values().items():
+        before = getattr(cfg, key)
+        if before != value:
+            changes[key] = (before, value)
+        setattr(cfg, key, value)
+    logger.info("Runtime settings saved: %s", ", ".join(f"{k}={v}" for k, v in update.values().items()))
+    return changes
+
+
+def is_overridden(cfg: SettingsHolder, key: str) -> bool:
+    """Whether the value of ``key`` was saved from the Settings screen (rather than set in ``backend/.env``)."""
+    return key in load_overrides(overrides_path(cfg.USER_CONFIG_PATH))

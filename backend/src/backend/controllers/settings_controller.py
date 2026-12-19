@@ -1,5 +1,6 @@
 """Application settings: load, update, back up and restore, plus system and resource info."""
 
+import asyncio
 import json
 import logging
 import os
@@ -8,6 +9,7 @@ from typing import Any, cast
 
 from backend.core.pipeline.engine.connections import manager
 from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
+from backend.core.platform import runtime_settings
 from backend.core.platform.config import settings
 from backend.core.platform.settings_catalog import mask_url_credentials, storage_locations
 
@@ -68,6 +70,13 @@ class SettingsController:
     async def get_settings(self) -> dict[str, Any]:
         """All settings, plus the storage locations in use (read-only: they come from backend/.env, ISS-0012)."""
         return {**self.settings, STORAGE_LOCATIONS_KEY: storage_locations()}
+
+    async def update_runtime_settings(self, update: runtime_settings.RuntimeSettingsUpdate) -> dict[str, tuple[Any, Any]]:
+        """Save and apply editable settings (Settings screen); returns the changes as (before, after)."""
+        changes = await asyncio.to_thread(runtime_settings.save, settings, update)
+        if "PIPELINE_WORKERS" in changes:
+            await self.orchestrator.resize_worker_pool(settings.PIPELINE_WORKERS)
+        return changes
 
     async def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
         """Update settings"""

@@ -157,6 +157,10 @@ class PipelineOrchestrator:
         """Jobs waiting in the in-process executor's queue."""
         return await self.async_executor.job_queue.get_queue_size()
 
+    async def resize_worker_pool(self, num_workers: int) -> None:
+        """Apply a new PIPELINE_WORKERS to the running in-process worker pool."""
+        await self.async_executor.resize(num_workers)
+
     # ------------------------------------------------------------------
     # Handler registration
     # ------------------------------------------------------------------
@@ -179,8 +183,7 @@ class PipelineOrchestrator:
         for node_type, handler in self.handlers.items():
             self.pipeline_executor.register_node_handler(node_type, with_artifacts(with_secrets(handler.execute)))
         for job_type, handler in worker_handler_aliases.items():
-            for worker in self.async_executor.workers:
-                worker.register_handler(job_type, with_artifacts(with_secrets(handler.execute)))
+            self.async_executor.register_handler(job_type, with_artifacts(with_secrets(handler.execute)))
 
         logger.info("Registered %d job handlers", len(self.handlers))
 

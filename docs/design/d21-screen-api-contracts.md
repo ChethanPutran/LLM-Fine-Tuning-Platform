@@ -1648,7 +1648,7 @@ Install plugin packages, see what each one provides and whether it is compatible
 
 ### Settings
 
-Read-only view of the platform configuration that takes effect (set in backend/.env), grouped into sections, with detected hardware next to the execution settings.
+View of the platform configuration that takes effect (set in backend/.env), grouped into sections, with detected hardware next to the execution settings. A small allow-list of settings is editable by admins (see "Editable runtime settings" below).
 
 **Uses today**
 
@@ -1658,9 +1658,19 @@ Read-only view of the platform configuration that takes effect (set in backend/.
 | `GET /system/resources` | Hardware next to the Execution section: memory.total_gb and memory.available_gb ('Memory for runs'), gpu.available and gpu.count ('Accelerators'). |
 | `GET /system/info` | cpu_count, cuda_available, cuda_version for the 'Accelerators' line ('No GPU found · CPU (8 cores)'). |
 
+**Editable runtime settings (implemented, `feat/editable-runtime-settings`)**
+
+| Endpoint | Purpose | Response | Notes |
+|---|---|---|---|
+| `PATCH /settings/runtime` | Save the fields the catalog marks `editable` | list[SettingSection] (the updated catalog) | Body `RuntimeSettingsPatch` (`api/schemas/settings.py`; fields and limits from `RuntimeSettingsUpdate` in `core/platform/runtime_settings.py`): `PIPELINE_WORKERS` (1–64), `MAX_UPLOAD_MB` (1–102400), `SCRAPER_MAX_REQUESTS_PER_SECOND` (0.1–20). Any other key, a value out of range or an empty body is 422 with the field in `loc`. Admin only (`/settings` prefix in `auth.action_for`, plus `auth.require`); audited as `settings_changed` on resource type `setting` with before/after. Values are saved in `USER_CONFIG_PATH/runtime_settings.json` (`var/config/`), override backend/.env, are applied at process start (`config.py`) and at once when saved: the job-worker pool is resized, the upload limit is read per upload, the scraper ceiling per HTTP client (shared workers read it when they start). Nothing writes .env or the process environment (ISS-0022). |
+
+`SettingField` gains `editable`, `min`, `max`, `step`, `requires_restart` (false for all three today) and `overridden`
+(the value comes from the saved file). The screen renders an input for editable numbers with the range, Save and
+Discard, and the 422 messages under each field.
+
 **Open questions**
 
-- The mockup shows editable radios and selects. The catalog is read-only by design (values come from backend/.env and take effect after a restart). Should the UI show them as read-only text with the variable name, as built? This contract assumes yes.
+- The mockup shows editable radios and selects. Most of the catalog is read-only by design (values come from backend/.env and take effect after a restart). Should the UI show them as read-only text with the variable name, as built? This contract assumes yes.
 - 'When a worker disappears' (retry from checkpoint / notify) and 'Keep checkpoints: last N per run' are not real settings: worker-loss recovery and checkpoint retention do not exist (01-audit F, G). Following the 'only real settings' decision, they are left out until implemented.
 - Apple Metal (MPS) is not detected by core/pipeline/execution/gpus.py, so 'Accelerators' can report only CUDA/NVML devices and the CPU.
 - The mockup's 'Memory for runs: 24 GB of 32 GB' suggests a memory cap for runs. No such setting exists; the scheduler uses free memory. Show total and available memory instead?
