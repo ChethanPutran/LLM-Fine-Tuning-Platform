@@ -10,7 +10,7 @@ Related: [d13-training-execution.md](d13-training-execution.md) (checkpoints, co
 
 ## 1. Starting point
 
-From `core/engine/scheduler.py`, `executor.py`, `control.py` and `core/engine/orchestration/`:
+From `core/pipeline/engine/scheduler.py`, `executor.py`, `control.py` and `core/pipeline/engine/orchestration/`:
 
 - **Readiness.** `PipelineScheduler.get_ready_nodes` returns the nodes whose dependencies are all completed. A strategy then orders them: `FIFOScheduler`, or `PriorityScheduler` with a fixed per-type priority map.
 - **Resource gate.** `_apply_resource_constraints` admits a node only if the free CPU and free memory (GB) cover `node_requirements(node)`. A node's needs come from `config.resources` (`cpu`, `memory_gb`), or else from the fixed table `DEFAULT_MEMORY_GB`, for example `model_training: 1.5`, `model_finetuning: 2.0`, with `FALLBACK_MEMORY_GB = 2.0`.
@@ -151,7 +151,7 @@ flowchart TD
 
 The constants become **defaults for stage types that have no estimator** (scraping, preprocessing). Training, fine-tuning and evaluation jobs get estimates from §2. Users can override any request in the run spec; an override below the estimate produces a warning, not a block. The table stays in the stage catalog as `default_resources` so it is visible and editable rather than hard-coded.
 
-**As built (slice 1, ISS-0005):** `core/engine/resource_estimate.py` estimates memory for training, fine-tuning,
+**As built (slice 1, ISS-0005):** `core/pipeline/engine/resource_estimate.py` estimates memory for training, fine-tuning,
 evaluation and optimization from what is known before the step runs: parameter count from a local `config.json` or a
 scratch model's layer sizes, 16 bytes per parameter for full AdamW training and 4 for LoRA or inference, activations
 (batch × tokens × (layers × hidden × 20 + vocabulary) × 4 bytes) and 0.7 GB of runtime; for evaluation and optimization,
@@ -287,7 +287,7 @@ Controls are recorded in Postgres (an audit trail: who paused what, when) and pu
 
 Difficulty: metering and budgets on platform-managed allocations are Straightforward. Cloud billing reconciliation (matching provider invoices, including storage and egress) is Substantial engineering and probably out of MVP scope.
 
-**Built (2026-12-19), a first step:** `GET /compute/costs?month=YYYY-MM` (`core/compute/costs.py`) reports GPU-hours
+**Built (2026-12-19), a first step:** `GET /compute/costs?month=YYYY-MM` (`core/pipeline/compute/costs.py`) reports GPU-hours
 and cost per project without a usage table. GPU-hours are the wall-clock time inside the month of model steps
 (training, fine-tuning, evaluation, optimization, batch inference, graph training) that ran while some machine
 reported a GPU in the 5-minute utilisation samples (`machine_samples`, now kept 62 days), one GPU per step. One rate
@@ -332,7 +332,7 @@ productive cost, budget alerts and enforcement (ISS-0185).
 Automations start runs without a person (d21 "Automations", ISS-0176). They are rules, not a job scheduler: a fired
 action submits an ordinary run through the orchestrator, which then schedules it like any other.
 
-- **Package** `core/automations/`: `catalog` (types and form fields), `cron` (five-field UTC cron, next times, words),
+- **Package** `core/features/automations/`: `catalog` (types and form fields), `cron` (five-field UTC cron, next times, words),
   `steps` (checking a step against the catalog, summaries), `store` (tables `automations`, `automation_runs`, Alembic
   0017), `platform` (the protocol over runs, saved pipelines, datasets and the registry;
   `controllers/automation_platform.py` implements it), `engine`, `service`, `scheduler`.

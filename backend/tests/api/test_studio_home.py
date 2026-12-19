@@ -23,19 +23,19 @@ from backend.api.routes import projects as project_routes
 from backend.api.routes import sample_projects as sample_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.automations import AutomationService, get_automation_store, reset_automation_store, tick
-from backend.core.config import settings
-from backend.core.datasets.store import DatasetStore
-from backend.core.identity import auth
-from backend.core.identity import store as identity
-from backend.core.model_studio.codegen import generate
-from backend.core.model_studio.mgir import ModelPackage, content_hash
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.model_studio.templates import get_template
-from backend.core.model_studio.validator import analyze
-from backend.core.preferences import reset_preference_store
-from backend.core.samples import SampleProjects
-from backend.core.workspace import store as workspace_store
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.engines.model_studio.codegen import generate
+from backend.core.engines.model_studio.mgir import ModelPackage, content_hash
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.engines.model_studio.validator import analyze
+from backend.core.features.automations import AutomationService, get_automation_store, reset_automation_store, tick
+from backend.core.features.samples import SampleProjects
+from backend.core.features.workspace import store as workspace_store
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity import store as identity
+from backend.core.tenancy.preferences import reset_preference_store
 from backend.dependencies import studio as studio_deps
 
 from .test_workspace import ORCHESTRATOR
@@ -104,7 +104,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setattr(studio_routes._controller, "store", graphs)
     monkeypatch.setattr(studio_routes._controller, "dataset_store", datasets)
     monkeypatch.setattr(dataset_routes, "_controller", DatasetController(datasets))
-    from backend.core.engine.run_store import RunStore
+    from backend.core.pipeline.engine.run_store import RunStore
     from backend.dependencies import controller as controller_deps
 
     monkeypatch.setattr(controller_deps, "get_orchestrator", lambda: ORCHESTRATOR)
@@ -333,9 +333,9 @@ def test_scheduler_fires_due_schedules_and_finished_runs(client: TestClient) -> 
 
 @pytest.mark.parametrize("sample_id", ["shapes", "house_prices", "tiny_stories"])
 def test_every_sample_generates_data_and_a_valid_pipeline(sample_id: str, tmp_path: Path) -> None:
-    from backend.core.samples.catalog import sample
-    from backend.core.samples.service import pipeline_document
-    from backend.core.workspace import definitions
+    from backend.core.features.samples.catalog import sample
+    from backend.core.features.samples.service import pipeline_document
+    from backend.core.features.workspace import definitions
 
     s = sample(sample_id)
     name, content = s.generate()

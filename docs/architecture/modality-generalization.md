@@ -49,7 +49,7 @@ probe input" rather than "a tokenizer".
 ## Target folders
 
 ```
-core/ml/                      # replaces core/lm as the engines layer
+core/engines/ml/                      # replaces core/lm as the engines layer
   runtime/                    # neutral: run_hooks.py, records.py (file readers), checkpoints, precision, lora
   modalities/
     text/                     # preprocess.py, tokenizer.py, adapter.py   (today's lm code)
@@ -59,9 +59,9 @@ core/ml/                      # replaces core/lm as the engines layer
   training/                   # hf_backend.py (today's lm/trainer.py), graph_backend.py (model_studio trainer)
   evaluation/  optimization/  # neutral drivers; text-only parts in modalities/text/
   serving/                    # build, deploy, candidates, metrics, server templates (text, graph, generic)
-core/model_studio/            # keeps only graph IR, validator, codegen, studio UI backends; trainer calls core/ml
+core/engines/model_studio/            # keeps only graph IR, validator, codegen, studio UI backends; trainer calls core/engines/ml
 ```
-`core/ml` imports nothing from `model_studio`; `model_studio` imports `core/ml`. That removes the `lm <-> model_studio`
+`core/engines/ml` imports nothing from `model_studio`; `model_studio` imports `core/engines/ml`. That removes the `lm <-> model_studio`
 cycle by direction, not by shuffling files. Dependency direction stays: engines < engine < features < delivery.
 
 ## Pipeline and API (backend-driven UI)
@@ -77,7 +77,7 @@ cycle by direction, not by shuffling files. Dependency direction stays: engines 
 ## Migration (each step ships on its own, behaviour unchanged until step 4)
 
 1. **Extract the neutral parts** (zero behaviour change): `RunHooks`, readers, Docker deploy, candidates, metrics into
-   `core/ml/runtime` and `core/ml/serving`; leave `core.lm` re-exporting. Cycle with `model_studio` disappears.
+   `core/engines/ml/runtime` and `core/engines/ml/serving`; leave `core.lm` re-exporting. Cycle with `model_studio` disappears.
 2. **Introduce registries** with text only: `Modality`, `Task`, `Backend`; move text files under `modalities/text`.
 3. **Re-home `model_studio` trainer/eval/optimize** onto the registries (tabular, image folder, classification,
    regression, GAN become registered adapters and tasks).
@@ -86,6 +86,6 @@ cycle by direction, not by shuffling files. Dependency direction stays: engines 
 
 ## Decisions needed
 
-- Package name: `core/ml` (proposed) or keep `core/lm` and add siblings.
+- Package name: `core/engines/ml` (proposed) or keep `core/lm` and add siblings.
 - Do the neutral extraction (step 1) first, then pause? It is the safe part and unblocks the rest.
 - Which modality comes after text, tabular and image: audio or timeseries?

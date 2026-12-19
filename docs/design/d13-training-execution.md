@@ -2,7 +2,7 @@
 
 Purpose: define how a model graph, a training recipe and a run spec become a running training job, on one CPU up to many GPUs, with standard and custom training loops.
 
-Status: draft. Slice 1 implemented 2026-12-18 in `core/model_studio/trainer.py` (`train_graph`): a fixed supervised program (not yet the `TrainingProgram` abstraction of §3) that trains a saved Model Studio graph with one input and one output on tabular files (CSV, Parquet, JSONL; numeric features standardised on the training split) or an image folder (`root/<class>/<image>`, resized to the graph's `[C, H, W]`). Classification uses cross-entropy, regression MSE. AdamW or SGD, cosine or constant schedule, gradient clipping, early stopping on validation loss with the best weights kept, pause and stop through `RunHooks` (§4). The output folder holds the generated `model.py`, the trained `graph.json` revision, `weights.safetensors`, `spec.json` (input preprocessing and class names) and `metrics.json`. The training stage runs it when the model family is `graph` (`TrainingHandler._train_graph`). Downstream (ISS-0037, 2026-12-18): `core/model_studio/graph_runtime.py` loads such a folder and preprocesses raw rows or images exactly as training did. It imports no `backend` code, so the deployment image copies it. `evaluate.py` scores a table or image folder; on the training dataset it scores only the held-out rows, repeating the split from `seed` and `validation_split` in `metrics.json`. `optimize.py` applies int8 dynamic quantization (saved as a quantized state dict loaded with `weights_only=True`, no pickle), L1 pruning or bf16. The evaluation, optimization and deployment handlers branch on `graph_runtime.is_graph_model`, and the model server for graphs exposes `POST /predict`. A training step now also offers its dataset as `data` to downstream steps. Not yet: the recipe/run-spec split (§2), custom losses, mixed precision, mid-run checkpoints and resume, multi-GPU.
+Status: draft. Slice 1 implemented 2026-12-18 in `core/engines/model_studio/trainer.py` (`train_graph`): a fixed supervised program (not yet the `TrainingProgram` abstraction of §3) that trains a saved Model Studio graph with one input and one output on tabular files (CSV, Parquet, JSONL; numeric features standardised on the training split) or an image folder (`root/<class>/<image>`, resized to the graph's `[C, H, W]`). Classification uses cross-entropy, regression MSE. AdamW or SGD, cosine or constant schedule, gradient clipping, early stopping on validation loss with the best weights kept, pause and stop through `RunHooks` (§4). The output folder holds the generated `model.py`, the trained `graph.json` revision, `weights.safetensors`, `spec.json` (input preprocessing and class names) and `metrics.json`. The training stage runs it when the model family is `graph` (`TrainingHandler._train_graph`). Downstream (ISS-0037, 2026-12-18): `core/engines/model_studio/graph_runtime.py` loads such a folder and preprocesses raw rows or images exactly as training did. It imports no `backend` code, so the deployment image copies it. `evaluate.py` scores a table or image folder; on the training dataset it scores only the held-out rows, repeating the split from `seed` and `validation_split` in `metrics.json`. `optimize.py` applies int8 dynamic quantization (saved as a quantized state dict loaded with `weights_only=True`, no pickle), L1 pruning or bf16. The evaluation, optimization and deployment handlers branch on `graph_runtime.is_graph_model`, and the model server for graphs exposes `POST /predict`. A training step now also offers its dataset as `data` to downstream steps. Not yet: the recipe/run-spec split (§2), custom losses, mixed precision, mid-run checkpoints and resume, multi-GPU.
 
 Related: [d09-graph-ir.md](d09-graph-ir.md) (MGIR), [d12-codegen-and-sync.md](d12-codegen-and-sync.md) (generated `nn.Module`), [d14-distributed-orchestration.md](d14-distributed-orchestration.md) (where jobs run), [d15-scheduling-and-recovery.md](d15-scheduling-and-recovery.md) (placement, checkpoint restart), [d16-storage-and-experiments.md](d16-storage-and-experiments.md) (metrics, checkpoints, reproducibility record), [d17-security-and-isolation.md](d17-security-and-isolation.md) (user code sandbox).
 
@@ -18,9 +18,9 @@ What exists today (see [01-audit.md](01-audit.md)):
   - `report(progress_pct, message, metrics)`
   - `control() -> "paused" | "stopped" | None`
 
-  A `TrainerCallback` (`Live`) calls `control()` in `on_step_end`. On "paused" it blocks in a sleep loop; on "stopped" it sets `control.should_training_stop`. It calls `report()` from `on_log`. The pipeline handlers (`training_handler.py`, `finetuning_handler.py`) build `RunHooks` from the run controls in `core/engine/control.py`. When the shared-memory backend is active, those controls are mirrored to the Redis hash `pipeline:controls`.
+  A `TrainerCallback` (`Live`) calls `control()` in `on_step_end`. On "paused" it blocks in a sleep loop; on "stopped" it sets `control.should_training_stop`. It calls `report()` from `on_log`. The pipeline handlers (`training_handler.py`, `finetuning_handler.py`) build `RunHooks` from the run controls in `core/pipeline/engine/control.py`. When the shared-memory backend is active, those controls are mirrored to the Redis hash `pipeline:controls`.
 - The trainer always runs with `save_strategy="no"` and deletes its `checkpoints/` directory at the end. No checkpoint survives a run, so a crashed run cannot be resumed.
-- `core/training/config.py` declares fields the live path ignores: `optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_patience`, `save_total_limit`, `use_mlflow`, `distributed`, `n_gpu`.
+- `core/features/training/config.py` declares fields the live path ignores: `optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_patience`, `save_total_limit`, `use_mlflow`, `distributed`, `n_gpu`.
 - Training is single-process. The device is CPU, or one CUDA device if `torch.cuda.is_available()`; the GPU path has not been tested on a GPU. The loss history (`history`, capped at 200 entries) is returned in the final summary only. Live progress reaches the UI as text messages, not as a time series.
 
 The design below keeps `RunHooks` as the seed of a wider interface, keeps the HF `Trainer` path as one built-in program, and moves everything else behind three separate documents (graph, recipe, run spec) and one loop abstraction (`TrainingProgram`).
@@ -84,7 +84,7 @@ seeds: {global: 1234, data_order: 1234, deterministic: false}
 logging: {every_steps: 10, log_grad_norm: true, log_lr: true}
 ```
 
-All of these fields already exist in some form in `core/training/config.py` (`optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_*`, `save_total_limit`). The recipe replaces that file as the source of truth. The existing pipeline training stage becomes a thin adapter that builds a recipe from its current fields, so saved pipelines keep working.
+All of these fields already exist in some form in `core/features/training/config.py` (`optimizer`, `scheduler`, `max_grad_norm`, `fp16`, `early_stopping_*`, `save_total_limit`). The recipe replaces that file as the source of truth. The existing pipeline training stage becomes a thin adapter that builds a recipe from its current fields, so saved pipelines keep working.
 
 ---
 
@@ -216,7 +216,7 @@ def run(program, ctx, loaders, recipe):
 | `LMTrainingParams.n_layer/n_head/n_embd` | Become an MGIR graph template ("GPT-2 small-config") or a `pretrained_import` graph node ([d09](d09-graph-ir.md)). Removed from the recipe. |
 | `LMTrainingParams.device` | Moves to the run spec |
 | `history[-200:]` in the summary | Full metric stream to the tracker. The summary keeps final values only. |
-| `core/training/config.py` dead fields | Folded into the recipe schema and actually wired (fp16/bf16 → precision policy, `max_grad_norm` → clipping, early stopping → `EarlyStoppingCallback` for HF programs or Runner logic otherwise, `use_mlflow` → tracker interface) |
+| `core/features/training/config.py` dead fields | Folded into the recipe schema and actually wired (fp16/bf16 → precision policy, `max_grad_norm` → clipping, early stopping → `EarlyStoppingCallback` for HF programs or Runner logic otherwise, `use_mlflow` → tracker interface) |
 
 ### 4.2 Pause semantics
 
@@ -339,7 +339,7 @@ Difficulty: single-process checkpointing is Straightforward. Sharded and async c
 
 **What is built (single process, ISS-0002):**
 
-| | Language models (`core/lm/trainer.py`) | Graph models (`core/model_studio/trainer.py`) |
+| | Language models (`core/lm/trainer.py`) | Graph models (`core/engines/model_studio/trainer.py`) |
 |---|---|---|
 | Optimizer | `adamw`, `sgd`, `adafactor` → `TrainingArguments.optim` | `adamw`, `sgd` (adafactor is refused) |
 | Schedule | `cosine`, `linear`, `constant` after `warmup_ratio` | `cosine`, `linear`, `constant` |
@@ -359,7 +359,7 @@ history travels as a JSON string so that holds. Not built: RNG state for graph r
 
 Today progress travels as text: handler `report()` → Redis pub/sub channel `shared-memory:progress` (remote workers) or in-process → orchestrator → WebSocket.
 
-As implemented (slice 1, 2026-12-18): `BaseHandler._run_with_progress` turns each report's metrics into a point (`core/engine/metric_series.py`: one vocabulary, `train_loss`, `val_loss`, `val_accuracy`, `val_r2`, `val_perplexity`, keyed by `step`) before throttling, and keeps up to 400 points in `job.metadata["metric_series"]` (thinned by halving). The step summary of `/pipelines/executions` carries it, so the run store keeps it with the run history, and the Runs tab draws a loss chart and a task-metric chart (`TrainingCharts.jsx`, with a table view) from the 2 s poll. In `shared_memory` mode the worker publishes each report as a "stage" event with the step's status and series, and the API applies it to its job while the step runs (ISS-0040, fixed). The target below (a metrics table, WebSocket deltas, rank-0 sampling) is still open. Each step in that summary also carries `started_at` and `ended_at` (from the node), which the Runs tab draws as a step timeline (`StepTimeline.jsx`); they travel in the stored run snapshot, so no migration was needed.
+As implemented (slice 1, 2026-12-18): `BaseHandler._run_with_progress` turns each report's metrics into a point (`core/pipeline/engine/metric_series.py`: one vocabulary, `train_loss`, `val_loss`, `val_accuracy`, `val_r2`, `val_perplexity`, keyed by `step`) before throttling, and keeps up to 400 points in `job.metadata["metric_series"]` (thinned by halving). The step summary of `/pipelines/executions` carries it, so the run store keeps it with the run history, and the Runs tab draws a loss chart and a task-metric chart (`TrainingCharts.jsx`, with a table view) from the 2 s poll. In `shared_memory` mode the worker publishes each report as a "stage" event with the step's status and series, and the API applies it to its job while the step runs (ISS-0040, fixed). The target below (a metrics table, WebSocket deltas, rank-0 sampling) is still open. Each step in that summary also carries `started_at` and `ended_at` (from the node), which the Runs tab draws as a step timeline (`StepTimeline.jsx`); they travel in the stored run snapshot, so no migration was needed.
 
 Target path:
 
@@ -462,7 +462,7 @@ Tables in Alembic revision `0013` (D22 §3.1): `sweeps`, `sweep_trials`, `step_r
 `sweep_trials` has one column more than D22: `intermediate_values` (JSON, the objective per epoch), which the pruner
 compares across trials.
 
-### 14.1 Sweeps (`core/sweeps/`)
+### 14.1 Sweeps (`core/features/sweeps/`)
 
 - **Packages:** `models` (states, strategies, errors), `space` (search spaces and strategies), `pruner`, `store`,
   `runner` (one sweep's loop), `views` (contracts), `service` (what `api/routes/sweeps.py` calls), `ports` (protocols
@@ -491,7 +491,7 @@ compares across trials.
   409, instead of mixing settings.
 - **Train best:** runs the recipe with the best completed trial's parameters (all epochs, no pruning).
 
-### 14.2 Checkpoint retention and promotion (`core/checkpoints/`)
+### 14.2 Checkpoint retention and promotion (`core/features/checkpoints/`)
 
 - A project policy (`GET`/`PUT /checkpoints/retention`, one `project_settings` row per project) keeps the
   `keep_best` checkpoints ranked by one charted metric and, with `keep_last`, the newest. Without a saved policy, the
@@ -507,7 +507,7 @@ compares across trials.
   the next version of a registry model, and a `promoted` lineage edge (checkpoint → model) is recorded; the run store
   keeps recorded edges when it saves the run again. Graph checkpoints (`checkpoint.pt`, training state) are refused.
 
-### 14.3 Recipe estimate (`core/training/estimate.py`)
+### 14.3 Recipe estimate (`core/features/training/estimate.py`)
 
 Formula only (`basis: "formula"`): parameters from the model graph's validator or a language model's `config.json`
 (local folder or the Hugging Face cache, never a download; a scratch model from its layer sizes and tokenizer);
@@ -517,7 +517,7 @@ validator's per-sample activations doubled for backward, or the LM formula of `r
 are null/empty. Fits are worked out per machine of the compute registry (largest GPU, else RAM), with a halved batch
 suggested when it does not fit. Time, throughput and cost are null: no dry-run batch is timed (ISS-0138).
 
-### 14.4 Step resource samples (`core/step_resources/`)
+### 14.4 Step resource samples (`core/pipeline/step_resources/`)
 
 Training and fine-tuning handlers wrap their work in `ResourceSampler`: every 5 s (and once at the end) it stores
 the process's RSS and CPU share, the GPUs' used memory and mean utilisation (NVML, null without a GPU) and the

@@ -51,31 +51,31 @@ from backend.api.routes import settings as settings_router
 from backend.api.routes import sweeps as sweeps_routes
 from backend.api.routes import workspace as workspace_routes
 from backend.api.websocket import router as websocket_router
-from backend.core.audit.store import reset_audit_store
-from backend.core.automations import reset_automation_store, run_scheduler
-from backend.core.bundles.import_store import reset_import_store
-from backend.core.checkpoints.store import reset_project_settings_store
-from backend.core.compute.join import run_redeemer
-from backend.core.compute.registration_store import reset_registration_store
-from backend.core.compute.samples import reset_sample_store, run_sampler
-from backend.core.config import settings
-from backend.core.data_sources import reset_data_source_store
-from backend.core.engine.connections import manager as websocket_manager
-from backend.core.exceptions import PlatformException
-from backend.core.identity import auth
-from backend.core.identity.auth import TokenAuthMiddleware
-from backend.core.identity.store import reset_identity_store
-from backend.core.labeling import reset_labeling_store
-from backend.core.logging_config import setup_logging
-from backend.core.model_import import reset_import_analysis_store
-from backend.core.monitoring import reset_monitoring_store, run_collector
-from backend.core.preferences import reset_preference_store
-from backend.core.registry.store import reset_registry_store
-from backend.core.rollouts import reset_rollout_store
-from backend.core.secrets.store import reset_secret_store
-from backend.core.step_resources import reset_step_resource_store
-from backend.core.sweeps import reset_sweep_store
-from backend.core.workspace.store import reset_workspace_store
+from backend.core.engines.model_import import reset_import_analysis_store
+from backend.core.features.automations import reset_automation_store, run_scheduler
+from backend.core.features.bundles.import_store import reset_import_store
+from backend.core.features.checkpoints.store import reset_project_settings_store
+from backend.core.features.data_sources import reset_data_source_store
+from backend.core.features.labeling import reset_labeling_store
+from backend.core.features.monitoring import reset_monitoring_store, run_collector
+from backend.core.features.registry.store import reset_registry_store
+from backend.core.features.rollouts import reset_rollout_store
+from backend.core.features.sweeps import reset_sweep_store
+from backend.core.features.workspace.store import reset_workspace_store
+from backend.core.pipeline.compute.join import run_redeemer
+from backend.core.pipeline.compute.registration_store import reset_registration_store
+from backend.core.pipeline.compute.samples import reset_sample_store, run_sampler
+from backend.core.pipeline.engine.connections import manager as websocket_manager
+from backend.core.pipeline.step_resources import reset_step_resource_store
+from backend.core.platform.config import settings
+from backend.core.platform.exceptions import PlatformException
+from backend.core.platform.logging_config import setup_logging
+from backend.core.tenancy.audit.store import reset_audit_store
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.auth import TokenAuthMiddleware
+from backend.core.tenancy.identity.store import reset_identity_store
+from backend.core.tenancy.preferences import reset_preference_store
+from backend.core.tenancy.secrets.store import reset_secret_store
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.data import shutdown_background_jobs
 from backend.dependencies.ship import build_collector
@@ -118,10 +118,10 @@ async def lifespan(app: FastAPI):
         await get_sweep_service().resume_unfinished()
     except SQLAlchemyError as exc:
         logger.error("Could not resume sweeps: %s", exc)
-    # Deployment metrics, drift, alerts and rollout steps (core/monitoring/collector.py); 0 seconds = off.
+    # Deployment metrics, drift, alerts and rollout steps (core/features/monitoring/collector.py); 0 seconds = off.
     if settings.MONITORING_INTERVAL_SECONDS > 0:
         app.state.metrics_collector = asyncio.create_task(run_collector(build_collector))
-    # Automations: check triggers and finish runs whose pipeline run ended (core/automations/scheduler.py).
+    # Automations: check triggers and finish runs whose pipeline run ended (core/features/automations/scheduler.py).
     app.state.automation_scheduler = asyncio.create_task(run_scheduler(get_automation_service().engine))
 
     # Initialize database connections

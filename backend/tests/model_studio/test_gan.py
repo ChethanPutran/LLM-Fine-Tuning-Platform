@@ -10,10 +10,10 @@ import pandas as pd
 import pytest
 import torch
 
-from backend.core.ml.runtime import graph_runtime
-from backend.core.ml.runtime.hooks import RunHooks
-from backend.core.model_studio.gan import GanTrainingParams, train_gan
-from backend.core.model_studio.trainer import GraphTrainingError
+from backend.core.engines.ml.runtime import graph_runtime
+from backend.core.engines.ml.runtime.hooks import RunHooks
+from backend.core.engines.model_studio.gan import GanTrainingParams, train_gan
+from backend.core.engines.model_studio.trainer import GraphTrainingError
 
 
 def _mlp(inp: str, width: int, hidden: int, out: int, out_name: str) -> dict[str, Any]:

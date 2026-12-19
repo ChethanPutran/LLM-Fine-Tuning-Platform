@@ -1,7 +1,7 @@
 """Training recipes (d21 "TrainingRecipe"): saved training configurations, their editor form, and Run.
 
 The models are the screen contracts (``api/schemas/recipes.py``); the logic is in ``controllers/recipe_controller.py``
-and ``core/training/recipes.py``. Recipes belong to the request's project; one of another project is a 404.
+and ``core/features/training/recipes.py``. Recipes belong to the request's project; one of another project is a 404.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from backend.api.schemas.recipes import (
     RecipeWrite,
 )
 from backend.controllers.recipe_controller import get_recipe_controller
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.training.recipes import RecipeError, RecipeNotFoundError
+from backend.core.features.training.recipes import RecipeError, RecipeNotFoundError
+from backend.core.tenancy.identity.auth import current_principal, current_project
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
 

@@ -12,12 +12,12 @@ from typing import Any
 import pytest
 import uvicorn
 
-from backend.core.config import settings
-from backend.core.deployment import deployer as deployer_module
-from backend.core.deployment.deployer import LocalDeployer, RunnerDeployer, get_deployer
-from backend.core.deployment.runner import app
-from backend.core.ml.serving import deploy as serving
-from backend.core.ml.serving.deploy import DeploymentError
+from backend.core.engines.ml.serving import deploy as serving
+from backend.core.engines.ml.serving.deploy import DeploymentError
+from backend.core.features.deployment import deployer as deployer_module
+from backend.core.features.deployment.deployer import LocalDeployer, RunnerDeployer, get_deployer
+from backend.core.features.deployment.runner import app
+from backend.core.platform.config import settings
 
 TOKEN = "test-runner-token-0123456789"
 DEPLOYMENT_ID = "0f9e8d7c-6b5a-4321-9876-543210fedcba"

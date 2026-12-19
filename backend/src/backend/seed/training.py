@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 from backend.api.schemas.recipes import RecipeWrite
 from backend.api.schemas.sweeps import SWEEP_TRIALS_EXAMPLE, Sweep
 from backend.controllers.recipe_controller import RecipeController
-from backend.core.sweeps import get_sweep_store
-from backend.core.sweeps.models import SweepStatus, TrialStatus
+from backend.core.features.sweeps import get_sweep_store
+from backend.core.features.sweeps.models import SweepStatus, TrialStatus
 from backend.seed.context import SeedContext
 
 logger = logging.getLogger(__name__)

@@ -4,8 +4,8 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from backend.core.engine.orchestrator import PipelineOrchestrator
 from backend.core.models.main import Models
+from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
 from backend.core.tasks import TaskCategory, Tasks, TaskType
 
 logger = logging.getLogger(__name__)

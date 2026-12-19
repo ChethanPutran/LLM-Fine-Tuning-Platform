@@ -13,12 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 
 from backend.api.schemas.base import Page
 from backend.api.schemas.secrets import Secret, SecretCreate, SecretRotate, SecretUpdate, SecretUseEvent
-from backend.core.audit.events import annotate
-from backend.core.engine.stage_catalog import stage_catalog
-from backend.core.identity import auth
-from backend.core.identity.store import Principal
-from backend.core.secrets.crypto import SecretKeyError
-from backend.core.secrets.store import (
+from backend.core.pipeline.engine.stage_catalog import stage_catalog
+from backend.core.tenancy.audit.events import annotate
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal
+from backend.core.tenancy.secrets.crypto import SecretKeyError
+from backend.core.tenancy.secrets.store import (
     MAX_VALUE_CHARS,
     SecretError,
     SecretExistsError,

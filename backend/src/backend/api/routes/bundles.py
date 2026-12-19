@@ -20,11 +20,10 @@ from backend.api.schemas.bundles import (
     BundleImportPreview,
 )
 from backend.api.schemas.common import JobAccepted
-from backend.core.audit.events import annotate
-from backend.core.bundles import imports
-from backend.core.bundles.archive import BundleImportError
-from backend.core.bundles.import_store import BundleImportNotFoundError, ImportStore
-from backend.core.bundles.service import (
+from backend.core.features.bundles import imports
+from backend.core.features.bundles.archive import BundleImportError
+from backend.core.features.bundles.import_store import BundleImportNotFoundError, ImportStore
+from backend.core.features.bundles.service import (
     BundleError,
     BundleNotReadyError,
     BundleSource,
@@ -33,9 +32,10 @@ from backend.core.bundles.service import (
     exports,
     preview,
 )
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import auth
-from backend.core.identity.store import Principal, get_identity_store
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.tenancy.audit.events import annotate
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal, get_identity_store
 from backend.dependencies.admin import get_bundle_imports
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.ship import get_run_store

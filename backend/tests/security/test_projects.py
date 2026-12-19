@@ -21,13 +21,13 @@ from backend.api.routes import model_studio as studio_routes
 from backend.api.routes import pipeline as pipeline_routes
 from backend.api.routes import projects as project_routes
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.config import settings
-from backend.core.datasets.store import DatasetStore
-from backend.core.engine.run_store import RunStore
-from backend.core.identity import auth
-from backend.core.identity import store as identity
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.model_studio.templates import get_template
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity import store as identity
 from backend.dependencies import controller as controller_deps
 
 GRAPH = (get_template("mlp_regressor") or {})["package"]
@@ -288,8 +288,8 @@ def test_projects_can_be_renamed_and_deleted_when_empty(admin_token: str) -> Non
 def test_job_lists_follow_the_request_project() -> None:
     from types import SimpleNamespace
 
-    from backend.core.engine.orchestrator import PipelineOrchestrator
-    from backend.core.projects import request_project
+    from backend.core.pipeline.engine.orchestrator import PipelineOrchestrator
+    from backend.core.tenancy.projects import request_project
 
     orchestrator = PipelineOrchestrator.__new__(PipelineOrchestrator)
     orchestrator._jobs = {

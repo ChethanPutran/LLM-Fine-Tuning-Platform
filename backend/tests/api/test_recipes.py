@@ -15,8 +15,8 @@ from backend.api.routes import datasets as dataset_routes
 from backend.api.routes import recipes as recipe_routes
 from backend.controllers import recipe_controller
 from backend.controllers.dataset_controller import DatasetController
-from backend.core.datasets.store import DatasetStore
-from backend.core.training.recipes import RecipeStore
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.training.recipes import RecipeStore
 from backend.dependencies import controller as controller_deps
 
 EXECUTION = "11111111-2222-3333-4444-555555555555"
@@ -157,7 +157,7 @@ def test_run_starts_a_training_pipeline_and_records_the_run(
 def test_estimate_counts_parameters_memory_and_fits_without_running(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.core.compute import service as compute_service
+    from backend.core.pipeline.compute import service as compute_service
 
     async def machines(_: Any) -> list[dict[str, Any]]:
         return [
@@ -196,7 +196,7 @@ def test_estimate_counts_parameters_memory_and_fits_without_running(
 
 
 def test_estimate_formulas_for_graph_steps_and_the_learning_rate_curve() -> None:
-    from backend.core.training import estimate
+    from backend.core.features.training import estimate
 
     graph = {"validation_split": 0.2, "batch_size": 10, "num_epochs": 3, "max_steps": 0}
     assert estimate.graph_total_steps(graph, 100) == 24  # 80 training rows / 10 = 8 batches x 3 epochs

@@ -17,7 +17,7 @@ the owner's review; changes to the contract of a lower layer need the owners of 
 
 CODEOWNERS (to add with Step A):
 ```
-/backend/src/backend/core/engine/  @org/engine
+/backend/src/backend/core/pipeline/engine/  @org/engine
 /backend/src/backend/core/lm/               @org/lm
 /frontend/                                  @org/frontend
 ```

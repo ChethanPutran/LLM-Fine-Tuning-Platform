@@ -12,7 +12,7 @@ from backend.api.models import (
     JobStatusResponse,
 )
 from backend.controllers.model_graph_controller import ModelGraphController
-from backend.core.model_studio.config import ModelGraphStageConfig
+from backend.core.engines.model_studio.config import ModelGraphStageConfig
 from backend.dependencies.controller import get_orchestrator
 
 logger = logging.getLogger(__name__)

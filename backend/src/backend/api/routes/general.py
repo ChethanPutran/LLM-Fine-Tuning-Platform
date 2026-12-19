@@ -9,9 +9,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
 from backend.controllers.general_controller import GeneralController
-from backend.core.config import settings
-from backend.core.engine.connections import manager
-from backend.core.identity.auth import current_project, require_websocket_token
+from backend.core.pipeline.engine.connections import manager
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity.auth import current_project, require_websocket_token
 from backend.dependencies.controller import get_general_controller
 
 logger = logging.getLogger(__name__)
@@ -279,7 +279,7 @@ async def system_metrics():
     """
     import psutil
 
-    from backend.core.execution.gpus import gpu_devices
+    from backend.core.pipeline.execution.gpus import gpu_devices
 
     metrics = {
         "cpu_percent": psutil.cpu_percent(interval=0.1),
@@ -310,7 +310,7 @@ async def system_resources():
     """
     import psutil
 
-    from backend.core.execution.gpus import gpu_devices
+    from backend.core.pipeline.execution.gpus import gpu_devices
 
     gpus = gpu_devices()
 
@@ -346,7 +346,7 @@ async def system_logs(tail: int = 100):
     Return recent application log lines when a local log file exists.
     """
 
-    from backend.core.config import settings as app_settings
+    from backend.core.platform.config import settings as app_settings
 
     candidates = [
         app_settings.LOG_PATH / "app.log",

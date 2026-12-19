@@ -13,7 +13,7 @@ Related: [d13-training-execution.md](d13-training-execution.md) (what runs insid
 From [01-audit.md](01-audit.md) and the code:
 
 - **In-process worker pool.** `PipelineOrchestrator(num_workers=4)` runs pipeline nodes as asyncio tasks. Blocking stage work, such as training, runs in a thread via `asyncio.to_thread` (`handlers/base_handler.py`).
-- **Redis shared-memory orchestration** (`core/engine/orchestration/`), enabled with `ORCHESTRATION_BACKEND=shared_memory`:
+- **Redis shared-memory orchestration** (`core/pipeline/engine/orchestration/`), enabled with `ORCHESTRATION_BACKEND=shared_memory`:
   - **Transport.** Tasks are `OrchestrationTask` records on the Redis stream `shared-memory:tasks`, read through the consumer group `shared-memory-workers` (at-least-once delivery).
   - **Leases.** A running worker renews its lease with `XCLAIM` every `lease_timeout/3` seconds. Idle messages are reclaimed with `XAUTOCLAIM` once their lease times out.
   - **Retries.** Retries go through the delayed sorted set `shared-memory:delayed`, which the coordinator drains.
@@ -21,7 +21,7 @@ From [01-audit.md](01-audit.md) and the code:
   - **Bridge to the pipeline engine.** `pipeline_bridge.py` turns each ready pipeline node into a task and polls its state. Progress comes back on the pub/sub channel `shared-memory:progress`.
   - **Docker Compose.** `docker-compose.yml` runs `redis`, `coordinator`, a scalable `worker` service and `api`. The API and workers bind-mount the same `./data` and `./models` directories, because stage outputs are file paths.
 - **Resource discovery.**
-  - `core/execution/resource_manager.py` is a legacy singleton. It reads CPU and RAM through psutil and a GPU count and total memory through `GPUtil`, which wraps `nvidia-smi`. It has never been checked on a GPU.
+  - `core/pipeline/execution/resource_manager.py` is a legacy singleton. It reads CPU and RAM through psutil and a GPU count and total memory through `GPUtil`, which wraps `nvidia-smi`. It has never been checked on a GPU.
   - The live scheduler uses CPU and free memory only ([d15](d15-scheduling-and-recovery.md) §1).
 - **Not yet available:**
   - multi-process training jobs (one job spanning several workers);
@@ -119,7 +119,7 @@ Difficulty: agent with Docker launch and heartbeats is Substantial engineering (
 **Built (2026-12-19), for today's Redis workers rather than the node agent:** `POST /compute/machines/registrations`
 creates a one-time `mwj_` join token (60 minutes; stored as its SHA-256 in `machine_registrations`, migration 0018) and
 returns the `pipeline-worker` command with it. The worker sends the token's hash in its heartbeat and waits; the API's
-redeemer (`core/compute/join.py`, shared-memory mode) redeems it once, records the machine and writes the verdict to
+redeemer (`core/pipeline/compute/join.py`, shared-memory mode) redeems it once, records the machine and writes the verdict to
 the Redis shared namespace `compute-join`; the worker starts taking tasks only when accepted. This records who joined
 and when; it is not yet access control: anything with the Redis credentials can still read the task stream, and there
 are no node labels, certificates or revocation (ISS-0186).

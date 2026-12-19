@@ -2,17 +2,17 @@
 
 Purpose: define where the platform keeps metadata, datasets, models, checkpoints and metrics, how they are versioned and linked, and how experiments are tracked, compared and reproduced.
 
-Status: draft. Migration step 1 started 2026-12-18 (`core/engine/run_store.py`): a `pipeline_runs` table through SQLAlchemy's async engine holds a JSON snapshot per execution, written at creation, at most every 2 s while running and at the end. The default is SQLite at `RUNTIME_PATH/runs.db`; set `RUN_STORE_URL=postgresql+asyncpg://…` for Postgres. `/pipelines/executions` merges live runs with stored history, and runs left unfinished by a stopped process are marked `interrupted`. Added on 2026-12-18, managed by Alembic:
+Status: draft. Migration step 1 started 2026-12-18 (`core/pipeline/engine/run_store.py`): a `pipeline_runs` table through SQLAlchemy's async engine holds a JSON snapshot per execution, written at creation, at most every 2 s while running and at the end. The default is SQLite at `RUNTIME_PATH/runs.db`; set `RUN_STORE_URL=postgresql+asyncpg://…` for Postgres. `/pipelines/executions` merges live runs with stored history, and runs left unfinished by a stopped process are marked `interrupted`. Added on 2026-12-18, managed by Alembic:
 
 - Tables:
   - `pipeline_steps` (one row per step: type, status, progress, summary, error);
   - `step_metrics` (the chart points as `(step, name, value)` rows);
   - `step_logs` (every emitted log line);
   - `run_artifacts` (each step's outputs, by kind).
-- Migrations live in `core/database/migrations/` (revisions 0001 and 0002, portable across SQLite and Postgres, batch mode for SQLite). `RunStore.start()` applies them. A database made before migrations existed is stamped at 0001 first, and stored runs get their step rows backfilled from their snapshots. `backend/alembic.ini` runs them by hand.
+- Migrations live in `core/platform/database/migrations/` (revisions 0001 and 0002, portable across SQLite and Postgres, batch mode for SQLite). `RunStore.start()` applies them. A database made before migrations existed is stamped at 0001 first, and stored runs get their step rows backfilled from their snapshots. `backend/alembic.ini` runs them by hand.
 - Endpoints: the Logs tab falls back to `step_logs` when the live copy in memory or Redis is gone. `GET /pipelines/executions/{id}/metrics` and `GET /pipelines/artifacts?kind=` read the tables.
 
-Migration step 3, first slice (`feat/artifact-store`): `core/storage/artifact_store.py` defines the `ArtifactStore` interface (`put`, `open_local`) with a local implementation (no copies, the default) and an S3 one (`ARTIFACT_STORE=s3`, boto3). `put` uploads a step output under `runs/<execution>/<node>/<output>/` and writes `MANIFEST.json` (path, size, sha256 per file) last as the commit; `open_local` refuses an artifact without a manifest, rejects unsafe paths, checks every checksum and caches the download in `RUNTIME_PATH/cache/artifacts`. `core/storage/step_artifacts.with_artifacts` wraps every stage handler wherever it runs (API process or shared-memory worker): inputs whose local path is missing are downloaded first (the resolver records the upstream URIs in `job.metadata["input_artifacts"]`), and the files a step produced are uploaded afterwards (`result["artifacts"]`, also stored as `run_artifacts` rows). Docker Compose runs SeaweedFS's S3 API as `object-store` (MinIO's images are no longer publicly pullable; any S3 endpoint works) and sets `ARTIFACT_STORE=s3` for the API and workers.
+Migration step 3, first slice (`feat/artifact-store`): `core/platform/storage/artifact_store.py` defines the `ArtifactStore` interface (`put`, `open_local`) with a local implementation (no copies, the default) and an S3 one (`ARTIFACT_STORE=s3`, boto3). `put` uploads a step output under `runs/<execution>/<node>/<output>/` and writes `MANIFEST.json` (path, size, sha256 per file) last as the commit; `open_local` refuses an artifact without a manifest, rejects unsafe paths, checks every checksum and caches the download in `RUNTIME_PATH/cache/artifacts`. `core/platform/storage/step_artifacts.with_artifacts` wraps every stage handler wherever it runs (API process or shared-memory worker): inputs whose local path is missing are downloaded first (the resolver records the upstream URIs in `job.metadata["input_artifacts"]`), and the files a step produced are uploaded afterwards (`result["artifacts"]`, also stored as `run_artifacts` rows). Docker Compose runs SeaweedFS's S3 API as `object-store` (MinIO's images are no longer publicly pullable; any S3 endpoint works) and sets `ARTIFACT_STORE=s3` for the API and workers.
 
 Projects (2026-12-18, ISS-0045): `projects` and `project_members` (migration 0004), `pipeline_runs.project_id`, and `project_id` in graph and dataset metadata.
 
@@ -34,14 +34,14 @@ From [01-audit.md](01-audit.md) and the code:
 
 - **Run and job state.** Held in process memory and in Redis. `RedisStateStorage` writes pipeline state with a TTL of 3600 s, so execution history in Redis expires.
 - **Database.** There is no persistent run or artifact database:
-  - `core/config.py` has `DATABASE_URL = "sqlite:///./llm_platform.db"`, and `main.py` creates an async SQLAlchemy engine at start-up, but no tables or models use it;
+  - `core/platform/config.py` has `DATABASE_URL = "sqlite:///./llm_platform.db"`, and `main.py` creates an async SQLAlchemy engine at start-up, but no tables or models use it;
   - SQLAlchemy 2.0 is a dependency.
 - **Files on local disk:**
   - data under `backend/data/` (`raw/`, `processed/`, `uploads/`, `cache/`, `evaluations/`, `deployments/`, `generated_pipelines/`);
   - models under `MODEL_STORAGE_PATH` (`backend/models/`), for example `models/training/<job_id>/` with `training_summary.json`.
 
   Stage outputs are passed between stages as file paths (`artifact_resolver.py`). For that reason, `docker-compose.yml` bind-mounts the same `./data` and `./models` into the API and every worker.
-- **MLflow.** It is in `pyproject.toml` (`mlflow>=3.16.1`), `MLFLOW_TRACKING_URI="./mlruns"` is set, and an `mlruns/` directory exists. The training path does not log to it: `use_mlflow` in `core/training/config.py` is unused, and the trainer calls `report_to=[]`.
+- **MLflow.** It is in `pyproject.toml` (`mlflow>=3.16.1`), `MLFLOW_TRACKING_URI="./mlruns"` is set, and an `mlruns/` directory exists. The training path does not log to it: `use_mlflow` in `core/features/training/config.py` is unused, and the trainer calls `report_to=[]`.
 - **Metrics and reproducibility.** Final metrics and the last 200 log entries go into `training_summary.json` and the job result. Only the seed is recorded for reproducibility.
 - **Versioning and registry.** No dataset versioning, no model registry, no lineage.
 

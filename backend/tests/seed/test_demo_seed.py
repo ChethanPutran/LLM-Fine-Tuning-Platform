@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.identity.store import get_identity_store
+from backend.core.tenancy.identity.store import get_identity_store
 from backend.main import app
 from backend.seed import project, runner
 
@@ -59,6 +59,6 @@ def test_the_api_serves_the_seeded_records(seeded: runner.SeedReport) -> None:
 
 
 def test_the_sweep_is_not_picked_up_by_the_runner(seeded: runner.SeedReport) -> None:
-    from backend.core.sweeps import get_sweep_store
+    from backend.core.features.sweeps import get_sweep_store
 
     assert asyncio.run(get_sweep_store().unfinished()) == []  # stopped, so no runner drives it

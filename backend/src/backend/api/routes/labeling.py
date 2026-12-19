@@ -1,7 +1,7 @@
 """Labeling (d21 "Labeling"): tasks on a dataset version, the labeler's queue, items, annotations, skips,
 disagreements, export and saving the labels as a new dataset version.
 
-HTTP only: the work is in ``core/labeling`` (``LabelingService``). Tasks belong to the project in ``X-Project-Id``;
+HTTP only: the work is in ``core/features/labeling`` (``LabelingService``). Tasks belong to the project in ``X-Project-Id``;
 annotations and skips belong to the calling user.
 """
 
@@ -28,9 +28,9 @@ from backend.api.schemas.labeling import (
     LabelingTask,
     LabelingTaskCreate,
 )
-from backend.core.identity import auth
-from backend.core.identity.store import Principal
-from backend.core.labeling import LabelingError, LabelingForbiddenError, LabelingNotFoundError, LabelingService
+from backend.core.features.labeling import LabelingError, LabelingForbiddenError, LabelingNotFoundError, LabelingService
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import Principal
 from backend.dependencies.data import get_labeling_service
 
 logger = logging.getLogger(__name__)

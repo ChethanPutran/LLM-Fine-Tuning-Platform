@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 
 from backend.api.routes import data_pipelines as routes
 from backend.api.routes import pipeline as pipeline_routes
-from backend.core.config import settings
-from backend.core.data_pipelines import DataPipelineService, PreviewStore
-from backend.core.datasets.store import DatasetStore
-from backend.core.workspace import store as workspace_store
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.data_pipelines import DataPipelineService, PreviewStore
+from backend.core.features.workspace import store as workspace_store
+from backend.core.platform.config import settings
 from backend.dependencies import data_pipelines as deps
 
 

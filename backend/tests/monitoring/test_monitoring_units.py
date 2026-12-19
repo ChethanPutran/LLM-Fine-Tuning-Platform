@@ -10,11 +10,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.ml.serving.metrics import LATENCY_BUCKETS_MS, server_metrics_source
-from backend.core.monitoring import histogram
-from backend.core.monitoring.scrape import CounterTracker
-from backend.core.rollouts import plans
-from backend.core.rollouts.guardrails import check
+from backend.core.engines.ml.serving.metrics import LATENCY_BUCKETS_MS, server_metrics_source
+from backend.core.features.monitoring import histogram
+from backend.core.features.monitoring.scrape import CounterTracker
+from backend.core.features.rollouts import plans
+from backend.core.features.rollouts.guardrails import check
 
 SLOTS = len(LATENCY_BUCKETS_MS) + 1
 

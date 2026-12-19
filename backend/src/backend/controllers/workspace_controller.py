@@ -1,5 +1,5 @@
 """Gathers what the workspace screens summarise (runs, datasets, graphs, saved pipelines, members) from their stores
-and hands it to ``core/workspace``: the sidebar, empty states, project overview, activity, notifications and search."""
+and hands it to ``core/features/workspace``: the sidebar, empty states, project overview, activity, notifications and search."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import os
 from pathlib import Path
 from typing import Any
 
-from backend.core.automations import get_automation_store
-from backend.core.config import settings
-from backend.core.identity.store import Principal, get_identity_store
-from backend.core.preferences import get_preference_store
-from backend.core.projects import DEFAULT_PROJECT
-from backend.core.workspace import empty_states, notifications, onboarding, overview, search, sidebar
-from backend.core.workspace.store import get_workspace_store
+from backend.core.features.automations import get_automation_store
+from backend.core.features.workspace import empty_states, notifications, onboarding, overview, search, sidebar
+from backend.core.features.workspace.store import get_workspace_store
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity.store import Principal, get_identity_store
+from backend.core.tenancy.preferences import get_preference_store
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ class WorkspaceController:
         """Counts next to the sidebar items that have a store behind them, and the compute and executor lines."""
         import psutil
 
-        from backend.core.execution.gpus import gpu_devices
+        from backend.core.pipeline.execution.gpus import gpu_devices
 
         datasets, graphs, definitions, runs, artifacts, gpus = await asyncio.gather(
             self.datasets(project_id),

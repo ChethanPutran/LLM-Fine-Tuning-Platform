@@ -8,7 +8,7 @@ from typing import Any
 
 from backend.common.enums import JobPriority
 from backend.controllers.pipeline_controller import PipelineController
-from backend.core.workspace import definitions
+from backend.core.features.workspace import definitions
 from backend.seed.context import SeedContext
 
 logger = logging.getLogger(__name__)

@@ -7,11 +7,11 @@ import logging
 from typing import Any
 
 from backend.common.enums import JobPriority
-from backend.core.config import settings as app_settings
-from backend.core.datasets.store import DatasetError
-from backend.core.model_studio.store import GraphNotFoundError
-from backend.core.training import estimate, recipes
-from backend.core.training.recipes import RecipeError, RecipeStore
+from backend.core.engines.datasets.store import DatasetError
+from backend.core.engines.model_studio.store import GraphNotFoundError
+from backend.core.features.training import estimate, recipes
+from backend.core.features.training.recipes import RecipeError, RecipeStore
+from backend.core.platform.config import settings as app_settings
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ class RecipeController:
     @staticmethod
     def _dataset(dataset_id: str, project_id: str) -> dict[str, Any]:
         from backend.api.routes.datasets import get_dataset_controller
-        from backend.core.projects import project_of
+        from backend.core.tenancy.projects import project_of
 
         store = get_dataset_controller().store
         try:
@@ -202,8 +202,8 @@ class RecipeController:
     def _model_size(self, record: dict[str, Any], settings: dict[str, Any]) -> estimate.ModelSize | None:
         """The bound graph's size from the validator, or the language model's from its config."""
         if record.get("model_graph_id"):
-            from backend.core.model_studio.mgir import ModelPackage
-            from backend.core.model_studio.validator import analyze, report
+            from backend.core.engines.model_studio.mgir import ModelPackage
+            from backend.core.engines.model_studio.validator import analyze, report
 
             graph = self._graph(record["model_graph_id"], record["project_id"])
             package = graph["package"]
@@ -221,8 +221,8 @@ class RecipeController:
     async def estimate(self, recipe_id: str, project_id: str, settings: dict[str, Any] | None) -> dict[str, Any]:
         """Formula estimate of the recipe on the machines that run steps; ``settings`` (unsaved form values) are
         laid over the saved revision's."""
-        from backend.core.compute.service import machines as compute_machines
-        from backend.core.ml.training.config import TrainingConfig
+        from backend.core.engines.ml.training.config import TrainingConfig
+        from backend.core.pipeline.compute.service import machines as compute_machines
         from backend.dependencies import controller as controller_deps
 
         machines = await compute_machines(controller_deps.get_orchestrator())

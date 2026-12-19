@@ -23,10 +23,10 @@ from backend.api.schemas.deployment import (
     DeploymentTryResponse,
 )
 from backend.controllers.deployment_controller import DeploymentController
-from backend.core.deployment.deployments import DeploymentNotFoundError, DeploymentRequestError, Deployments
-from backend.core.identity.auth import current_project
-from backend.core.ml.serving.deploy import DeploymentError
-from backend.core.projects import DEFAULT_PROJECT
+from backend.core.engines.ml.serving.deploy import DeploymentError
+from backend.core.features.deployment.deployments import DeploymentNotFoundError, DeploymentRequestError, Deployments
+from backend.core.tenancy.identity.auth import current_project
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 from backend.dependencies.controller import get_deployment_controller
 from backend.dependencies.ship import get_deployments
 
@@ -211,8 +211,8 @@ async def list_model_containers(http_request: Request) -> dict[str, Any]:
     """Model server containers started by the current project's deployment steps."""
     import asyncio
 
-    from backend.core.deployment.deployer import get_deployer
-    from backend.core.ml.serving.deploy import DeploymentError
+    from backend.core.engines.ml.serving.deploy import DeploymentError
+    from backend.core.features.deployment.deployer import get_deployer
 
     try:
         containers = await asyncio.to_thread(get_deployer().list_deployments)
@@ -229,8 +229,8 @@ async def remove_model_containers(
     """Stop and remove a deployment's containers (and optionally its image); only the current project's."""
     import asyncio
 
-    from backend.core.deployment.deployer import get_deployer
-    from backend.core.ml.serving.deploy import DeploymentError
+    from backend.core.engines.ml.serving.deploy import DeploymentError
+    from backend.core.features.deployment.deployer import get_deployer
 
     if await _deployment_project(deployment_id) != current_project(http_request):
         raise HTTPException(status_code=404, detail=f"Deployment {deployment_id} not found")

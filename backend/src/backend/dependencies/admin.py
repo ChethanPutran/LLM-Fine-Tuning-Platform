@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from backend.core.bundles.import_store import ImportStore, get_import_store
-from backend.core.compute.registration_store import RegistrationStore, get_registration_store
-from backend.core.compute.samples import SampleStore, get_sample_store
+from backend.core.features.bundles.import_store import ImportStore, get_import_store
+from backend.core.pipeline.compute.registration_store import RegistrationStore, get_registration_store
+from backend.core.pipeline.compute.samples import SampleStore, get_sample_store
 
 
 def get_samples() -> SampleStore:

@@ -7,11 +7,11 @@ from typing import Any
 
 from fastapi import Depends
 
-from backend.core.background_jobs import BackgroundJobs
-from backend.core.config import settings
-from backend.core.data_sources import DataSourceService, get_data_source_store
-from backend.core.datasets.store import DatasetStore
-from backend.core.labeling import LabelingService, get_labeling_store
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.data_sources import DataSourceService, get_data_source_store
+from backend.core.features.labeling import LabelingService, get_labeling_store
+from backend.core.platform.background_jobs import BackgroundJobs
+from backend.core.platform.config import settings
 
 _jobs: BackgroundJobs | None = None
 

@@ -24,7 +24,7 @@ backend/src/
     graph/                      # module B + C: MGIR, catalog, shape inference, validation
     codegen/                    # module D: lowering, import, sync, project export
     data/                       # module A: datasets, manifests, connectors, profiling, data-graph stages
-    workflow/                   # evolved core/engine: DAG executions of data/workflow graphs
+    workflow/                   # evolved core/pipeline/engine: DAG executions of data/workflow graphs
     runs/                       # module E (control side): recipes, run specs, run state machine
     compute/                    # module F: inventory, scheduler, backends (local, ray, k8s, flower)
     tracking/                   # module G: tracking facade (MLflow), lineage, comparisons
@@ -36,9 +36,9 @@ backend/src/
     distributed/                # DDP/FSDP setup, torch.distributed.checkpoint I/O
     data/                       # manifest → DataLoader / Ray Data / streaming shards
     report.py                   # metrics, logs, progress to Redis streams + MLflow
-    control.py                  # pause/stop polling (port of core/engine/control.py)
+    control.py                  # pause/stop polling (port of core/pipeline/engine/control.py)
   plugins_firstparty/
-    text_lm/                    # today's core/lm + core/data_collection, repackaged
+    text_lm/                    # today's core/lm + core/engines/data_collection, repackaged
     vision/ audio/ tabular/ ... # later
 ```
 
@@ -97,9 +97,9 @@ Data graphs use the generic graph endpoints (`/graphs?kind=data`) and run via `/
 
 - `core/lm/preprocess.py`, `core/lm/tokenizer.py` and `core/lm/corpus.py` become stages in the `text_lm` plugin.
 - `core/preprocessing/` and `core/tokenization/` config models become those stages' parameter schemas.
-- `core/data_collection/` becomes the `web_text` connector (scrapers and their per-scraper pause/stop stay).
+- `core/engines/data_collection/` becomes the `web_text` connector (scrapers and their per-scraper pause/stop stay).
 - `POST /preprocessing/upload` is replaced by `/datasets/{d}/uploads`.
-- `core/datasets/` is reviewed and merged into `data/modalities/text`.
+- `core/engines/datasets/` is reviewed and merged into `data/modalities/text`.
 
 ## B. Model Studio (`backend/graph/`, catalog and editing side)
 
@@ -143,7 +143,7 @@ POST   /graphs/{g}/versions/{v}/inspect {dataset_version, n}  async
 
 **Migration notes:**
 
-- New package. `core/engine/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
+- New package. `core/pipeline/engine/models.py` already has `VisualNode`/`VisualEdge`/`NodePosition`; these become the `ui` block of MGIR nodes (position, collapsed, colour).
 - `core/models/` (GPT/BERT/BART/ViT/VLM classes) is not ported. Equivalent architectures come back as templates, and HF models come back through import.
 
 ## C. Tensor and graph validation (`backend/graph/validate/`)
@@ -152,7 +152,7 @@ POST   /graphs/{g}/versions/{v}/inspect {dataset_version, n}  async
 
 **Internal components:**
 
-- `structural.py`: cycles (except through structural nodes), missing required inputs, port type mismatches, unused outputs (a warning), and subgraph interface consistency. It generalises `core/engine/dag_validator.py`, which handles pipelines.
+- `structural.py`: cycles (except through structural nodes), missing required inputs, port type mismatches, unused outputs (a warning), and subgraph interface consistency. It generalises `core/pipeline/engine/dag_validator.py`, which handles pipelines.
 - `params.py`: JSON Schema validation of node parameters, plus cross-field rules from manifests.
 - `shapes/`:
   - a symbolic dimension engine (SymPy-backed expressions; constraints collected per graph);
@@ -213,7 +213,7 @@ POST /exports/project {graph_version, recipe_version, dataset_versions}       as
 
 **Dependencies:** `graph`, `plugins` (each component manifest supplies its torch lowering template), sandbox pool (imports run user code: tracing executes `forward`).
 
-**Migration notes:** `core/engine/code_generator.py` is retired. It writes scripts that drive the pipeline engine; it is not model code.
+**Migration notes:** `core/pipeline/engine/code_generator.py` is retired. It writes scripts that drive the pipeline engine; it is not model code.
 
 ## E. Training Studio (`backend/runs/` control side, `platform_runtime/` execution side)
 
@@ -269,9 +269,9 @@ POST /sweeps {base_spec, search_space, objective, budget}
 **Migration notes:**
 
 - `core/lm/trainer.py` becomes an `hf_causal_lm` / `hf_masked_lm` recipe template in the `text_lm` plugin. It must start honouring the checkpoint, scheduler and early-stopping fields that it ignores today.
-- `core/training/config.py` is mined for recipe fields.
+- `core/features/training/config.py` is mined for recipe fields.
 - `core/finetuning/` (LoRA) becomes a recipe option (`adapters: lora`) for imported HF graphs.
-- `core/training/trainer.py`, `core/tasks/` and `core/rag/` are archived.
+- `core/features/training/trainer.py`, `core/tasks/` and `core/rag/` are archived.
 
 ## F. Compute and orchestration (`backend/compute/`)
 
@@ -290,8 +290,8 @@ POST /sweeps {base_spec, search_space, objective, budget}
 **Internal components:**
 
 - `inventory/`: `ComputePool` (a local pool, a Ray cluster, a Kubernetes namespace via KubeRay, later a Slurm partition) and `Node` (CPU, RAM, GPUs with model/VRAM/compute capability, interconnect group, labels, cost/hour). It is populated by agents (local/BYO nodes) and by backend APIs (Ray `cluster_resources`, Kubernetes node lists).
-- `agent/`: a process on each BYO machine. It runs the resource probe (from `core/execution/resource_manager.py` plus NVML), a heartbeat (from `engine/orchestration` `WorkerHeartbeat`), and a container launcher (Docker/containerd with the gVisor `runsc` runtime). It authenticates with a node token.
-- `scheduler/`: a queue per pool with priorities and quotas. Placement filters on accelerator type, VRAM ≥ the estimate, and same interconnect group for DDP/FSDP. It does gang allocation for multi-rank runs and best-fit packing. Preemption is optional (it requires `checkpoint.on_preempt`). It reuses the memory-reservation idea of `core/engine/scheduler.py`, generalised to multi-resource vectors. Details are in [d15](d15-scheduling-and-recovery.md).
+- `agent/`: a process on each BYO machine. It runs the resource probe (from `core/pipeline/execution/resource_manager.py` plus NVML), a heartbeat (from `engine/orchestration` `WorkerHeartbeat`), and a container launcher (Docker/containerd with the gVisor `runsc` runtime). It authenticates with a node token.
+- `scheduler/`: a queue per pool with priorities and quotas. Placement filters on accelerator type, VRAM ≥ the estimate, and same interconnect group for DDP/FSDP. It does gang allocation for multi-rank runs and best-fit packing. Preemption is optional (it requires `checkpoint.on_preempt`). It reuses the memory-reservation idea of `core/pipeline/engine/scheduler.py`, generalised to multi-resource vectors. Details are in [d15](d15-scheduling-and-recovery.md).
 - `backends/`:
   - `local`: today's Redis Streams worker pool, extended to launch containers;
   - `ray`: Ray Jobs API plus Ray Train `TorchTrainer` for DDP/FSDP; placement groups for gang scheduling;
@@ -324,9 +324,9 @@ POST /runtime/agents/heartbeat   (agent → control plane, node token)
 
 **Migration notes:**
 
-- `core/engine/orchestration/` becomes `compute/backends/local/` (tasks, leases, retry and stale-claim logic kept) plus `platform/events/` (the stream primitives).
+- `core/pipeline/engine/orchestration/` becomes `compute/backends/local/` (tasks, leases, retry and stale-claim logic kept) plus `platform/events/` (the stream primitives).
 - `pipeline_bridge.SharedMemoryNodeDispatcher` becomes the local backend's `launch`.
-- `core/execution/` is merged into `compute/inventory` and `agent`, then deleted.
+- `core/pipeline/execution/` is merged into `compute/inventory` and `agent`, then deleted.
 
 ## G. Experiment management (`backend/tracking/`)
 
@@ -405,7 +405,7 @@ POST /runs {kind: eval|batch_infer, ...}
 - `core/lm/evaluate.py` becomes LM metrics in `text_lm`.
 - `core/lm/optimize.py` (int8 dynamic quantisation, pruning, bf16) becomes `optimize` stages/runs.
 - `core/lm/serving.py` is generalised into `deploy/docker`.
-- `core/deployment/onnx.py` is replaced.
+- `core/features/deployment/onnx.py` is replaced.
 - The "coming soon" cloud targets in `GET /deployment/targets` stay disabled until implemented, consistent with the stage-catalog convention.
 
 ## Workflow engine (`backend/workflow/`): the evolved `engine`
@@ -434,7 +434,7 @@ Not a spec module, but the glue for data graphs and end-to-end workflows (for ex
 - **Loader:** the control plane loads **manifests only**, which are declarative and never import plugin code. Plugin code is imported only inside sandboxes and worker images, built with the plugin installed. Exception: first-party plugins marked `trusted`, whose Python shape rules may run in the API.
 - **Registry:** `Plugin`, `PluginVersion`, `Contribution`. Per-project enablement; version pinning recorded in graph versions and run specs.
 - **API:** `GET /plugins`, `POST /plugins {source: pypi|git|wheel}` (admin), `POST /projects/{p}/plugins/{id}/enable`, `GET /api/v2/components?kind=…` ([d18](d18-api-and-plugins.md)).
-- **Migration:** `core/engine/handlers/registry.py` (`build_node_handlers`) and `stage_catalog.py` become the `text_lm` plugin's contributions. The stage field schema documented in `stage_catalog.py` (`text | number | select | multiselect | boolean | slider | artifact`, options with `disabled`/`note`, `options_endpoint`) becomes the UI-hint vocabulary layered on JSON Schema.
+- **Migration:** `core/pipeline/engine/handlers/registry.py` (`build_node_handlers`) and `stage_catalog.py` become the `text_lm` plugin's contributions. The stage field schema documented in `stage_catalog.py` (`text | number | select | multiselect | boolean | slider | artifact`, options with `disabled`/`note`, `options_endpoint`) becomes the UI-hint vocabulary layered on JSON Schema.
 - **Normative definitions:** [d18](d18-api-and-plugins.md).
 
 ## Frontend shell (`frontend/src/`)

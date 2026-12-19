@@ -7,29 +7,29 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from backend.core.config import settings
-from backend.core.engine.run_store import RunStore
-from backend.core.model_studio import custom_components as custom
-from backend.core.model_studio.codegen import CodegenError, generate
-from backend.core.model_studio.comments import GraphCommentStore, initials
-from backend.core.model_studio.components import catalog
-from backend.core.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
-from backend.core.model_studio.diff import diff_packages
-from backend.core.model_studio.dryrun import dry_run
-from backend.core.model_studio.export import export_project
-from backend.core.model_studio.graph_runs import TRAINING_STEP_TYPE, graph_runs
-from backend.core.model_studio.inspector import (
+from backend.core.engines.model_studio import custom_components as custom
+from backend.core.engines.model_studio.codegen import CodegenError, generate
+from backend.core.engines.model_studio.comments import GraphCommentStore, initials
+from backend.core.engines.model_studio.components import catalog
+from backend.core.engines.model_studio.config import MGIR_VERSION, MODEL_STUDIO, GraphTarget
+from backend.core.engines.model_studio.diff import diff_packages
+from backend.core.engines.model_studio.dryrun import dry_run
+from backend.core.engines.model_studio.export import export_project
+from backend.core.engines.model_studio.graph_runs import TRAINING_STEP_TYPE, graph_runs
+from backend.core.engines.model_studio.inspector import (
     InspectionError,
     InspectionStore,
     attention_map,
     run_inspection,
 )
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.model_studio.targets import check_target
-from backend.core.model_studio.templates import TemplateChoice, get_template, listed, ranked
-from backend.core.model_studio.validator import analyze, report
-from backend.core.projects import DEFAULT_PROJECT
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.engines.model_studio.targets import check_target
+from backend.core.engines.model_studio.templates import TemplateChoice, get_template, listed, ranked
+from backend.core.engines.model_studio.validator import analyze, report
+from backend.core.pipeline.engine.run_store import RunStore
+from backend.core.platform.config import settings
+from backend.core.tenancy.projects import DEFAULT_PROJECT
 
 logger = logging.getLogger(__name__)
 
@@ -182,9 +182,9 @@ class ModelStudioController:
 
     async def instantiate_template(self, template_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
         """A template sized for a dataset of the project (InstantiatedModel); raises DatasetError for an unknown one."""
-        from backend.core.datasets.store import DatasetError
-        from backend.core.model_studio.instantiate import instantiate
-        from backend.core.projects import project_of
+        from backend.core.engines.datasets.store import DatasetError
+        from backend.core.engines.model_studio.instantiate import instantiate
+        from backend.core.tenancy.projects import project_of
 
         def work() -> dict[str, Any]:
             meta = self._datasets().get(request["dataset_id"])
@@ -200,7 +200,7 @@ class ModelStudioController:
     @staticmethod
     async def sync_code(request: dict[str, Any]) -> dict[str, Any]:
         """Edited generated code read back into graph changes (CodeSyncResult); nothing is saved."""
-        from backend.core.model_studio.code_sync import sync
+        from backend.core.engines.model_studio.code_sync import sync
 
         return await asyncio.to_thread(
             sync, request["package"], request.get("definition"), request["files"], request["base_content_hash"]
@@ -210,7 +210,7 @@ class ModelStudioController:
 
     def _datasets(self) -> Any:
         if self.dataset_store is None:
-            from backend.core.datasets.store import DatasetStore
+            from backend.core.engines.datasets.store import DatasetStore
 
             self.dataset_store = DatasetStore(settings.DATA_STORAGE_PATH / "uploads", settings.MAX_UPLOAD_MB * 2**20)
         return self.dataset_store
@@ -221,8 +221,8 @@ class ModelStudioController:
 
     def _prepare_inspection(self, graph_id: str, request: dict[str, Any], project_id: str) -> dict[str, Any]:
         """Check the request and store the queued record; raises InspectionError with what to change."""
-        from backend.core.datasets.store import DatasetError
-        from backend.core.engine.artifact_resolver import ArtifactResolutionError, check_input_path
+        from backend.core.engines.datasets.store import DatasetError
+        from backend.core.pipeline.engine.artifact_resolver import ArtifactResolutionError, check_input_path
 
         if not 1 <= request["batch_size"] <= MODEL_STUDIO.max_inspection_batch:
             raise InspectionError(f"batch_size must be between 1 and {MODEL_STUDIO.max_inspection_batch}")
@@ -354,7 +354,7 @@ class ModelStudioController:
         params: dict[str, Any] | None,
     ) -> dict[str, Any]:
         """Run the component's test in the limited child process (refused unless CUSTOM_CODE_EXECUTION allows it)."""
-        from backend.core.identity.auth import auth_enabled
+        from backend.core.tenancy.identity.auth import auth_enabled
 
         if not custom.execution_allowed(settings.CUSTOM_CODE_EXECUTION, auth_enabled()):
             raise custom.CustomCodeDisabledError(
@@ -376,8 +376,8 @@ class ModelStudioController:
         """Project members by lower-case name, for @mentions (none without auth: there are no member records)."""
         from sqlalchemy.exc import SQLAlchemyError
 
-        from backend.core.identity.auth import auth_enabled
-        from backend.core.identity.store import get_identity_store
+        from backend.core.tenancy.identity.auth import auth_enabled
+        from backend.core.tenancy.identity.store import get_identity_store
 
         if not auth_enabled():
             return {}

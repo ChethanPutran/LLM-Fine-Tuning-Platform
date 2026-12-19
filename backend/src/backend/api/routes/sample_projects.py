@@ -5,11 +5,11 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.sample_projects import SampleProject, SampleProjectCreated
-from backend.core.audit.events import annotate
-from backend.core.identity import auth
-from backend.core.identity.store import IdentityError, get_identity_store
-from backend.core.samples import SampleNotFoundError, SampleProjects, sample_projects
-from backend.core.workspace.people import actor_of
+from backend.core.features.samples import SampleNotFoundError, SampleProjects, sample_projects
+from backend.core.features.workspace.people import actor_of
+from backend.core.tenancy.audit.events import annotate
+from backend.core.tenancy.identity import auth
+from backend.core.tenancy.identity.store import IdentityError, get_identity_store
 from backend.dependencies.studio import get_sample_projects
 
 router = APIRouter(prefix="/sample-projects", tags=["projects"])

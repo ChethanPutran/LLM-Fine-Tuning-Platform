@@ -1,6 +1,6 @@
 """Data pipelines (d21 "DataPipeline"): documents of data steps, their step catalog, sampled previews and builds.
 
-The routes are in ``api/routes/data_pipelines.py``; the logic is ``core/data_pipelines``. The examples are the design's
+The routes are in ``api/routes/data_pipelines.py``; the logic is ``core/features/data_pipelines``. The examples are the design's
 fundus-prep pipeline, with settings that the real steps accept.
 """
 
@@ -14,7 +14,7 @@ from pydantic import Field
 from backend.api.schemas.base import Contract
 from backend.api.schemas.common import fundus_tile
 from backend.api.schemas.pipelines import PipelineDiagnostic, PipelineDocEdge
-from backend.core.data_pipelines.config import DEFAULT_SAMPLE_ROWS, MAX_SAMPLE_ROWS
+from backend.core.features.data_pipelines.config import DEFAULT_SAMPLE_ROWS, MAX_SAMPLE_ROWS
 
 
 class DataColumnStats(Contract):

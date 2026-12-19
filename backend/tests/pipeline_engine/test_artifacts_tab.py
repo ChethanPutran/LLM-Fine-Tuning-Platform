@@ -12,8 +12,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.engine import artifact_files
-from backend.core.engine.run_store import RunStore
+from backend.core.pipeline.engine import artifact_files
+from backend.core.pipeline.engine.run_store import RunStore
 
 
 def _outputs(root: Path) -> dict[str, Path]:
@@ -117,7 +117,7 @@ def test_zip_contains_the_folder_and_refuses_oversized_artifacts(
 
 def test_routes_serve_only_the_current_projects_local_outputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.api.routes import pipeline as routes
-    from backend.core.config import settings
+    from backend.core.platform.config import settings
     from backend.dependencies.controller import get_pipeline_controller
 
     monkeypatch.setattr(settings, "RUNTIME_PATH", str(tmp_path))

@@ -24,19 +24,19 @@ Status legend:
 
 | Area | Where | Verified by |
 |---|---|---|
-| Multi-source scraping (Wikipedia, arXiv, web crawler, Gutenberg, Open Library), with pause/stop per scraper and a live monitor | `backend/src/backend/core/data_collection/` | tests plus a live run |
+| Multi-source scraping (Wikipedia, arXiv, web crawler, Gutenberg, Open Library), with pause/stop per scraper and a live monitor | `backend/src/backend/core/engines/data_collection/` | tests plus a live run |
 | Text preprocessing: normalisation, URL and citation stripping, exact and MinHash/LSH near-duplicate removal, language filter, keywords and entities, chunking, train/validation split | `core/lm/preprocess.py` | tests |
 | Tokenizer training (BPE, WordPiece, Unigram) | `core/lm/tokenizer.py` | tests |
 | LM training: causal or masked objective, from scratch or pretrained, full or LoRA, with pause/stop | `core/lm/trainer.py` | tests and a smoke run |
 | Evaluation: loss, perplexity, token accuracy, samples | `core/lm/evaluate.py` | smoke run |
 | Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
 | Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
-| Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
-| Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/engine/` | tests |
-| Shared-memory/Redis orchestration across worker processes | `core/engine/orchestration/`, `docker-compose.yml` | tests |
-| Stage catalog served by the backend (fields, options, defaults) | `core/engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
+| Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/engines/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
+| Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline/engine/` | tests |
+| Shared-memory/Redis orchestration across worker processes | `core/pipeline/engine/orchestration/`, `docker-compose.yml` | tests |
+| Stage catalog served by the backend (fields, options, defaults) | `core/pipeline/engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
 | UI: pipeline builder, pipeline runs, history, active jobs, execution logs; survives reload | `frontend/src/pages/Dashboard/` | headless UI check |
-| Saved pipelines per project (canvas document, revisions with conflict check, YAML view, latest run drawn on the canvas); project overview (run counts, best headline metric, metric per run, recent runs, storage), activity feed, notifications for finished and failed runs with per-user read state, command-palette search, sidebar counts and executor line, empty states, onboarding checklist (d21 Home and build) | `core/workspace/`, `api/routes/workspace.py`, `/pipelines/definitions`, `/projects/{id}/overview` | `tests/api/test_workspace.py` |
+| Saved pipelines per project (canvas document, revisions with conflict check, YAML view, latest run drawn on the canvas); project overview (run counts, best headline metric, metric per run, recent runs, storage), activity feed, notifications for finished and failed runs with per-user read state, command-palette search, sidebar counts and executor line, empty states, onboarding checklist (d21 Home and build) | `core/features/workspace/`, `api/routes/workspace.py`, `/pipelines/definitions`, `/projects/{id}/overview` | `tests/api/test_workspace.py` |
 
 A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s. The Docker endpoint answered `/generate`.
 
@@ -47,42 +47,42 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
 | Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
 | Upload local datasets | Done | Datasets screen: upload by button or drop (files, or a ZIP such as an image folder), list, and a preview of the files and first records (`/datasets`, `GET /datasets/{id}/details`) |
-| Import from public repositories | Partial | Hugging Face Hub: search, details and import of a dataset's Parquet files as a dataset version (`/data-sources`, `core/data_sources/`, d11 §4.3.1); Kaggle and Zenodo listed as coming soon (ISS-0149, ISS-0150, ISS-0152) |
+| Import from public repositories | Partial | Hugging Face Hub: search, details and import of a dataset's Parquet files as a dataset version (`/data-sources`, `core/features/data_sources/`, d11 §4.3.1); Kaggle and Zenodo listed as coming soon (ISS-0149, ISS-0150, ISS-0152) |
 | Connect external storage | Partial | Storage connections (S3, local folder) per project with a live status check; no route to add one, no browsing or import from them; GCS and Azure missing (ISS-0148, ISS-0152) |
 | Synthetic data generation | Missing | |
-| Annotation and labeling | Partial | Native labeling tasks on image folders and tables: per-labeler queues, class and box annotations, Cohen's kappa agreement, model suggestions with uncertainty order, Label Studio / CSV / COCO export, saving labels as a dataset version (`/labeling-tasks`, `core/labeling/`, d11 §8.1); no Label Studio sync, no text spans or audio (ISS-0145 to ISS-0147, ISS-0154) |
+| Annotation and labeling | Partial | Native labeling tasks on image folders and tables: per-labeler queues, class and box annotations, Cohen's kappa agreement, model suggestions with uncertainty order, Label Studio / CSV / COCO export, saving labels as a dataset version (`/labeling-tasks`, `core/features/labeling/`, d11 §8.1); no Label Studio sync, no text spans or audio (ISS-0145 to ISS-0147, ISS-0154) |
 | Cleaning and preprocessing | Done (text) | |
-| Augmentation | Partial | Image augment step in data pipelines (flip, rotation, colour jitter, copies; offline, seeded; `core/data_pipelines/steps/image_steps.py`); not applied online at load time (ISS-0157) |
+| Augmentation | Partial | Image augment step in data pipelines (flip, rotation, colour jitter, copies; offline, seeded; `core/features/data_pipelines/steps/image_steps.py`); not applied online at load time (ISS-0157) |
 | Train/validation/test split | Partial | Data pipelines: train/validation/test, stratified, seeded (`steps/split.py`); the text preprocessing stage still writes train and validation only |
 | Visualization and analysis | Partial | A `stats.json` file is written; nothing is shown in the UI |
-| Dataset versioning | Partial | Uploads of the same file name are versions of one dataset: version list, statistics, quality checks, samples and diffs per version (`core/datasets/explorer.py`); no immutable version store (ISS-0095) |
+| Dataset versioning | Partial | Uploads of the same file name are versions of one dataset: version list, statistics, quality checks, samples and diffs per version (`core/engines/datasets/explorer.py`); no immutable version store (ISS-0095) |
 | Quality validation and leakage detection | Missing | Duplicate removal only (text preprocessing; corrupt and duplicate image removal in data pipelines) |
-| Node-based data pipeline editor | Partial | DataPipeline screen (`/data-pipelines`): a graph of image and table steps with sampled before/after previews, stats and diagnostics, and a build job that writes a dataset version with provenance (`core/data_pipelines/`, d11 §5.5). Few step types; no Hub source, joins or custom code (ISS-0155) |
+| Node-based data pipeline editor | Partial | DataPipeline screen (`/data-pipelines`): a graph of image and table steps with sampled before/after previews, stats and diagnostics, and a build job that writes a dataset version with provenance (`core/features/data_pipelines/`, d11 §5.5). Few step types; no Hub source, joins or custom code (ISS-0155) |
 
 ## Module B: Model Studio (about 20%)
 
-First slice, 2026-12-18: `core/model_studio/` (backend), `frontend/src/pages/ModelStudio/` (route `/studio/models`). See [d09](d09-graph-ir.md), [d10](d10-visual-editor.md), [d12](d12-codegen-and-sync.md).
+First slice, 2026-12-18: `core/engines/model_studio/` (backend), `frontend/src/pages/ModelStudio/` (route `/studio/models`). See [d09](d09-graph-ir.md), [d10](d10-visual-editor.md), [d12](d12-codegen-and-sync.md).
 
 | Item | Status | Notes |
 |---|---|---|
 | Visual graph editor (drag, drop, connect) | Partial | `@xyflow/react` canvas: palette, inspector generated from each component's JSON Schema, multi-port nodes, undo/redo, multi-select, ELK layered layout in a Web Worker. Subgraphs open in their own view; no in-place collapse yet |
 | Component library | Partial | 40 core components (35 layers and ops, 5 losses): Linear; Conv1d/2d, ConvTranspose2d, pooling; LSTM/GRU/RNN; self-attention, Transformer encoder layer; Embedding; BatchNorm, LayerNorm, GroupNorm, RMSNorm; Dropout; activations; flatten/reshape/permute/mean/select; add/mul/matmul/concat. Losses: cross-entropy, MSE, L1, Huber, BCE-with-logits, used through an objective graph. Missing: SSM, diffusion, flow, GAN/VAE, GNN, point cloud |
 | Branching, merging and residual connections; reusable subgraphs | Done | Branching, merging and residuals work. Definitions are reusable subgraphs: group a selection, edit, reuse from the palette, expand; validated with the instance's arguments and incoming types; generated as their own `nn.Module` classes |
-| Tensor shape inspection and intermediate outputs | Done | Every edge shows its inferred shape (symbolic and at example sizes). The tensor inspector runs one batch of an uploaded dataset through a revision and records each module's output and parameter statistics, histograms and per-head attention maps (`core/model_studio/inspector.py`, 2026-12-19; limits in ISS-0124) |
-| Import existing models | Partial | Hugging Face (and torchvision or timm when installed) models import as graphs (2026-12-19, `core/model_import/`): built on the meta device from the config, library layers become components, attention blocks and unmapped parts opaque `external` nodes, weights bound where nodes map exactly (ISS-0175). No Python-file import (sandbox, ISS-0181); graphs with external nodes cannot train until they are replaced |
-| Custom Python/PyTorch components | Partial | Write, test and register per project (`core/model_studio/custom_components.py`, 2026-12-19): the test runs one forward pass in a limited child process and checks the declared shape rule (d17 §4.4). Registered components are listed in the catalog but cannot be used in graphs yet (ISS-0123); no T1 sandbox (ISS-0122) |
-| Comments on graph nodes | Done | Threads pinned to node uids with replies, @mentions and resolve, per graph and project (`core/model_studio/comments.py`, 2026-12-19). Live co-editing (presence, cursors, shared edits) is missing (ISS-0121) |
+| Tensor shape inspection and intermediate outputs | Done | Every edge shows its inferred shape (symbolic and at example sizes). The tensor inspector runs one batch of an uploaded dataset through a revision and records each module's output and parameter statistics, histograms and per-head attention maps (`core/engines/model_studio/inspector.py`, 2026-12-19; limits in ISS-0124) |
+| Import existing models | Partial | Hugging Face (and torchvision or timm when installed) models import as graphs (2026-12-19, `core/engines/model_import/`): built on the meta device from the config, library layers become components, attention blocks and unmapped parts opaque `external` nodes, weights bound where nodes map exactly (ISS-0175). No Python-file import (sandbox, ISS-0181); graphs with external nodes cannot train until they are replaced |
+| Custom Python/PyTorch components | Partial | Write, test and register per project (`core/engines/model_studio/custom_components.py`, 2026-12-19): the test runs one forward pass in a limited child process and checks the declared shape rule (d17 §4.4). Registered components are listed in the catalog but cannot be used in graphs yet (ISS-0123); no T1 sandbox (ISS-0122) |
+| Comments on graph nodes | Done | Threads pinned to node uids with replies, @mentions and resolve, per graph and project (`core/engines/model_studio/comments.py`, 2026-12-19). Live co-editing (presence, cursors, shared edits) is missing (ISS-0121) |
 | Saved graphs with revisions | Done | File store under `var/models/graphs/` (Postgres later, ISS-0004). Revisions record their number and author; `GET /model-graphs/{id}/diff` compares two revisions (nodes by uid, settings, wiring, size) and `/runs` lists the runs that trained each revision (2026-12-19) |
 
-Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the builder with a training stage set to "Custom graph (Model Studio)", and `core/model_studio/trainer.py` trains it on tabular data or an image folder (d13 status note). Language models still use the GPT-2-style and BERT-style path.
+Training a drawn graph works (2026-12-18): "Train" in Model Studio opens the builder with a training stage set to "Custom graph (Model Studio)", and `core/engines/model_studio/trainer.py` trains it on tabular data or an image folder (d13 status note). Language models still use the GPT-2-style and BERT-style path.
 
 ## Module C: Tensor and graph validation (about 35%)
 
-`core/model_studio/validator.py` runs the d09 §11 passes P1 (structure: missing or doubled inputs, cycles, dead nodes, unknown components), P2 (parameter schema and cross-field rules), P3 (symbolic shapes and dtypes with sympy, assumptions as warnings) and P6 (parameter count, weights, activation and training-memory estimate). Diagnostics use the d09 codes and carry machine-applicable fixes (set a parameter, insert an adapter, change an input dtype). P7, the dry-run, builds the generated module and runs it on the `meta` device. Missing: P4 backend capability checks, P5 device and precision checks, incremental validation.
+`core/engines/model_studio/validator.py` runs the d09 §11 passes P1 (structure: missing or doubled inputs, cycles, dead nodes, unknown components), P2 (parameter schema and cross-field rules), P3 (symbolic shapes and dtypes with sympy, assumptions as warnings) and P6 (parameter count, weights, activation and training-memory estimate). Diagnostics use the d09 codes and carry machine-applicable fixes (set a parameter, insert an adapter, change an input dtype). P7, the dry-run, builds the generated module and runs it on the `meta` device. Missing: P4 backend capability checks, P5 device and precision checks, incremental validation.
 
 ## Module D: Code generation and synchronization (about 20%)
 
-One-way MGIR → readable PyTorch (`model.py` with `build_model()`), deterministic, only non-default arguments emitted; checked against PyTorch for parameter counts and output shapes on every template. Code → graph (2026-12-19, `core/model_studio/code_sync.py`, ISS-0178): an edited `model.py` is parsed with `ast` and matched against the component templates; changed parameters, rewiring and new layers become graph changes, other code becomes custom-code (`external`) nodes. Missing: libcst emission and ruff formatting (ISS-0035), standalone project export.
+One-way MGIR → readable PyTorch (`model.py` with `build_model()`), deterministic, only non-default arguments emitted; checked against PyTorch for parameter counts and output shapes on every template. Code → graph (2026-12-19, `core/engines/model_studio/code_sync.py`, ISS-0178): an edited `model.py` is parsed with `ast` and matched against the component templates; changed parameters, rewiring and new layers become graph changes, other code becomes custom-code (`external`) nodes. Missing: libcst emission and ruff formatting (ISS-0035), standalone project export.
 
 ## Module E: Training Studio (about 30%)
 
@@ -102,13 +102,13 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 |---|---|
 | Local execution with a worker pool | Done |
 | Multiple processes or hosts coordinated through Redis | Partial: covered by tests, not run on real separate hosts |
-| Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
-| Resource estimation | Partial: memory estimated from the model and batch for scheduling (`resource_estimate.py`) and a formula recipe estimate with parameters, memory breakdown, steps, LR curve and per-machine fits (`core/training/estimate.py`); no timed dry run, so no time or cost (ISS-0138) |
+| Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/pipeline/execution/resource_manager.py`) has not been checked on a GPU |
+| Resource estimation | Partial: memory estimated from the model and batch for scheduling (`resource_estimate.py`) and a formula recipe estimate with parameters, memory breakdown, steps, LR curve and per-machine fits (`core/features/training/estimate.py`); no timed dry run, so no time or cost (ISS-0138) |
 | Scheduling, allocation and release | Done (memory based) |
-| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 62 days) and a cross-project step queue on the Compute screen (`core/compute`); per step, GPU memory and utilisation, CPU and RAM sampled every 5 s while training and fine-tuning steps run (`core/step_resources`, ISS-0139) |
+| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 62 days) and a cross-project step queue on the Compute screen (`core/pipeline/compute`); per step, GPU memory and utilisation, CPU and RAM sampled every 5 s while training and fine-tuning steps run (`core/pipeline/step_resources`, ISS-0139) |
 | Failed or disconnected workers, checkpoint recovery | Missing |
-| Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing (a remote machine can join the shared Redis queue with a one-time registration token, `core/compute/join.py`; no node agent, ISS-0186) |
-| Cost tracking | Partial: monthly GPU-hours and cost per project from step durations and GPU utilisation samples, one rate, a budget figure (`core/compute/costs.py`, `GET /compute/costs`); no per-machine rates, no usage records, no budget enforcement (ISS-0185) |
+| Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing (a remote machine can join the shared Redis queue with a one-time registration token, `core/pipeline/compute/join.py`; no node agent, ISS-0186) |
+| Cost tracking | Partial: monthly GPU-hours and cost per project from step durations and GPU utilisation samples, one rate, a budget figure (`core/pipeline/compute/costs.py`, `GET /compute/costs`); no per-machine rates, no usage records, no budget enforcement (ISS-0185) |
 
 ## Module G: Experiment management (about 20%)
 
@@ -118,14 +118,14 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (live in local and shared-memory modes); no run comparison |
 | CPU and GPU monitoring per run | Missing |
-| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`), a per-project retention policy (best-k by metric + last) applied to LM training checkpoints, and promote to a registry version with lineage (`core/checkpoints`); no quota, graph checkpoints are not promotable (ISS-0136, ISS-0137) |
-| Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/training/recipes.py`); a formula estimate (`POST /recipes/{id}/estimate`, ISS-0138) |
-| Hyperparameter comparison | Partial: sweeps over a recipe (`core/sweeps`): grid, random and an independent-parameter TPE, median pruning, pause/resume/stop, train best; trials are runs; the runner lives in the API process (ISS-0135) |
+| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`), a per-project retention policy (best-k by metric + last) applied to LM training checkpoints, and promote to a registry version with lineage (`core/features/checkpoints`); no quota, graph checkpoints are not promotable (ISS-0136, ISS-0137) |
+| Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/features/training/recipes.py`); a formula estimate (`POST /recipes/{id}/estimate`, ISS-0138) |
+| Hyperparameter comparison | Partial: sweeps over a recipe (`core/features/sweeps`): grid, random and an independent-parameter TPE, median pruning, pause/resume/stop, train best; trials are runs; the runner lives in the API process (ISS-0135) |
 | Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); the model registry shows the seed and device graph training records; no code version, environment or data hash (ISS-0093, ISS-0111) |
 | Model and dataset versioning | Missing |
-| Project bundles (export and import) | Partial: signed `.mwbundle` export of graphs, dataset uploads and run records, and import with signature and hash checks, a preview against the project and keep / replace / rename per item (`core/bundles/`); only bundles signed by the same platform key import; no recipes, models or comments (ISS-0085, ISS-0187, ISS-0188) |
+| Project bundles (export and import) | Partial: signed `.mwbundle` export of graphs, dataset uploads and run records, and import with signature and hash checks, a preview against the project and keep / replace / rename per item (`core/features/bundles/`); only bundles signed by the same platform key import; no recipes, models or comments (ISS-0085, ISS-0187, ISS-0188) |
 | MLflow or similar tracker | Partial: a `use_mlflow` flag exists but isn't connected |
-| Automations (scheduled and event-driven runs) | Partial: schedule, finished-run and new-dataset-version triggers, run/promote/notify actions, a scheduler in the API lifespan (2026-12-19, `core/automations/`, ISS-0176); no metric or webhook triggers, in-app notifications only (ISS-0180) |
+| Automations (scheduled and event-driven runs) | Partial: schedule, finished-run and new-dataset-version triggers, run/promote/notify actions, a scheduler in the API lifespan (2026-12-19, `core/features/automations/`, ISS-0176); no metric or webhook triggers, in-app notifications only (ISS-0180) |
 
 ## Module H: Evaluation and deployment (about 40%)
 
@@ -133,14 +133,14 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 |---|---|
 | LM evaluation | Done |
 | Metrics for other task types, error analysis, model comparison | Partial: graph models get classification (accuracy, macro F1, per-class, confusion matrix) and regression (MSE, RMSE, MAE, R²) metrics; no comparison view ; evaluation reports keep every wrong prediction of a classifier and serve reports, mistakes and thumbnails at `/evaluation/reports` (no slices or leakage check, ISS-0112) |
-| Model registry | Done: registered models and versions per project with stage (staging, production, archived), lineage to the producing run, metrics from the newest evaluation report, model card and export through the optimization stage (`core/registry/`, `/models`; ISS-0110, ISS-0116) |
+| Model registry | Done: registered models and versions per project with stage (staging, production, archived), lineage to the producing run, metrics from the newest evaluation report, model card and export through the optimization stage (`core/features/registry/`, `/models`; ISS-0110, ISS-0116) |
 | Export formats | Partial: Hugging Face and torch formats work; graph models export to ONNX from the optimization stage, checked with onnxruntime, and deploy; no ONNX for language models |
 | API deployment (Docker) | Done |
-| Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/inference/batch.py`); pause, stop with partial output, step stats |
-| Kubernetes | Done: the `kubernetes` target builds the model server image (optionally pushed to `image_registry`) and writes a Deployment, Service and API-key Secret (`core/deployment/kubernetes.py`), hardened (non-root uid 10001, no privilege escalation, all capabilities dropped, no service-account token, probes on `/health`); `kubectl apply` only when `k8s_apply` is set. Not run against a live cluster yet |
-| Monitoring of deployed models | Partial: model servers count requests, errors, latency and predicted classes on `GET /metrics`; the API collects them per minute into `deployment_metric_buckets`, measures predicted-class drift (PSI against the newest evaluation report) and opens and resolves alerts from rules (`core/monitoring/`, d21 Monitoring); no input-feature drift (ISS-0167), Docker deployments only (ISS-0165) |
-| Staged rollouts (canary, A/B, blue-green) | Partial: the replicas forward a share of requests to a candidate container; stages advance after soak when guardrails pass and roll back automatically when they fail; completing promotes the version in the registry (`core/rollouts/`); no swap after completion (ISS-0170), no feedback guardrail (ISS-0168) |
-| PDF export of evaluation reports and model cards | Done: rendered on request with matplotlib's PDF backend (`core/reports/`; ISS-0174) |
+| Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/features/inference/batch.py`); pause, stop with partial output, step stats |
+| Kubernetes | Done: the `kubernetes` target builds the model server image (optionally pushed to `image_registry`) and writes a Deployment, Service and API-key Secret (`core/features/deployment/kubernetes.py`), hardened (non-root uid 10001, no privilege escalation, all capabilities dropped, no service-account token, probes on `/health`); `kubectl apply` only when `k8s_apply` is set. Not run against a live cluster yet |
+| Monitoring of deployed models | Partial: model servers count requests, errors, latency and predicted classes on `GET /metrics`; the API collects them per minute into `deployment_metric_buckets`, measures predicted-class drift (PSI against the newest evaluation report) and opens and resolves alerts from rules (`core/features/monitoring/`, d21 Monitoring); no input-feature drift (ISS-0167), Docker deployments only (ISS-0165) |
+| Staged rollouts (canary, A/B, blue-green) | Partial: the replicas forward a share of requests to a candidate container; stages advance after soak when guardrails pass and roll back automatically when they fail; completing promotes the version in the registry (`core/features/rollouts/`); no swap after completion (ISS-0170), no feedback guardrail (ISS-0168) |
+| PDF export of evaluation reports and model cards | Done: rendered on request with matplotlib's PDF backend (`core/features/reports/`; ISS-0174) |
 | Cloud targets (SageMaker, Azure ML, Vertex AI, HF Endpoints) and edge | Listed in the UI as "coming soon", not implemented |
 
 ## Architectural principles and constraints
@@ -158,11 +158,11 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; a run record with checks, run comparison and an audit bundle, but inputs are not hashed and the environment is not captured, ISS-0093) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
-| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; an append-only audit log of API writes (`core/audit`); encrypted, write-only project secrets with a use log (`core/secrets`); no sandbox |
+| Security and isolation of user code | Partly met: opt-in authentication (bootstrap token, personal tokens, OIDC) with platform roles and per-project roles; an append-only audit log of API writes (`core/tenancy/audit`); encrypted, write-only project secrets with a use log (`core/tenancy/secrets`); no sandbox |
 
 ## Known technical debt
 
-- Legacy packages that the live pipeline doesn't use: `core/models`, `core/training/trainer.py`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
+- Legacy packages that the live pipeline doesn't use: `core/models`, `core/features/training/trainer.py`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
 - Lint errors that predate this work: `PipelineStatsBar`, `SavePipelineDialog`, `usePipelineHistory`, `useStatistics`, contexts.
 - Job state is held in memory or Redis; there is no persistent database of runs and artifacts.
 - `backend/.env` contains secrets. It is git-ignored, and the keys should be rotated.

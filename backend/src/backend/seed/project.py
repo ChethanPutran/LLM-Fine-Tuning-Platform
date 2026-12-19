@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.core.identity.store import IdentityStore, Principal, get_identity_store
-from backend.core.model_studio.store import ModelGraphStore
-from backend.core.samples import SampleProjects
-from backend.core.workspace.store import get_workspace_store
+from backend.core.engines.model_studio.store import ModelGraphStore
+from backend.core.features.samples import SampleProjects
+from backend.core.features.workspace.store import get_workspace_store
+from backend.core.tenancy.identity.store import IdentityStore, Principal, get_identity_store
 from backend.seed.context import DEMO_USER_NAME, DEMO_USER_SUBJECT, SeedContext
 
 logger = logging.getLogger(__name__)

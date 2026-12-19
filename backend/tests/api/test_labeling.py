@@ -20,12 +20,12 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend.api.routes import labeling as labeling_routes
-from backend.core.background_jobs import BackgroundJobs
-from backend.core.config import settings
-from backend.core.datasets import explorer
-from backend.core.datasets.store import DatasetStore
-from backend.core.identity.store import Principal
-from backend.core.labeling import agreement, reset_labeling_store
+from backend.core.engines.datasets import explorer
+from backend.core.engines.datasets.store import DatasetStore
+from backend.core.features.labeling import agreement, reset_labeling_store
+from backend.core.platform.background_jobs import BackgroundJobs
+from backend.core.platform.config import settings
+from backend.core.tenancy.identity.store import Principal
 from backend.dependencies.data import get_background_jobs, get_dataset_store
 
 URL = "/api/v1/labeling-tasks"
@@ -306,8 +306,8 @@ def test_random_order_is_a_stable_shuffle(env: dict[str, Any]) -> None:
 
 
 def test_a_suggestion_model_scores_items_and_orders_the_queue_by_uncertainty(env: dict[str, Any]) -> None:
-    from backend.core.model_studio.templates import get_template
-    from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
+    from backend.core.engines.model_studio.templates import get_template
+    from backend.core.engines.model_studio.trainer import GraphTrainingParams, train_graph
 
     found = get_template("small_resnet_cnn")
     assert found is not None

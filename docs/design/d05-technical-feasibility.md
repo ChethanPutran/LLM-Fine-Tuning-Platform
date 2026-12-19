@@ -26,7 +26,7 @@ The current repository is a useful starting point for modules A, E, F, G and H i
 |---|---|---|
 | Upload, import from HF Hub / Kaggle / URLs, connect S3/GCS/Azure | S | `fsspec`, `huggingface_hub`, `datasets`, cloud SDKs. Resumable uploads (tus or S3 multipart) are routine. |
 | Per-modality readers (image, audio, video, text, tabular, time series, graph, 3D) | E | Each modality has a good library (Pillow/torchvision, torchaudio/soundfile, PyAV/decord, Arrow/Polars, PyG/DGL, Open3D/trimesh). The work is a common *dataset manifest* abstraction over all of them plus previews and statistics for each. Eight modalities times (read, preview, stats, augment) is a lot of surface. |
-| Visual data pipeline editor | E | The current stage DAG engine (`core/engine/`) already executes DAGs with typed artifacts (`artifact_resolver.NODE_OUTPUTS`); it needs typed ports, a canvas, and stages for non-text modalities. Prior art: KNIME, Orange, Dataiku, ComfyUI (for the canvas pattern). |
+| Visual data pipeline editor | E | The current stage DAG engine (`core/pipeline/engine/`) already executes DAGs with typed artifacts (`artifact_resolver.NODE_OUTPUTS`); it needs typed ports, a canvas, and stages for non-text modalities. Prior art: KNIME, Orange, Dataiku, ComfyUI (for the canvas pattern). |
 | Cleaning, augmentation, splitting | S per op, E overall | Albumentations, torchvision v2 transforms, audiomentations, nlpaug. Group-aware and time-aware splitting is well known but needs metadata. |
 | Annotation and labeling | E (integrate) / E+ (build) | Building a labeling tool for 8 modalities is a product in itself (Label Studio, CVAT). Recommendation: integrate Label Studio / CVAT through a connector plugin, don't build. |
 | Synthetic data generation | S for templates, R for "generate a realistic dataset for any task" | Simple generators (sklearn `make_*`, procedural images, LLM-prompted text) are easy. Fidelity and privacy guarantees for arbitrary domains are open research. |
@@ -76,7 +76,7 @@ What makes it hard: (1) the IR must be expressive enough for real research model
 
 | Capability | Label | Reasoning |
 |---|---|---|
-| Optimizer, LR, schedulers, batch size, epochs, accumulation, AMP, clipping, checkpointing, early stopping, seeds | S | All standard PyTorch. The audit notes these fields already exist in `core/training/config.py` but `core/lm/trainer.py` ignores most of them; the work is a framework-neutral "training recipe" object and a runtime that honours it. |
+| Optimizer, LR, schedulers, batch size, epochs, accumulation, AMP, clipping, checkpointing, early stopping, seeds | S | All standard PyTorch. The audit notes these fields already exist in `core/features/training/config.py` but `core/lm/trainer.py` ignores most of them; the work is a framework-neutral "training recipe" object and a runtime that honours it. |
 | Custom training loops (GAN, diffusion, RL-style, contrastive, meta-learning) | E | Must be a first-class *loop* abstraction: step functions with named models/optimizers, not a single `loss.backward()`. Prior art: Lightning `LightningModule.training_step`, Lightning Fabric, HF Accelerate, Composer. Visual editing of the loop itself: E for a block-structured "step graph", R if it should be as general as code. |
 | Single CPU / single GPU | S | Exists for CPU. |
 | Multi-GPU DDP and FSDP (FSDP2) | E | Well supported by PyTorch and Ray Train; the work is launching, data sharding, checkpoint layout (`torch.distributed.checkpoint`), and debugging UX. |
@@ -87,7 +87,7 @@ What makes it hard: (1) the IR must be expressive enough for real research model
 
 | Capability | Label | Reasoning |
 |---|---|---|
-| Local worker pool, discovery of CPU/RAM | S | Exists (`core/execution/resource_manager.py`, `core/engine/orchestration/`). |
+| Local worker pool, discovery of CPU/RAM | S | Exists (`core/pipeline/execution/resource_manager.py`, `core/pipeline/engine/orchestration/`). |
 | GPU discovery and VRAM tracking | S | NVML (`pynvml`), `torch.cuda`, Ray resource detection. |
 | Remote machines joining as workers ("bring your own node") | E | Agent process that registers with the control plane, authenticates, reports resources and pulls work. The existing Redis Streams worker (`engine/orchestration/worker.py`) is a prototype of this. |
 | Cluster backends (Kubernetes via KubeRay, Slurm) | E | Integrations exist; the engineering is multi-tenancy, images, storage mounts and quota. |
@@ -232,7 +232,7 @@ The hard parts are scale (video and 3D), preview rendering in the browser (video
 | D Graph → code | E | Readable, idiomatic output | none (pipeline `code_generator.py` is unrelated) | fx codegen, libcst |
 | D Code → graph import | E | Mapping traced ops back to components | none | torch.fx, torch.export |
 | D Bidirectional sync | R (general) / E (subset) | Unrestricted Python | none | LabVIEW, Enso |
-| E Recipes, AMP, checkpoints, early stopping | S | none | `core/lm/trainer.py`, `core/training/config.py` | Lightning, Accelerate |
+| E Recipes, AMP, checkpoints, early stopping | S | none | `core/lm/trainer.py`, `core/features/training/config.py` | Lightning, Accelerate |
 | E Custom loops | E | Abstraction design | none | Lightning, Fabric, Composer |
 | E DDP/FSDP | E | Launch, checkpoint layout, debugging | none | Ray Train, torchrun |
 | E TP/PP for arbitrary graphs | R | Automatic sharding | none | Megatron, DTensor, Alpa |

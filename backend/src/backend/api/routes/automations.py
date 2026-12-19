@@ -1,5 +1,5 @@
 """Automations (d21 "Automations", ISS-0109): the catalog, CRUD, Run Now and the run history. HTTP only; the logic
-is in ``core/automations`` and the scheduler runs in the lifespan."""
+is in ``core/features/automations`` and the scheduler runs in the lifespan."""
 
 from __future__ import annotations
 
@@ -14,14 +14,14 @@ from backend.api.schemas.automations import (
     AutomationWrite,
 )
 from backend.api.schemas.base import Page
-from backend.core.automations import (
+from backend.core.features.automations import (
     AutomationConflictError,
     AutomationError,
     AutomationNotFoundError,
     AutomationService,
 )
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.workspace.people import actor_of
+from backend.core.features.workspace.people import actor_of
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.studio import get_automation_service
 
 router = APIRouter(prefix="/automations", tags=["automations"])

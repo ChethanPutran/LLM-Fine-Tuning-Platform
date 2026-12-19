@@ -1,0 +1,109 @@
+"""Alert rules of a deployment and the evaluator that opens and resolves alerts from the metric buckets.
+
+A deployment starts with ``DEFAULT_RULES``; they are stored the first time its rules are read or evaluated, so they
+have ids and the Alert Rules dialog edits them like any other. Saving an empty list brings the defaults back.
+
+Every collector tick the evaluator measures each enabled rule over its last ``for_minutes`` (at least one minute):
+
+- ``error_rate`` and ``latency_p95_ms`` over the buckets of all versions (no requests = not breached);
+- ``drift_psi`` breaches when every drift score of the window is above the threshold (and there is one);
+- ``replica_restart`` is an event: a container's Docker restart count went up by at least ``threshold``; the alert is
+  recorded already resolved;
+- ``drift_mmd`` is accepted but never fires: no MMD is measured (ISS-0167).
+
+A breached rule opens one alert (none while one is open); the alert resolves when the rule no longer breaches, is
+disabled or removed.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from backend.core.features.monitoring import histogram
+from backend.core.features.monitoring.store import MonitoringStore
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_RULES: list[dict[str, Any]] = [
+    {"metric": "error_rate", "feature": None, "threshold": 0.01, "for_minutes": 5, "severity": "critical"},
+    {"metric": "latency_p95_ms", "feature": None, "threshold": 200.0, "for_minutes": 10, "severity": "warning"},
+    {"metric": "drift_psi", "feature": None, "threshold": 0.2, "for_minutes": 30, "severity": "warning"},
+    {"metric": "replica_restart", "feature": None, "threshold": 1.0, "for_minutes": 0, "severity": "critical"},
+]
+MIN_WINDOW_MINUTES = 1
+
+
+async def effective_rules(store: MonitoringStore, project_id: str, deployment_id: str) -> list[dict[str, Any]]:
+    """The deployment's rules; the defaults are stored first when it has none."""
+    rules = await store.rules(project_id, deployment_id)
+    if rules:
+        return rules
+    defaults = [{**rule, "rule_id": None, "enabled": True} for rule in DEFAULT_RULES]
+    return await store.replace_rules(project_id, deployment_id, defaults)
+
+
+def threshold_of(rules: list[dict[str, Any]], metric: str) -> dict[str, Any] | None:
+    """The first enabled rule on ``metric`` (the tiles compare against it)."""
+    return next((r for r in rules if r["metric"] == metric and r["enabled"]), None)
+
+
+def _window(rule: dict[str, Any], now: datetime) -> datetime:
+    return now - timedelta(minutes=max(MIN_WINDOW_MINUTES, int(rule["for_minutes"])))
+
+
+async def _breach(store: MonitoringStore, deployment_id: str, rule: dict[str, Any], now: datetime) -> tuple[bool, str]:
+    """(breached, message) of one rule now."""
+    metric, threshold, minutes = rule["metric"], float(rule["threshold"]), int(rule["for_minutes"])
+    if metric in ("error_rate", "latency_p95_ms"):
+        buckets = await store.buckets(deployment_id, _window(rule, now))
+        requests = sum(b["requests"] for b in buckets)
+        if requests == 0:
+            return False, ""
+        if metric == "error_rate":
+            rate = sum(b["errors"] for b in buckets) / requests
+            return rate > threshold, f"Error rate {rate:.1%} above {threshold:.1%} for {minutes} minutes"
+        p95 = histogram.percentile(histogram.merge(b["latency_hist"] for b in buckets), 0.95)
+        return (
+            p95 is not None and p95 > threshold,
+            f"p95 latency {p95 or 0:.0f} ms above {threshold:.0f} ms for {minutes} minutes",
+        )
+    if metric == "drift_psi":
+        scores = [
+            d
+            for d in await store.drift(deployment_id, _window(rule, now))
+            if d["measure"] == "psi" and (rule.get("feature") in (None, "", d["input"]))
+        ]
+        if not scores or not all(d["score"] > threshold for d in scores):
+            return False, ""
+        worst = max(scores, key=lambda d: d["score"])
+        return True, f"Drift on {worst['input']} (PSI {worst['score']:.2f}) above {threshold:g}"
+    return False, ""  # drift_mmd: not measured; replica_restart: handled as an event
+
+
+async def evaluate(
+    store: MonitoringStore, project_id: str, deployment_id: str, now: datetime, restarted: list[str]
+) -> None:
+    """Open and resolve the deployment's alerts for this tick; ``restarted`` names containers Docker restarted."""
+    rules = await effective_rules(store, project_id, deployment_id)
+    enabled = {r["rule_id"]: r for r in rules if r["enabled"]}
+    open_by_rule = {a["rule_id"]: a for a in await store.open_alerts(deployment_id) if a["rule_id"]}
+    for rule_id, alert in open_by_rule.items():
+        if rule_id not in enabled:
+            await store.resolve_alert(alert["alert_id"], now)
+    for rule_id, rule in enabled.items():
+        if rule["metric"] == "replica_restart":
+            if restarted and len(restarted) >= float(rule["threshold"]):
+                names = ", ".join(sorted(restarted))
+                await store.add_alert(
+                    project_id, deployment_id, rule_id, rule["severity"], f"Restarted by Docker: {names}", now, now
+                )
+            continue
+        breached, message = await _breach(store, deployment_id, rule, now)
+        current = open_by_rule.get(rule_id)
+        if breached and current is None:
+            logger.info("Alert on deployment %s: %s", deployment_id, message)
+            await store.add_alert(project_id, deployment_id, rule_id, rule["severity"], message, now)
+        elif not breached and current is not None:
+            await store.resolve_alert(current["alert_id"], now)

@@ -6,6 +6,11 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
+from backend.core.engines.datasets.pipeline_build_config import DataPipelineBuildConfig
+from backend.core.engines.ml.inference.config import BatchInferenceConfig
+from backend.core.engines.ml.modalities.featurize_config import FeaturizeConfig
+from backend.core.engines.model_studio.config import ModelGraphStageConfig
+
 from ..config.config_provider import (
     DataCollectionConfig,
     DatasetConfig,
@@ -19,10 +24,6 @@ from ..config.config_provider import (
     TokenizationConfig,
     TrainingConfig,
 )
-from ..core.datasets.pipeline_build_config import DataPipelineBuildConfig
-from ..core.ml.inference.config import BatchInferenceConfig
-from ..core.ml.modalities.featurize_config import FeaturizeConfig
-from ..core.model_studio.config import ModelGraphStageConfig
 from .enums import JobPriority, JobStatus, JobType, NodeType
 
 
@@ -189,7 +190,7 @@ class ModelGraphJob(BaseJob):
 
 
 class DataPipelineJob(BaseJob):
-    """A data-pipeline build: one saved revision written as a new dataset version (core/data_pipelines)."""
+    """A data-pipeline build: one saved revision written as a new dataset version (core/features/data_pipelines)."""
 
     job_type: JobType = JobType.DATA_PIPELINE
     config: DataPipelineBuildConfig = Field(default_factory=DataPipelineBuildConfig)

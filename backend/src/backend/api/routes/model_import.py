@@ -1,6 +1,6 @@
 """Model import (d21 "ImportModel", ISS-0109): the sources, analysing a library model and importing it as a graph.
 
-HTTP only: the work is in ``core/model_import`` (built on the meta device; repository code is never run).
+HTTP only: the work is in ``core/engines/model_import`` (built on the meta device; repository code is never run).
 """
 
 from __future__ import annotations
@@ -11,15 +11,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.schemas.common import JobAccepted
 from backend.api.schemas.model_import import ImportAnalyseRequest, ImportAnalysis, ImportRequest, ImportSource
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.model_import import (
+from backend.core.engines.model_import import (
     AnalysisNotFoundError,
     ModelImportError,
     ModelImportService,
     RemoteCodeError,
     SourceUnavailableError,
 )
-from backend.core.model_studio.store import GraphNotFoundError
+from backend.core.engines.model_studio.store import GraphNotFoundError
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.studio import get_model_import_service
 
 logger = logging.getLogger(__name__)

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from backend.controllers.recipe_controller import get_recipe_controller
 from backend.controllers.sweep_adapters import OrchestratorTrialLauncher, RecipeControllerSource
-from backend.core.checkpoints.service import CheckpointService
-from backend.core.checkpoints.store import get_project_settings_store
-from backend.core.step_resources import StepResourceStore, get_step_resource_store
-from backend.core.sweeps import SweepService, get_sweep_store
+from backend.core.features.checkpoints.service import CheckpointService
+from backend.core.features.checkpoints.store import get_project_settings_store
+from backend.core.features.sweeps import SweepService, get_sweep_store
+from backend.core.pipeline.step_resources import StepResourceStore, get_step_resource_store
 
 _sweeps: SweepService | None = None
 

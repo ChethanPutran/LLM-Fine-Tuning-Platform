@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from backend.core.engine.stage_catalog import stage_catalog
-from backend.core.project_templates import PROJECT_TEMPLATES
+from backend.core.pipeline.engine.stage_catalog import stage_catalog
+from backend.core.tenancy.project_templates import PROJECT_TEMPLATES
 
 
 def test_templates_have_unique_ids_and_open_an_app_page() -> None:

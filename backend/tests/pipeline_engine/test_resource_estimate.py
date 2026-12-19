@@ -9,16 +9,16 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import EvaluationJob, FinetuningJob, TrainingJob
-from backend.core.engine.resource_estimate import (
+from backend.core.engines.runs.models import NodeConfig, PipelineNode
+from backend.core.pipeline.engine.resource_estimate import (
     estimate_memory,
     lm_parameters,
 )
-from backend.core.engine.scheduler import (
+from backend.core.pipeline.engine.scheduler import (
     DEFAULT_MEMORY_GB,
     ESTIMATE_KEY,
     node_requirements,
 )
-from backend.core.runs.models import NodeConfig, PipelineNode
 
 GPT2_SMALL = {
     "n_layer": 12,
@@ -103,7 +103,7 @@ def test_scheduler_uses_the_estimate_but_never_less_than_the_default_and_an_expl
 
 
 def test_a_model_wired_from_an_upstream_step_is_estimated_at_admission(tmp_path: Path) -> None:
-    from backend.core.runs.models import Pipeline, PipelineEdge
+    from backend.core.engines.runs.models import Pipeline, PipelineEdge
 
     trained = _model_dir(tmp_path, GPT2_SMALL, weights_mb=600)
     train = PipelineNode(

@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.core.config import settings
-from backend.core.ml.modalities.text.tokenizer import train_tokenizer
+from backend.core.engines.ml.modalities.text.tokenizer import train_tokenizer
+from backend.core.platform.config import settings
 
 
 @pytest.fixture

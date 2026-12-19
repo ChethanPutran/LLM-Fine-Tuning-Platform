@@ -17,9 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.core.model_studio.export import export_project, package_name
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.templates import get_template
+from backend.core.engines.model_studio.export import export_project, package_name
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.templates import get_template
 
 
 def _template(template_id: str, **head: int) -> ModelPackage:
@@ -131,7 +131,7 @@ def test_package_names_are_python_identifiers() -> None:
 def test_the_export_endpoint_serves_a_zip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.api.routes import model_studio as routes
     from backend.controllers.model_studio_controller import ModelStudioController
-    from backend.core.model_studio.store import ModelGraphStore
+    from backend.core.engines.model_studio.store import ModelGraphStore
     from backend.main import app
 
     controller = ModelStudioController()

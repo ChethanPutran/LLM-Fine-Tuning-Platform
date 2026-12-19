@@ -1,9 +1,9 @@
 import pytest
 
-from backend.core.ml.backends import BACKENDS, backend_for
-from backend.core.ml.modalities import MODALITIES, get_modality
-from backend.core.ml.registry import Registry, UnknownEntryError
-from backend.core.ml.tasks import TASKS, get_task, task_for_objective
+from backend.core.engines.ml.backends import BACKENDS, backend_for
+from backend.core.engines.ml.modalities import MODALITIES, get_modality
+from backend.core.engines.ml.registry import Registry, UnknownEntryError
+from backend.core.engines.ml.tasks import TASKS, get_task, task_for_objective
 
 
 def test_registry_resolves_string_entries_lazily_and_rejects_duplicates():
@@ -41,7 +41,7 @@ def test_optimization_and_text_evaluation_no_longer_import_each_other():
     import ast
     from pathlib import Path
 
-    import backend.core.ml as ml
+    import backend.core.engines.ml as ml
 
     root = Path(ml.__file__).parent
     for rel, forbidden in (
@@ -54,7 +54,7 @@ def test_optimization_and_text_evaluation_no_longer_import_each_other():
 
 
 def test_training_catalog_offers_modalities_from_the_registry():
-    from backend.core.engine.stage_catalog import stage_catalog
+    from backend.core.pipeline.engine.stage_catalog import stage_catalog
 
     training = next(s for s in stage_catalog() if s["id"] == "training")
     field = next(f for f in training["fields"] if f["key"] == "modality")
@@ -65,7 +65,7 @@ def test_training_catalog_offers_modalities_from_the_registry():
 
 
 def test_load_dataset_picks_the_modality_that_accepts_the_path(tmp_path):
-    from backend.core.ml.modalities.data import DataError, load_dataset
+    from backend.core.engines.ml.modalities.data import DataError, load_dataset
 
     csv = tmp_path / "t.csv"
     csv.write_text("a,b,y\n1,2,0\n2,3,1\n3,4,0\n4,5,1\n")
@@ -78,8 +78,8 @@ def test_load_dataset_picks_the_modality_that_accepts_the_path(tmp_path):
 
 
 def test_graph_backend_registers_from_model_studio_and_tasks_are_checked():
-    import backend.core.model_studio  # noqa: F401  (registers "torch-graph")
-    from backend.core.ml.tasks import check_task
+    import backend.core.engines.model_studio  # noqa: F401  (registers "torch-graph")
+    from backend.core.engines.ml.tasks import check_task
 
     assert backend_for("image", "classification").name == "torch-graph"
     check_task("text", "")

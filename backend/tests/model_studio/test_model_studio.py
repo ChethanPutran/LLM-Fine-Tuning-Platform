@@ -14,14 +14,14 @@ from fastapi.testclient import TestClient
 
 from backend.api.routes import model_studio as routes
 from backend.controllers.model_studio_controller import ModelStudioController
-from backend.core.model_studio.codegen import CodegenError, generate
-from backend.core.model_studio.components import COMPONENTS, catalog
-from backend.core.model_studio.dryrun import dry_run
-from backend.core.model_studio.expressions import ExpressionError, evaluate
-from backend.core.model_studio.mgir import ModelPackage, content_hash
-from backend.core.model_studio.store import GraphNotFoundError, ModelGraphStore
-from backend.core.model_studio.templates import TEMPLATES, get_template
-from backend.core.model_studio.validator import analyze, report
+from backend.core.engines.model_studio.codegen import CodegenError, generate
+from backend.core.engines.model_studio.components import COMPONENTS, catalog
+from backend.core.engines.model_studio.dryrun import dry_run
+from backend.core.engines.model_studio.expressions import ExpressionError, evaluate
+from backend.core.engines.model_studio.mgir import ModelPackage, content_hash
+from backend.core.engines.model_studio.store import GraphNotFoundError, ModelGraphStore
+from backend.core.engines.model_studio.templates import TEMPLATES, get_template
+from backend.core.engines.model_studio.validator import analyze, report
 
 
 def _template(template_id: str) -> dict[str, Any]:

@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.core.ml.modalities.data import DataError, load_dataset
-from backend.core.ml.modalities.timeseries.windows import make_windows
+from backend.core.engines.ml.modalities.data import DataError, load_dataset
+from backend.core.engines.ml.modalities.timeseries.windows import make_windows
 
 
 def _series(path: Path, rows: int = 200) -> Path:
@@ -44,8 +44,8 @@ def test_windows_reject_short_or_unreadable_series(tmp_path: Path) -> None:
 
 
 def test_featurized_windows_train_a_graph_as_regression(tmp_path: Path) -> None:
-    from backend.core.model_studio.templates import get_template
-    from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
+    from backend.core.engines.model_studio.templates import get_template
+    from backend.core.engines.model_studio.trainer import GraphTrainingParams, train_graph
 
     out = make_windows(str(_series(tmp_path / "s.csv")), tmp_path / "w", time_column="ts", window_size=16)
     _, _, spec = load_dataset(Path(out["output_path"]), "", "auto", [None, 16])
@@ -68,10 +68,10 @@ async def test_featurize_handler_writes_windows_and_reports_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from backend.common.job_models import FeaturizeJob
-    from backend.core.config import settings
-    from backend.core.engine.handlers import base_handler
-    from backend.core.ml.modalities.featurize_config import FeaturizeConfig
-    from backend.core.stages.featurize import FeaturizeHandler
+    from backend.core.engines.ml.modalities.featurize_config import FeaturizeConfig
+    from backend.core.features.stages.featurize import FeaturizeHandler
+    from backend.core.pipeline.engine.handlers import base_handler
+    from backend.core.platform.config import settings
 
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path)
     monkeypatch.setattr(base_handler.manager, "broadcast_to_all_clients", AsyncMock())
@@ -88,9 +88,9 @@ async def test_featurize_handler_writes_windows_and_reports_them(
 
 def test_featurize_is_a_catalog_stage_wired_to_training() -> None:
     from backend.common.enums import NodeType
-    from backend.core.engine.artifact_resolver import INPUT_FIELDS, NODE_OUTPUTS
-    from backend.core.engine.job_builder import build_job
-    from backend.core.engine.stage_catalog import stage_catalog, stage_palette
+    from backend.core.pipeline.engine.artifact_resolver import INPUT_FIELDS, NODE_OUTPUTS
+    from backend.core.pipeline.engine.job_builder import build_job
+    from backend.core.pipeline.engine.stage_catalog import stage_catalog, stage_palette
 
     stage = next(s for s in stage_catalog() if s["id"] == "featurize")
     modality = next(f for f in stage["fields"] if f["key"] == "modality")

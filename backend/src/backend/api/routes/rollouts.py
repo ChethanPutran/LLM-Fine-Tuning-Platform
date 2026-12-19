@@ -1,6 +1,6 @@
 """Rollout routes (d21 Rollout): start a staged rollout of a newer model version, list and view it, control it.
 
-Contracts: ``api/schemas/rollouts.py``. Logic: ``core/rollouts``.
+Contracts: ``api/schemas/rollouts.py``. Logic: ``core/features/rollouts``.
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.api.schemas.base import Page
 from backend.api.schemas.rollouts import ROLLOUTS_EXAMPLE, Rollout, RolloutCreate, RolloutSeries, RolloutSummary
-from backend.core.deployment.deployments import DeploymentNotFoundError
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.rollouts import RolloutConflictError, RolloutError, RolloutNotFoundError, RolloutService
+from backend.core.features.deployment.deployments import DeploymentNotFoundError
+from backend.core.features.rollouts import RolloutConflictError, RolloutError, RolloutNotFoundError, RolloutService
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.ship import get_rollouts, page_offset
 
 router = APIRouter(tags=["rollouts"])

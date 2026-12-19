@@ -53,15 +53,15 @@ backend/src/backend/
                                training, finetuning, evaluation, optimization, deployment, general, settings)
   controllers/                 request -> job creation/execution; no ML code
   common/enums.py              shared enums (NodeStatus, ExecutionEvent, JobType, ...)
-  core/config.py               settings (pydantic-settings, reads backend/.env)
-  core/engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
-                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (BaseHandler, registry); core/stages/ (one handler per stage)
-  core/ml/                     runtime/ (RunHooks, record readers, graph loader), serving/ (Docker deploy), optimization/,
+  core/platform/config.py               settings (pydantic-settings, reads backend/.env)
+  core/pipeline/engine/        orchestrator, executor, scheduler (memory reservation), control (pause/stop),
+                               artifact_resolver (input wiring), stage_catalog (UI schema), handlers/ (BaseHandler, registry); core/features/stages/ (one handler per stage)
+  core/engines/ml/                     runtime/ (RunHooks, record readers, graph loader), serving/ (Docker deploy), optimization/,
                                modalities/text/ (corpus, preprocess, tokenizer, trainer, evaluate)
-  core/data_collection/        scrapers, polite HTTP client, collector, progress tracker
-  core/engine/orchestration/  Redis-backed multi-worker execution
-  stage config models           next to the implementation (source of defaults and limits): core/ml/modalities/text/{preprocessing,tokenization}_config.py,
-                               core/ml/optimization/config.py, core/ml/training/{config,finetuning_config}.py, core/ml/evaluation/config.py, core/data_collection/config.py
+  core/engines/data_collection/        scrapers, polite HTTP client, collector, progress tracker
+  core/pipeline/engine/orchestration/  Redis-backed multi-worker execution
+  stage config models           next to the implementation (source of defaults and limits): core/engines/ml/modalities/text/{preprocessing,tokenization}_config.py,
+                               core/engines/ml/optimization/config.py, core/engines/ml/training/{config,finetuning_config}.py, core/engines/ml/evaluation/config.py, core/engines/data_collection/config.py
 frontend/src/
   services/api.jsx             the only place that calls the backend
   constants/pipelineStages.js  stage id -> API calls; definitions are LOADED from GET /pipelines/stages
@@ -69,7 +69,7 @@ frontend/src/
   hooks/, utils/, components/  shared hooks (usePersistentState, useJobs, usePipelineRuns), helpers, boundaries
 ```
 
-Legacy code that the live pipeline does not use: `core/models/`, `core/training/trainer.py`, `core/rag/`, `core/tasks/`,
+Legacy code that the live pipeline does not use: `core/models/`, `core/features/training/trainer.py`, `core/rag/`, `core/tasks/`,
 Do not build new features on it. Ask before deleting it. (The `old/` experiments were removed on 2026-12-17; see ISS-0007.)
 
 ## 4. Working rules
@@ -127,7 +127,7 @@ Target Python 3.12. Every item applies to new and changed code.
 - Comments explain WHY (a constraint, a workaround, a rejected alternative), never WHAT the next line does.
 - No commented-out code.
 
-**Logging.** Use the stdlib: `logger = logging.getLogger(__name__)`, configured by `core/logging_config.py`.
+**Logging.** Use the stdlib: `logger = logging.getLogger(__name__)`, configured by `core/platform/logging_config.py`.
 - No `print()` in `src/`.
 - Log with context and at the right level.
 - Use `logger.exception` inside `except`.
@@ -146,9 +146,9 @@ Target Python 3.12. Every item applies to new and changed code.
   `asyncio.to_thread`).
 - Keep a reference to every `asyncio.create_task`, and cancel it on shutdown or stop.
 
-**Imports.** Absolute imports (`from backend.core.ml.modalities.text import trainer`). No wildcard imports. No import-time side effects
+**Imports.** Absolute imports (`from backend.core.engines.ml.modalities.text import trainer`). No wildcard imports. No import-time side effects
 (no network, model loading or file writes at import). Heavy ML imports (`torch`, `transformers`) belong inside the
-functions of `core/ml` or handlers where practical, so the API starts fast.
+functions of `core/engines/ml` or handlers where practical, so the API starts fast.
 
 ## 6. JavaScript / React (`frontend/`)
 
@@ -157,7 +157,7 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
   - Use no refs during render.
   - Keep non-component exports out of component files (fast-refresh rule).
 - **Backend-driven UI.** Stage names, fields, options, defaults and disabled "coming soon" choices come from
-  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/engine/stage_catalog.py`).
+  `GET /api/v1/pipelines/stages` (`backend/src/backend/core/pipeline/engine/stage_catalog.py`).
   - Never hardcode option lists or defaults in the frontend.
   - Add them to the config model or catalog instead.
   - Read defaults with `stageFieldDefault()`.
@@ -170,19 +170,19 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
 
 ## 7. Architecture boundaries (do not cross)
 
-- **Request flow:** route → controller → orchestrator or handler → `core/ml` / `core/data_collection`.
+- **Request flow:** route → controller → orchestrator or handler → `core/engines/ml` / `core/engines/data_collection`.
   - Routes validate input and shape responses. They hold no ML or business logic.
-  - `core/ml` contains plain functions and classes with no FastAPI, pipeline-engine or Redis imports. It receives a
+  - `core/engines/ml` contains plain functions and classes with no FastAPI, pipeline-engine or Redis imports. It receives a
     `RunHooks(report, control)` for progress and pause/stop.
 - **Adding or changing a stage** touches, in this order:
   1. the config model;
-  2. the `core/ml` (or other core) implementation;
-  3. the handler in `core/stages/` (registered in `core/stages/__init__.py`);
+  2. the `core/engines/ml` (or other core) implementation;
+  3. the handler in `core/features/stages/` (registered in `core/features/stages/__init__.py`);
   4. `INPUT_FIELDS` / `NODE_OUTPUTS` in `artifact_resolver.py` if it consumes or produces artifacts;
   5. `stage_catalog.py` for the UI;
   6. `startApi/statusApi` in `frontend/src/constants/pipelineStages.js` if it is a new stage id;
   7. tests.
-- **Run control:** pause, resume and stop go through `core/engine/control.py` (`controls`) and the orchestrator's
+- **Run control:** pause, resume and stop go through `core/pipeline/engine/control.py` (`controls`) and the orchestrator's
   `control_*` methods.
   - Long-running work must check its control (scraper `checkpoint()`, trainer callback) so pause and stop work.
   - Never mutate job or node state directly to fake a stop.
@@ -190,7 +190,7 @@ functions of `core/ml` or handlers where practical, so the API starts fast.
   `node.metadata["output"]`. Do not have handlers guess paths in `data/` or `models/`.
 - **Deployment targets:** only Docker (`local`) is implemented. Planned targets live in `PLANNED_TARGETS` and must fail with
   a clear "planned, not implemented" error, not silently.
-- **Configuration** comes from `core/config.py` settings and `backend/.env` (secrets). Add new keys to the settings model.
+- **Configuration** comes from `core/platform/config.py` settings and `backend/.env` (secrets). Add new keys to the settings model.
 - **Model files:** prefer safetensors. `torch.load` of pickled modules (quantized models) is allowed only for artifacts
   this platform produced. Never load a user-supplied pickle in the API process.
 

@@ -6,7 +6,7 @@ from typing import Any
 from backend.common.enums import NodeType
 from backend.common.job_models import JobFactory
 from backend.controllers.base_controller import BaseController
-from backend.core.model_studio.config import ModelGraphStageConfig
+from backend.core.engines.model_studio.config import ModelGraphStageConfig
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Data pipelines (d21 "DataPipeline"): the step catalog, documents, YAML, sampled previews and builds.
 
-HTTP only: the logic is ``core/data_pipelines`` (``DataPipelineService``) and builds start through
+HTTP only: the logic is ``core/features/data_pipelines`` (``DataPipelineService``) and builds start through
 ``DataPipelineController``. Everything acts in the request's project; writes need the write role (``auth.action_for``).
 """
 
@@ -23,16 +23,16 @@ from backend.api.schemas.data_pipelines import (
 )
 from backend.api.schemas.pipelines import PipelineCode
 from backend.controllers.data_pipeline_controller import DataPipelineController
-from backend.core.data_pipelines import (
+from backend.core.features.data_pipelines import (
     DataPipelineService,
     DocumentError,
     PreviewNotFoundError,
     PreviewTimeout,
     step_catalog,
 )
-from backend.core.identity.auth import current_principal, current_project
-from backend.core.workspace.people import actor_of
-from backend.core.workspace.store import DefinitionNotFoundError, RevisionConflictError
+from backend.core.features.workspace.people import actor_of
+from backend.core.features.workspace.store import DefinitionNotFoundError, RevisionConflictError
+from backend.core.tenancy.identity.auth import current_principal, current_project
 from backend.dependencies.data_pipelines import get_data_pipeline_controller, get_data_pipeline_service
 
 logger = logging.getLogger(__name__)

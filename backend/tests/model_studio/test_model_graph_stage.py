@@ -12,15 +12,15 @@ import pytest
 
 from backend.common.enums import NodeType
 from backend.common.job_models import ModelGraphJob, TrainingJob
-from backend.core.engine.artifact_resolver import resolve_job_inputs
-from backend.core.engine.stage_catalog import stage_catalog
-from backend.core.ml.runtime import graph_runtime
-from backend.core.model_studio.config import ModelGraphStageConfig
-from backend.core.model_studio.mgir import ModelPackage
-from backend.core.model_studio.pin import parse_graph_ref, pin_model_graph
-from backend.core.model_studio.store import GraphNotFoundError, ModelGraphStore
-from backend.core.model_studio.templates import get_template
-from backend.core.runs.models import Pipeline, PipelineEdge, PipelineNode
+from backend.core.engines.ml.runtime import graph_runtime
+from backend.core.engines.model_studio.config import ModelGraphStageConfig
+from backend.core.engines.model_studio.mgir import ModelPackage
+from backend.core.engines.model_studio.pin import parse_graph_ref, pin_model_graph
+from backend.core.engines.model_studio.store import GraphNotFoundError, ModelGraphStore
+from backend.core.engines.model_studio.templates import get_template
+from backend.core.engines.runs.models import Pipeline, PipelineEdge, PipelineNode
+from backend.core.pipeline.engine.artifact_resolver import resolve_job_inputs
+from backend.core.pipeline.engine.stage_catalog import stage_catalog
 
 FEATURES = 16
 
@@ -36,7 +36,7 @@ def _package(out_features: int) -> ModelPackage:
 
 @pytest.fixture
 def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModelGraphStore:
-    from backend.core.config import settings
+    from backend.core.platform.config import settings
 
     monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")
     monkeypatch.setattr(settings, "DATA_STORAGE_PATH", tmp_path / "data")
@@ -75,8 +75,8 @@ def test_pinning_refuses_missing_and_invalid_graphs(store: ModelGraphStore) -> N
 
 @pytest.mark.asyncio
 async def test_a_model_graph_step_feeds_training_the_pinned_revision(store: ModelGraphStore, tmp_path: Path) -> None:
-    from backend.core.stages.model_graph import ModelGraphHandler
-    from backend.core.stages.training import TrainingHandler
+    from backend.core.features.stages.model_graph import ModelGraphHandler
+    from backend.core.features.stages.training import TrainingHandler
 
     saved = store.create(_package(2))
     rng = np.random.default_rng(0)

@@ -1,0 +1,302 @@
+import logging
+from enum import Enum
+from pathlib import Path
+from typing import ClassVar, List, Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+
+class Environment(str, Enum):
+    DEVELOPMENT = "development"
+    STAGING = "staging"
+    PRODUCTION = "production"
+
+
+class Settings(BaseSettings):
+    # ---------------------------------------------------------
+    # Base paths
+    # ---------------------------------------------------------
+    # backend/ (code, defaults) and the repository root.
+    ROOT: ClassVar[Path] = Path(__file__).resolve().parents[4]
+    REPO_ROOT: ClassVar[Path] = ROOT.parent
+
+    # Everything a run writes (data, models, logs, MLflow runs, user settings,
+    # temp files) lives under one git-ignored directory. Relative storage
+    # paths below are resolved against it, so output never depends on the
+    # directory the server was started from.
+    RUNTIME_PATH: Path = REPO_ROOT / "var"
+
+    # ---------------------------------------------------------
+    # Application
+    # ---------------------------------------------------------
+
+    APP_NAME: str = "Modelwright"
+    ENVIRONMENT: Environment = Environment.DEVELOPMENT
+    DEBUG: bool = True
+    SECRET_KEY: str = "your-secret-key-here-change-this-in-production"
+
+    # ---------------------------------------------------------
+    # Pipeline and Execution
+    # ---------------------------------------------------------
+
+    PIPELINE_WORKERS: int = 4
+    PIPELINE_QUEUE_MAX_SIZE: int = 100
+    PIPELINE_EXECUTION_TIMEOUT: int = 3600
+
+    # Where pipeline nodes run:
+    #   "local"         - in the API process (default)
+    #   "shared_memory" - on Redis-backed workers started with
+    #                     `python -m backend.core.pipeline.engine.orchestration.runner pipeline-worker`
+    ORCHESTRATION_BACKEND: Literal["local", "shared_memory"] = "local"
+    # Max seconds the API waits for one remote node; 0 = no limit.
+    SHARED_MEMORY_NODE_TIMEOUT_SECONDS: int = 0
+    # A worker that stops renewing its lease this long is presumed dead and
+    # its node is reclaimed by another worker.
+    SHARED_MEMORY_LEASE_SECONDS: int = 30
+
+    # Compute cost report (d21 "Compute", ISS-0083): GPU-hours are priced at this rate (0 = no rate: costs are 0),
+    # in this ISO 4217 currency, against this monthly budget (0 = no budget).
+    COMPUTE_GPU_HOUR_RATE: float = Field(default=0.0, ge=0)
+    COMPUTE_CURRENCY: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    COMPUTE_MONTHLY_BUDGET: float = Field(default=0.0, ge=0)
+
+    # ---------------------------------------------------------
+    # Database
+    # ---------------------------------------------------------
+
+    DATABASE_URL: str = "sqlite:///./llm_platform.db"
+
+    # ---------------------------------------------------------
+    # Redis
+    # ---------------------------------------------------------
+
+    REDIS_URL: str = "redis://localhost:6379"
+
+    # ---------------------------------------------------------
+    # API authentication (ISS-0001)
+    # ---------------------------------------------------------
+
+    # sha256 hashes of API tokens, comma separated ("sha256:<hex>"); empty = authentication off.
+    # Create a token with `python -m backend.core.tenancy.identity.auth`.
+    API_TOKENS: str = ""
+
+    # OIDC sign-in (ISS-0001): the issuer URL turns it on. The browser signs in with authorization code + PKCE as a
+    # public client; the API checks the access token's signature (issuer JWKS), issuer, expiry and audience.
+    OIDC_ISSUER: str = ""
+    OIDC_CLIENT_ID: str = ""
+    # Expected "aud" of access tokens; empty = the client id.
+    OIDC_AUDIENCE: str = ""
+    OIDC_SCOPES: str = "openid profile email"
+    # Claim listing the user's platform roles (viewer, developer, maintainer, admin; "llm-platform:" prefix allowed).
+    # Dotted paths reach nested claims, e.g. "realm_access.roles" for Keycloak.
+    OIDC_ROLE_CLAIM: str = "roles"
+    # Role for a signed-in user whose token names none; empty = such users are refused.
+    OIDC_DEFAULT_ROLE: str = "viewer"
+
+    # Run history (ISS-0004): SQLAlchemy async URL; empty = SQLite at RUNTIME_PATH/runs.db.
+    # Postgres: postgresql+asyncpg://user:password@host:5432/llm_platform
+    RUN_STORE_URL: str = ""
+
+    # Audit log (d17 §13): events older than this are removed when the store starts.
+    AUDIT_RETENTION_DAYS: int = Field(default=365, ge=1)
+
+    # Project secrets (d17 §8): the key that encrypts their data keys, url-safe base64 of 32 random bytes
+    # (python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"). Empty = a key file
+    # under RUNTIME_PATH/keys is created (laptop mode). Changing it makes stored secrets unreadable.
+    SECRETS_KEY: str = ""
+    # Rotate secrets every this many days (the Secrets screen marks them due and overdue); 0 = no rotation policy.
+    SECRET_ROTATION_DAYS: int = Field(default=0, ge=0)
+
+    # ---------------------------------------------------------
+    # Data collection
+    # ---------------------------------------------------------
+
+    # Scrapers refuse private, loopback, link-local (cloud metadata) and other non-public addresses (SSRF, ISS-0023).
+    # Set true only to crawl an intranet you trust.
+    SCRAPER_ALLOW_PRIVATE_NETWORKS: bool = False
+
+    # Largest dataset upload (and the largest a zip may unpack to), in MB (ISS-0026).
+    MAX_UPLOAD_MB: int = 1024
+
+    # Stage inputs given as literal server paths must lie under RUNTIME_PATH or one of these folders (ISS-0027).
+    # A JSON list in .env, e.g. ["/data/corpora"]. Set INPUT_PATH_CHECK=false only on a single-user machine you trust.
+    INPUT_PATH_ROOTS: list[Path] = []
+    INPUT_PATH_CHECK: bool = True
+
+    # Custom Model Studio components (d17 §4, ISS-0122): "Run Test" runs the user's PyTorch code in a separate,
+    # resource-limited process without the server's environment. That is process isolation, not a sandbox, so
+    # "auto" allows it only while authentication is off (one trusted local user); "on" allows it for every
+    # developer of a multi-user server; "off" refuses it.
+    CUSTOM_CODE_EXECUTION: Literal["auto", "on", "off"] = "auto"
+
+    # Deploy runner (ISS-0028): when set, Docker is reached only through this separate process, so the API and the
+    # workers need no Docker socket. Start it with `python -m backend.core.features.deployment.runner`; both sides share the token.
+    DEPLOY_RUNNER_URL: str = ""
+    DEPLOY_RUNNER_TOKEN: str = ""
+    # Deployment monitoring (d21 Monitoring): how often the API scrapes every model container's /metrics into the
+    # per-minute buckets, evaluates alert rules and advances rollouts. 0 = off (no metrics, alerts or rollout steps).
+    MONITORING_INTERVAL_SECONDS: int = Field(default=60, ge=0)
+    # Docker network the deployer and the model containers share when the deployer itself runs in a container (Compose);
+    # model servers are then health-checked by container name on it. Empty = the deployer is on the host.
+    DEPLOY_NETWORK: str = ""
+
+    # Artifact store (d16 §4): "local" keeps step outputs as files under RUNTIME_PATH (workers share the folder);
+    # "s3" also uploads them to S3-compatible storage (MinIO locally) so workers without the folder can fetch inputs.
+    ARTIFACT_STORE: Literal["local", "s3"] = "local"
+    S3_ENDPOINT_URL: str = ""  # e.g. http://minio:9000; empty = AWS S3
+    S3_BUCKET: str = "llm-platform"
+    S3_REGION: str = "us-east-1"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+
+    # ---------------------------------------------------------
+    # Configuration paths
+    # ---------------------------------------------------------
+
+    # Shipped defaults (tracked in git).
+    CONFIG_PATH: Path = ROOT / "config"
+
+    DEFAULT_SETTINGS_FILE_PATH: Path = (
+        CONFIG_PATH / "default_settings.json"
+    )
+
+    # Settings edited from the UI, and their backups (runtime, not tracked).
+    USER_CONFIG_PATH: Path = Path("config")
+    BACKUP_DIR: Path = Path("config/backups")
+
+    # ---------------------------------------------------------
+    # Model / Data Storage
+    # ---------------------------------------------------------
+
+    MODEL_STORAGE_PATH: Path = Path("models")
+    DATA_STORAGE_PATH: Path = Path("data")
+    TEMP_PATH: Path = Path("temp")
+    LOG_PATH: Path = Path("logs")
+
+    # ---------------------------------------------------------
+    # API
+    # ---------------------------------------------------------
+
+    API_V1_PREFIX: str = "/api/v1"
+
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://localhost:8000",
+    ]
+
+    # ---------------------------------------------------------
+    # MLflow
+    # ---------------------------------------------------------
+
+    # A plain relative path is resolved under RUNTIME_PATH; URIs are kept.
+    MLFLOW_TRACKING_URI: str = "mlruns"
+
+    # ---------------------------------------------------------
+    # Model Settings
+    # ---------------------------------------------------------
+
+    DEFAULT_MODEL: str = "bert-base-uncased"
+    DEFAULT_BATCH_SIZE: int = 16
+    DEFAULT_LEARNING_RATE: float = 2e-5
+    DEFAULT_EPOCHS: int = 3
+
+    # ---------------------------------------------------------
+    # Deployment
+    # ---------------------------------------------------------
+
+    DEPLOYMENT_PORT: int = 8080
+    DEPLOYMENT_WORKERS: int = 4
+
+    # ---------------------------------------------------------
+    # Backup
+    # ---------------------------------------------------------
+
+    BACKUP_ENABLED: bool = True
+    MAX_BACKUPS: int = 10
+
+    # ---------------------------------------------------------
+    # Pydantic Settings
+    # ---------------------------------------------------------
+
+    @model_validator(mode="after")
+    def _resolve_runtime_paths(self) -> "Settings":
+        """Make relative runtime paths absolute under RUNTIME_PATH."""
+        runtime = self.RUNTIME_PATH
+        if not runtime.is_absolute():
+            runtime = (self.REPO_ROOT / runtime).resolve()
+        self.RUNTIME_PATH = runtime
+        for name in ("USER_CONFIG_PATH", "BACKUP_DIR", "MODEL_STORAGE_PATH",
+                     "DATA_STORAGE_PATH", "TEMP_PATH", "LOG_PATH"):
+            path = Path(getattr(self, name))
+            if not path.is_absolute():
+                setattr(self, name, (runtime / path).resolve())
+        uri = self.MLFLOW_TRACKING_URI
+        if "://" not in uri and not Path(uri).is_absolute():
+            self.MLFLOW_TRACKING_URI = str((runtime / uri).resolve())
+        return self
+
+    model_config = SettingsConfigDict(
+        # Absolute, so .env is found whatever the working directory is.
+        env_file=str(ROOT / ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+
+# -------------------------------------------------------------
+# Settings instance
+# -------------------------------------------------------------
+
+settings = Settings()
+
+
+# -------------------------------------------------------------
+# Directory initialization
+# -------------------------------------------------------------
+
+def ensure_directories() -> None:
+    """Create required application directories."""
+
+    directories = [
+        settings.MODEL_STORAGE_PATH,
+        settings.DATA_STORAGE_PATH,
+        settings.DATA_STORAGE_PATH / "raw",
+        settings.DATA_STORAGE_PATH / "processed",
+        settings.DATA_STORAGE_PATH / "uploads",
+        settings.MODEL_STORAGE_PATH / "cache",
+        settings.USER_CONFIG_PATH,
+        settings.BACKUP_DIR,
+        settings.TEMP_PATH,
+        settings.LOG_PATH,
+    ]
+    if "://" not in settings.MLFLOW_TRACKING_URI:
+        directories.append(Path(settings.MLFLOW_TRACKING_URI))
+
+    for directory in directories:
+        try:
+            Path(directory).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:  # e.g. the deploy runner, which mounts var/ read-only
+            logger.warning("Could not create %s: %s", directory, exc)
+
+
+ensure_directories()
+
+
+# -------------------------------------------------------------
+# Debug configuration
+# -------------------------------------------------------------
+
+if settings.DEBUG:
+    print("✓ Configuration loaded successfully")
+    print(f"  Environment : {settings.ENVIRONMENT}")
+    print(f"  Debug       : {settings.DEBUG}")
+    print(f"  Root dir    : {settings.ROOT}")
+    print(f"  Runtime dir : {settings.RUNTIME_PATH}")
+    print(f"  Config      : {settings.CONFIG_PATH}")
+    print(f"  Models      : {settings.MODEL_STORAGE_PATH}")
+    print(f"  Data        : {settings.DATA_STORAGE_PATH}")
