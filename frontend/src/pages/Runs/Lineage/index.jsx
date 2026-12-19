@@ -23,7 +23,7 @@ const INPUT_LABEL = {
 };
 const CHECK_RESULT = { good: 'Good', warning: 'Warning', failed: 'Failed' };
 const signed = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(3)}`);
-const values = (list) => list.map((v) => `${v.label} ${v.value}`).join(' · ');
+const values = (list) => (list.length ? list.map((v) => `${v.label} ${v.value}`).join(' · ') : 'Not recorded');
 const lab = { fontSize: 11, color: 'text.secondary', lineHeight: 'normal' };
 // An input's value as the record writes it: the label, then the content hash unless the reference already holds it.
 const inputValue = (i) => (i.sha256 && !String(i.ref).includes(i.sha256)
@@ -57,8 +57,9 @@ export default function Lineage() {
   const recordRows = rec ? [
     ...rec.inputs.map((i) => [INPUT_LABEL[i.kind] || i.kind, inputValue(i), { mono: true }]),
     ['Seeds', values(rec.seeds)],
-    ['Deterministic mode', `${rec.deterministic ? 'On' : 'Off'} (cuDNN benchmark ${rec.cudnn_benchmark ? 'on' : 'off'})`],
-    ['Hardware', rec.hardware],
+    ['Deterministic mode', rec.deterministic == null ? 'Not recorded'
+      : `${rec.deterministic ? 'On' : 'Off'} (cuDNN benchmark ${rec.cudnn_benchmark ? 'on' : 'off'})`],
+    ['Hardware', rec.hardware ?? 'Not recorded'],
     ['Software', values(rec.software)],
     ['Started by', `${rec.started_by ? `${rec.started_by.name} · ` : ''}${formatStamp(rec.started_at)}`],
   ] : [];

@@ -147,6 +147,7 @@ export default function FailedRun() {
               </Panel>
               <Panel variant="card" headerSx={cardHeadSx} title="Machine at failure">
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: 12 }}>
+                  {f.machine.length === 0 && <Box component="span" sx={lab}>Not recorded for this run.</Box>}
                   {f.machine.map((m) => [
                     <Box key={`${m.label}-k`} component="span" sx={lab}>{m.label}</Box>,
                     <span key={`${m.label}-v`}>{m.value}</span>,
