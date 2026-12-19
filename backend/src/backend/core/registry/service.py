@@ -174,6 +174,21 @@ class ModelRegistry:
         row = await self._add(project_id, name, model_uri, stage, description, user, source)
         return await self._version_summary(project_id, row, await self._latest_reports(project_id))
 
+    async def add_promoted_version(
+        self,
+        project_id: str,
+        name: str,
+        model_uri: str,
+        source: dict[str, Any],
+        description: str | None,
+        user: str,
+    ) -> dict[str, Any]:
+        """A new version from a promoted checkpoint (a copy of its weights at ``model_uri``); ``source`` names the
+        run and step that saved the checkpoint (``execution_id``, ``node_id``)."""
+        await self.store.get_model(project_id, name)
+        row = await self._add(project_id, name, model_uri, None, description, user, source)
+        return await self._version_summary(project_id, row, await self._latest_reports(project_id))
+
     async def update_version(
         self, project_id: str, name: str, version: int, stage: str | None, description: str | None
     ) -> dict[str, Any]:

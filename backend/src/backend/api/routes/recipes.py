@@ -13,6 +13,8 @@ from fastapi import APIRouter, HTTPException, Request
 from backend.api.schemas.recipes import (
     ExecutionAccepted,
     Recipe,
+    RecipeEstimate,
+    RecipeEstimateRequest,
     RecipeFormSection,
     RecipeRunRequest,
     RecipeSummary,
@@ -94,3 +96,15 @@ async def run_recipe(recipe_id: str, body: RecipeRunRequest, request: Request) -
     except (RecipeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"execution_id": execution_id}
+
+
+@router.post("/{recipe_id}/estimate", response_model=RecipeEstimate)
+async def estimate_recipe(recipe_id: str, body: RecipeEstimateRequest, request: Request) -> dict[str, Any]:
+    """Formula estimate of the recipe: parameters, peak memory and its breakdown, steps, the learning-rate curve and
+    the machines it fits on. Nothing runs, so time, throughput and cost are null."""
+    try:
+        return await get_recipe_controller().estimate(recipe_id, current_project(request), body.settings)
+    except RecipeNotFoundError as exc:
+        raise _not_found(recipe_id) from exc
+    except RecipeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

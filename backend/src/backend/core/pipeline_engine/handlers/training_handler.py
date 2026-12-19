@@ -1,17 +1,24 @@
 # backend/core/pipeline_engine/handlers/training_handler.py
 """Train a language model (from scratch or continued from a pretrained one)."""
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from backend.common.job_models import TrainingJob
+from backend.core.checkpoints import DEFAULT_POLICY, RetentionPolicy
+from backend.core.checkpoints.apply import apply_retention
+from backend.core.checkpoints.store import get_project_settings_store
 from backend.core.config import settings
 from backend.core.lm.trainer import LMTrainingParams, RunHooks, objective_for, train_language_model
 from backend.core.model_studio.pin import parse_graph_ref
 from backend.core.model_studio.store import ModelGraphStore
 from backend.core.model_studio.trainer import GraphTrainingParams, train_graph
 from backend.core.pipeline_engine.handlers.base_handler import BaseHandler
+from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +32,22 @@ def _model_name(job: TrainingJob) -> str:
     return "" if name.lower() in PLACEHOLDER_NAMES else name
 
 
+async def _retention_policy(job: TrainingJob) -> RetentionPolicy:
+    """The checkpoint retention policy of the job's project (the default when it cannot be read)."""
+    try:
+        return await get_project_settings_store().retention(str(job.metadata.get("project_id") or "default"))
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("Could not read the checkpoint retention policy; keeping the default: %s", exc)
+        return DEFAULT_POLICY
+
+
 class TrainingHandler(BaseHandler[TrainingJob]):
     async def execute(self, job: TrainingJob) -> dict[str, Any]:
         await self._mark_started(job)
+        async with self._resource_sampler(job):
+            return await self._execute(job)
+
+    async def _execute(self, job: TrainingJob) -> dict[str, Any]:
         c = job.config
         try:
             dataset = job.dataset_config.dataset_path
@@ -43,6 +63,9 @@ class TrainingHandler(BaseHandler[TrainingJob]):
                 raise ValueError("Training from scratch needs a tokenizer: add a tokenization step or a model name")
             out_dir = (Path(c.output_model_path) if c.output_model_path
                        else Path(settings.MODEL_STORAGE_PATH) / "training" / str(job.job_id)).resolve()
+            # A project retention policy replaces the trainer's own rotation and end-of-run cleanup.
+            policy = await _retention_policy(job)
+            series: list[dict[str, Any]] = job.metadata.setdefault(METRIC_SERIES_KEY, [])
             params = LMTrainingParams(
                 dataset_path=dataset, output_dir=str(out_dir),
                 objective=objective_for(job.train_model_config.model_type, job.dataset_config.dataset_task_type),
@@ -56,12 +79,21 @@ class TrainingHandler(BaseHandler[TrainingJob]):
                 weight_decay=c.weight_decay, warmup_ratio=c.warmup_ratio, optimizer=c.optimizer,
                 scheduler=c.scheduler, grad_clip=c.grad_clip, mixed_precision=c.mixed_precision,
                 early_stopping_patience=c.early_stopping_patience, checkpoint_steps=c.checkpoint_steps,
-                save_total_limit=c.save_total_limit, resume_from=c.resume_from or None,
+                save_total_limit=None if policy.is_active else c.save_total_limit,
+                keep_checkpoints=policy.is_active, resume_from=c.resume_from or None,
             )
             control = self._control_for(job)
+
+            def on_checkpoint() -> None:
+                if policy.is_active:
+                    _prune(out_dir, series, policy, keep_newest=True)
+
             result: dict[str, Any] = await self._run_with_progress(
                 job, lambda report: train_language_model(
-                    params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control)))
+                    params, RunHooks(report=lambda p, m, x: report(p, m, x), control=control,
+                                     checkpoint_saved=on_checkpoint)))
+            if policy.is_active and not result.get("stopped_early"):
+                await asyncio.to_thread(_prune, out_dir, series, policy, False)
             m = result["metrics"]
             result.update({"success": True, "dataset_path": dataset,
                            "summary": f"{result['init']} {result['objective']} model, "
@@ -146,6 +178,14 @@ class TrainingHandler(BaseHandler[TrainingJob]):
         job.result = result
         await self._mark_completed(job, result)
         return result
+
+
+def _prune(out_dir: Path, series: list[dict[str, Any]], policy: RetentionPolicy, keep_newest: bool) -> None:
+    """Apply the retention policy to the step's checkpoints (called from the training thread and at the end)."""
+    try:
+        apply_retention(out_dir, series, policy, keep_newest)
+    except OSError:
+        logger.exception("Checkpoint retention failed in %s", out_dir)
 
 
 def _run_note(result: dict[str, Any]) -> str:

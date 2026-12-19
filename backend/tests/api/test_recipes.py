@@ -152,3 +152,60 @@ def test_run_starts_a_training_pipeline_and_records_the_run(
     origin = recipe_controller.get_recipe_controller().store.origin_of(EXECUTION, "default")
     assert origin == {"kind": "recipe", "recipe_id": recipe["id"]}
     assert recipe_controller.get_recipe_controller().store.origin_of(EXECUTION, "p_other") is None
+
+
+def test_estimate_counts_parameters_memory_and_fits_without_running(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.core.compute import service as compute_service
+
+    async def machines(_: Any) -> list[dict[str, Any]]:
+        return [
+            {"id": "big", "name": "big", "hardware": {"gpus": [{"name": "A100", "memory_gb": 40}], "memory_gb": 128}},
+            {"id": "tiny", "name": "tiny", "hardware": {"gpus": [{"name": "GT", "memory_gb": 1.0}], "memory_gb": 8}},
+        ]
+
+    monkeypatch.setattr(compute_service, "machines", machines)
+    model = tmp_path / "gpt"
+    model.mkdir()
+    (model / "config.json").write_text('{"n_layer": 4, "n_embd": 256, "vocab_size": 5000, "n_positions": 256}')
+    settings = {"model_type": "gpt", "batch_size": 32, "max_length": 256}
+    created = _create(client, settings=settings, model_name=str(model))
+    assert created.status_code == 201, created.text
+    recipe = created.json()
+    path = f"/api/v1/recipes/{recipe['id']}/estimate"
+    estimate = client.post(path, json={"settings": None}).json()
+    params = 4 * (12 * 256 * 256 + 13 * 256) + 5000 * 256 + 256 * 256 + 2 * 256
+    assert estimate["basis"] == "formula" and estimate["parameters"] == {"total": params, "trainable": params}
+    parts = estimate["memory_breakdown_gb"]
+    assert parts["optimizer"] == pytest.approx(2 * parts["weights"], abs=0.001)  # AdamW: two fp32 moments
+    assert estimate["peak_memory_gb"] == pytest.approx(sum(parts.values()), abs=0.01)
+    assert estimate["effective_batch"] == 32 and estimate["memory_label"] == "VRAM"
+    assert estimate["total_steps"] is None and estimate["lr_schedule"] == []  # LM steps depend on tokenizing
+    assert estimate["minutes_per_run"] is None and estimate["cost"] is None and estimate["throughput"] is None
+    verdicts = {f["compute_target_id"]: f["verdict"] for f in estimate["fits"]}
+    assert verdicts["big"] == "fits" and verdicts["tiny"] in ("fits_with_changes", "does_not_fit")
+    assert all(set(s["settings_patch"]) == {"batch_size"} for s in estimate["suggestions"])
+    smaller = client.post(path, json={"settings": {"batch_size": 4}}).json()
+    assert smaller["memory_breakdown_gb"]["activations"] < parts["activations"]
+    assert client.post(path, json={"settings": {"batch_size": "big"}}).status_code == 400
+    assert client.post(path, json={}, headers={"X-Project-Id": "p_other"}).status_code == 404
+    unknown = _create(client, settings={"model_type": "gpt"}, model_name="org/not-cached-anywhere").json()
+    blank = client.post(f"/api/v1/recipes/{unknown['id']}/estimate", json={}).json()
+    assert blank["parameters"] is None and blank["peak_memory_gb"] is None and blank["fits"] == []
+
+
+def test_estimate_formulas_for_graph_steps_and_the_learning_rate_curve() -> None:
+    from backend.core.training import estimate
+
+    graph = {"validation_split": 0.2, "batch_size": 10, "num_epochs": 3, "max_steps": 0}
+    assert estimate.graph_total_steps(graph, 100) == 24  # 80 training rows / 10 = 8 batches x 3 epochs
+    assert estimate.graph_total_steps({**graph, "max_steps": 5}, 100) == 5
+    assert estimate.graph_total_steps(graph, None) is None
+    lm = {"learning_rate": 0.01, "scheduler": "cosine", "warmup_ratio": 0.1}
+    curve = estimate.lr_schedule(lm, 100, is_graph=False)
+    assert curve[0] == [0, 0.0] and curve[-1] == [100, 0.0] and len(curve) <= estimate.LR_POINTS
+    assert max(lr for _, lr in curve) == pytest.approx(0.01, rel=0.05)
+    assert estimate.lr_schedule({**lm, "scheduler": "constant"}, 10, is_graph=True)[-1] == [10, 0.01]
+    size = estimate.graph_size({"summary": {"parameters": 1000, "activation_bytes": 4000, "batch_example": 2}})
+    assert size is not None and size.activation_bytes_per_sample == 2000

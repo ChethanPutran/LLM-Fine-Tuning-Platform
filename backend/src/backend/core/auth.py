@@ -67,6 +67,7 @@ READ_ONLY_POSTS = (
     "/tokenization/encode",
     "/tokenization/decode",
 )
+READ_ONLY_POST_PREFIX, READ_ONLY_POST_SUFFIX = "/recipes/", "/estimate"
 JWT_DOTS = 2  # header.payload.signature
 PROJECT_HEADER = b"x-project-id"
 # Check the platform role; the routes handle projects themselves (the audit log and compute are workspace-wide).
@@ -167,6 +168,8 @@ def action_for(method: str, path: str) -> Action:
     """The action a request performs; ``path`` is relative to the API prefix."""
     if method in ("GET", "HEAD") or (method == "POST" and path.rstrip("/") in READ_ONLY_POSTS):
         return "read"
+    if method == "POST" and path.startswith(READ_ONLY_POST_PREFIX) and path.rstrip("/").endswith(READ_ONLY_POST_SUFFIX):
+        return "read"  # a recipe estimate computes and stores nothing
     if path.startswith("/auth/"):
         return "read"  # the routes check ownership and the admin role themselves
     if path.startswith("/notifications"):
@@ -177,6 +180,8 @@ def action_for(method: str, path: str) -> Action:
         return "deploy"
     if path.startswith("/secrets"):
         return "deploy"  # maintainers and above manage secrets (d17 §9)
+    if path.startswith("/checkpoints/retention"):
+        return "deploy"  # the project's retention policy deletes checkpoints of every later run: maintainers
     return "write"
 
 

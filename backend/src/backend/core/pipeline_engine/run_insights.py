@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from backend.core.checkpoints import RetentionPolicy, read_ledger
 from backend.core.pipeline_engine.metric_series import METRIC_SERIES_KEY
 
 logger = logging.getLogger(__name__)
@@ -571,15 +572,19 @@ def _best_metric(points: list[dict[str, Any]]) -> str:
     return "val_loss"
 
 
-def checkpoint_list(snapshot: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
+def checkpoint_list(
+    snapshot: dict[str, Any], step: dict[str, Any], policy: RetentionPolicy | None = None
+) -> dict[str, Any]:
     """``CheckpointList`` of one training step: the checkpoints on disk ranked by the step's validation metric.
 
-    The retention block describes what the trainers really do (keep the last ``save_total_limit`` while training, keep
-    them after the step only when it was stopped). Pruned counts, a project quota and project-wide usage are not
-    tracked, so they are null (ISS-0094)."""
+    With the project's retention ``policy`` active, checkpoints are ranked by its metric, the policy is the one shown
+    and the checkpoints it pruned (``checkpoints/retention.json``) are listed as pruned. Without one, the retention
+    block describes what the trainers do by default (keep the last ``save_total_limit`` while training, keep them
+    after the step only when it was stopped). A project quota and project-wide usage are not tracked (ISS-0094)."""
     points = _series(step)
-    metric = _best_metric(points)
-    mode = "min" if metric in LOWER_IS_BETTER else "max"
+    active = policy is not None and policy.is_active
+    metric = policy.metric if policy is not None and active else _best_metric(points)
+    mode = policy.mode if policy is not None and active else ("min" if metric in LOWER_IS_BETTER else "max")
     items = scan_checkpoints(step)
     ranked = [c for c in items if metric in c["metrics"]]
     best = (min if mode == "min" else max)(ranked, key=lambda c: c["metrics"][metric], default=None)
@@ -590,11 +595,38 @@ def checkpoint_list(snapshot: dict[str, Any], step: dict[str, Any]) -> dict[str,
     includes = sorted({part for c in items for part in c.pop("includes")})
     sizes = sorted(c["size_bytes"] for c in items)
     kept_bytes = sum(sizes)
+    ledger = read_ledger(_output_dir(step))
+    pruned = [
+        {
+            "id": p["id"],
+            "epoch": p.get("epoch"),
+            "step": p["step"],
+            "metrics": p.get("metrics") or {},
+            "size_bytes": None,
+            "state": "pruned",
+            "is_best": False,
+            "is_last": False,
+            "uri": None,
+            "created_at": p.get("created_at") or p.get("pruned_at"),
+        }
+        for p in ledger
+    ]
     limit = (step.get("settings") or {}).get("save_total_limit")
     status = step_status(step.get("status"))
     summary = [str(snapshot.get("pipeline_name") or ""), status, f"{len(items)} checkpoint(s) on disk"]
     if step.get("summary"):
         summary.append(str(step["summary"]))
+    if active and policy is not None:
+        policy_label = policy.label()
+    elif isinstance(limit, int):
+        policy_label = f"last {limit} while training; kept after the step only when it is stopped"
+    else:
+        policy_label = "kept after the step only when it is stopped"
+    shown = (
+        policy.to_dict()
+        if active and policy is not None
+        else {"keep_best": 0, "metric": metric, "mode": mode, "keep_last": True}
+    )
     return {
         "execution_id": str(snapshot.get("execution_id")),
         "run_number": int(snapshot.get("run_number") or 0),
@@ -605,25 +637,21 @@ def checkpoint_list(snapshot: dict[str, Any], step: dict[str, Any]) -> dict[str,
         "metric_labels": dict(METRIC_LABELS),
         "metric_history": [[p["step"], p[metric]] for p in points if _number(p.get(metric)) is not None],
         "best_checkpoint_id": best["id"] if best else None,
-        "items": items,
+        "items": sorted([*items, *pruned], key=lambda c: c["step"], reverse=True),
         "retention": {
-            "policy": {"keep_best": 0, "metric": metric, "mode": mode, "keep_last": True, "quota_bytes": None},
+            "policy": {**shown, "quota_bytes": None},
             "kept": len(items),
             "kept_bytes": kept_bytes,
-            "pruned": None,
-            "freed_bytes": None,
+            "pruned": len(pruned),
+            "freed_bytes": sum(int(p.get("size_bytes") or 0) for p in ledger),
             "typical_size_bytes": sizes[len(sizes) // 2] if sizes else None,
             "includes": includes,
-            "policy_label": (
-                f"last {limit} while training; kept after the step only when it is stopped"
-                if isinstance(limit, int)
-                else "kept after the step only when it is stopped"
-            ),
+            "policy_label": policy_label,
         },
         "storage_used_bytes": kept_bytes,
         "project_quota_bytes": None,
         "project_used_bytes": None,
-        "promote_target": None,  # there is no model registry to promote to yet (ISS-0094)
+        "promote_target": None,  # the screen picks the registry model; there is no default per run
     }
 
 
