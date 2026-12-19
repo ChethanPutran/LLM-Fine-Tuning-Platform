@@ -19,15 +19,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from backend.core.ml.optimization.optimize import normalize_optimization_type
+from backend.core.ml.optimization.optimize import dir_size, normalize_optimization_type
 from backend.core.ml.runtime import graph_runtime
 from backend.core.model_studio.evaluate import evaluate_graph_model
 
 COPIED_FILES = (graph_runtime.MODEL_FILE, graph_runtime.SPEC_FILE, "graph.json", "objective.py")
-
-
-def _dir_size(path: Path) -> int:
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
 def _prunable(model: Any) -> list[tuple[Any, str]]:
@@ -92,7 +88,7 @@ def optimize_graph_model(
     gm = graph_runtime.load(src)
     if gm.info.get("format"):
         raise ValueError(f"{input_model_path} is already optimized ({gm.info['format']})")
-    size_before = _dir_size(src)
+    size_before = dir_size(src)
     latency_before = graph_runtime.latency_ms(gm)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -154,7 +150,7 @@ def optimize_graph_model(
     report(70, "Measuring the optimized model")
     optimized = graph_runtime.load(output_dir)  # also proves the folder loads
     latency_after = graph_runtime.latency_ms(optimized)
-    size_after = _dir_size(output_dir)
+    size_after = dir_size(output_dir)
     metrics: dict[str, Any] = {
         "size_before_mb": round(size_before / 1e6, 4),
         "size_after_mb": round(size_after / 1e6, 4),

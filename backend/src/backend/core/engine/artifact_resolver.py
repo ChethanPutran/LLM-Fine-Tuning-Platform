@@ -31,6 +31,7 @@ NODE_OUTPUTS: dict[str, dict[str, str]] = {
     "data_ingestion": {"data": "output_path", "raw_data": "output_path"},
     "data_processing": {"data": "output_path", "clean_data": "output_path"},
     "tokenization": {"tokenizer": "output_path"},
+    "featurize": {"data": "output_path", "clean_data": "output_path"},
     "model_training": {"model": "model_path", "data": "dataset_path"},
     "model_finetuning": {"model": "model_path", "finetuned_model": "model_path"},
     "optimization": {"model": "model_path", "optimized_model": "model_path"},
@@ -48,6 +49,7 @@ KIND_ALIASES = {"raw_data": "data", "clean_data": "data", "finetuned_model": "mo
 INPUT_FIELDS: dict[str, list[tuple[str, str, bool]]] = {
     "data_processing": [("config.input_path", "data", True)],
     "tokenization": [("config.dataset_path", "data", True)],
+    "featurize": [("config.dataset_path", "data", True)],
     "training": [("dataset_config.dataset_path", "data", True),
                  ("config.tokenizer_path", "tokenizer", False),
                  ("config.graph_artifact", "model_graph", False)],
@@ -65,6 +67,7 @@ STAGE_OUTPUT_KEYS = {
     "data_collection": {"raw_data": "output_path"},
     "preprocessing": {"clean_data": "output_path"},
     "tokenization": {"tokenizer": "output_path"},
+    "featurize": {"clean_data": "output_path"},
     "training": {"model": "model_path"},
     "finetuning": {"finetuned_model": "model_path"},
     "optimization": {"optimized_model": "model_path"},
@@ -113,6 +116,7 @@ def check_input_path(value: str, field: str = "input") -> None:
 OUTPUT_FIELDS: dict[str, list[str]] = {
     "data_processing": ["config.output_path"],
     "tokenization": ["config.output_path"],
+    "featurize": ["config.output_path"],
     "training": ["config.output_model_path"],
     "finetuning": ["config.output_model_path"],
     "optimization": ["config.output_model_path"],

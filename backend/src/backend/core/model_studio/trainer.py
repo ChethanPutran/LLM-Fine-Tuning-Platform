@@ -23,12 +23,13 @@ import math
 import random
 import time
 import types
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from backend.core.ml.modalities.data import DataError, DataSpec, load_dataset, split_indices
 from backend.core.ml.runtime import graph_runtime
 from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.codegen import generate
@@ -40,15 +41,10 @@ logger = logging.getLogger(__name__)
 
 OBJECTIVE_SUBMODEL = "objective"  # package.submodels key of an optional loss graph (inputs: prediction, target)
 OBJECTIVE_INPUTS = 2
-TABULAR_SUFFIXES = {".csv", ".parquet", ".jsonl", ".json"}
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
-MAX_AUTO_CLASSES = 20  # an integer target with at most this many values is treated as classes
-MIN_ROWS = 4
 CLASSES_IN_MESSAGES = 6  # class names quoted in an error message
 
 
-class GraphTrainingError(ValueError):
-    """The graph and the data do not fit together, or the data cannot be read."""
+GraphTrainingError = DataError  # the graph and the data do not fit together, or the data cannot be read
 
 
 @dataclass
@@ -74,139 +70,6 @@ class GraphTrainingParams:
 
 
 CHECKPOINT_FILE = "checkpoint.pt"
-
-
-@dataclass
-class DataSpec:
-    """How raw inputs become tensors and outputs become predictions (saved as spec.json)."""
-
-    kind: str  # tabular | image_folder
-    task: str  # classification | regression
-    input_name: str
-    output_name: str
-    classes: list[str] = field(default_factory=list)
-    features: list[str] = field(default_factory=list)
-    target: str = ""
-    mean: list[float] = field(default_factory=list)
-    std: list[float] = field(default_factory=list)
-    image_size: list[int] = field(default_factory=list)  # [C, H, W]
-
-
-# ------------------------------------------------------------------------------------------------------------------
-# Data loading
-# ------------------------------------------------------------------------------------------------------------------
-
-
-def _read_table(path: Path) -> Any:
-    import pandas as pd
-
-    if path.suffix == ".parquet":
-        return pd.read_parquet(path)
-    if path.suffix in (".jsonl", ".json"):
-        return pd.read_json(path, lines=path.suffix == ".jsonl")
-    return pd.read_csv(path)
-
-
-def _load_tabular(path: Path, target: str, task: str) -> tuple[np.ndarray, np.ndarray, DataSpec]:
-    import pandas as pd
-
-    frame = _read_table(path)
-    if len(frame) < MIN_ROWS:
-        raise GraphTrainingError(f"{path.name} has {len(frame)} rows; at least {MIN_ROWS} are needed")
-    target = target or str(frame.columns[-1])
-    if target not in frame.columns:
-        raise GraphTrainingError(
-            f"Target column '{target}' is not in {path.name} (columns: {', '.join(frame.columns)})"
-        )
-    features = frame.drop(columns=[target])
-    non_numeric = [c for c in features.columns if not pd.api.types.is_numeric_dtype(features[c])]
-    if non_numeric:
-        raise GraphTrainingError(
-            f"Feature columns must be numeric; encode or drop: {', '.join(map(str, non_numeric[:8]))}"
-        )
-    y_raw = frame[target]
-    if task == "auto":
-        is_class = not pd.api.types.is_numeric_dtype(y_raw) or (
-            pd.api.types.is_integer_dtype(y_raw) and y_raw.nunique() <= MAX_AUTO_CLASSES
-        )
-        task = "classification" if is_class else "regression"
-    spec = DataSpec(
-        kind="tabular",
-        task=task,
-        input_name="",
-        output_name="",
-        target=target,
-        features=[str(c) for c in features.columns],
-    )
-    x = features.to_numpy(dtype=np.float32)
-    if np.isnan(x).any():
-        raise GraphTrainingError("The feature columns contain missing values; fill or drop them first")
-    if task == "classification":
-        classes = sorted(y_raw.astype(str).unique().tolist())
-        index = {c: i for i, c in enumerate(classes)}
-        y = y_raw.astype(str).map(index).to_numpy(dtype=np.int64)
-        spec.classes = classes
-    else:
-        if not pd.api.types.is_numeric_dtype(y_raw):
-            raise GraphTrainingError(f"Regression needs a numeric target; '{target}' is {y_raw.dtype}")
-        y = y_raw.to_numpy(dtype=np.float32)
-    return x, y, spec
-
-
-def _image_files(root: Path) -> list[tuple[Path, str]]:
-    items = []
-    for class_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        for f in sorted(class_dir.rglob("*")):
-            if f.suffix.lower() in IMAGE_SUFFIXES:
-                items.append((f, class_dir.name))
-    return items
-
-
-def _load_images(root: Path, size: tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray, DataSpec]:
-    from PIL import Image
-
-    channels, height, width = size
-    if channels not in (1, 3):
-        raise GraphTrainingError(f"Image graphs need 1 or 3 input channels, the graph input has {channels}")
-    items = _image_files(root)
-    classes = sorted({c for _, c in items})
-    if len(classes) < 2:  # noqa: PLR2004 (classification needs two classes)
-        raise GraphTrainingError(f"{root} needs at least two class folders with images (found {len(classes)})")
-    index = {c: i for i, c in enumerate(classes)}
-    x = np.empty((len(items), channels, height, width), dtype=np.float32)
-    for i, (f, _) in enumerate(items):
-        with Image.open(f) as img:
-            x[i] = graph_runtime.image_array(img, size)
-    y = np.array([index[c] for _, c in items], dtype=np.int64)
-    spec = DataSpec(
-        kind="image_folder",
-        task="classification",
-        input_name="",
-        output_name="",
-        classes=classes,
-        image_size=[channels, height, width],
-    )
-    return x, y, spec
-
-
-def load_dataset(
-    path: Path, target: str, task: str, in_shape: list[int | None]
-) -> tuple[np.ndarray, np.ndarray, DataSpec]:
-    """Read a table or an image folder (images sized to ``in_shape`` ``[B, C, H, W]``)."""
-    if path.is_dir():
-        if len(in_shape) != 4 or any(d is None for d in in_shape[1:]):  # noqa: PLR2004 ([B, C, H, W])
-            raise GraphTrainingError(f"An image folder needs a graph input of [B, C, H, W]; it is {in_shape}")
-        return _load_images(path, (int(in_shape[1]), int(in_shape[2]), int(in_shape[3])))  # type: ignore[arg-type]
-    if path.suffix.lower() in TABULAR_SUFFIXES and path.exists():
-        return _load_tabular(path, target, task)
-    raise GraphTrainingError(f"Dataset not found or not supported: {path} (CSV, Parquet, JSONL or an image folder)")
-
-
-def split_indices(n: int, validation_split: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """(validation, train) row indices; evaluation repeats this to score the held-out rows."""
-    order = np.random.RandomState(seed).permutation(n)
-    n_val = max(1, int(n * validation_split)) if validation_split > 0 else 0
-    return order[:n_val], order[n_val:]
 
 
 # ------------------------------------------------------------------------------------------------------------------

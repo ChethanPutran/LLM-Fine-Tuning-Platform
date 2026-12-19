@@ -400,7 +400,7 @@ def test_artifacts_summary_entries_overview_and_preview(
 def test_evaluation_lists_wrong_predictions_most_confident_first() -> None:
     import torch
 
-    from backend.core.model_studio.evaluate import _mistakes
+    from backend.core.ml.tasks.metrics import mistakes as _mistakes
 
     logits = torch.tensor([[2.0, 0.0], [0.0, 3.0], [0.0, 1.0], [1.0, 0.0]])
     truth = torch.tensor([1, 0, 0, 0])  # rows 0-2 are wrong, row 3 is right

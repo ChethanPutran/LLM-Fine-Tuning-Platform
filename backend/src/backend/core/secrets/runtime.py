@@ -26,6 +26,7 @@ STAGE_OF_NODE_TYPE: dict[str, str] = {
     NodeType.DATA_INGESTION.value: "data_collection",
     NodeType.DATA_PROCESSING.value: "preprocessing",
     NodeType.TOKENIZATION.value: "tokenization",
+    NodeType.FEATURIZE.value: "featurize",
     NodeType.MODEL_TRAINING.value: "training",
     NodeType.MODEL_FINETUNING.value: "finetuning",
     NodeType.MODEL_EVALUATION.value: "evaluation",

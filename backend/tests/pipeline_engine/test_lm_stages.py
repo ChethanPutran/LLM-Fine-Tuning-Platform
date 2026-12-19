@@ -161,7 +161,13 @@ def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path)
         assert client.get("/info", headers=headers).json()["optimization"]["format"] == "quantized_state_dict"
         out = client.post("/generate", json={"prompt": "Volcanoes", "max_new_tokens": 3}, headers=headers)
         assert out.status_code == 200 and out.json()["tokens"] >= 1
-        assert client.get("/metrics", headers=headers).json()["requests"] == 1  # counted by server_metrics
+        pred = client.post(
+            "/predict", json={"inputs": ["Volcanoes", "Lava"], "parameters": {"max_new_tokens": 2}}, headers=headers
+        )
+        assert pred.status_code == 200 and len(pred.json()["predictions"]) == 2
+        assert pred.json()["predictions"][0]["tokens"] >= 1
+        assert client.post("/predict", json={"inputs": []}, headers=headers).status_code == 400
+        assert client.get("/metrics", headers=headers).json()["requests"] == 3  # counted by server_metrics
     sys.path.remove(str(ctx))
     sys.modules.pop("server_metrics", None)
 

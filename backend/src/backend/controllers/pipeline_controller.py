@@ -139,6 +139,7 @@ class PipelineController(BaseController):
             "data_collection": NodeType.DATA_INGESTION.value,
             "preprocessing": NodeType.DATA_PROCESSING.value,
             "tokenization": NodeType.TOKENIZATION.value,
+            "featurize": NodeType.FEATURIZE.value,
             "training": NodeType.MODEL_TRAINING.value,
             "finetuning": NodeType.MODEL_FINETUNING.value,
             "evaluation": NodeType.MODEL_EVALUATION.value,

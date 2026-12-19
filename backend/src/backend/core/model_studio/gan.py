@@ -21,17 +21,15 @@ from typing import Any
 
 import numpy as np
 
+from backend.core.ml.modalities.data import DataError as GraphTrainingError
+from backend.core.ml.modalities.image.data import IMAGE_SUFFIXES
+from backend.core.ml.modalities.tabular.data import TABULAR_SUFFIXES
+from backend.core.ml.modalities.tabular.data import read_table as _read_table
 from backend.core.ml.runtime import graph_runtime
 from backend.core.ml.runtime.hooks import RunHooks
 from backend.core.model_studio.codegen import generate
 from backend.core.model_studio.mgir import ModelPackage, content_hash
-from backend.core.model_studio.trainer import (
-    IMAGE_SUFFIXES,
-    TABULAR_SUFFIXES,
-    GraphTrainingError,
-    _read_table,
-    build_module,
-)
+from backend.core.model_studio.trainer import build_module
 from backend.core.model_studio.validator import GRAPH_IN, Analysis, analyze
 
 DISCRIMINATOR_SUBMODEL = "discriminator"
