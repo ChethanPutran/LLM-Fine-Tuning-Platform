@@ -46,7 +46,7 @@ the route, and record and filter `project_id` for every new store of user resour
 
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
-- 190 new endpoints were registered as planned; 137 remain planned after the data and training, Model Studio, and Home and build backends (2026-12-19).
+- 190 new endpoints were registered as planned; 112 remain planned after the data and training, Model Studio, Home and build, and Evaluate and ship backends (2026-12-19).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -1121,6 +1121,30 @@ PREVIEW: monitor a federated training job across sites (status, per-round global
 ## Evaluate and ship
 
 Contract module: `api/planned/ship.py`.
+
+**Implemented (2026-12-19):** 25 of this group's 36 planned routes are real; their models stay in `api/planned/ship.py`
+and the real routes import them.
+
+- Models, Model card, Export: `api/routes/models.py` over `core/registry/` (tables `registered_models` and
+  `model_versions` in the run-store database, Alembic revision 0010, filtered by project). Registration is explicit and
+  `model_uri` must be a model output of the project's runs; promoting a version archives the previous production one.
+  Version metrics, confusion matrix and the card's slice come from the newest evaluation report on the version's path;
+  facts, input spec and size from the model folder. Exports run as optimization jobs (ONNX for graph models, int8 state
+  dict); other formats are listed as coming soon or not applicable (ISS-0110, ISS-0111, ISS-0116).
+- Evaluation: `GET /evaluation/reports`, `/{id}`, `/{id}/mistakes`, `/{id}/samples/{sample_id}/image` in
+  `api/routes/evaluation.py` over `core/evaluation/reports.py`; the evaluation stage now stores every wrong prediction
+  in `<job id>.mistakes.jsonl` beside its report. No slices or leakage check yet (ISS-0112).
+- Deployments: `GET /deployment/deployments`, `/{id}`, `POST /{id}/restart` (new `Deployer.restart`, also on the deploy
+  runner) and `POST /{id}/predict` (proxy with the stored API key, model-server routes only) in
+  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` is null: no request counters
+  (ISS-0114). Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
+- Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/inference/jobs.py`
+  (counts read from `predictions.jsonl`; `total` may be null while running; ISS-0115).
+- Artifacts: `GET /pipelines/artifacts/summary`, `/entries`, `/overview`, `/preview` over
+  `core/pipeline_engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
+
+Still planned: the two PDF exports (no renderer, ISS-0113), Monitoring's metrics, alerts and alert rules (no telemetry,
+ISS-0114) and the five Rollout routes (no traffic router, ISS-0117).
 
 ### Models
 
