@@ -943,6 +943,7 @@ function Studio({ graphId }) {
         {!reviewing && <Button variant="outlined" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu" sx={{ order: 10 }}>More…</Button>}
       </PageHeading>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        {menuItem('New model…', () => navigate('/new'))}
         {menuItem('New from template…', () => openDialog('templates'))}
         {menuItem('Open…', () => openDialog('saved'))}
         {menuItem('Import…', () => navigate(doc.graphId ? `/studio/import?graph=${encodeURIComponent(doc.graphId)}` : '/studio/import'))}

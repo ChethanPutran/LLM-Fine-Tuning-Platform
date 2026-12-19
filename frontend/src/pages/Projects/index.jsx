@@ -2,7 +2,7 @@
 // The projects home (redesign screen "Main") starts a project from a template and lists the existing ones with their
 // last run, run and artifact counts and last change; a browser that has not opened a project yet starts here.
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Box, ButtonBase, CircularProgress, IconButton, InputBase, Tooltip, Typography } from '@mui/material';
 import { DeleteOutline as DeleteIcon, Edit as EditIcon } from '@mui/icons-material';
 import { apiService } from '../../services/api';
@@ -12,6 +12,8 @@ import { DesignIcon, SegmentedControl, ToolbarActions } from '../../components/u
 import PageHeading from '../../components/ui/PageHeading';
 import { formatModified } from '../../utils/format';
 import { setBuilderPrefill } from '../../utils/builderPrefill';
+import { isOnboardingDismissed, markShownThisSession, onboardingUser, shouldOpenOnboarding, wasShownThisSession } from '../../services/onboarding';
+import { getChecklist } from '../Onboarding/api';
 
 const errorText = (err) => err?.detail || err?.message || String(err);
 // Picture and colour for the icon keys the backend's templates name (GET /projects/templates; presentation only).
@@ -140,6 +142,25 @@ export default function Projects() {
     if (!next && params.get('new')) setParams({}, { replace: true });
   };
   const current = isProjectChosen() ? getProjectId() : null;
+
+  // First run: a user without a project of their own sees the welcome page first (once a session, until skipped).
+  const navigate = useNavigate();
+  const linked = params.toString() !== '';
+  useEffect(() => {
+    if (linked || wasShownThisSession()) return undefined;
+    let cancelled = false;
+    Promise.all([getChecklist(), apiService.getMe().catch(() => null)])
+      .then(([checklist, me]) => {
+        if (cancelled) return;
+        const dismissed = isOnboardingDismissed(onboardingUser(me));
+        if (shouldOpenOnboarding(checklist, { dismissed, shownThisSession: wasShownThisSession() })) {
+          markShownThisSession();
+          navigate('/welcome', { replace: true });
+        }
+      })
+      .catch(() => { /* no checklist: stay on the projects home */ });
+    return () => { cancelled = true; };
+  }, [linked, navigate]);
 
   const [version, setVersion] = useState(0); // bump to list again
   const load = () => setVersion((v) => v + 1);

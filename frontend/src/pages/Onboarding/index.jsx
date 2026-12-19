@@ -1,5 +1,6 @@
 // First-run page (redesign screen "Onboarding"): what hardware was found, the getting-started checklist and sample
-// projects that come with data and a ready pipeline. Checklist and samples come from the API.
+// projects that come with data and a ready pipeline. Checklist and samples come from the API. The projects home opens
+// it on a first run; "Skip for now" stops that for this user (services/onboarding.js).
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -8,7 +9,9 @@ import PageHeading from '../../components/ui/PageHeading';
 import MediaCard from '../../components/ui/MediaCard.jsx';
 import StepNumber from '../../components/ui/StepNumber.jsx';
 import { isPreview } from '../../services/contractPreview.js';
-import { openProject } from '../../services/project.js';
+import { isProjectChosen, openProject } from '../../services/project.js';
+import { dismissOnboarding, onboardingUser } from '../../services/onboarding';
+import { apiService } from '../../services/api';
 import { pagePath } from '../../navigation/objectRoutes';
 import { errorText, runAction } from '../../utils/plannedAction';
 import { getChecklist, instantiateSample, listSamples } from './api';
@@ -62,11 +65,20 @@ export default function Onboarding() {
     else setNotice(outcome);
   };
 
+  const skip = async () => {
+    const me = await apiService.getMe().catch(() => null);
+    dismissOnboarding(onboardingUser(me));
+    navigate(isProjectChosen() ? '/overview' : '/projects');
+  };
+
   const progress = checklist?.total ? (100 * checklist.done) / checklist.total : 0;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '26px', maxWidth: 1044, pl: { md: '36px' }, pr: { md: '28px' }, pt: { md: '19px' }, pb: { md: '18px' } }}>
-      <PageHeading title=" "><PreviewBadge show={Object.values(flags).some(Boolean)} /></PageHeading>
+      <PageHeading title=" ">
+        <PreviewBadge show={Object.values(flags).some(Boolean)} />
+        <Button variant="outlined" onClick={skip}>Skip for now</Button>
+      </PageHeading>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'primary.main', letterSpacing: '0.04em', lineHeight: 'normal' }}>MODELWRIGHT</Typography>
         <Typography sx={{ fontSize: 30, fontWeight: 700, lineHeight: 'normal' }}>Welcome to Modelwright</Typography>

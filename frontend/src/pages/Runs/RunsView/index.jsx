@@ -2,7 +2,7 @@
 // right: its headline figures, a metric chart by epoch and the step timeline. The list and the timeline are the real
 // GET /pipelines/executions; the header facts (seed, commit, who started it) and the epoch and memory figures come
 // from GET /pipelines/executions/{id} (RunDetail, d21), the chart from the run's stored metrics. A project without runs
-// shows the Runs empty state (EmptyStates design) instead.
+// shows the Runs empty state (EmptyStates design) instead. A failed run links to its FailedRun screen.
 import { useState } from 'react';
 import { Alert, Box, Button, LinearProgress } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
@@ -120,6 +120,9 @@ export default function RunsView({ onOpenInBuilder }) {
               </Button>
               <Button variant="outlined" disabled={busy} sx={{ color: 'error.main' }} onClick={() => control('stop')}>Stop</Button>
             </>
+          )}
+          {run.status === 'failed' && (
+            <Button variant="outlined" component={RouterLink} to={`/runs/${encodeURIComponent(run.execution_id)}/failure`}>Why It Failed</Button>
           )}
           <Button variant="outlined" onClick={() => onOpenInBuilder?.(run)}>Open in Canvas</Button>
         </PageHeading>

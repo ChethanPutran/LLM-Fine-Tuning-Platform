@@ -1,6 +1,7 @@
-// The project's saved training recipes; opening one goes to its editor.
-import { Alert, Box, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+// The project's saved training recipes; opening one goes to its editor. Federated training (the Federated screen,
+// item "Recipes") opens from the toolbar.
+import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Panel, PreviewBadge, ToolbarActions } from '../../components/ui';
 import useApiData from '../../hooks/useApiData';
 import { isPreview } from '../../services/contractPreview';
@@ -12,7 +13,10 @@ export default function RecipeList() {
   const recipes = useApiData(listRecipes);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1280 }}>
-      <ToolbarActions><PreviewBadge show={isPreview(recipes.data)} /></ToolbarActions>
+      <ToolbarActions>
+        <PreviewBadge show={isPreview(recipes.data)} />
+        <Button variant="outlined" component={RouterLink} to="/federated">Federated Training</Button>
+      </ToolbarActions>
       {recipes.loading && <LinearProgress />}
       {recipes.error && <Alert severity="error">{recipes.error}</Alert>}
       <Panel title="Training recipes" bodySx={{ px: 0, pb: 0.5 }}>

@@ -58,6 +58,16 @@ test('setting the tab keeps the other query parameters', () => {
   assert.equal(withTab('', 99).get('tab'), 'builder');
 });
 
+test('pages over Model Studio and the first-run pages have their titles and rows', () => {
+  assert.equal(pageTitle('/new', ''), 'New model');
+  assert.equal(pageTitle('/studio/import', '?graph=g1'), 'Import model');
+  assert.equal(activeItemId('/new', ''), 'studio');
+  assert.equal(activeItemId('/studio/import', ''), 'studio');
+  assert.equal(pageTitle('/welcome', ''), 'Welcome');
+  assert.equal(activeItemId('/projects', ''), null);
+  assert.equal(activeItemId('/welcome', ''), null);
+});
+
 test('detail screens have their own title and the designs\' active row', () => {
   assert.equal(pageTitle('/runs/abc/checkpoints', ''), 'Checkpoints');
   assert.equal(pageTitle('/runs/abc/failure', '?step=train'), 'Failed run');
