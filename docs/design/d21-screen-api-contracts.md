@@ -61,7 +61,7 @@ the route, and record and filter `project_id` for every new store of user resour
 - `GET /pipelines/templates` (and its `{id}` and `instantiate` routes) return a placeholder today and are not used by
   the UI (ISS-0059); the Templates screen replaces their shapes.
 - `GET /pipelines/executions/{id}/logs` ignored `node_id` (ISS-0061, fixed).
-- LM checkpoints are deleted after a completed run (`core/lm/trainer.py`), so the Checkpoints screen needs a
+- LM checkpoints are deleted after a completed run (`core/engines/ml/modalities/text/trainer.py`), so the Checkpoints screen needs a
   retention setting first.
 
 ## Home and build
@@ -927,7 +927,7 @@ Edit a saved training recipe (form or YAML) bound to a model graph revision and 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
 | `GET /recipes` | Saved recipes of the current project | list[RecipeSummary] | New core/recipes/store.py (rows with project_id, revision history like core/engines/model_studio graph store). |
-| `POST /recipes` | Create a recipe | Recipe (201) | settings validated with TrainingConfig (core/features/training/config.py) — the single source of defaults and limits. |
+| `POST /recipes` | Create a recipe | Recipe (201) | settings validated with TrainingConfig (core/engines/ml/training/config.py) — the single source of defaults and limits. |
 | `GET /recipes/{recipe_id}` | Recipe with settings, YAML text, bindings and edits since last run | Recipe | yaml rendered by the backend (pyyaml) from settings so the YAML tab never re-implements serialisation. |
 | `PUT /recipes/{recipe_id}` | Save (from the form: settings; from the YAML tab: yaml). Creates a new revision | Recipe | Exactly one of settings / yaml; 422 with field paths on validation errors (pydantic errors mapped to the catalog field keys). |
 | `POST /recipes/{recipe_id}/estimate` | Estimate from a dry-run batch: peak memory breakdown, time, throughput, cost, parameters, LR schedule curve, which compute targets fit | RecipeEstimate | Graph models: model_studio validator P6 (training_bytes_estimate) + P7 meta-device dry run; LMs: core/pipeline/engine/resource_estimate.py. Time/throughput from a timed batch on the local device when available, else 'basis' says it is a rough figure. Targets come from the compute registry (Compute screen contract). Cost only when a rate is configured; otherwise null. Runs in a thread with a timeout (~30 s). |
@@ -1020,7 +1020,7 @@ Browse a run's checkpoints by epoch with kept/pruned state and retention, resume
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /pipelines/executions/{execution_id}/checkpoints` | All checkpoints of a run's training step with metrics, size, state and the retention summary | CheckpointList | Today LM checkpoints live in <out>/checkpoints/checkpoint-<step> and are deleted after a completed run (core/lm/trainer.py:483); graph training keeps one checkpoint.pt. Needs: keep checkpoints per retention policy, record each one (epoch, step, metrics, size, state) in a new run-store table, mark pruned ones as deleted. Register each kept one as a RunArtifact(kind='checkpoint') so download and lineage work. |
+| `GET /pipelines/executions/{execution_id}/checkpoints` | All checkpoints of a run's training step with metrics, size, state and the retention summary | CheckpointList | Today LM checkpoints live in <out>/checkpoints/checkpoint-<step> and are deleted after a completed run (core/engines/ml/modalities/text/trainer.py:483); graph training keeps one checkpoint.pt. Needs: keep checkpoints per retention policy, record each one (epoch, step, metrics, size, state) in a new run-store table, mark pruned ones as deleted. Register each kept one as a RunArtifact(kind='checkpoint') so download and lineage work. |
 | `PUT /checkpoints/retention` | 'Retention…': the project's default checkpoint retention policy | CheckpointRetentionPolicy | Project-scoped setting; applied to new runs (recipe keep_best overrides). Needs the settings role in auth.action_for. |
 | `GET /checkpoints/retention` | Current project policy and quota | CheckpointRetentionPolicy | Quota from a new setting (per-project checkpoint quota). |
 | `POST /pipelines/executions/{execution_id}/checkpoints/{checkpoint_id}/promote` | 'Promote to model': register a checkpoint as a new model version with this run as lineage | ModelVersionSummary (201) | Delegates to the model registry (Models screen contract); writes a lineage edge checkpoint → model version. |
@@ -1176,7 +1176,7 @@ Contract module: `api/planned/ship.py`.
 
 - Monitoring (`api/routes/monitoring.py` over `core/features/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
   `alert_rules`, `deployment_alerts`, Alembic revision 0016):
-  - *Telemetry.* Every model server image (LM and graph) gets `server_metrics.py` (`core/lm/serving_metrics.py`): a
+  - *Telemetry.* Every model server image (LM and graph) gets `server_metrics.py` (`core/engines/ml/serving/metrics.py`): a
     middleware counts prediction requests (`POST /predict`, `/generate`, `/fill-mask`), server errors (status >= 500), a
     latency histogram with fixed bounds, and predicted-class counts (graph classifiers), and `GET /metrics` returns them
     as cumulative totals with a per-process `instance` id. The container holds no platform address or credential.
@@ -1207,7 +1207,7 @@ Contract module: `api/planned/ship.py`.
     `PUT /_routing {"candidate_url", "percent"}` (header `X-Routing-Token`, a per-deployment token the deployment step
     now writes beside the API key) and forwards exactly that share of prediction requests (evenly spread, per replica)
     to the candidate container by name; if the candidate cannot be reached the request is served locally and booked
-    as a candidate error. The candidate (`core/lm/serving_candidates.py`, `Deployer.start_candidate`, also on the
+    as a candidate error. The candidate (`core/engines/ml/serving/candidates.py`, `Deployer.start_candidate`, also on the
     deploy runner) is built from the candidate version's model and labelled with the deployment id, role `candidate`
     and the version; it shares `DEPLOY_NETWORK` or a per-deployment Docker network with the replicas. Older
     deployments without a routing token and Kubernetes deployments are refused (ISS-0165).
@@ -1298,13 +1298,13 @@ List deployments with status and target, show one deployment's endpoint, health,
 | `GET /deployment/containers` | containers[].deployment_id/status/endpoint/container per replica; superseded on this screen by the aggregated GET /deployment/deployments but still valid for raw container state |
 | `DELETE /deployment/containers/{deployment_id}` | Remove button (query remove_image=true optional); response removed_containers |
 | `GET /pipelines/stages` | deployment stage catalog: options with disabled=true (PLANNED_TARGETS: SageMaker, Azure ML, Vertex AI, HF endpoints, edge) render the 'Coming soon' line, no hardcoding |
-| `GET /deployment/status/{job_id}` | result.usage (curl / python snippet from core/lm/serving.usage), result.routes, result.model_info: 'Call it from code' and route list |
+| `GET /deployment/status/{job_id}` | result.usage (curl / python snippet from core/engines/ml/serving/deploy.usage), result.routes, result.model_info: 'Call it from code' and route list |
 
 **New (planned)**
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /deployment/deployments` | Deployments of the current project with model, target, status and replica readiness | list[DeploymentSummary] | Join deployment job records (job id = deployment_id, project filter as _deployment_project in routes/deployment.py) with deployer.list_deployments() container states (core/lm/serving.list_deployments); Kubernetes ones from the job result (manifest written, not applied -> status 'stopped'). Model name/version from the registry by model_uri. Path kept under the existing /deployment prefix (singular) to extend the existing resource. |
+| `GET /deployment/deployments` | Deployments of the current project with model, target, status and replica readiness | list[DeploymentSummary] | Join deployment job records (job id = deployment_id, project filter as _deployment_project in routes/deployment.py) with deployer.list_deployments() container states (core/engines/ml/serving/deploy.list_deployments); Kubernetes ones from the job result (manifest written, not applied -> status 'stopped'). Model name/version from the registry by model_uri. Path kept under the existing /deployment prefix (singular) to extend the existing resource. |
 | `GET /deployment/deployments/{deployment_id}` | One deployment: summary plus health, 24 h requests/errors, latency, route, auth and usage snippet | DeploymentDetail | health: probe /health of the first replica (as deploy_model does) and report latency; requests/latency need request metrics from the model server (new, see Monitoring: the server image records counters and a latency histogram and exposes GET /metrics, which the API scrapes). api_key_required from the job config (api_key set), never the key itself. |
 | `POST /deployment/deployments/{deployment_id}/restart` | Restart all replicas | DeploymentSummary (202) | New Deployer.restart(deployment_id) in core/features/deployment/deployer.py (LocalDeployer: container.restart for labelled containers; RunnerDeployer: new runner route). Auth: deploy action. |
 | `POST /deployment/deployments/{deployment_id}/predict` | 'Try it': proxy one request to the model server's predict route with the stored API key | DeploymentTryResponse | Proxy so the browser never holds the API key and the cross-origin call to the container port is avoided. Forward body to <endpoint>/predict (graph) or /generate (LM) with X-API-Key from the job config; cap body size (MAX_IMAGES / MAX_ROWS as in serving.py); return status, elapsed ms and JSON body. |
@@ -1329,7 +1329,7 @@ Live monitoring of one deployment over a time window: request/error/latency tile
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /deployment/deployments/{deployment_id}/metrics` | Traffic tiles, latency series, prediction distribution and drift for a window | DeploymentMonitoring | New core/features/monitoring module. Model server (core/lm/serving.py server templates) records per-request latency, status and predicted class, plus cheap input statistics (image brightness/contrast/size, an embedding sample; table feature values) and exposes them (GET /metrics on the container, scraped by the API into the run store, or pushed). Training reference distributions computed at training/evaluation time and stored with the model (e.g. reference_stats.json in the model folder). Drift: PSI per scalar feature, MMD on embeddings; thresholds from AlertRule. |
+| `GET /deployment/deployments/{deployment_id}/metrics` | Traffic tiles, latency series, prediction distribution and drift for a window | DeploymentMonitoring | New core/features/monitoring module. Model server (core/engines/ml/serving/deploy.py server templates) records per-request latency, status and predicted class, plus cheap input statistics (image brightness/contrast/size, an embedding sample; table feature values) and exposes them (GET /metrics on the container, scraped by the API into the run store, or pushed). Training reference distributions computed at training/evaluation time and stored with the model (e.g. reference_stats.json in the model folder). Drift: PSI per scalar feature, MMD on embeddings; thresholds from AlertRule. |
 | `GET /deployment/deployments/{deployment_id}/alerts` | Alert events, open first then newest | Page[DeploymentAlert] | Alert evaluator runs periodically in the API lifespan over the monitoring store; also records container restarts (Docker RestartCount / OOMKilled) as alerts. Persist in the run store with project_id. |
 | `GET /deployment/deployments/{deployment_id}/alert-rules` | Alert rules of a deployment (Alert Rules... dialog) | list[AlertRule] | Defaults (error rate 1 %, p95 200 ms, PSI 0.2) belong in a config model (core/features/monitoring/config.py) so the UI shows backend defaults. |
 | `PUT /deployment/deployments/{deployment_id}/alert-rules` | Replace the alert rules | list[AlertRule] | Validate metric names against the monitoring catalog. Auth: deploy action. |
@@ -1365,13 +1365,13 @@ List batch inference jobs, create one, follow a running job's progress, throughp
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `GET /batch-inference/jobs/{job_id}/summary` | Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count | BatchInferenceSummary | core/features/inference/batch.py: count failed/skipped inputs (currently an unreadable image aborts? verify; mockup expects 'skipped') and keep a running class histogram and low-confidence count in hooks.report metrics so status updates carry them; compute ETA from rows_per_second. Model name/version from registry by model_path; runtime label from the model's optimization.json. |
+| `GET /batch-inference/jobs/{job_id}/summary` | Live summary of a batch job: counts, throughput, ETA, failed inputs, class histogram, low-confidence count | BatchInferenceSummary | core/engines/ml/inference/batch.py: count failed/skipped inputs (currently an unreadable image aborts? verify; mockup expects 'skipped') and keep a running class histogram and low-confidence count in hooks.report metrics so status updates carry them; compute ETA from rows_per_second. Model name/version from registry by model_path; runtime label from the model's optimization.json. |
 | `GET /batch-inference/jobs/{job_id}/predictions` | Rows of predictions.jsonl (works while the job runs) | Page[BatchPrediction] | Read predictions_path line by line (file appended per batch); project check via job record; normalise graph rows (file\|row, top-k predictions) and LM rows (prompt, completion). |
 
 **Open questions**
 
 - Low-confidence threshold (0.60 in the mockup): a batch_inference config field (so it comes from the stage catalog) or a fixed backend constant?
-- Does a bad image currently fail the whole job or get skipped? Mockup assumes skipped with a count; may need a change in core/features/inference/batch.py.
+- Does a bad image currently fail the whole job or get skipped? Mockup assumes skipped with a count; may need a change in core/engines/ml/inference/batch.py.
 
 ### Export
 

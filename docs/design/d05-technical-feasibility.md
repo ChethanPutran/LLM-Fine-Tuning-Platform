@@ -31,7 +31,7 @@ The current repository is a useful starting point for modules A, E, F, G and H i
 | Annotation and labeling | E (integrate) / E+ (build) | Building a labeling tool for 8 modalities is a product in itself (Label Studio, CVAT). Recommendation: integrate Label Studio / CVAT through a connector plugin, don't build. |
 | Synthetic data generation | S for templates, R for "generate a realistic dataset for any task" | Simple generators (sklearn `make_*`, procedural images, LLM-prompted text) are easy. Fidelity and privacy guarantees for arbitrary domains are open research. |
 | Dataset versioning | S–E | Content-addressed manifests (hash per file, manifest per version) are well understood (DVC, lakeFS, Delta/Iceberg). The engineering is lineage plumbing, not the hashing. |
-| Quality validation | S–E | Great Expectations / Pandera for tabular, cleanlab for label noise, dedup (MinHash already in `core/lm/preprocess.py`). |
+| Quality validation | S–E | Great Expectations / Pandera for tabular, cleanlab for label noise, dedup (MinHash already in `core/engines/ml/modalities/text/preprocess.py`). |
 | Leakage detection | E (heuristics) / R (general) | Exact and near-duplicate across splits, entity/group overlap and temporal leakage are tractable heuristics. Detecting semantic leakage in general (target encoded in a feature, paraphrase overlap) has no complete solution. |
 
 What makes it hard: breadth. No single piece is novel; the product cost is building a coherent manifest and preview model across eight modalities and keeping datasets that do not fit in memory streamable.
@@ -76,7 +76,7 @@ What makes it hard: (1) the IR must be expressive enough for real research model
 
 | Capability | Label | Reasoning |
 |---|---|---|
-| Optimizer, LR, schedulers, batch size, epochs, accumulation, AMP, clipping, checkpointing, early stopping, seeds | S | All standard PyTorch. The audit notes these fields already exist in `core/features/training/config.py` but `core/lm/trainer.py` ignores most of them; the work is a framework-neutral "training recipe" object and a runtime that honours it. |
+| Optimizer, LR, schedulers, batch size, epochs, accumulation, AMP, clipping, checkpointing, early stopping, seeds | S | All standard PyTorch. The audit notes these fields already exist in `core/engines/ml/training/config.py` but `core/engines/ml/modalities/text/trainer.py` ignores most of them; the work is a framework-neutral "training recipe" object and a runtime that honours it. |
 | Custom training loops (GAN, diffusion, RL-style, contrastive, meta-learning) | E | Must be a first-class *loop* abstraction: step functions with named models/optimizers, not a single `loss.backward()`. Prior art: Lightning `LightningModule.training_step`, Lightning Fabric, HF Accelerate, Composer. Visual editing of the loop itself: E for a block-structured "step graph", R if it should be as general as code. |
 | Single CPU / single GPU | S | Exists for CPU. |
 | Multi-GPU DDP and FSDP (FSDP2) | E | Well supported by PyTorch and Ray Train; the work is launching, data sharding, checkpoint layout (`torch.distributed.checkpoint`), and debugging UX. |
@@ -109,7 +109,7 @@ MLflow (already a dependency in `backend/pyproject.toml`, flag `use_mlflow` unco
 | Error analysis (slices, confusion, worst examples) | E | Needs per-example prediction storage and a slicing UI. |
 | Registry | S | MLflow Model Registry behind a platform interface. |
 | Export formats (TorchScript is deprecated in favour of `torch.export`; ONNX; ExecuTorch; TensorRT; Core ML) | E | Export works for well-behaved graphs; failures on custom ops and dynamic control flow are frequent. MGIR knows which nodes are exportable, which turns export failures into validation errors early. |
-| API deployment, batch inference | S–E | Extends `core/lm/serving.py` (Docker FastAPI server). Batch inference is a run type on the execution engine. |
+| API deployment, batch inference | S–E | Extends `core/engines/ml/serving/deploy.py` (Docker FastAPI server). Batch inference is a run type on the execution engine. |
 | Edge deployment | E | ExecuTorch, ONNX Runtime Mobile, TFLite/LiteRT, Core ML; per-target quantization and op coverage. |
 
 ## 3. Hard capabilities
@@ -221,7 +221,7 @@ The hard parts are scale (video and 3D), preview rendering in the browser (video
 
 | Area | Label | Main difficulty | Reuse from current repo | Key prior art |
 |---|---|---|---|---|
-| A Data Studio (core: upload, import, manifests, versioning) | S–E | Breadth across modalities | `core/lm/preprocess.py`, data collection scrapers, `/preprocessing/upload` | DVC, lakeFS, HF datasets, Ray Data |
+| A Data Studio (core: upload, import, manifests, versioning) | S–E | Breadth across modalities | `core/engines/ml/modalities/text/preprocess.py`, data collection scrapers, `/preprocessing/upload` | DVC, lakeFS, HF datasets, Ray Data |
 | A Labeling | E (integrate) | Product breadth | none | Label Studio, CVAT |
 | A Leakage detection | E / R | Semantic leakage | MinHash dedup | cleanlab, Deepchecks |
 | B Canvas and component library | E | Hundreds of components with shape rules | `reactflow` already a frontend dependency (`PipelineVisualizer.jsx`) | ComfyUI, Neural Network Console |
@@ -232,7 +232,7 @@ The hard parts are scale (video and 3D), preview rendering in the browser (video
 | D Graph → code | E | Readable, idiomatic output | none (pipeline `code_generator.py` is unrelated) | fx codegen, libcst |
 | D Code → graph import | E | Mapping traced ops back to components | none | torch.fx, torch.export |
 | D Bidirectional sync | R (general) / E (subset) | Unrestricted Python | none | LabVIEW, Enso |
-| E Recipes, AMP, checkpoints, early stopping | S | none | `core/lm/trainer.py`, `core/features/training/config.py` | Lightning, Accelerate |
+| E Recipes, AMP, checkpoints, early stopping | S | none | `core/engines/ml/modalities/text/trainer.py`, `core/engines/ml/training/config.py` | Lightning, Accelerate |
 | E Custom loops | E | Abstraction design | none | Lightning, Fabric, Composer |
 | E DDP/FSDP | E | Launch, checkpoint layout, debugging | none | Ray Train, torchrun |
 | E TP/PP for arbitrary graphs | R | Automatic sharding | none | Megatron, DTensor, Alpa |
@@ -242,7 +242,7 @@ The hard parts are scale (video and 3D), preview rendering in the browser (video
 | F Failure recovery | E | Checkpoint plus elastic restart semantics | pause/stop controls (`control.py`), retry handler | torchrun elastic, Ray Train |
 | F Heterogeneous single-job training | R | Stragglers, slow links | none | DiLoCo, Hivemind, HetPipe |
 | G Tracking, registry, live metrics | S–E | Complete lineage | WebSocket progress, MLflow dependency | MLflow, W&B |
-| H Eval, export, serving | E | Export of custom ops; edge targets | `core/lm/evaluate.py`, `optimize.py`, `serving.py` | torch.export, ONNX, ExecuTorch, Triton |
+| H Eval, export, serving | E | Export of custom ops; edge targets | `core/engines/ml/modalities/text/evaluate.py`, `optimize.py`, `serving.py` | torch.export, ONNX, ExecuTorch, Triton |
 | Plugin system | E | Stable contracts, versioning | `GET /pipelines/stages`, handler registry | VS Code extensions, ComfyUI custom nodes, Airflow providers |
 | Sandboxing | E | GPU inside strong isolation | none | gVisor, Firecracker, Kata |
 | Multi-backend (JAX, TF) via IR | E per backend, R for parity | Op semantics differ; custom code is PyTorch | none | ONNX, StableHLO, Keras 3 |

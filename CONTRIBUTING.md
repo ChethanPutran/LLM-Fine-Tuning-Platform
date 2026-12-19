@@ -100,7 +100,7 @@ Reviewers may ask for changes. Please reply to each comment, or resolve it by pu
 A new stage touches these places, in order:
 
 1. a config model in `backend/src/backend/core/<stage>/config.py`;
-2. the implementation, in `core/lm/` or another core package;
+2. the implementation, in `core/engines/ml/` or another core package;
 3. a handler in `core/pipeline/engine/handlers/`, registered in `registry.py`;
 4. the artifact inputs and outputs in `core/pipeline/engine/artifact_resolver.py`;
 5. the UI schema in `core/pipeline/engine/stage_catalog.py`;

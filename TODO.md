@@ -39,11 +39,11 @@ Rules:
 - [x] Dependabot (pip/uv, npm, GitHub Actions) and a security scan (e.g. `pip-audit`, `npm audit`, CodeQL). Branch
   `chore/frontend-hygiene` (ISS-0041).
 - [ ] Burn down the lint baselines (`scripts/lint_baseline/`), starting with the files added on this branch
-  (`core/lm/*`: missing annotations and docstrings).
+  (`core/engines/ml/*`: missing annotations and docstrings).
 
 ## Training (d13)
 - [x] Wire optimizer, scheduler, gradient clipping, mixed precision, checkpointing and early stopping into
-  `core/lm/trainer.py` (ISS-0002). Branch `feat/training-controls`.
+  `core/engines/ml/modalities/text/trainer.py` (ISS-0002). Branch `feat/training-controls`.
 - [x] Live loss and metric charts in the Pipeline Runs tab (the stage reporter already sends metrics). Branch
   `feat/live-loss-charts`.
 - [x] Resume a stopped training step from its last checkpoint. Branch `feat/training-controls`.
@@ -137,7 +137,7 @@ Rules:
 
 ## Modality and task generalization (docs/architecture/modality-generalization.md)
 - [x] Step 1: extract the neutral runtime and serving into `core/engines/ml` (`lm` and `model_studio` no longer import each other).
-- [x] `core/lm`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/engines/ml/modalities/text`, `optimize.py` in `core/engines/ml/optimization`, aliases dropped.
+- [x] `core/engines/ml`, `core/finetuning`, `core/preprocessing`, `core/tokenization`, `core/optimization` removed (configs moved beside their code): text files now in `core/engines/ml/modalities/text`, `optimize.py` in `core/engines/ml/optimization`, aliases dropped.
 - [x] `ml/optimization` and `ml/modalities/text/evaluate` no longer import each other: optimization asks the Modality registry (`swap_conv1d` and the latency probe moved to `modalities/text/models.py`).
 - [x] Step 2: `Modality`, `Task` and `Backend` registries with text only (`ml/registry.py`, `ml/modalities/__init__.py`, `ml/tasks`, `ml/backends.py`).
 - [x] Step 3a: tabular and image readers, `DataSpec`, `DataError` and the split moved from `model_studio/trainer.py` to `ml/modalities/{data,tabular,image}`; both modalities registered, `load_dataset` dispatches through the registry.
@@ -156,3 +156,4 @@ Rules:
 - [x] `.importlinter` has no ignored imports (stage handlers in `core/features/stages`, configs moved down).
 - [x] Step A complete: no package cycles in `core/`, 10 import contracts, no ignored imports.
 - [x] Step B: `core/` grouped into layer folders (`platform`, `tenancy`, `engines`, `pipeline`, `features`); contracts 1 to 5 name whole layers; `step_resources` moved to `pipeline`.
+- [x] A README for every core package and layer folder (hand-written purpose + generated facts, `scripts/module_readmes.py`, checked in CI) and `.github/CODEOWNERS` by team.

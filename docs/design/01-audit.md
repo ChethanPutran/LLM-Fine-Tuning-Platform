@@ -1,6 +1,6 @@
 # Audit: current system vs. the Universal Visual ML Platform spec
 
-Date: 2026-12-17 · Branch: `feat/distributed-shared-memory-orchestration` · Spec: [00-spec.md](00-spec.md)
+Date: 2026-12-17, updated 2026-12-19 (modalities, layer folders) · Branch: `feat/distributed-shared-memory-orchestration` · Spec: [00-spec.md](00-spec.md)
 
 ## Summary
 
@@ -8,7 +8,9 @@ The repository today is an **end-to-end language-model pipeline platform**:
 
 collect → clean → tokenize → train / fine-tune → evaluate → optimize → deploy as a Docker container
 
-- **Data and models:** text only, with GPT-2-style and BERT-style models.
+- **Data and models:** text (GPT-2-style and BERT-style models), plus tabular data, image folders and time series trained
+  through Model Studio graphs. Data types, tasks and training backends are registries in `core/engines/ml`
+  (2026-12-19, `docs/architecture/modality-generalization.md`); audio and video are listed as coming soon.
 - **Hardware:** it runs on one machine on the CPU.
 - **Scale-out:** it can spread pipeline steps over several worker processes coordinated through Redis.
 - **Coverage:** it covers part of modules A, E, F, G and H of the spec.
@@ -25,13 +27,14 @@ Status legend:
 | Area | Where | Verified by |
 |---|---|---|
 | Multi-source scraping (Wikipedia, arXiv, web crawler, Gutenberg, Open Library), with pause/stop per scraper and a live monitor | `backend/src/backend/core/engines/data_collection/` | tests plus a live run |
-| Text preprocessing: normalisation, URL and citation stripping, exact and MinHash/LSH near-duplicate removal, language filter, keywords and entities, chunking, train/validation split | `core/lm/preprocess.py` | tests |
-| Tokenizer training (BPE, WordPiece, Unigram) | `core/lm/tokenizer.py` | tests |
-| LM training: causal or masked objective, from scratch or pretrained, full or LoRA, with pause/stop | `core/lm/trainer.py` | tests and a smoke run |
-| Evaluation: loss, perplexity, token accuracy, samples | `core/lm/evaluate.py` | smoke run |
-| Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/lm/optimize.py` | smoke run |
-| Docker deployment of a FastAPI model server (`/generate`, `/fill-mask`), plus listing and removal | `core/lm/serving.py` | live run |
+| Text preprocessing: normalisation, URL and citation stripping, exact and MinHash/LSH near-duplicate removal, language filter, keywords and entities, chunking, train/validation split | `core/engines/ml/modalities/text/preprocess.py` | tests |
+| Tokenizer training (BPE, WordPiece, Unigram) | `core/engines/ml/modalities/text/tokenizer.py` | tests |
+| LM training: causal or masked objective, from scratch or pretrained, full or LoRA, with pause/stop | `core/engines/ml/modalities/text/trainer.py` | tests and a smoke run |
+| Evaluation: loss, perplexity, token accuracy, samples | `core/engines/ml/modalities/text/evaluate.py` | smoke run |
+| Optimization: int8 dynamic quantization, L1 pruning, bf16, each with size and latency measured before and after | `core/engines/ml/optimization/optimize.py` | smoke run |
+| Docker deployment of a FastAPI model server (`/predict`, and `/generate`, `/fill-mask` for text), plus listing and removal | `core/engines/ml/serving/deploy.py` | live run |
 | Evaluation, optimization and `/predict` serving of models trained from Model Studio graphs (tables and image folders) | `core/engines/model_studio/{graph_runtime,evaluate,optimize}.py` | tests and a live Docker run |
+| Modality, task and backend registries (text, tabular, image, time series; language modeling, classification, regression, forecasting, GAN); a `featurize` stage that turns a time series into supervised windows; `modality` and `learning_task` fields in the training stage | `core/engines/ml/{registry.py,modalities,tasks,backends.py}`, `core/features/stages/featurize.py` | `tests/ml/` |
 | Pipeline engine: dependency graph, scheduler that reserves memory per job, input auto-wiring, pause/resume/stop per run, step and scraper, editing settings of pending steps | `core/pipeline/engine/` | tests |
 | Shared-memory/Redis orchestration across worker processes | `core/pipeline/engine/orchestration/`, `docker-compose.yml` | tests |
 | Stage catalog served by the backend (fields, options, defaults) | `core/pipeline/engine/stage_catalog.py`, `GET /pipelines/stages` | headless UI check |
@@ -45,7 +48,7 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Item | Status | Notes |
 |---|---|---|
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
-| Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
+| Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL), image folders (`root/<class>/<image>`) and time series (windowed by the `featurize` stage, `core/engines/ml/modalities/timeseries`); audio, video, graph and 3D are missing (TODO.md); text preprocessing is text only |
 | Upload local datasets | Done | Datasets screen: upload by button or drop (files, or a ZIP such as an image folder), list, and a preview of the files and first records (`/datasets`, `GET /datasets/{id}/details`) |
 | Import from public repositories | Partial | Hugging Face Hub: search, details and import of a dataset's Parquet files as a dataset version (`/data-sources`, `core/features/data_sources/`, d11 §4.3.1); Kaggle and Zenodo listed as coming soon (ISS-0149, ISS-0150, ISS-0152) |
 | Connect external storage | Partial | Storage connections (S3, local folder) per project with a live status check; no route to add one, no browsing or import from them; GCS and Azure missing (ISS-0148, ISS-0152) |
@@ -136,7 +139,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Model registry | Done: registered models and versions per project with stage (staging, production, archived), lineage to the producing run, metrics from the newest evaluation report, model card and export through the optimization stage (`core/features/registry/`, `/models`; ISS-0110, ISS-0116) |
 | Export formats | Partial: Hugging Face and torch formats work; graph models export to ONNX from the optimization stage, checked with onnxruntime, and deploy; no ONNX for language models |
 | API deployment (Docker) | Done |
-| Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/features/inference/batch.py`); pause, stop with partial output, step stats |
+| Batch inference | Done: a `batch_inference` stage runs a stored graph or causal language model over a table, an image folder or texts and writes `predictions.jsonl` (`core/engines/ml/inference/batch.py`); pause, stop with partial output, step stats |
 | Kubernetes | Done: the `kubernetes` target builds the model server image (optionally pushed to `image_registry`) and writes a Deployment, Service and API-key Secret (`core/features/deployment/kubernetes.py`), hardened (non-root uid 10001, no privilege escalation, all capabilities dropped, no service-account token, probes on `/health`); `kubectl apply` only when `k8s_apply` is set. Not run against a live cluster yet |
 | Monitoring of deployed models | Partial: model servers count requests, errors, latency and predicted classes on `GET /metrics`; the API collects them per minute into `deployment_metric_buckets`, measures predicted-class drift (PSI against the newest evaluation report) and opens and resolves alerts from rules (`core/features/monitoring/`, d21 Monitoring); no input-feature drift (ISS-0167), Docker deployments only (ISS-0165) |
 | Staged rollouts (canary, A/B, blue-green) | Partial: the replicas forward a share of requests to a candidate container; stages advance after soak when guardrails pass and roll back automatically when they fail; completing promotes the version in the registry (`core/features/rollouts/`); no swap after completion (ISS-0170), no feedback guardrail (ISS-0168) |
@@ -148,13 +151,13 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Constraint | Status |
 |---|---|
 | Use existing frameworks (PyTorch, Hugging Face, PEFT) | Met |
-| Not limited to image classification or traditional ML | Not met: the platform is limited to text LMs |
+| Not limited to image classification or traditional ML | Partly met: text LMs, and graphs on tabular, image and time-series data; audio and video missing |
 | Model designer not restricted to predefined architectures | Partly met: Model Studio draws arbitrary graphs from the core library and trains them on tabular or image-folder data |
 | Arbitrary custom Python/PyTorch code | Not met |
 | Visual and code development treated as equals | Partly met: graph → code only |
 | Data graphs separate from model graphs | Partly met (data stages are separate; model graphs live in Model Studio) |
 | Model architecture separate from training config | Partly met: Model Studio graphs are separate artifacts referenced by the training stage, either directly or as a pinned `model_graph` artifact from a Model Graph step; LM architectures are still part of the training config |
-| Training orchestration separate from the ML framework | Partly met (pipeline engine vs. `core/lm`) |
+| Training orchestration separate from the ML framework | Partly met (`core/pipeline` vs. `core/engines/ml`; trainers looked up through the backend registry) |
 | Plugin/component system | Not met (stage handlers are registered in code) |
 | Reproducibility and fault tolerance | Partly met (pause/stop and controls, checkpoints and resume, artifact lineage and an Artifacts tab with preview and download; a run record with checks, run comparison and an audit bundle, but inputs are not hashed and the environment is not captured, ISS-0093) |
 | Scale from one laptop to clusters | Partly met (Redis workers; no GPU or cluster scheduler) |
@@ -162,7 +165,7 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 
 ## Known technical debt
 
-- Legacy packages that the live pipeline doesn't use: `core/models`, `core/features/training/trainer.py`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
+- Legacy packages that the live pipeline doesn't use: `core/models`, `core/rag`, `core/tasks` (`old/` was removed on 2026-12-17). Decide whether to keep them or delete them.
 - Lint errors that predate this work: `PipelineStatsBar`, `SavePipelineDialog`, `usePipelineHistory`, `useStatistics`, contexts.
 - Job state is held in memory or Redis; there is no persistent database of runs and artifacts.
 - `backend/.env` contains secrets. It is git-ignored, and the keys should be rotated.

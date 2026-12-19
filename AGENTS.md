@@ -225,7 +225,9 @@ functions of `core/engines/ml` or handlers where practical, so the API starts fa
 
 - Architecture or interface changes update the matching document in `docs/design/` in the same branch. When a feature
   moves from Missing to Done or Partial, also update the audit in `01-audit.md`.
-- User-visible behaviour updates `docs/USER_GUIDE.md`. Update a module's `README.md` when its interface changes.
+- User-visible behaviour updates `docs/USER_GUIDE.md`. Update a module's `README.md` when its interface changes: write the text above the `module-facts` marker by hand and
+  regenerate the block below it with `python3 scripts/module_readmes.py` (CI checks it). A new package gets a README the
+  same way.
 
 ## 11. Git
 

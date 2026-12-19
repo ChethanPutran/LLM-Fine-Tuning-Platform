@@ -41,7 +41,7 @@ From [01-audit.md](01-audit.md) and the code:
   - models under `MODEL_STORAGE_PATH` (`backend/models/`), for example `models/training/<job_id>/` with `training_summary.json`.
 
   Stage outputs are passed between stages as file paths (`artifact_resolver.py`). For that reason, `docker-compose.yml` bind-mounts the same `./data` and `./models` into the API and every worker.
-- **MLflow.** It is in `pyproject.toml` (`mlflow>=3.16.1`), `MLFLOW_TRACKING_URI="./mlruns"` is set, and an `mlruns/` directory exists. The training path does not log to it: `use_mlflow` in `core/features/training/config.py` is unused, and the trainer calls `report_to=[]`.
+- **MLflow.** It is in `pyproject.toml` (`mlflow>=3.16.1`), `MLFLOW_TRACKING_URI="./mlruns"` is set, and an `mlruns/` directory exists. The training path does not log to it: `use_mlflow` in `core/engines/ml/training/config.py` is unused, and the trainer calls `report_to=[]`.
 - **Metrics and reproducibility.** Final metrics and the last 200 log entries go into `training_summary.json` and the job result. Only the seed is recorded for reproducibility.
 - **Versioning and registry.** No dataset versioning, no model registry, no lineage.
 
@@ -122,7 +122,7 @@ Columns are abbreviated. All tables have `id uuid pk`, `created_at` and `created
 | `artifacts` | run_id, attempt_no, kind (checkpoint, model, dataset_shard, code_package, log, image, report, onnx, ...), uri_prefix, manifest_hash, size_bytes, state (`staged`/`committed`/`deleted`), retention_class, metadata jsonb | Commit protocol in [d15](d15-scheduling-and-recovery.md) §5.5 |
 | `checkpoints` | artifact_id, step, epoch, metrics jsonb, is_best, is_final, sharded bool, world_size, format | Subtype of artifact |
 | `registered_models` / `model_versions` / `model_aliases` | name; version_no, artifact_id, graph_version_id, run_id, signature jsonb (input/output specs), export_formats; alias (`champion`, `staging`, ...) | §9 |
-| `deployments` | model_version_id, target (docker, k8s, batch, edge), endpoint, image_digest, state, config | Absorbs the current Docker deployment listing (`core/lm/serving.py`) |
+| `deployments` | model_version_id, target (docker, k8s, batch, edge), endpoint, image_digest, state, config | Absorbs the current Docker deployment listing (`core/engines/ml/serving/deploy.py`) |
 | `lineage_edges` | src_type, src_id, dst_type, dst_id, relation (`derived_from`, `trained_on`, `produced`, `evaluated_on`, `deployed_from`) | Generic DAG over all entities |
 | `repro_records` | run_id, fields per §8 | One per run (updated per attempt for hardware) |
 | `compute_nodes`, `allocations`, `usage_records`, `budgets` | See [d14](d14-distributed-orchestration.md) §4 and [d15](d15-scheduling-and-recovery.md) §3.3, §7 | |
@@ -324,7 +324,7 @@ Difficulty: capture is Straightforward. *Guaranteeing* re-runnability long-term 
   - Promotions are recorded in `audit_log` and can require an approval (role-based, [d17](d17-security-and-isolation.md)).
 - **Where it lives:** Postgres tables are the source of truth. The MLflow Model Registry is mirrored through the tracker interface for users who use MLflow tooling. Decision rationale: the registry must reference platform entities (graph versions, dataset versions, deployments) that MLflow does not model.
 - **Evaluation linkage:** evaluation runs reference a model version and a dataset version, and write metrics to the model version's evaluation table. That table backs model comparison (module H).
-- **Deployment:** `deployments` reference a model version, never a raw path. The existing Docker serving (`core/lm/serving.py`) is adapted to take a model version: it pulls weights from object storage into the image or container at start.
+- **Deployment:** `deployments` reference a model version, never a raw path. The existing Docker serving (`core/engines/ml/serving/deploy.py`) is adapted to take a model version: it pulls weights from object storage into the image or container at start.
 
 Difficulty: Straightforward (schema and UI). Signature inference for arbitrary graphs relies on MGIR input/output specs: Straightforward once [d09](d09-graph-ir.md) exists.
 

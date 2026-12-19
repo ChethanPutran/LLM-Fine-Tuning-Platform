@@ -204,9 +204,9 @@ erDiagram
 | `core/pipeline/engine/code_generator.py` | none | **Retire** (generates engine-driving scripts, not model code). Model codegen is new (`codegen/`). |
 | `core/pipeline/engine/orchestration/` (Redis Streams tasks, leases, heartbeats, coordinator, `pipeline_bridge`) | Local execution backend + event bus primitives + node agent prototype | **Reuse and extend.** It becomes the "local" execution backend, and its stream and lease primitives back the event bus. Workers gain container launching. |
 | `core/pipeline/execution/` (`resource_manager`, `job_queue`, `distributed_coordinator`, `async_executor`) | Scheduler inventory | **Refactor**: keep psutil/GPU discovery as the agent's resource probe (needs GPU verification); fold or delete the rest. |
-| `core/lm/` (corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving) | Text-modality plugin: data stages, LM training template, LM eval, quantize/prune optimisation, Docker serving | **Repackage** as the first-party `text-lm` plugin. Keep the working code; adapt it to stage and run contracts. |
+| `core/engines/ml/` (corpus, preprocess, tokenizer, trainer, evaluate, optimize, serving) | Text-modality plugin: data stages, LM training template, LM eval, quantize/prune optimisation, Docker serving | **Repackage** as the first-party `text-lm` plugin. Keep the working code; adapt it to stage and run contracts. |
 | `core/engines/data_collection/` scrapers | Data engine connectors ("web/text sources") | **Repackage** as a connector plugin. |
-| `core/models/` (BART, BERT, GPT, ViT, VLM classes), `core/features/training/trainer.py`, `core/rag/`, `core/tasks/`, `old/` | Not used by live paths | **Delete or archive.** Mine `core/features/training/config.py` for recipe fields; mine `core/models` only as test fixtures for fx import. |
+| `core/models/` (BART, BERT, GPT, ViT, VLM classes), `core/features/training/trainer.py`, `core/rag/`, `core/tasks/`, `old/` | Not used by live paths | **Delete or archive.** Mine `core/engines/ml/training/config.py` for recipe fields; mine `core/models` only as test fixtures for fx import. |
 | `core/features/deployment/onnx.py` (legacy, untested) | none | **Replace** with an export service using `torch.export` / ONNX dynamo export. |
 | Frontend `pages/Dashboard/*` (builder, runs, history, active jobs, logs) | Workflow/Runs area of the new shell | **Reuse** the runs, history and logs tabs; replace the stage-list builder with the shared canvas (React Flow is already a dependency, used in `PipelineVisualizer.jsx`). |
 | `docker-compose.yml` | Laptop profile | **Extend** with postgres, minio, mlflow, frontend. |
@@ -315,7 +315,7 @@ sequenceDiagram
   API->>RM: submit export run → artifact
   UI->>API: POST /deployments {model_version, target, resources}
   API->>DEP: deploy
-  DEP->>TGT: build/pull serving image (generalised core/lm/serving.py), start
+  DEP->>TGT: build/pull serving image (generalised core/engines/ml/serving/deploy.py), start
   DEP-->>UI: WS deployment.state_changed {endpoint}
 ```
 

@@ -3,7 +3,8 @@
 # The code base predates these rules, so they are a ratchet (scripts/lint_ratchet.py): findings already recorded in
 # scripts/lint_baseline/*.json are tolerated, a new one fails. Make `ruff` a REQUIRED status check in the branch
 # ruleset, and `mypy` too: it is blocking now that its baseline is stable on CI's dependency versions.
-# `architecture` runs the import contracts in backend/.importlinter (layers, docs/architecture/module-boundaries.md).
+# `architecture` runs the import contracts in backend/.importlinter (layers, docs/architecture/module-boundaries.md)
+# and checks that the generated part of every core package README matches the code (scripts/module_readmes.py).
 name: code-standards
 
 on:
@@ -15,6 +16,7 @@ on:
       - "ruff.toml"
       - "backend/pyproject.toml"
       - "backend/.importlinter"
+      - "backend/src/**/README.md"
       - ".github/workflows/code-standards.yml"
   pull_request:
     branches: [main]
@@ -107,3 +109,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: lint-imports
+
+      # Every core package has a README whose generated "module facts" (files, interface, dependencies) match the code.
+      - name: Module READMEs up to date
+        run: python3 scripts/module_readmes.py --check
