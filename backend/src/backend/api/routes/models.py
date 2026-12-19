@@ -1,25 +1,25 @@
 """Model registry routes (d21 Models, Model card, Export): registered models, versions, stages, cards and exports.
 
 Models and their versions belong to the request's project. The response models are the contracts in
-``api/planned/ship.py``.
+``api/schemas/models.py``, ``model_cards.py`` and ``model_exports.py``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from backend.api.planned.common import JobAccepted, ModelVersionSummary
-from backend.api.planned.ship import (
+from backend.api.schemas.common import JobAccepted, ModelVersionSummary
+from backend.api.schemas.model_cards import ModelCard, ModelCardUpdate
+from backend.api.schemas.model_exports import ExportFormatCatalog, ExportRequest
+from backend.api.schemas.models import (
     MODELS_EXAMPLE,
-    ExportFormatCatalog,
-    ExportRequest,
-    ModelCard,
-    ModelCardUpdate,
     ModelVersionCreate,
     ModelVersionDetail,
     ModelVersionUpdate,
@@ -33,6 +33,7 @@ from backend.core.config import settings
 from backend.core.optimization.config import OptimizationConfig
 from backend.core.registry.service import ModelRegistry, RegistryRequestError
 from backend.core.registry.store import RegistryConflictError, RegistryNotFoundError
+from backend.core.reports import render_model_card
 from backend.dependencies.controller import get_optimization_controller
 from backend.dependencies.ship import get_model_registry
 
@@ -150,6 +151,26 @@ async def get_card(
         return await registry.card(current_project(http_request), model_name, version)
     except RegistryNotFoundError as exc:
         raise _http_error(exc) from exc
+
+
+@router.get(
+    "/{model_name}/versions/{version}/card.pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def get_card_pdf(
+    model_name: str, version: int, http_request: Request, registry: ModelRegistry = Depends(get_model_registry)
+) -> Response:
+    """The model card as a PDF (rendered on request, not stored)."""
+    try:
+        card = await registry.card(current_project(http_request), model_name, version)
+    except RegistryNotFoundError as exc:
+        raise _http_error(exc) from exc
+    pdf = await asyncio.to_thread(render_model_card, card)
+    filename = re.sub(r"[^A-Za-z0-9._-]", "_", f"{model_name}-v{version}-card.pdf")
+    return Response(
+        content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
 
 
 @router.put("/{model_name}/versions/{version}/card", response_model=ModelCard)

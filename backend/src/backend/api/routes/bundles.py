@@ -1,18 +1,30 @@
 """Bundle export (d21 "Bundle"): preview, build, status and download of a project's ``.mwbundle``.
 
-Exports act on the project in ``X-Project-Id`` and are visible only there. Import stays planned (ISS-0085).
+Exports and imports act on the project in ``X-Project-Id`` and are visible only there. An import is an upload with a
+preview (signature, hashes, and how each item relates to the project), then an apply job with a resolution per item.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
-from backend.api.planned.admin import BundleExport, BundleExportAccepted, BundleExportPreview, BundleExportRequest
+from backend.api.schemas.bundles import (
+    BundleExport,
+    BundleExportAccepted,
+    BundleExportPreview,
+    BundleExportRequest,
+    BundleImportApply,
+    BundleImportPreview,
+)
+from backend.api.schemas.common import JobAccepted
 from backend.core import auth
 from backend.core.audit.events import annotate
+from backend.core.bundles import imports
+from backend.core.bundles.archive import BundleImportError
+from backend.core.bundles.import_store import BundleImportNotFoundError, ImportStore
 from backend.core.bundles.service import (
     BundleError,
     BundleNotReadyError,
@@ -23,7 +35,10 @@ from backend.core.bundles.service import (
     preview,
 )
 from backend.core.identity import Principal, get_identity_store
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.dependencies.admin import get_bundle_imports
 from backend.dependencies.controller import get_orchestrator
+from backend.dependencies.ship import get_run_store
 
 router = APIRouter(prefix="/bundles", tags=["bundles"])
 
@@ -100,3 +115,57 @@ async def download_export(export_id: str, project_id: str = Depends(auth.current
     except BundleError as exc:
         raise _not_found(exc) from exc
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+def _author(principal: Principal) -> dict[str, str]:
+    return {"id": principal.user_id or principal.subject, "name": principal.name}
+
+
+@router.post("/imports", response_model=BundleImportPreview, status_code=status.HTTP_201_CREATED)
+async def start_import(
+    file: UploadFile = File(..., description="A .mwbundle exported from this platform"),
+    project_id: str = Depends(auth.current_project),
+    principal: Principal = Depends(auth.current_principal),
+    store: ImportStore = Depends(get_bundle_imports),
+    run_store: RunStore = Depends(get_run_store),
+) -> BundleImportPreview:
+    """Upload a bundle: its signature and hashes are checked and each item is compared with the project."""
+    try:
+        preview = await imports.create_import(store, run_store, file, project_id, _author(principal)["id"])
+    except BundleImportError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    return BundleImportPreview.model_validate(preview)
+
+
+@router.post("/imports/{import_id}/apply", response_model=JobAccepted, status_code=status.HTTP_202_ACCEPTED)
+async def apply_import(
+    import_id: str,
+    body: BundleImportApply,
+    request: Request,
+    project_id: str = Depends(auth.current_project),
+    principal: Principal = Depends(auth.current_principal),
+    store: ImportStore = Depends(get_bundle_imports),
+) -> JobAccepted:
+    """Apply the import with a keep, replace or rename choice per item; follow the job with GET /jobs/{job_id}."""
+    rename_to = body.rename_to or {}
+    try:
+        record = await store.get(import_id, project_id)
+        imports.check_applicable(record, body.resolutions, rename_to)
+    except BundleImportNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except imports.ImportRequestError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    except imports.ImportConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    job_id = imports.new_job_id()
+    if not await store.claim(import_id, job_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=f"Bundle import {import_id} is already applying"
+        )
+    imports.jobs.start(record, dict(body.resolutions), rename_to, _author(principal), job_id)
+    annotate(
+        request,
+        resource_label=f"from {record['source_project_name']}",
+        summary=f"{len(record['items'])} item(s) from {record['source_project_name']}",
+    )
+    return JobAccepted(job_id=job_id, execution_id=None)

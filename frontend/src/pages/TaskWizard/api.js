@@ -1,4 +1,4 @@
-// Calls of the new-model wizard (d21 "TaskWizard"; contracts in api/planned/home_build.py).
+// Calls of the new-model wizard (d21 "TaskWizard"; contracts in api/schemas/model_studio.py).
 import { apiService } from '../../services/api';
 
 export const listTasks = () => apiService.request('/model-studio/tasks');

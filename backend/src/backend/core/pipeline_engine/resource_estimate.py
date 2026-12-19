@@ -76,7 +76,8 @@ def _local_dir(value: Any) -> Path | None:
     return path if path.is_dir() else None
 
 
-def _shape_of_dir(model_dir: Path) -> ModelShape | None:
+def shape_of_dir(model_dir: Path) -> ModelShape | None:
+    """The shape of a model folder from its ``config.json``; None without one."""
     config = model_dir / "config.json"
     if not config.is_file():
         return None
@@ -87,7 +88,8 @@ def _shape_of_dir(model_dir: Path) -> ModelShape | None:
         return None
 
 
-def _activations_gb(batch: int, tokens: int, shape: ModelShape) -> float:
+def activations_gb(batch: int, tokens: int, shape: ModelShape) -> float:
+    """Training activations of a language model for one batch (the formula in the module docstring)."""
     return 4 * batch * tokens * (shape.layers * shape.hidden * ACTIVATION_FACTOR + shape.vocab) / GB
 
 
@@ -95,7 +97,7 @@ def _training_estimate(cfg: dict[str, Any], model_value: Any, bytes_per_param: i
     batch = int(cfg.get("batch_size") or 8)
     tokens = int(cfg.get("max_length") or 128)
     model_dir = _local_dir(model_value)
-    shape = _shape_of_dir(model_dir) if model_dir else None
+    shape = shape_of_dir(model_dir) if model_dir else None
     basis = f"model at {model_dir}" if shape else ""
     scratch = cfg.get("init") == "scratch" or (not model_value and cfg.get("n_layer"))
     if shape is None and scratch:
@@ -105,7 +107,7 @@ def _training_estimate(cfg: dict[str, Any], model_value: Any, bytes_per_param: i
         basis = f"scratch model, {layers} layers x {hidden} hidden"
     if shape is None:
         return None
-    gb = RUNTIME_GB + bytes_per_param * shape.parameters / GB + _activations_gb(batch, tokens, shape)
+    gb = RUNTIME_GB + bytes_per_param * shape.parameters / GB + activations_gb(batch, tokens, shape)
     return Estimate(
         round(gb, 1),
         f"{basis}, {shape.parameters / 1e6:.1f}M parameters, batch {batch} x {tokens} tokens",

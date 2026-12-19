@@ -11,8 +11,8 @@ from backend.api.models import (
     JobCreationResponse,
     JobStatusResponse,
 )
-from backend.api.planned.base import Page
-from backend.api.planned.ship import (
+from backend.api.schemas.base import Page
+from backend.api.schemas.batch_inference import (
     BATCH_JOBS_EXAMPLE,
     BATCH_PREDICTIONS_EXAMPLE,
     BatchInferenceSummary,

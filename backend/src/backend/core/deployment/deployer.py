@@ -49,6 +49,19 @@ class Deployer(Protocol):
 
     def restart(self, deployment_id: str) -> dict[str, Any]: ...
 
+    def start_candidate(
+        self,
+        model_path: str,
+        deployment_id: str,
+        version: int,
+        context_root: Path,
+        report: Report,
+        should_stop: Callable[[], bool],
+        **options: Any,
+    ) -> dict[str, Any]: ...
+
+    def stop_candidate(self, deployment_id: str, version: int | None = None) -> dict[str, Any]: ...
+
 
 class LocalDeployer:
     """This process uses the Docker socket itself (development; SECURITY.md)."""
@@ -95,6 +108,27 @@ class LocalDeployer:
         from backend.core.lm.serving import restart
 
         return restart(deployment_id)
+
+    def start_candidate(
+        self,
+        model_path: str,
+        deployment_id: str,
+        version: int,
+        context_root: Path,
+        report: Report,
+        should_stop: Callable[[], bool],
+        **options: Any,
+    ) -> dict[str, Any]:
+        from backend.core.lm.serving_candidates import start_candidate
+
+        return start_candidate(
+            model_path, deployment_id, version, context_root, report=report, should_stop=should_stop, **options
+        )
+
+    def stop_candidate(self, deployment_id: str, version: int | None = None) -> dict[str, Any]:
+        from backend.core.lm.serving_candidates import stop_candidate
+
+        return stop_candidate(deployment_id, version)
 
 
 class RunnerDeployer:
@@ -175,6 +209,24 @@ class RunnerDeployer:
 
     def restart(self, deployment_id: str) -> dict[str, Any]:
         with self._request("POST", f"/deployments/{deployment_id}/restart") as response:
+            return dict(json.loads(response.read()))
+
+    def start_candidate(
+        self,
+        model_path: str,
+        deployment_id: str,
+        version: int,
+        context_root: Path,
+        report: Report,
+        should_stop: Callable[[], bool],
+        **options: Any,
+    ) -> dict[str, Any]:
+        body = {"model_path": model_path, "deployment_id": deployment_id, "version": version, **options}
+        return self._stream("/candidates", body, report, should_stop)
+
+    def stop_candidate(self, deployment_id: str, version: int | None = None) -> dict[str, Any]:
+        query = f"?version={version}" if version is not None else ""
+        with self._request("DELETE", f"/deployments/{deployment_id}/candidates{query}") as response:
             return dict(json.loads(response.read()))
 
 

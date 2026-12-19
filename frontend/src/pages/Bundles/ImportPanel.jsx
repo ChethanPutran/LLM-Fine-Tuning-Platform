@@ -50,7 +50,7 @@ export default function ImportPanel({ onCancel }) {
             <Typography variant="body2">
               From <b>{preview.source_project_name}</b> · signature {preview.signature_valid ? 'valid' : 'NOT valid'} · hashes {preview.hashes_valid ? 'valid' : 'NOT valid'}
             </Typography>
-            {(!preview.signature_valid || !preview.hashes_valid) && <Alert severity="error">The bundle was changed after it was signed. Do not import it.</Alert>}
+            {(!preview.signature_valid || !preview.hashes_valid) && <Alert severity="error">The bundle cannot be imported: it was changed after it was signed, or signed by another installation.</Alert>}
             <Table size="small" aria-label="Items to import">
               <TableHead>
                 <TableRow><TableCell>Item</TableCell><TableCell>Status</TableCell><TableCell>Choice</TableCell></TableRow>
@@ -85,7 +85,7 @@ export default function ImportPanel({ onCancel }) {
       </Box>
       <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', px: 2.5, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
         <Button variant="outlined" onClick={onCancel}>Cancel</Button>
-        <Button variant="contained" disabled={!preview} onClick={apply}>Import</Button>
+        <Button variant="contained" disabled={!preview || !preview.signature_valid || !preview.hashes_valid} onClick={apply}>Import</Button>
       </Box>
     </>
   );

@@ -38,6 +38,7 @@ class JobType(Enum):
     INFERENCE = "inference"
     BATCH_INFERENCE = "batch_inference"
     MODEL_GRAPH = "model_graph"
+    DATA_PIPELINE = "data_pipeline"
 
 
 class ModelType(str, Enum):
@@ -81,6 +82,7 @@ class NodeType(Enum):
     OPTIMIZATION = "optimization"
     BATCH_INFERENCE = "batch_inference"
     MODEL_GRAPH = "model_graph"
+    DATA_PIPELINE = "data_pipeline"
     CUSTOM = "custom"
     PIPELINE_EXE = "pipeline_execution"
 

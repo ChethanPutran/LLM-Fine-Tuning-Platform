@@ -131,6 +131,15 @@ def settings_catalog(cfg: Settings = settings) -> list[SettingSection]:
                         f("SHARED_MEMORY_NODE_TIMEOUT_SECONDS", "Step timeout (s)", "number", "0 means no limit."),
                     ],
                 ),
+                SettingGroup(
+                    title="Cost tracking",
+                    description="The Compute screen prices GPU-hours of steps with these values.",
+                    fields=[
+                        f("COMPUTE_GPU_HOUR_RATE", "Price per GPU-hour", "number", "0 means no rate (costs show 0)."),
+                        f("COMPUTE_CURRENCY", "Currency", "text", "ISO 4217 code, e.g. USD or EUR."),
+                        f("COMPUTE_MONTHLY_BUDGET", "Monthly budget", "number", "0 means no budget."),
+                    ],
+                ),
             ],
         ),
         SettingSection(

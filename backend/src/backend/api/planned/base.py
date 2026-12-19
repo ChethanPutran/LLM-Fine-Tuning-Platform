@@ -4,33 +4,12 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import Any, ClassVar
+from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from pydantic import BaseModel, ConfigDict
 
 PLANNED_TAG = "planned"
-
-
-class Contract(BaseModel):
-    """A planned model. ``EXAMPLE`` is a realistic instance: it is validated by the tests, shown in /docs, and is what
-    the frontend mocks with until the endpoint is implemented."""
-
-    EXAMPLE: ClassVar[dict[str, Any]] = {}
-
-    model_config = ConfigDict(extra="forbid")
-
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-        if cls.EXAMPLE:
-            cls.model_config = ConfigDict(**{**cls.model_config, "json_schema_extra": {"examples": [cls.EXAMPLE]}})
-
-
-class Page[T](BaseModel):
-    """One page of a long list: pass ``next_cursor`` back as ``cursor`` for the next one; null means the last page."""
-
-    items: list[T]
-    next_cursor: str | None = None
 
 
 class PlannedEndpoint(BaseModel):

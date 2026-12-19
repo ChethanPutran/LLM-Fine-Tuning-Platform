@@ -1,5 +1,5 @@
 // The item being labelled on a dark stage, with its file name, size and metadata, the drawing tools and the boxes
-// already drawn.
+// already drawn. A table row (no width or height) is shown as its column values instead of an image.
 import { Box } from '@mui/material';
 import { apiUrl } from '../../utils/apiUrl';
 
@@ -12,9 +12,19 @@ const Tag = ({ children }) => (
 export default function ImageStage({ item, tools = [], toolKeys = {} }) {
   const boxes = (item?.annotations || []).flatMap((a) => a.boxes.map((b) => ({ ...b, who: a.user_name })));
   const drawing = tools.filter((t) => TOOL_NAMES[t]);
+  const sized = Boolean(item?.width && item?.height);
+  const size = sized ? [`${item.width.toLocaleString()} × ${item.height.toLocaleString()}`] : [];
   return (
     <Box sx={{ position: 'relative', bgcolor: '#1C1C1E', minHeight: 470, flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      {item && (
+      {item && !sized && (
+        <Box component="dl" sx={{ m: 0, p: 2, maxWidth: '80%', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', color: '#FFFFFF', fontSize: 14 }}>
+          {Object.entries(item.metadata || {}).map(([k, v]) => [
+            <Box component="dt" key={`${k}-k`} sx={{ color: 'rgba(255,255,255,0.6)' }}>{k}</Box>,
+            <Box component="dd" key={`${k}-v`} sx={{ m: 0, wordBreak: 'break-word' }}>{v}</Box>,
+          ])}
+        </Box>
+      )}
+      {item && sized && (
         <Box sx={{ position: 'relative', maxWidth: '90%', maxHeight: '90%', aspectRatio: `${item.width} / ${item.height}`, height: 420 }}>
           <Box component="img" src={apiUrl(item.content_url)} alt={item.file_name}
                onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
@@ -35,7 +45,7 @@ export default function ImageStage({ item, tools = [], toolKeys = {} }) {
       {item && (
         <Box sx={{ position: 'absolute', top: 12, left: 14, display: 'flex', gap: '6px' }}>
           <Tag>{item.file_name}</Tag>
-          <Tag>{[`${item.width.toLocaleString()} × ${item.height.toLocaleString()}`, ...Object.values(item.metadata || {})].join(' · ')}</Tag>
+          {sized && <Tag>{[...size, ...Object.values(item.metadata || {})].join(' · ')}</Tag>}
         </Box>
       )}
       {item && (

@@ -1,4 +1,4 @@
-// Calls of the Data pipeline screens (d21 "DataPipeline"; contracts in api/planned/home_build.py).
+// Calls of the Data pipeline screens (d21 "DataPipeline"; contracts in api/schemas/data_pipelines.py).
 import { apiService } from '../../services/api';
 
 const path = (id) => `/data-pipelines/${encodeURIComponent(id)}`;

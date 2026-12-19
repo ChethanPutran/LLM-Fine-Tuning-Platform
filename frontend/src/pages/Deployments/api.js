@@ -1,5 +1,6 @@
 // Deployment, monitoring and rollout calls (d21 "Deployments", "Monitoring", "Rollout"; contracts in backend
-// api/planned/ship.py). Containers themselves are the existing /deployment/containers endpoints.
+// api/schemas/deployment.py, monitoring.py and rollouts.py). Containers themselves are the existing
+// /deployment/containers endpoints.
 import { apiService } from '../../services/api';
 
 const enc = encodeURIComponent;

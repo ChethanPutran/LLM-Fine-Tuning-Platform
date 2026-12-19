@@ -48,6 +48,17 @@ class DeployRequest(BaseModel):
     cpus: float = Field(default=2.0, gt=0, le=64)
     bind_address: Literal["127.0.0.1", "0.0.0.0"] = "127.0.0.1"
     api_key: str = ""
+    routing_token: str = ""
+
+
+class CandidateRequest(BaseModel):
+    model_path: str
+    deployment_id: str
+    version: int = Field(ge=1)
+    memory_limit: str = Field(default="2g", pattern=r"^\d+(\.\d+)?[kmgKMG]?[bB]?$")
+    cpus: float = Field(default=2.0, gt=0, le=64)
+    bind_address: Literal["127.0.0.1", "0.0.0.0"] = "127.0.0.1"
+    api_key: str = ""
 
 
 class KubernetesRequest(DeployRequest):
@@ -71,7 +82,7 @@ def _require_token(authorization: str = Header(default="")) -> None:
         raise HTTPException(status_code=401, detail="Missing or wrong runner token")
 
 
-def _check(req: DeployRequest) -> Path:
+def _check(req: DeployRequest | CandidateRequest) -> Path:
     """The model must lie under the runtime folder; returns the build-context root."""
     settings = _settings()
     if not DEPLOYMENT_ID.match(req.deployment_id):
@@ -130,10 +141,44 @@ async def deploy(req: DeployRequest) -> StreamingResponse:
                 report=report,
                 bind_address=req.bind_address,
                 api_key=req.api_key,
+                routing_token=req.routing_token,
             )
         ),
         media_type="application/x-ndjson",
     )
+
+
+@app.post("/candidates")
+async def candidate(req: CandidateRequest) -> StreamingResponse:
+    """Build and start a rollout candidate next to a deployment's replicas (serving_candidates.py)."""
+    from backend.core.lm.serving_candidates import start_candidate
+
+    context_root = _check(req)
+    return StreamingResponse(
+        _stream(
+            lambda report: start_candidate(
+                req.model_path,
+                req.deployment_id,
+                req.version,
+                context_root,
+                report=report,
+                memory_limit=req.memory_limit,
+                cpus=req.cpus,
+                bind_address=req.bind_address,
+                api_key=req.api_key,
+            )
+        ),
+        media_type="application/x-ndjson",
+    )
+
+
+@app.delete("/deployments/{deployment_id}/candidates")
+async def remove_candidates(deployment_id: str, version: int | None = None) -> dict[str, Any]:
+    from backend.core.lm.serving_candidates import stop_candidate
+
+    if not DEPLOYMENT_ID.match(deployment_id):
+        raise HTTPException(status_code=422, detail="Invalid deployment id")
+    return await asyncio.to_thread(stop_candidate, deployment_id, version)
 
 
 @app.post("/kubernetes")

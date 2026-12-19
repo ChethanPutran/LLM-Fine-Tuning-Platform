@@ -1,7 +1,7 @@
 """Workspace routes of the current project (X-Project-Id): sidebar, empty states, activity, notifications, search.
 
 Contracts: d21 "Sidebar", "EmptyStates", "Overview", "Notifications" and "CommandPalette" (models in
-``api/planned/home_build.py``). Everything is derived from the stores; only notification read state is written.
+``api/schemas/workspace.py``, ``empty_states.py`` and ``notifications.py``). Everything is derived from the stores; only notification read state is written.
 """
 
 from __future__ import annotations
@@ -10,17 +10,14 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from backend.api.planned.base import Page
-from backend.api.planned.home_build import (
+from backend.api.schemas.base import Page
+from backend.api.schemas.empty_states import ProjectEmptyStates
+from backend.api.schemas.notifications import ActivityEvent, Notification, NotificationCounts, NotificationUpdate
+from backend.api.schemas.workspace import (
     ACTIVITY_EXAMPLE,
     NOTIFICATIONS_EXAMPLE,
     SEARCH_EXAMPLE,
-    ActivityEvent,
-    Notification,
-    NotificationCounts,
-    NotificationUpdate,
     OnboardingChecklist,
-    ProjectEmptyStates,
     SearchGroup,
     SidebarSummary,
 )
@@ -158,4 +155,14 @@ async def get_onboarding(
 ) -> OnboardingChecklist:
     """Getting-started checklist for the caller, with what is already done."""
     checklist = await controller.onboarding(current_principal(request), current_project(request))
+    return OnboardingChecklist.model_validate(checklist)
+
+
+@router.post("/onboarding/dismiss", response_model=OnboardingChecklist)
+async def dismiss_onboarding(
+    request: Request, controller: WorkspaceController = Depends(get_workspace_controller)
+) -> OnboardingChecklist:
+    """"Skip for now" on the first-run page: remembered for the caller on the server, so the projects home stops
+    opening it by itself in every browser (ISS-0130). The checklist stays reachable."""
+    checklist = await controller.dismiss_onboarding(current_principal(request), current_project(request))
     return OnboardingChecklist.model_validate(checklist)

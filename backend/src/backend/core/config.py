@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # its node is reclaimed by another worker.
     SHARED_MEMORY_LEASE_SECONDS: int = 30
 
+    # Compute cost report (d21 "Compute", ISS-0083): GPU-hours are priced at this rate (0 = no rate: costs are 0),
+    # in this ISO 4217 currency, against this monthly budget (0 = no budget).
+    COMPUTE_GPU_HOUR_RATE: float = Field(default=0.0, ge=0)
+    COMPUTE_CURRENCY: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    COMPUTE_MONTHLY_BUDGET: float = Field(default=0.0, ge=0)
+
     # ---------------------------------------------------------
     # Database
     # ---------------------------------------------------------
@@ -130,6 +136,9 @@ class Settings(BaseSettings):
     # workers need no Docker socket. Start it with `python -m backend.core.deployment.runner`; both sides share the token.
     DEPLOY_RUNNER_URL: str = ""
     DEPLOY_RUNNER_TOKEN: str = ""
+    # Deployment monitoring (d21 Monitoring): how often the API scrapes every model container's /metrics into the
+    # per-minute buckets, evaluates alert rules and advances rollouts. 0 = off (no metrics, alerts or rollout steps).
+    MONITORING_INTERVAL_SECONDS: int = Field(default=60, ge=0)
     # Docker network the deployer and the model containers share when the deployer itself runs in a container (Compose);
     # model servers are then health-checked by container name on it. Empty = the deployer is on the host.
     DEPLOY_NETWORK: str = ""

@@ -1,0 +1,121 @@
+"""Promoting a training checkpoint to a model version (d21 "Checkpoints": "Promote to model").
+
+The checkpoint's weights (and the step's tokenizer, which Hugging Face checkpoints do not hold) are copied to
+``<models>/promoted/<execution>/<node>/<checkpoint>/``, so retention can prune the checkpoint later without breaking the
+version. The copy becomes the next version of a registered model, and a ``promoted`` lineage edge links it to the
+checkpoint and the run that saved it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+from pathlib import Path
+from typing import Any
+
+from backend.core.pipeline_engine.run_insights import GRAPH_CHECKPOINT_FILE, scan_checkpoints
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.registry.service import ModelRegistry
+
+logger = logging.getLogger(__name__)
+
+PROMOTED_DIR = "promoted"
+PROMOTED_RELATION = "promoted"
+# Training state a checkpoint folder holds next to the weights; a model version needs none of it.
+TRAINING_STATE_FILES = {"optimizer.pt", "scheduler.pt", "trainer_state.json", "training_args.bin", "scaler.pt"}
+TRAINING_STATE_PREFIXES = ("rng_state",)
+TOKENIZER_FILES = (
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "vocab.json",
+    "vocab.txt",
+    "merges.txt",
+    "added_tokens.json",
+)
+
+
+class CheckpointNotFoundError(LookupError):
+    """No checkpoint with that id on disk for the step."""
+
+
+class CheckpointPromoteError(ValueError):
+    """The checkpoint cannot become a model version; the message says why."""
+
+
+def _is_training_state(name: str) -> bool:
+    return name in TRAINING_STATE_FILES or name.startswith(TRAINING_STATE_PREFIXES)
+
+
+def copy_checkpoint(checkpoint_dir: Path, output_dir: Path | None, destination: Path) -> Path:
+    """Copy a checkpoint's model files (not its optimizer or RNG state) and the step's tokenizer to ``destination``."""
+    if destination.exists():
+        return destination  # promoted before: the copy is already there
+    staging = destination.with_name(destination.name + ".tmp")
+    shutil.rmtree(staging, ignore_errors=True)
+    shutil.copytree(checkpoint_dir, staging, ignore=lambda _dir, names: [n for n in names if _is_training_state(n)])
+    if output_dir is not None:
+        for name in TOKENIZER_FILES:
+            source = output_dir / name
+            if source.is_file() and not (staging / name).exists():
+                shutil.copy2(source, staging / name)
+    staging.replace(destination)
+    return destination
+
+
+def find_checkpoint(step: dict[str, Any], checkpoint_id: str) -> dict[str, Any]:
+    """The step's checkpoint ``checkpoint_id`` on disk; raises ``CheckpointNotFoundError``."""
+    found = next((c for c in scan_checkpoints(step) if c["id"] == checkpoint_id), None)
+    if found is None or not found.get("uri"):
+        raise CheckpointNotFoundError(checkpoint_id)
+    return found
+
+
+async def promote_checkpoint(
+    *,
+    snapshot: dict[str, Any],
+    step: dict[str, Any],
+    checkpoint_id: str,
+    model_name: str,
+    note: str | None,
+    user: str,
+    models_root: Path,
+    registry: ModelRegistry,
+    run_store: RunStore,
+) -> dict[str, Any]:
+    """Copy the checkpoint, register it as the next version of ``model_name`` and record the lineage edge.
+
+    Raises ``CheckpointNotFoundError``, ``CheckpointPromoteError`` or the registry's not-found error."""
+    project_id = str(snapshot.get("project_id") or "default")
+    execution_id = str(snapshot["execution_id"])
+    node_id = str(step["node_id"])
+    checkpoint = await asyncio.to_thread(find_checkpoint, step, checkpoint_id)
+    source = Path(str(checkpoint["uri"]))
+    if source.name == GRAPH_CHECKPOINT_FILE:
+        raise CheckpointPromoteError(
+            "A Model Studio graph checkpoint holds training state, not a servable model; "
+            "register the step's finished model on the Models screen instead"
+        )
+    await registry.store.get_model(project_id, model_name)  # an unknown model fails before anything is copied
+    destination = models_root / PROMOTED_DIR / execution_id / node_id / checkpoint_id
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    outputs = step.get("outputs") or {}
+    output_dir = outputs.get("model_path") or outputs.get("output_path")
+    copied = await asyncio.to_thread(copy_checkpoint, source, Path(output_dir) if output_dir else None, destination)
+    description = note or f"Checkpoint {checkpoint_id} (step {checkpoint['step']}) of run {execution_id[:8]}"
+    version = await registry.add_promoted_version(
+        project_id,
+        model_name,
+        str(copied),
+        {"execution_id": execution_id, "node_id": node_id},
+        description,
+        user,
+    )
+    await run_store.add_lineage_edge(
+        execution_id, node_id, ("checkpoint", str(source)), ("model", str(copied)), PROMOTED_RELATION
+    )
+    logger.info(
+        "Promoted checkpoint %s of run %s to %s v%s", checkpoint_id, execution_id, model_name, version["version"]
+    )
+    return version

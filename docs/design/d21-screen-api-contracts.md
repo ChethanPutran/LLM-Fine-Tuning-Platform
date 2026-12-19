@@ -13,12 +13,13 @@ the backend can work at the same time:
   `GET /openapi.json` (`components.schemas.<Model>.examples[0]`, lists and pages built around it), marked so that
   `isPreview(data)` is true; the screen then shows `<PreviewBadge>` in the toolbar. No example data lives in the
   frontend, and the screen switches to real data by itself when the backend route is implemented.
-- **Backend:** implement the endpoint with the same path and models. Move the models to the real route module (or
-  import them from `api/planned/`), register the real route, and delete the `planned(...)` call. A real route always
-  wins: the planned router is included last in `main.py`.
+- **Backend:** implement the endpoint with the same path and models. Move the models (with their examples) from
+  `api/planned/` to `api/schemas/<area>.py`, register the real route, and delete the `planned(...)` call. Routes,
+  controllers and services import models from `api/schemas` only; `api/planned` may import from `api/schemas`, never the
+  reverse. A real route always wins: the planned router is included last in `main.py`.
 
-Rules for changing a contract: change the model and its example in `api/planned/` in the same PR as the frontend or
-backend work that needs it; `tests/api/test_planned_contracts.py` checks that every example validates, that every
+Rules for changing a contract: change the model and its example where it lives (`api/planned/` while the route is
+planned, `api/schemas/` once it is real) in the same PR as the frontend or backend work that needs it; `tests/api/test_planned_contracts.py` checks that every example validates, that every
 planned route is reached (no real route hides it) and that it answers 501.
 
 **Status (2026-12-18):** every proposed screen has a frontend built on these contracts, showing their example data (PRs #79–#83). The gaps found while building them are ISS-0062 to ISS-0065. The next step is the backend, screen by screen; each implemented route removes its `planned(...)` call.
@@ -47,9 +48,9 @@ the route, and record and filter `project_id` for every new store of user resour
 - 51 screens in five groups.
 - 69 existing endpoints are used as they are.
 - 190 new endpoints were registered as planned; 89 remain planned after the data and training, Model Studio, Home and build, Evaluate and ship, and Workspace and admin backends (2026-12-19).
-  - Workspace and admin: 23 routes are implemented (audit log, secrets, team invites, compute
-    backends/machines/utilization/queue, `/sdk`, bundle export); 13 admin routes stay planned (compute costs and
-    machine registration, bundle import, plugins, classroom).
+  - Workspace and admin: 27 routes are implemented (audit log, secrets, team invites, compute
+    backends/machines/utilization/queue/costs and machine registration, `/sdk`, bundle export and import); 9 admin
+    routes stay planned (plugins, classroom).
 - 23 existing endpoints need an extension (new fields or parameters); these are described below and are not
   registered twice.
 
@@ -87,10 +88,27 @@ What the stores do not record is returned as null or left out, never estimated: 
 store behind them; overview `gpu_hours_month` (now nullable), `models`, `production_model`; activity and notification
 actors (ISS-0102, ISS-0103).
 
-**Still planned:** `POST /model-studio/templates/{id}/instantiate` (sizing a template's head and input for a dataset
-does not exist, ISS-0107), `GET /sample-projects` and its instantiate (no sample data ships, ISS-0107), every
-`/data-pipelines` route (no data-step engine behind the preview and build, ISS-0108), ImportModel (ISS-0109) and
-Automations (no subsystem, ISS-0109).
+**Implemented (2026-12-19, studio and home)**, models in `api/schemas/` (`model_studio.py`, `code_sync.py`,
+`model_import.py`, `sample_projects.py`, `automations.py`, `workspace.py`), tables in Alembic 0017:
+
+- TaskWizard `POST /model-studio/templates/{id}/instantiate` (`core/model_studio/instantiate.py`: head width and
+  table inputs read from the dataset, validated; no size options yet, ISS-0184).
+- Onboarding `GET /sample-projects` and `POST /sample-projects/{id}/instantiate` (`core/samples/`: generated data, a
+  sized graph and a saved pipeline; `job_id` is null because nothing is downloaded) and the new
+  `POST /onboarding/dismiss` (`dismissed`, `dismissed_at` on `OnboardingChecklist`, table `user_preferences`,
+  ISS-0179).
+- ImportModel `GET /model-studio/import-sources`, `POST /model-studio/imports/analyses`, `POST /model-studio/imports`
+  (`core/model_import/`, table `model_import_analyses`; ISS-0175, gaps in ISS-0181).
+- Automations: all ten routes (`core/automations/`, tables `automations` and `automation_runs`, scheduler in the
+  lifespan; ISS-0176, disabled types in ISS-0180).
+- CodeView `POST /model-studio/code-sync` (`core/model_studio/code_sync.py`, ISS-0178; `report` is the validator
+  report, ISS-0183).
+
+Nothing in this section is still planned: the `/data-pipelines` routes are implemented too (see the DataPipeline section).
+
+**Implemented (2026-12-19, wave 2):** all ten DataPipeline routes (`/data-pipelines` steps, list, create, get, update,
+delete, yaml, previews, preview files, builds) over `core/data_pipelines/` (d11 §5.5); contracts in
+`api/schemas/data_pipelines.py`. Remaining gaps: ISS-0155 to ISS-0162.
 
 ### Main
 
@@ -329,7 +347,12 @@ Node editor for a data pipeline that turns a source into a versioned dataset, wi
 | `GET /datasets` | Source picker (id, name, path, kind) and, after a build, the output dataset. |
 | `GET /jobs/{job_id}` | Build progress for the 202 job. |
 
-**New (planned)**
+**New (implemented, 2026-12-19)**: served by `api/routes/data_pipelines.py` from `core/data_pipelines/` (d11 §5.5).
+As built: documents are saved pipelines of kind `data` (`pipeline_definitions.kind`, migration 0015); a preview runs on a
+fixed random sample with a 60 s limit and is cached in `data_previews` for 24 h per (revision, step, sample size); a new
+revision drops all previews of the old one rather than only those downstream of changed steps (ISS-0156); a step error
+comes back as an error diagnostic (200), a bad document as 400 `{message, node_id, field}`; a build is a
+`data_pipeline` job (202 `JobAccepted`) and its dataset version records `produced_by`. Pipeline ids start with `dp_`.
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
@@ -513,7 +536,7 @@ Show the graph next to the generated model.py, highlight the code of the selecte
 
 | Endpoint | Purpose | Response | Backend notes |
 |---|---|---|---|
-| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | New core/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
+| `POST /model-studio/code-sync` | Parse an edited model.py back into graph changes; unrepresentable regions become custom-code nodes | CodeSyncResult | Implemented with `ast` (`core/model_studio/code_sync.py`, ISS-0178); originally proposed: core/model_studio/parse.py per d12 §6 (libcst, ISS-0035): supported statements become graph ops, the smallest unrepresentable region becomes a custom-code node (d12 §5.3, liveness for ports). Never executes the code; the result is validated with validator.analyze. 409 when base_content_hash is not the current working copy. Custom-code nodes need the sandboxed runner (d17) before dry-run/training. |
 
 **Open questions**
 
@@ -825,7 +848,7 @@ Deep view of a dataset version: samples, statistics with histograms, quality che
 
 Browse public hubs and connected storage, search Hugging Face datasets with license and fit notes, and import one as a new dataset version.
 
-**Still planned (2026-12-19):** no Hub search/import service or storage-connection registry (ISS-0098).
+**Implemented (2026-12-19):** every route below is real (`api/routes/data_sources.py`, `core/data_sources/`, schemas in `api/schemas/data_sources.py`; d11 §4.3.1). The Hugging Face Hub is proxied through `PoliteHttpClient`; an import is a background job (follow it at `GET /jobs/{job_id}`) that stores the dataset viewer's Parquet files as a dataset version and is recorded in `dataset_imports`. Connections are read and checked live; there is no route to add one. Limits: ISS-0148 to ISS-0153.
 
 **Uses today**
 
@@ -855,7 +878,7 @@ Browse public hubs and connected storage, search Hugging Face datasets with lice
 
 Label images of an unlabelled dataset in an uncertainty-ordered queue, with model suggestions, labeler agreement, export and saving as a dataset version.
 
-**Still planned (2026-12-19):** no labeling subsystem (ISS-0098).
+**Implemented (2026-12-19):** every route below is real (`api/routes/labeling.py`, `core/labeling/`, schemas in `api/schemas/labeling.py`; d11 §8.1), plus `GET /labeling-tasks/{task_id}/items/{item_id}/content` (`?thumb=`), which serves the item's image or a table row as JSON (`LabelingItem.content_url`, `LabelingQueueItem.thumbnail_url`). Items come from an image folder or a CSV/Parquet table; `LabelingItem.width` and `height` are null for table rows. Agreement is Cohen's kappa (mean over labeler pairs). Suggestions are null unless the task names a loadable Model Studio classifier. Saving a version is a background job. Limits: ISS-0145 to ISS-0147, ISS-0151, ISS-0154.
 
 **Uses today**
 
@@ -888,7 +911,7 @@ Label images of an unlabelled dataset in an uncertainty-ordered queue, with mode
 
 Edit a saved training recipe (form or YAML) bound to a model graph revision and dataset version, see a resource/time estimate and run it.
 
-**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` stays planned (ISS-0096).
+**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` is real since 2026-12-19 as a formula estimate (`core/training/estimate.py`, d13 §14.3): time, throughput and cost are null and a language model's steps are null (ISS-0138). It is a read under `auth.action_for`.
 
 **Uses today**
 
@@ -948,7 +971,7 @@ Live view of one run: headline metrics vs the previous run, loss/accuracy/LR cha
 
 Monitor a hyperparameter sweep: best result and config, pruned trials, compute used, LR-vs-accuracy scatter, best-so-far curve, trial table; pause/stop and train the best config.
 
-**Still planned (2026-12-19):** no sweep subsystem (ISS-0097).
+**Implemented (2026-12-19):** all six sweep routes are real (`api/routes/sweeps.py`, `core/sweeps/`, d13 §14.1): trials are pipeline executions of the recipe; grid, random and a TPE `bayesian` strategy; median pruner; pause/resume/stop. `SweepTrial.status` gained `stopped`. `table_trials` is null (every trial by objective). Limits: ISS-0135.
 
 **Uses today**
 
@@ -977,7 +1000,7 @@ Monitor a hyperparameter sweep: best result and config, pruned trials, compute u
 
 Browse a run's checkpoints by epoch with kept/pruned state and retention, resume from one, promote one to a model version, download weights.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. `GET`/`PUT /checkpoints/retention` and `POST .../promote` stay planned (ISS-0094).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. Since 2026-12-19 `GET`/`PUT /checkpoints/retention` (per project, applied to LM training steps that start afterwards; PUT needs the maintainer role) and `POST .../checkpoints/{id}/promote` (request `CheckpointPromoteRequest {model_name, note}`; copies the weights, adds a registry version and a `promoted` lineage edge) are real (`core/checkpoints/`, d13 §14.2); pruned checkpoints are listed from the step's retention ledger. Limits: ISS-0136, ISS-0137.
 
 **Uses today**
 
@@ -1044,7 +1067,7 @@ Chain from deployment back to raw data for a model version, the producing run's 
 
 Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, machine state) and offer one-click fixes such as retrying with a smaller batch.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` stays planned (ISS-0091).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` is real since 2026-12-19 (`core/step_resources/`, d13 §14.4): samples taken every 5 s while training and fine-tuning steps run; limits in ISS-0139.
 
 **Uses today**
 
@@ -1129,8 +1152,9 @@ PREVIEW: monitor a federated training job across sites (status, per-round global
 
 Contract module: `api/planned/ship.py`.
 
-**Implemented (2026-12-19):** 25 of this group's 36 planned routes are real; their models stay in `api/planned/ship.py`
-and the real routes import them.
+**Implemented (2026-12-19):** all 36 of this group's planned routes are real; their models live in `api/schemas/`
+(`models.py`, `model_cards.py`, `model_exports.py`, `evaluation.py`, `deployment.py`, `batch_inference.py`,
+`pipelines.py`, `monitoring.py`, `rollouts.py`) and `api/planned/ship.py` is an empty router.
 
 - Models, Model card, Export: `api/routes/models.py` over `core/registry/` (tables `registered_models` and
   `model_versions` in the run-store database, Alembic revision 0010, filtered by project). Registration is explicit and
@@ -1143,15 +1167,67 @@ and the real routes import them.
   in `<job id>.mistakes.jsonl` beside its report. No slices or leakage check yet (ISS-0112).
 - Deployments: `GET /deployment/deployments`, `/{id}`, `POST /{id}/restart` (new `Deployer.restart`, also on the deploy
   runner) and `POST /{id}/predict` (proxy with the stored API key, model-server routes only) in
-  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` is null: no request counters
-  (ISS-0114). Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
+  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` comes from the monitoring buckets
+  (null before the first request is recorded); `active_rollout_id` from the rollout store. Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
 - Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/inference/jobs.py`
   (counts read from `predictions.jsonl`; `total` may be null while running; ISS-0115).
 - Artifacts: `GET /pipelines/artifacts/summary`, `/entries`, `/overview`, `/preview` over
   `core/pipeline_engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
 
-Still planned: the two PDF exports (no renderer, ISS-0113), Monitoring's metrics, alerts and alert rules (no telemetry,
-ISS-0114) and the five Rollout routes (no traffic router, ISS-0117).
+- Monitoring (`api/routes/monitoring.py` over `core/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
+  `alert_rules`, `deployment_alerts`, Alembic revision 0016):
+  - *Telemetry.* Every model server image (LM and graph) gets `server_metrics.py` (`core/lm/serving_metrics.py`): a
+    middleware counts prediction requests (`POST /predict`, `/generate`, `/fill-mask`), server errors (status >= 500), a
+    latency histogram with fixed bounds, and predicted-class counts (graph classifiers), and `GET /metrics` returns them
+    as cumulative totals with a per-process `instance` id. The container holds no platform address or credential.
+  - *Collection (pull).* `MetricsCollector` (`core/monitoring/collector.py`) runs as a background task in the API
+    process (`main.py` lifespan, every `MONITORING_INTERVAL_SECONDS`, default 60, 0 = off). Each tick it lists the
+    model containers through the deployer (local Docker or the deploy runner), fetches each running container's
+    `/metrics` in a worker thread (5 s timeout, the deployment's API key), takes the difference to the previous
+    snapshot (`scrape.CounterTracker`; a new `instance` or smaller counts = restart, the totals are the increment) and
+    adds it to the minute bucket of (deployment, model version). Replicas file under the deployment's registered
+    version, rollout candidates under the version on their container label. Pull was chosen over push because a
+    missed scrape loses nothing (counters are cumulative), the containers need no route back to the platform, and no
+    queue is needed. Buckets older than 30 days are deleted hourly (ISS-0172); one collector per platform (ISS-0166).
+  - *Views.* `GET .../metrics?window=1h|24h|7d|30d` merges the buckets into tiles (requests and peak minute, error rate
+    and p95 against the enabled alert rule thresholds), p50/p95 series (1 min / 1 h / 6 h / 1 day points, null where no
+    request), class shares against the reference, the newest drift score per input, and a banner from the worst open
+    alert. `deployment_id` may be `latest`.
+  - *Drift.* Every 10 minutes, with at least 50 predictions in the last hour, the PSI of the predicted-class shares
+    against the per-class support of the model's newest evaluation report (the reference) is stored in `drift_scores`
+    (< 0.1 good, < 0.25 warning, else critical). Without a report there is no reference: nothing is measured and the
+    banner says to evaluate the model. Numeric input features and MMD are not measured (ISS-0167).
+  - *Alerts.* A deployment starts with four default rules (error rate > 1 % for 5 min, p95 > 200 ms for 10 min, drift
+    PSI > 0.2 for 30 min, a Docker restart), stored on first use so they have ids; `PUT alert-rules` replaces all rules
+    in one transaction (an empty list restores the defaults). Each tick the evaluator opens one alert per breached
+    rule and resolves it when the rule stops breaching, is disabled or removed; a restart is recorded as an event
+    already resolved. `GET .../alerts` lists open first, then newest.
+- Rollouts (`api/routes/rollouts.py` over `core/rollouts/`; tables `rollouts`, `rollout_stages`, revision 0016):
+  - *Traffic split.* Clients keep calling the deployment's replicas. Each replica's `server_metrics.py` takes
+    `PUT /_routing {"candidate_url", "percent"}` (header `X-Routing-Token`, a per-deployment token the deployment step
+    now writes beside the API key) and forwards exactly that share of prediction requests (evenly spread, per replica)
+    to the candidate container by name; if the candidate cannot be reached the request is served locally and booked
+    as a candidate error. The candidate (`core/lm/serving_candidates.py`, `Deployer.start_candidate`, also on the
+    deploy runner) is built from the candidate version's model and labelled with the deployment id, role `candidate`
+    and the version; it shares `DEPLOY_NETWORK` or a per-deployment Docker network with the replicas. Older
+    deployments without a routing token and Kubernetes deployments are refused (ISS-0165).
+  - *Lifecycle.* `POST .../rollouts` validates the plan (stages rising to 100 %, default stages per strategy: canary
+    10/25/50/100, ab 50/100, blue_green 100; guardrails `error_rate`, `latency_p95_ms`, `accuracy_on_feedback`),
+    records the rollout and builds the candidate in the background (202). When the candidate is healthy the first
+    stage becomes current and its share is sent. After every collector tick the controller re-sends the split (a
+    restarted replica forgets it), rolls back automatically when a measured guardrail fails over the trailing
+    `rollback_after_minutes` of the candidate's own buckets, and advances once the stage's soak time is over and every
+    measured guardrail passes with enough requests (default 20). Completing makes the candidate version `production`
+    in the registry (the previous one is archived). `promote` advances now, `pause` holds the split, `resume`
+    restarts the stage's soak, `rollback` sends all traffic back and removes the candidate. An automatic rollback is
+    recorded as a deployment alert (ISS-0171); a rollout whose candidate start was cut off by a platform restart
+    fails (ISS-0173). After completion the replicas keep forwarding everything to the candidate (ISS-0170).
+  - *Views.* Guardrails over the current stage's candidate buckets; error tiles per version since the start (no
+    agreement tile, ISS-0168); `GET /rollouts/{id}/metrics` gives per-version series of p95, p50 or error rate with
+    at most 60 points.
+- PDFs: `GET /evaluation/reports/{id}/pdf` and `GET /models/{name}/versions/{v}/card.pdf` render the screens' own
+  views with `core/reports/` (a small flowing A4 layout on `matplotlib.backends.backend_pdf`, no pyplot, run in a
+  worker thread); rendered on request, not stored (ISS-0174).
 
 ### Models
 
@@ -1425,10 +1501,26 @@ Workspace view of the machines that run steps, their live and 24 h utilisation, 
 are served by `api/routes/compute.py` from `core/compute/` (platform admins; `/compute/` is workspace-wide).
 Machines: the API host in local mode (psutil and `execution/gpus`), else the shared-memory workers' heartbeats grouped
 by machine (workers now send their hardware and usage; `lost` after 60 s without one). Utilisation: a lifespan task
-samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 7 days. Queue: running,
+samples every online machine every 5 minutes into `machine_samples` (migration 0012), kept 62 days. Queue: running,
 paused and pending steps of the orchestrator's live runs in every project, with `node_requirements` memory; the
-`waiting_for_memory` state is never reported because the executor fails a step that does not fit. `GET /compute/costs`
-and `POST /compute/machines/registrations` stay planned (ISS-0083).
+`waiting_for_memory` state is never reported because the executor fails a step that does not fit (ISS-0083).
+
+**New (implemented, 2026-12-19)**: `GET /compute/costs` and `POST /compute/machines/registrations`.
+
+- Costs (`core/compute/costs.py`, no table): a step's GPU-hours are its wall-clock time inside the month when its type
+  runs a model (training, fine-tuning, evaluation, optimization, batch inference, graph training) and some machine
+  reported a GPU in the utilisation samples taken while it ran (window widened by one 5-minute sampling interval).
+  One GPU per step. Amount = GPU-hours × `COMPUTE_GPU_HOUR_RATE` in `COMPUTE_CURRENCY`; `budget` is
+  `COMPUTE_MONTHLY_BUDGET` (0 = none, returned as null). The three settings are in the Settings catalog (Compute,
+  "Cost tracking"). `month` must be `YYYY-MM` (422 otherwise); runs of every project are read with
+  `RunStore.runs_between`. Limits: ISS-0185.
+- Registration (`core/compute/registration.py`, `registration_store.py`, `join.py`; table `machine_registrations`,
+  migration 0018): 409 in local mode. A `mwj_` token valid 60 minutes is stored as its SHA-256 and shown once in the
+  command (`REDIS_URL` with the password masked, `MW_JOIN_TOKEN=…`, the `pipeline-worker` runner). A worker started
+  with `MW_JOIN_TOKEN` puts the hash in its heartbeat and takes no task until the API's redeemer (a lifespan task in
+  shared-memory mode, every 2 s) has redeemed it once (marking `used_at` and `machine_id`) and written the verdict to
+  the shared namespace `compute-join`; refused or unanswered within 120 s, the worker stops. Audit event
+  `machine_registered`. Limits: ISS-0186.
 
 **Endpoints**
 
@@ -1438,7 +1530,7 @@ and `POST /compute/machines/registrations` stay planned (ISS-0083).
 | `GET /compute/machines` | Machines that can run steps, with hardware, heartbeat state and current utilisation. | list[Machine] | local: one Machine for the API host from psutil + core/execution/gpus.gpu_devices(). shared_memory: group SharedMemoryStore.list_worker_heartbeats() by machine_id; status 'lost' from stale_worker_ids(heartbeat_timeout_seconds). Workers must add hardware and usage to WorkerHeartbeat.metadata (new; runner.py / worker.py). Admin only. |
 | `POST /compute/machines/registrations` | 'Register Machine…': returns the command a new machine runs to join the shared worker queue. | MachineRegistration (201) | Builds the `python -m backend.core.shared_memory_orchestration.runner pipeline-worker` command with REDIS_URL (credentials masked; mask_url_credentials in core/settings_catalog.py) and a new short-lived join token. 409 when ORCHESTRATION_BACKEND=local. Admin only; write an audit event. |
 | `GET /compute/utilization` | Per-machine utilisation time series for the chart. | list[MachineUtilizationSeries] | New sampler (background task in the lifespan, plus the worker heartbeats) stores one sample per machine every 5 min in the run store (new table + Alembic revision in core/pipeline_engine/migrations/), with 7-day retention. Machines with no GPU are left out for metric=gpu. |
-| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Missing today (01-audit F: cost tracking). Needs per-step GPU-hours accounting (step start/end times already in the run store, plus the machine that ran it) times a per-machine rate (new settings: machine rates, electricity rate for local machines, monthly budget). 'basis' text comes from the backend. |
+| `GET /compute/costs` | This month's compute cost by project, against the workspace budget. | ComputeCostReport | Implemented (2026-12-19, `core/compute/costs.py`): GPU-hours of model steps from run step times and GPU utilisation samples, × one rate (`COMPUTE_GPU_HOUR_RATE`, `COMPUTE_CURRENCY`, `COMPUTE_MONTHLY_BUDGET` settings). Per-machine and electricity rates need the machine of each step (ISS-0185). 'basis' text comes from the backend. |
 | `GET /compute/queue` | Steps that are running or waiting, across all projects, with the memory each one reserves. | list[QueueEntry] | From the orchestrator's live executions in every project (not just X-Project-Id; admin only) and scheduler.node_requirements() for reserved_memory_gb. 'waiting_for_memory' needs the scheduler to hold a step whose reservation does not fit; executor._fail_blocked_node fails it today. |
 
 **Open questions**
@@ -1648,8 +1740,28 @@ a zip with `manifest.json` (every item's files and SHA-256), `signature.json` (H
 derived from `SECRETS_KEY` or its key file) and the items: model graphs (working copy and metadata), dataset uploads
 (metadata only by default, or the files) and run records (stored snapshots). Builds run on a thread pool and are
 kept under `var/bundles/<export_id>/`, visible only in their project; `job_id` is the export id (follow it with
-`GET /bundles/exports/{id}`). Import (`POST /bundles/imports`, `.../apply`) stays planned, and recipes, models and
-comments are not bundled (ISS-0085).
+`GET /bundles/exports/{id}`). Recipes, models and comments are not bundled (ISS-0085).
+
+**New (implemented, 2026-12-19)**: import (`core/bundles/`: `archive.py` reads and checks, `compare.py` previews,
+`importer.py` applies, `imports.py` runs it, `import_store.py` keeps `bundle_imports`, migration 0018).
+
+- `POST /bundles/imports` (multipart `file`) streams the upload to `var/bundles/imports/<import_id>/` with a cap of
+  4 × `MAX_UPLOAD_MB`. The archive is never extracted as a whole: entry count, unpacked size, links and paths are
+  checked, the manifest is validated (every file inside its item's folder, a `record.json` per item), the signature is
+  checked against this platform's key and every file's SHA-256 is recomputed. A file that is not a readable bundle is
+  refused (422) and nothing is kept. Each item is compared with the project: `identical` (same graph revision, same
+  dataset files, same run record), `exists_other_version` (a graph with that id or whose history holds the revision, a
+  dataset of that name and kind, the run changed), `name_clash` (an unrelated graph of that name, a dataset of another
+  kind, a run id used in another project; default resolution `rename`), else `new`. The upload is kept 24 hours;
+  expired imports are removed at the next upload.
+- `POST /bundles/imports/{id}/apply` is refused (409) unless the import is `previewed`, unexpired and both checks
+  hold; unknown item keys are 422. The job (`job_type` `bundle_import`, in the Jobs list through the run store's job
+  table, progress per item) runs on a thread with its own event loop. keep = keep what the project has and import only
+  `new` items; replace = new revision of the existing graph, next version of the dataset name, or overwrite the run
+  record (refused for a clash); rename = import under `rename_to` or `<name>-imported` (a run gets a new id and the
+  next run number). A dataset carried as metadata only has no files and is skipped with that note. A failing item is
+  counted and reported in the job summary; the others still apply. Audit event `bundle_imported`. Limits: ISS-0187,
+  ISS-0188.
 
 **Endpoints**
 

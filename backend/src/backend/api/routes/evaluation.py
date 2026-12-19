@@ -1,6 +1,7 @@
 # backend/api/routes/evaluation.py
 """Evaluation routes: create, run and inspect evaluation jobs."""
 
+import asyncio
 import logging
 from typing import Any
 
@@ -8,12 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.models import ExecutionStatusResponse, JobCreationResponse, JobStatusResponse
-from backend.api.planned.base import Page
-from backend.api.planned.ship import EvaluationMistake, EvaluationReport, EvaluationReportSummary
+from backend.api.schemas.base import Page
+from backend.api.schemas.evaluation import EvaluationMistake, EvaluationReport, EvaluationReportSummary
 from backend.controllers.evaluation_controller import EvaluationController
 from backend.core.auth import current_project
 from backend.core.evaluation.config import EvaluationConfig
 from backend.core.evaluation.reports import EvaluationReports, ReportNotFoundError
+from backend.core.reports import render_evaluation_report
 from backend.dependencies.controller import get_orchestrator
 from backend.dependencies.ship import get_reports, page_offset
 
@@ -90,6 +92,26 @@ async def get_report(
         return await reports.get(current_project(http_request), report_id, compare_to)
     except ReportNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get(
+    "/reports/{report_id}/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def get_report_pdf(
+    report_id: str, http_request: Request, reports: EvaluationReports = Depends(get_reports)
+) -> Response:
+    """The report as a PDF (rendered on request, not stored)."""
+    try:
+        report = await reports.get(current_project(http_request), report_id)
+    except ReportNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    pdf = await asyncio.to_thread(render_evaluation_report, report)
+    filename = f"evaluation-{report_id[:8]}.pdf"
+    return Response(
+        content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
 
 
 @router.get("/reports/{report_id}/mistakes", response_model=Page[EvaluationMistake])

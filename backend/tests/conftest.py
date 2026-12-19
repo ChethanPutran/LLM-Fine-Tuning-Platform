@@ -1,6 +1,23 @@
+"""Shared test setup.
+
+The tests never touch the developer's runtime folder: before any backend module reads its settings, ``RUNTIME_PATH``
+points at a temporary folder (run history, datasets, models, logs and keys all live under it) and is removed when the
+test process ends. A value already set in the environment (CI choosing its own database, ISS-0189) is kept.
+"""
+
+import atexit
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+if "RUNTIME_PATH" not in os.environ:
+    _runtime = Path(tempfile.mkdtemp(prefix="modelwright-tests-"))
+    os.environ["RUNTIME_PATH"] = str(_runtime)
+    atexit.register(shutil.rmtree, _runtime, ignore_errors=True)
+
 import pytest
 import asyncio
-import tempfile
 import redis.asyncio as redis
 from typing import Dict, Any
 from unittest.mock import Mock, AsyncMock

@@ -1,0 +1,349 @@
+"""Studio and home routes against real stores in a temporary runtime folder: template sizing, code sync, model
+import sources, sample projects, automations (with a fake platform and the scheduler's tick) and the onboarding
+dismissal."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.api.routes import automations as automation_routes
+from backend.api.routes import datasets as dataset_routes
+from backend.api.routes import model_import as import_routes
+from backend.api.routes import model_studio as studio_routes
+from backend.api.routes import model_studio_authoring as authoring_routes
+from backend.api.routes import projects as project_routes
+from backend.api.routes import sample_projects as sample_routes
+from backend.api.routes import workspace as workspace_routes
+from backend.controllers.dataset_controller import DatasetController
+from backend.core import auth, identity
+from backend.core.automations import AutomationService, get_automation_store, reset_automation_store, tick
+from backend.core.config import settings
+from backend.core.datasets.store import DatasetStore
+from backend.core.model_studio.codegen import generate
+from backend.core.model_studio.mgir import ModelPackage, content_hash
+from backend.core.model_studio.store import ModelGraphStore
+from backend.core.model_studio.templates import get_template
+from backend.core.model_studio.validator import analyze
+from backend.core.preferences import reset_preference_store
+from backend.core.samples import SampleProjects
+from backend.core.workspace import store as workspace_store
+from backend.dependencies import studio as studio_deps
+
+from .test_workspace import ORCHESTRATOR
+
+API = "/api/v1"
+
+
+class FakePlatform:
+    """Runs and pipelines in memory; records started pipelines and promotions."""
+
+    def __init__(self) -> None:
+        self.run_list: list[dict[str, Any]] = []
+        self.started: list[str] = []
+        self.promoted: list[tuple[str, str]] = []
+
+    async def runs(self, project_id: str) -> list[dict[str, Any]]:
+        return list(self.run_list)
+
+    async def run(self, execution_id: str) -> dict[str, Any] | None:
+        return next((r for r in self.run_list if r["execution_id"] == execution_id), None)
+
+    async def pipelines(self, project_id: str) -> dict[str, str]:
+        return {"pl_1": "nightly"}
+
+    async def datasets(self, project_id: str) -> list[dict[str, Any]]:
+        return []
+
+    async def item_count(self, meta: dict[str, Any]) -> int | None:
+        return None
+
+    async def quality_problems(self, meta: dict[str, Any]) -> list[str]:
+        return []
+
+    async def start_pipeline(self, project_id: str, pipeline_id: str, run_as: str) -> str:
+        execution_id = f"e{len(self.started) + 1}"
+        self.started.append(pipeline_id)
+        self.run_list.insert(
+            0, {"execution_id": execution_id, "pipeline_id": pipeline_id, "status": "running", "run_number": 7}
+        )
+        return execution_id
+
+    async def promote_if_better(
+        self, project_id: str, execution_id: str, model_name: str, metric: str
+    ) -> tuple[str, str]:
+        self.promoted.append((execution_id, model_name))
+        return "promoted", "Promoted v2"
+
+
+PLATFORM = FakePlatform()
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    for reset in (
+        identity.reset_identity_store,
+        workspace_store.reset_workspace_store,
+        reset_automation_store,
+        reset_preference_store,
+    ):
+        asyncio.run(reset())
+    monkeypatch.setattr(settings, "RUN_STORE_URL", f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}")
+    monkeypatch.setattr(settings, "API_TOKENS", "")
+    monkeypatch.setattr(settings, "OIDC_ISSUER", "")
+    graphs = ModelGraphStore(tmp_path / "graphs")
+    datasets = DatasetStore(tmp_path / "uploads", 2**22)
+    monkeypatch.setattr(studio_routes._controller, "store", graphs)
+    monkeypatch.setattr(studio_routes._controller, "dataset_store", datasets)
+    monkeypatch.setattr(dataset_routes, "_controller", DatasetController(datasets))
+    from backend.core.pipeline_engine.run_store import RunStore
+    from backend.dependencies import controller as controller_deps
+
+    monkeypatch.setattr(controller_deps, "get_orchestrator", lambda: ORCHESTRATOR)
+    store = RunStore(settings.RUN_STORE_URL)
+    asyncio.run(store.start())
+    ORCHESTRATOR.run_store = store
+    PLATFORM.__init__()
+    app = FastAPI()
+    app.add_middleware(auth.TokenAuthMiddleware, prefix=API)
+    for router in (
+        project_routes.router,
+        workspace_routes.router,
+        dataset_routes.router,
+        studio_routes.graphs_router,
+        authoring_routes.router,
+        import_routes.router,
+        sample_routes.router,
+        automation_routes.router,
+    ):
+        app.include_router(router, prefix=API)
+    app.dependency_overrides[studio_deps.get_automation_service] = lambda: AutomationService(
+        get_automation_store(), PLATFORM
+    )
+    app.dependency_overrides[studio_deps.get_sample_projects] = lambda: SampleProjects(
+        identity.get_identity_store(), datasets, graphs, workspace_store.get_workspace_store()
+    )
+    with TestClient(app) as test_client:
+        yield test_client
+    asyncio.run(store.close())
+    for reset in (
+        identity.reset_identity_store,
+        workspace_store.reset_workspace_store,
+        reset_automation_store,
+        reset_preference_store,
+    ):
+        asyncio.run(reset())
+
+
+def _other_project(client: TestClient) -> str:
+    response = client.post(f"{API}/projects", json={"name": "Elsewhere"})
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _upload(client: TestClient, name: str, content: bytes, project: str | None = None) -> dict[str, Any]:
+    headers = {"X-Project-Id": project} if project else {}
+    response = client.post(f"{API}/datasets/upload", files={"file": (name, content)}, headers=headers)
+    assert response.status_code in (200, 201), response.text
+    return dict(response.json())
+
+
+# --- model studio ---------------------------------------------------------------------------------------------------
+
+
+def test_template_is_sized_from_the_dataset_and_other_projects_datasets_are_hidden(client: TestClient) -> None:
+    rows = "a,b,c,label\n" + "".join(f"{i},{i * 2},{i % 3},{'xyz'[i % 3]}\n" for i in range(30))
+    dataset = _upload(client, "rows.csv", rows.encode())
+    body = {"dataset_id": dataset["id"], "task_id": "classification", "name": "rows-model"}
+    response = client.post(f"{API}/model-studio/templates/small_resnet_cnn/instantiate", json=body)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    head = next(n for n in data["package"]["definitions"]["Model"]["nodes"] if n["id"] == "head")
+    assert head["params"]["out_features"] == 3 and data["package"]["name"] == "rows-model"
+    assert data["summary"]["parameters"] > 0
+    regression = client.post(
+        f"{API}/model-studio/templates/mlp_regressor/instantiate",
+        json={"dataset_id": dataset["id"], "task_id": "regression"},
+    ).json()
+    first = regression["package"]["definitions"]["Model"]["nodes"][0]
+    assert first["params"]["in_features"] == 3  # a, b, c (label is not numeric)
+    other = client.post(
+        f"{API}/model-studio/templates/mlp_regressor/instantiate",
+        json={"dataset_id": dataset["id"], "task_id": "regression"},
+        headers={"X-Project-Id": _other_project(client)},
+    )
+    assert other.status_code == 404
+    assert client.post(f"{API}/model-studio/templates/nope/instantiate", json=body).status_code == 404
+
+
+def test_code_sync_route_reads_changes_and_refuses_stale_code(client: TestClient) -> None:
+    package = get_template("mlp_regressor")["package"]
+    parsed = ModelPackage.model_validate(package)
+    source = generate(analyze(parsed))["files"]["model.py"]
+    body = {
+        "package": package,
+        "files": {"model.py": source.replace("nn.Linear(64, 1)", "nn.Linear(64, 2)")},
+        "base_content_hash": content_hash(parsed),
+    }
+    response = client.post(f"{API}/model-studio/code-sync", json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["changes"][0]["setting"] == "out_features"
+    assert client.post(f"{API}/model-studio/code-sync", json={**body, "base_content_hash": "x"}).status_code == 409
+
+
+def test_import_sources_route_lists_python_files_as_disabled(client: TestClient) -> None:
+    sources = {s["id"]: s for s in client.get(f"{API}/model-studio/import-sources").json()}
+    assert sources["python_file"]["enabled"] is False
+    assert (
+        client.post(
+            f"{API}/model-studio/imports", json={"analysis_id": "ia_none", "trust_remote_code": False}
+        ).status_code
+        == 404
+    )
+
+
+# --- sample projects and onboarding ---------------------------------------------------------------------------------
+
+
+def test_sample_project_creates_project_dataset_graph_and_pipeline(client: TestClient) -> None:
+    samples = {s["id"]: s for s in client.get(f"{API}/sample-projects").json()}
+    assert set(samples) == {"shapes", "house_prices", "tiny_stories"} and all(s["available"] for s in samples.values())
+    response = client.post(f"{API}/sample-projects/house_prices/instantiate")
+    assert response.status_code == 202, response.text
+    created = response.json()
+    project = created["project"]["id"]
+    assert created["project"]["role"] == "admin" and created["job_id"] is None
+    headers = {"X-Project-Id": project}
+    [dataset] = client.get(f"{API}/datasets", headers=headers).json()
+    assert dataset["kind"] == "table"
+    [graph] = client.get(f"{API}/model-graphs", headers=headers).json()
+    assert graph["name"] == "house_prices-model"
+    second = client.post(f"{API}/sample-projects/house_prices/instantiate").json()
+    assert second["project"]["name"] == "House prices (sample) 2"
+    assert client.post(f"{API}/sample-projects/nope/instantiate").status_code == 404
+
+
+def test_onboarding_dismissal_is_remembered(client: TestClient) -> None:
+    assert client.get(f"{API}/onboarding").json()["dismissed"] is False
+    dismissed = client.post(f"{API}/onboarding/dismiss").json()
+    assert dismissed["dismissed"] is True and dismissed["dismissed_at"]
+    again = client.post(f"{API}/onboarding/dismiss").json()
+    assert again["dismissed_at"] == dismissed["dismissed_at"]
+    assert client.get(f"{API}/onboarding").json()["dismissed"] is True
+
+
+# --- automations ----------------------------------------------------------------------------------------------------
+
+WRITE = {
+    "name": "Nightly",
+    "enabled": True,
+    "trigger": {"type": "schedule", "config": {"cron": "0 2 * * *"}},
+    "conditions": [{"type": "no_active_run", "config": {"pipeline_id": "pl_1"}}],
+    "actions": [
+        {"type": "run_pipeline", "config": {"pipeline_id": "pl_1"}},
+        {"type": "promote_if_better", "config": {"model_name": "retina"}},
+        {"type": "notify", "config": {}},
+    ],
+}
+
+
+def test_automation_crud_with_revisions_and_project_isolation(client: TestClient) -> None:
+    catalog = client.get(f"{API}/automations/catalog").json()
+    assert {t["id"] for t in catalog["triggers"] if not t["disabled"]} == {
+        "schedule",
+        "run_completed",
+        "dataset_change",
+    }
+    created = client.post(f"{API}/automations", json=WRITE)
+    assert created.status_code == 201, created.text
+    automation = created.json()
+    assert automation["trigger"]["config_labels"]["cron"].startswith("day at 02:00")
+    assert len(automation["next_checks"]) == 3 and automation["actions"][0]["summary"] == "Run pipeline nightly"
+    path = f"{API}/automations/{automation['id']}"
+    saved = client.put(path, json={**WRITE, "name": "Nightly 2", "base_revision": 1})
+    assert saved.status_code == 200 and saved.json()["revision"] == 2
+    assert client.put(path, json={**WRITE, "base_revision": 1}).status_code == 409
+    paused = client.patch(path, json={"enabled": False}).json()
+    assert paused["status"] == "paused"
+    elsewhere = {"X-Project-Id": _other_project(client)}
+    assert client.get(path, headers=elsewhere).status_code == 404
+    assert client.get(f"{API}/automations", headers=elsewhere).json() == []
+    bad = {**WRITE, "trigger": {"type": "webhook", "config": {}}}
+    assert client.post(f"{API}/automations", json=bad).status_code == 400
+    bad_cron = {**WRITE, "trigger": {"type": "schedule", "config": {"cron": "every day"}}}
+    assert client.post(f"{API}/automations", json=bad_cron).status_code == 400
+    assert client.delete(path).status_code == 204
+    assert client.get(path).status_code == 404
+
+
+def test_run_now_starts_the_pipeline_and_finishes_after_it(client: TestClient) -> None:
+    automation = client.post(f"{API}/automations", json=WRITE).json()
+    runs_path = f"{API}/automations/{automation['id']}/runs"
+    run = client.post(runs_path)
+    assert run.status_code == 202, run.text
+    assert run.json()["result"] == "running" and run.json()["execution_id"] == "e1" and run.json()["run_number"] == 7
+    skipped = client.post(runs_path).json()  # the first run is still active
+    assert skipped["result"] == "skipped"
+    engine = AutomationService(get_automation_store(), PLATFORM).engine
+    PLATFORM.run_list[0].update(status="completed", ended_at=datetime.now(UTC).isoformat())
+    asyncio.run(tick(engine))
+    history = client.get(runs_path).json()["items"]
+    assert [r["result"] for r in history] == ["skipped", "promoted"]
+    assert PLATFORM.promoted == [("e1", "retina")]
+    notes = client.get(f"{API}/notifications").json()
+    [note] = [n for n in notes["items"] if n["kind"] == "automation_finished"]
+    assert note["text"] == "Promoted v2" and note["target"] == {"kind": "run", "id": "e1", "label": "Nightly"}
+
+
+def test_scheduler_fires_due_schedules_and_finished_runs(client: TestClient) -> None:
+    schedule = {**WRITE, "conditions": [], "actions": [{"type": "notify", "config": {}}]}
+    automation = client.post(f"{API}/automations", json=schedule).json()
+    on_run = {
+        **schedule,
+        "name": "After a run",
+        "trigger": {"type": "run_completed", "config": {"pipeline_id": "pl_1", "outcome": "failed"}},
+    }
+    second = client.post(f"{API}/automations", json=on_run).json()
+    engine = AutomationService(get_automation_store(), PLATFORM).engine
+    now = datetime.now(UTC)
+    assert asyncio.run(tick(engine, now)) == 0  # nothing due yet
+    PLATFORM.run_list.append(
+        {
+            "execution_id": "e9",
+            "pipeline_id": "pl_1",
+            "status": "failed",
+            "run_number": 9,
+            "ended_at": (now + timedelta(minutes=1)).isoformat(),
+        }
+    )
+    assert asyncio.run(tick(engine, now + timedelta(days=1, minutes=1))) == 2
+    first_runs = client.get(f"{API}/automations/{automation['id']}/runs").json()["items"]
+    assert first_runs[0]["result"] == "succeeded" and first_runs[0]["trigger_summary"].startswith("Scheduled")
+    second_runs = client.get(f"{API}/automations/{second['id']}/runs").json()["items"]
+    assert second_runs[0]["trigger_summary"] == "Run #9 failed"
+
+
+@pytest.mark.parametrize("sample_id", ["shapes", "house_prices", "tiny_stories"])
+def test_every_sample_generates_data_and_a_valid_pipeline(sample_id: str, tmp_path: Path) -> None:
+    from backend.core.samples.catalog import sample
+    from backend.core.samples.service import pipeline_document
+    from backend.core.workspace import definitions
+
+    s = sample(sample_id)
+    name, content = s.generate()
+    assert content == s.generate()[1]  # deterministic
+    writer = DatasetStore(tmp_path / "uploads", 2**22).writer(name, "p1")
+    writer.write(content)
+    meta = writer.finish()
+    assert meta["kind"] == {"shapes": "image_folder", "house_prices": "table", "tiny_stories": "text"}[sample_id]
+    document = pipeline_document(s, meta["path"], "mg_1" if s.graph_template else None)
+    definitions.check_document(document, definitions.stage_ids())
+    assert not {n["type"] for n in document["nodes"]} & set(s.skip)
+    assert meta["path"] in str(document)

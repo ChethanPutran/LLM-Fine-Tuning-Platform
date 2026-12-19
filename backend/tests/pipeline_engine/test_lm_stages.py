@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 
 import pytest
 
@@ -141,8 +142,10 @@ def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path)
 
     from backend.core.lm.serving import SERVER_PY
 
+    sys.path.insert(0, str(ctx))  # the server imports server_metrics.py from its build context
     for key in ("", "s3cret"):
         os.environ["MODEL_DIR"], os.environ["API_KEY"] = str(ctx / "model"), key
+        sys.modules.pop("server_metrics", None)  # fresh counters for each server
         try:
             server = types.ModuleType("model_server")
             exec(compile(SERVER_PY, "server.py", "exec"), server.__dict__)
@@ -157,6 +160,9 @@ def test_scratch_training_quantization_and_serving_context(raw_corpus, tmp_path)
         assert client.get("/info", headers=headers).json()["optimization"]["format"] == "quantized_state_dict"
         out = client.post("/generate", json={"prompt": "Volcanoes", "max_new_tokens": 3}, headers=headers)
         assert out.status_code == 200 and out.json()["tokens"] >= 1
+        assert client.get("/metrics", headers=headers).json()["requests"] == 1  # counted by server_metrics
+    sys.path.remove(str(ctx))
+    sys.modules.pop("server_metrics", None)
 
 
 def _chain(*specs):

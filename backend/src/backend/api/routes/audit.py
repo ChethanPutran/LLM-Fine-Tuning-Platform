@@ -14,7 +14,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
-from backend.api.planned.admin import AUDIT_EVENTS_EXAMPLE, AuditEventDetail, AuditEventPage, AuditFacets
+from backend.api.schemas.audit import AUDIT_EVENTS_EXAMPLE, AuditEventDetail, AuditEventPage, AuditFacets
 from backend.core import auth
 from backend.core.audit.events import ACTION_LABELS, RESOURCE_TYPE_LABELS
 from backend.core.audit.store import AuditError, AuditFilter, get_audit_store

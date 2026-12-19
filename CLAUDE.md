@@ -115,7 +115,8 @@ React (frontend/src)                      FastAPI (backend/src/backend)
 backend/
   src/backend/
     main.py                     app + lifespan; routes mounted under /api/v1
-    api/planned/                contracts for proposed screens (d21): models + examples, routes answer 501
+    api/planned/                contracts of still-planned routes (d21): models + examples, routes answer 501
+    api/schemas/                request/response models (+ examples) of implemented routes, one module per area
     api/routes/                 pipeline, data_collection, preprocessing, tokenization, training, finetuning,
                                 evaluation, optimization, deployment, general (/jobs, /system/*), settings
     controllers/                request → job objects → orchestrator
@@ -208,7 +209,8 @@ var/                            runtime output (git-ignored), see Configuration
 - **A scraper:** subclass `SourceScraper` in `core/data_collection/sources.py`, register it in `SCRAPER_CLASSES`, call
   `checkpoint()` in loops, and add a test with a fake HTTP client.
 - **An endpoint for a new screen:** write the contract first in `api/planned/<group>.py` (models with an `EXAMPLE`, a
-  `planned(...)` route; d21). The frontend mocks from the example; implementing the real route removes the `planned` call.
+  `planned(...)` route; d21). The frontend mocks from the example; implementing the real route moves the models to
+  `api/schemas/<area>.py` and removes the `planned` call.
 - **A pipeline stage:** follow the order in `AGENTS.md` §7 (config model → core implementation → handler + registry →
   artifact resolver → stage catalog → frontend API map → tests).
 - **A setting on the Settings screen:** add the field to `core/settings_catalog.py` (only settings the code reads); the

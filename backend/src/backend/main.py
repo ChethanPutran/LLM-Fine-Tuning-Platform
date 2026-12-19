@@ -3,6 +3,7 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 import asyncio
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
@@ -30,6 +31,17 @@ from backend.api.routes import secrets as secrets_routes
 from backend.api.routes import compute as compute_routes
 from backend.api.routes import sdk as sdk_routes
 from backend.api.routes import bundles as bundles_routes
+from backend.api.routes import labeling as labeling_routes
+from backend.api.routes import data_sources as data_sources_routes
+from backend.api.routes import data_pipelines as data_pipelines_routes
+from backend.api.routes import checkpoints as checkpoints_routes
+from backend.api.routes import sweeps as sweeps_routes
+from backend.api.routes import monitoring as monitoring_routes
+from backend.api.routes import rollouts as rollouts_routes
+from backend.api.routes import automations as automations_routes
+from backend.api.routes import model_import as model_import_routes
+from backend.api.routes import model_studio_authoring as model_studio_authoring_routes
+from backend.api.routes import sample_projects as sample_projects_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -39,7 +51,24 @@ from backend.core.workspace.store import reset_workspace_store
 from backend.core.registry.store import reset_registry_store
 from backend.core.audit.store import reset_audit_store
 from backend.core.secrets.store import reset_secret_store
+from backend.core.labeling import reset_labeling_store
+from backend.core.data_sources import reset_data_source_store
+from backend.dependencies.data import shutdown_background_jobs
+from backend.core.bundles.import_store import reset_import_store
+from backend.core.compute.join import run_redeemer
+from backend.core.compute.registration_store import reset_registration_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
+from backend.core.checkpoints.store import reset_project_settings_store
+from backend.core.step_resources import reset_step_resource_store
+from backend.core.sweeps import reset_sweep_store
+from backend.dependencies.training import get_sweep_service, shutdown_sweep_service
+from backend.core.monitoring import reset_monitoring_store, run_collector
+from backend.core.rollouts import reset_rollout_store
+from backend.dependencies.ship import build_collector
+from backend.core.automations import reset_automation_store, run_scheduler
+from backend.core.model_import import reset_import_analysis_store
+from backend.core.preferences import reset_preference_store
+from backend.dependencies.studio import get_automation_service
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -72,6 +101,19 @@ async def lifespan(app: FastAPI):
     
     # Machine utilisation history for the Compute screen (one sample every 5 minutes).
     app.state.utilization_sampler = asyncio.create_task(run_sampler(orchestrator))
+    # Answers the join tokens of new worker machines (shared-memory mode only; returns at once otherwise).
+    app.state.join_redeemer = asyncio.create_task(run_redeemer(orchestrator))
+
+    # Sweeps left running by a previous process continue (their lost trials are marked failed).
+    try:
+        await get_sweep_service().resume_unfinished()
+    except SQLAlchemyError as exc:
+        logger.error("Could not resume sweeps: %s", exc)
+    # Deployment metrics, drift, alerts and rollout steps (core/monitoring/collector.py); 0 seconds = off.
+    if settings.MONITORING_INTERVAL_SECONDS > 0:
+        app.state.metrics_collector = asyncio.create_task(run_collector(build_collector))
+    # Automations: check triggers and finish runs whose pipeline run ended (core/automations/scheduler.py).
+    app.state.automation_scheduler = asyncio.create_task(run_scheduler(get_automation_service().engine))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -86,11 +128,22 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down Modelwright...")
     
-    sampler = getattr(app.state, "utilization_sampler", None)
-    if sampler is not None:
-        sampler.cancel()
-        with suppress(asyncio.CancelledError):
-            await sampler
+    for name in ("utilization_sampler", "join_redeemer"):
+        background = getattr(app.state, name, None)
+        if background is not None:
+            background.cancel()
+            with suppress(asyncio.CancelledError):
+                await background
+
+    await shutdown_sweep_service()
+    for task_name in ("utilization_sampler", "metrics_collector"):
+        task = getattr(app.state, task_name, None)
+    for name in ("utilization_sampler", "automation_scheduler"):
+        task = getattr(app.state, name, None)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
@@ -103,8 +156,21 @@ async def lifespan(app: FastAPI):
     await reset_workspace_store()
     await reset_registry_store()
     await reset_audit_store()
+    await reset_registration_store()
+    await reset_import_store()
     await reset_secret_store()
+    await shutdown_background_jobs()
+    await reset_labeling_store()
+    await reset_data_source_store()
     await reset_sample_store()
+    await reset_sweep_store()
+    await reset_step_resource_store()
+    await reset_project_settings_store()
+    await reset_monitoring_store()
+    await reset_rollout_store()
+    await reset_automation_store()
+    await reset_import_analysis_store()
+    await reset_preference_store()
     logger.info("Application shutdown complete")
 
 
@@ -158,7 +224,18 @@ app.include_router(secrets_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(compute_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sdk_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(labeling_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(data_sources_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(data_pipelines_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sweeps_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(checkpoints_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(monitoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(rollouts_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_studio_authoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(model_import_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sample_projects_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(automations_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
 app.include_router(planned_routes.router, prefix=settings.API_V1_PREFIX)

@@ -1,8 +1,10 @@
-"""Saved pipelines and notification read state, in the run-store database (Alembic revision 0009).
+"""Saved pipelines and notification read state, in the run-store database (Alembic revisions 0009 and 0015).
 
 A saved pipeline is the Workspace canvas of a project: a document of stage nodes and edges, with a revision number
-for optimistic concurrency. Notifications are derived from runs (``core/workspace/notifications.py``); only whether a
-user has read one is stored here.
+for optimistic concurrency. ``kind`` tells the training pipelines (the Workspace canvas, the default) from the data
+pipelines (``core/data_pipelines``); every method works on one kind, so neither screen sees the other's documents.
+Notifications are derived from runs (``core/workspace/notifications.py``); only whether a user has read one is stored
+here.
 """
 
 from __future__ import annotations
@@ -17,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from backend.core.workspace.people import actor_ref
+
+TRAINING = "training"
+DATA = "data"
 
 
 class DefinitionNotFoundError(LookupError):
@@ -36,6 +41,7 @@ class PipelineDefinitionRow(_Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     project_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default=TRAINING, server_default=TRAINING)
     name: Mapped[str] = mapped_column(String(255))
     revision: Mapped[int] = mapped_column(Integer)
     document: Mapped[dict[str, Any]] = mapped_column(JSON)
@@ -64,6 +70,7 @@ def _definition(row: PipelineDefinitionRow) -> dict[str, Any]:
     return {
         "id": row.id,
         "project_id": row.project_id,
+        "kind": row.kind,
         "name": row.name,
         "revision": row.revision,
         "document": row.document,
@@ -99,39 +106,47 @@ class WorkspaceStore:
 
     # --- saved pipelines -------------------------------------------------------------------------------------------
 
-    async def list_definitions(self, project_id: str) -> list[dict[str, Any]]:
-        """The project's saved pipelines, most recently edited first."""
+    async def list_definitions(self, project_id: str, kind: str = TRAINING) -> list[dict[str, Any]]:
+        """The project's saved pipelines of ``kind``, most recently edited first."""
         await self.ready()
         async with self._session() as session:
             rows = await session.execute(
                 select(PipelineDefinitionRow)
-                .where(PipelineDefinitionRow.project_id == project_id)
+                .where(PipelineDefinitionRow.project_id == project_id, PipelineDefinitionRow.kind == kind)
                 .order_by(PipelineDefinitionRow.updated_at.desc())
             )
             return [_definition(row) for row in rows.scalars()]
 
-    async def count_definitions(self, project_id: str) -> int:
+    async def count_definitions(self, project_id: str, kind: str = TRAINING) -> int:
         await self.ready()
         async with self._session() as session:
-            query = select(func.count()).where(PipelineDefinitionRow.project_id == project_id)
+            query = select(func.count()).where(
+                PipelineDefinitionRow.project_id == project_id, PipelineDefinitionRow.kind == kind
+            )
             return int((await session.execute(query)).scalar_one())
 
-    async def get_definition(self, project_id: str, definition_id: str) -> dict[str, Any]:
+    async def get_definition(self, project_id: str, definition_id: str, kind: str = TRAINING) -> dict[str, Any]:
         await self.ready()
         async with self._session() as session:
             row = await session.get(PipelineDefinitionRow, definition_id)
-        if row is None or row.project_id != project_id:
+        if row is None or row.project_id != project_id or row.kind != kind:
             raise DefinitionNotFoundError(f"No saved pipeline {definition_id!r} in this project")
         return _definition(row)
 
     async def create_definition(
-        self, project_id: str, name: str, document: dict[str, Any], actor: dict[str, Any] | None
+        self,
+        project_id: str,
+        name: str,
+        document: dict[str, Any],
+        actor: dict[str, Any] | None,
+        kind: str = TRAINING,
     ) -> dict[str, Any]:
         await self.ready()
         now = datetime.now(UTC)
         row = PipelineDefinitionRow(
-            id=f"pl_{uuid.uuid4().hex[:12]}",
+            id=f"{'dp' if kind == DATA else 'pl'}_{uuid.uuid4().hex[:12]}",
             project_id=project_id,
+            kind=kind,
             name=name,
             revision=1,
             document=document,
@@ -152,12 +167,13 @@ class WorkspaceStore:
         document: dict[str, Any],
         base_revision: int,
         actor: dict[str, Any] | None,
+        kind: str = TRAINING,
     ) -> dict[str, Any]:
         """Replace the document; raises RevisionConflictError unless ``base_revision`` is the stored revision."""
         await self.ready()
         async with self._session() as session, session.begin():
             row = await session.get(PipelineDefinitionRow, definition_id, with_for_update=True)
-            if row is None or row.project_id != project_id:
+            if row is None or row.project_id != project_id or row.kind != kind:
                 raise DefinitionNotFoundError(f"No saved pipeline {definition_id!r} in this project")
             if row.revision != base_revision:
                 raise RevisionConflictError(
@@ -172,11 +188,11 @@ class WorkspaceStore:
             row.updated_by_name = (actor or {}).get("name")
         return _definition(row)
 
-    async def delete_definition(self, project_id: str, definition_id: str) -> None:
+    async def delete_definition(self, project_id: str, definition_id: str, kind: str = TRAINING) -> None:
         await self.ready()
         async with self._session() as session, session.begin():
             row = await session.get(PipelineDefinitionRow, definition_id)
-            if row is None or row.project_id != project_id:
+            if row is None or row.project_id != project_id or row.kind != kind:
                 raise DefinitionNotFoundError(f"No saved pipeline {definition_id!r} in this project")
             await session.delete(row)
 

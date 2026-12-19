@@ -189,7 +189,11 @@ RELATION_LABELS = {
     "deployed_from": "deployed from",
     "evaluated_on": "evaluated on",
     "predicted_with": "predicted with",
+    "promoted": "promoted from",
 }
+# Edges recorded by an action after the run (promoting a checkpoint), not derived from the step snapshot: saving the
+# run again keeps them.
+RECORDED_RELATIONS = ("promoted",)
 CATEGORY_LABELS = {
     "data": "Datasets",
     "tokenizer": "Tokenizers",
@@ -444,8 +448,13 @@ class RunStore:
     async def _save_steps(session: Any, execution_id: str, steps: list[dict[str, Any]]) -> None:
         """Replace the run's step, metric and artifact rows with what the snapshot says now."""
         now = datetime.now(UTC)
-        for model in (PipelineStep, StepMetric, RunArtifact, LineageEdge):
+        for model in (PipelineStep, StepMetric, RunArtifact):
             await session.execute(delete(model).where(model.execution_id == execution_id))
+        await session.execute(
+            delete(LineageEdge).where(
+                LineageEdge.execution_id == execution_id, LineageEdge.relation.not_in(RECORDED_RELATIONS)
+            )
+        )
         for step in steps:
             node_id = str(step.get("node_id") or "")[:128]
             if not node_id:
@@ -494,6 +503,27 @@ class RunStore:
                             created_at=now,
                         )
                     )
+
+    async def add_lineage_edge(
+        self, execution_id: str, node_id: str, src: tuple[str, str], dst: tuple[str, str], relation: str
+    ) -> None:
+        """Record one edge made by an action after the run (``relation`` one of ``RECORDED_RELATIONS``);
+        ``src`` and ``dst`` are (kind, uri)."""
+        if relation not in RECORDED_RELATIONS:
+            raise ValueError(f"Edges of relation {relation!r} are derived from the step snapshot, not recorded")
+        async with self._session() as session, session.begin():
+            session.add(
+                LineageEdge(
+                    execution_id=execution_id,
+                    node_id=node_id,
+                    src_kind=src[0],
+                    src_uri=src[1],
+                    dst_kind=dst[0],
+                    dst_uri=dst[1],
+                    relation=relation,
+                    created_at=datetime.now(UTC),
+                )
+            )
 
     async def append_log(
         self, execution_id: str, message: str, level: str = "info", node_id: str | None = None
@@ -900,6 +930,20 @@ class RunStore:
         async with self._session() as session:
             return [
                 {**row.snapshot, "status": row.status, "project_id": row.project_id}
+                for row in (await session.execute(query)).scalars()
+            ]
+
+    async def runs_between(self, start: datetime, end: datetime) -> builtins.list[dict[str, Any]]:
+        """Snapshots of every project's runs that were active in [start, end) (started before ``end`` and not ended
+        before ``start``), for the compute cost report."""
+        query = select(PipelineRun).where(
+            PipelineRun.started_at.is_not(None),
+            PipelineRun.started_at < end,
+            (PipelineRun.ended_at.is_(None)) | (PipelineRun.ended_at >= start),
+        )
+        async with self._session() as session:
+            return [
+                {**row.snapshot, "status": row.status, "project_id": row.project_id, "ended_at": _iso(row.ended_at)}
                 for row in (await session.execute(query)).scalars()
             ]
 

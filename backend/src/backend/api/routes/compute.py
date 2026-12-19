@@ -1,33 +1,48 @@
 """The Compute screen (d21 "Compute"): executors, machines, utilisation history and the cross-project step queue.
 
-Workspace-wide (``/compute/`` is not project-scoped) and for platform admins only. Costs and machine registration
-stay planned (ISS-0083).
+Workspace-wide (``/compute/`` is not project-scoped) and for platform admins only: also the monthly cost report and
+machine registration tokens (ISS-0083).
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from backend.api.planned.admin import (
+from backend.api.schemas.compute import (
     COMPUTE_MACHINES_EXAMPLE,
     COMPUTE_QUEUE_EXAMPLE,
     COMPUTE_UTILIZATION_EXAMPLE,
     ComputeBackend,
+    ComputeCostReport,
     Machine,
+    MachineRegistration,
     MachineUtilizationSeries,
     QueueEntry,
 )
 from backend.core import auth
+from backend.core.audit.events import annotate
 from backend.core.compute import service
-from backend.core.compute.samples import get_sample_store
+from backend.core.compute.costs import CostMonthError, cost_report, current_month
+from backend.core.compute.registration import RegistrationUnavailableError, create_registration
+from backend.core.compute.registration_store import RegistrationStore
+from backend.core.compute.samples import SampleStore, get_sample_store
 from backend.core.identity import Principal, get_identity_store
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.dependencies.admin import get_machine_registrations, get_samples
 from backend.dependencies.controller import get_orchestrator
+from backend.dependencies.ship import get_run_store
 
 router = APIRouter(prefix="/compute", tags=["compute"])
 
 MAX_HOURS = 168
+
+
+def _admin(principal: Principal = Depends(auth.current_principal)) -> Principal:
+    """The caller, when a platform admin (checked before the stores are resolved)."""
+    auth.require(principal, "admin")
+    return principal
 
 
 def _example(value: object) -> dict[int | str, dict[str, object]]:
@@ -56,7 +71,7 @@ async def compute_utilization(
     hours: int = Query(24, ge=1, le=MAX_HOURS),
     principal: Principal = Depends(auth.current_principal),
 ) -> list[MachineUtilizationSeries]:
-    """Per-machine samples (one every 5 minutes, kept 7 days); machines without the metric are left out."""
+    """Per-machine samples (one every 5 minutes, kept 62 days); machines without the metric are left out."""
     auth.require(principal, "admin")
     series = await get_sample_store().series(metric, hours)
     return [MachineUtilizationSeries.model_validate(s) for s in series]
@@ -68,3 +83,35 @@ async def compute_queue(principal: Principal = Depends(auth.current_principal)) 
     auth.require(principal, "admin")
     names = {p["id"]: p["name"] for p in await get_identity_store().projects_for(principal)}
     return [QueueEntry.model_validate(e) for e in service.queue(get_orchestrator(), names)]
+
+
+@router.get("/costs", response_model=ComputeCostReport)
+async def compute_costs(
+    month: str | None = Query(None, description="YYYY-MM, default the current month (UTC)"),
+    principal: Principal = Depends(_admin),
+    run_store: RunStore = Depends(get_run_store),
+    sample_store: SampleStore = Depends(get_samples),
+) -> ComputeCostReport:
+    """The month's GPU-hours and cost per project, against the budget (rate, currency and budget: settings)."""
+    names = {p["id"]: p["name"] for p in await get_identity_store().projects_for(principal)}
+    try:
+        report = await cost_report(month or current_month(), run_store, sample_store, names)
+    except CostMonthError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    return ComputeCostReport.model_validate(report)
+
+
+@router.post("/machines/registrations", response_model=MachineRegistration, status_code=status.HTTP_201_CREATED)
+async def register_machine(
+    request: Request,
+    principal: Principal = Depends(_admin),
+    registrations: RegistrationStore = Depends(get_machine_registrations),
+) -> MachineRegistration:
+    """A one-time join token (valid one hour) inside the command a new machine runs to join the shared worker queue."""
+    try:
+        created = await create_registration(registrations, principal.user_id or principal.subject)
+    except RegistrationUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    registration_id = created.pop("registration_id")
+    annotate(request, resource_id=registration_id, resource_label=registration_id, summary="join token created")
+    return MachineRegistration.model_validate(created)

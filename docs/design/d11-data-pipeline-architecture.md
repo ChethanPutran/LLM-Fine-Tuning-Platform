@@ -188,6 +188,28 @@ Every import records source, revision/commit, licence string and retrieval time 
 
 Use **fsspec** (`s3fs`, `gcsfs`, `adlfs`, HTTP) behind the connector. Credentials are project-scoped secrets resolved at job start (d17), never stored in pipeline JSON. Supports listing with glob, object version pinning (S3 version ids, GCS generations) for "link" mode, and incremental re-import (only new objects since last version).
 
+### 4.3.1 Built: Hugging Face import and storage connections (2026-12-19)
+
+`core/data_sources/` (routes `/data-sources`, d21 "DataSources"; tables `storage_connections` and `dataset_imports` of
+D22 §3.2, revision 0014) builds the first connector without the full `Connector` protocol:
+
+- **Providers** are a static catalog. Only what is built is `available`: the Hugging Face Hub, and S3 and local folders
+  as storage kinds whose connections can be checked. Kaggle, Zenodo and Google Cloud Storage are listed `coming_soon`.
+- **Hub search, filters and details** proxy the Hub's public APIs (`/api/datasets`, `/api/models`, and the dataset
+  viewer's `/info`, `/size`, `/parquet`) through `PoliteHttpClient` (public addresses only, timeouts, 2 requests a
+  second). Nothing is cached. The assessment comes from the licence and the gated flag. Filter chips are suggested when
+  the project already holds data of their modality.
+- **Import** is a background job. It downloads the Parquet files the dataset viewer lists for one config and the chosen
+  splits (never a loading script, so no remote code runs), checks the upload size cap before and during the download,
+  and stores `<name>/<split>/<file>.parquet` with `DatasetStore.create`: a new table dataset, or the next version of
+  the dataset named in the request. The provenance (`imported_from`) and a `dataset_imports` row record it, and the
+  search marks the results the project has imported.
+- **Connections** name a URI, an access mode and an optional secret (`ACCESS_KEY_ID:SECRET_ACCESS_KEY`, read through
+  the secret store, which logs the read). Each one is checked when the list is read: S3 with `HeadBucket` on the
+  artifact store's endpoint, local folders with access checks. There is no route to add one yet (ISS-0148).
+
+Limits: ISS-0148 to ISS-0153.
+
 ### 4.4 Scrapers become a connector
 
 The current `SourceScraper` classes already have the right shape (search, fetch, quota, progress). Wrap `Collector` as `ScrapeConnector`:
@@ -261,6 +283,41 @@ Each node type is defined by a plugin manifest (params JSON schema, ports with s
 
 `corpus.load_records` becomes the text reader for "existing file" sources; the LM trainer reads via `open_dataset` with `fields=["text"]`. For compatibility the sink can still export `train.jsonl`/`validation.jsonl`, so the existing `TrainingHandler` keeps working during migration. Tokenisation stays a separate step (it produces a tokenizer artifact, not a dataset), but a `tokenize` transform is added for pre-tokenised datasets.
 
+### 5.5 What is built (2026-12-19)
+
+The first slice of the data graph backs the DataPipeline screen (d21 "DataPipeline"). Package `core/data_pipelines/`:
+
+| Module | Responsibility |
+|---|---|
+| `steps/` | The step catalog: one `StepDef` per step with a pydantic settings model (defaults, limits, form labels), its run function and the one-line summary shown under its title. `GET /data-pipelines/steps` is generated from it; steps without a run function are listed disabled ("Coming soon"). |
+| `graph.py` | Document checks (known and available steps, valid settings, edges between nodes, no cycle, at most one output), run order, how several inputs merge, node summaries and the YAML view. |
+| `rows.py`, `engine.py` | Rows (id, values, an image reference with a list of planned operations) and the run of every step up to one node. Resize, crop and augment only record operations; pixels are decoded once, when a preview shows a sample or a build writes the file. |
+| `preview.py`, `profile.py` | A sampled run as before/after samples (PNG files plus an inline thumbnail), schema, column statistics, per-step row counts and diagnostics (step errors, missing columns, rare classes, mixed image sizes at the output). |
+| `build.py`, `writer.py` | A full run written as a dataset version through `DatasetStore.new_folder` / `register`, with `produced_by = {execution_id, pipeline_id, pipeline_name, revision}` and a `dataset.json` manifest (rows, splits, schema, normalisation, per-step counts). |
+| `store.py`, `service.py`, `context.py` | Cached previews (`data_previews`), the operations behind `/data-pipelines`, and the per-project context: sources read only the project's datasets and folders under `RUNTIME_PATH` / `INPUT_PATH_ROOTS` (ISS-0027). |
+
+Steps built: sources `image_folder` (class sub-folders give the label) and `table_file` (CSV, JSON Lines, JSON); image transforms
+`remove_bad_files` (undecodable files, byte-identical duplicates), `labels_from_csv`, `resize_normalise`, `center_crop`,
+`augment` (flip, rotation, colour jitter, N copies of train rows); table transforms `filter_rows`, `select_columns`,
+`dedupe_rows`; `split` (train/validation/test, stratified by a label column, seeded); `write_dataset` (image folder, CSV
+or JSON Lines). All random choices are seeded by row id and node id, so a preview shows exactly what a build writes.
+
+Merging inputs: a step with several inputs takes the rows present in all of them with their values combined; the output
+step takes every row of every input (a split and an augment of its train rows both feed it).
+
+Storage (D22 §3.3, Alembic 0015): a data pipeline is a saved pipeline document with `pipeline_definitions.kind = 'data'`
+(the Workspace's saved pipelines are `training`, and every saved-pipeline query filters by kind), so revisions and
+optimistic concurrency (`base_revision`, 409) are one code path. `data_previews` caches a preview's result and files
+folder (`var/temp/previews/<id>`) for 24 hours; a new revision drops the old revision's previews.
+
+Execution: a preview runs in a thread off the event loop on a fixed random sample (default 200 source rows, at most
+1000) with a 60 s limit; a step error comes back as an error diagnostic and is not cached. A build is a `data_pipeline`
+job (`handlers/data_pipeline_handler.py`) started as a one-step run in the pipeline's project: progress is reported per
+step and per row written, pause waits and stop raises, and a stopped or failed build removes what it wrote.
+
+Differences from sections 5.1–5.3, recorded as issues: no content-hash step cache (ISS-0156), augmentation is offline
+(ISS-0157), previews are not sandboxed (ISS-0159), no Hub source yet (ISS-0155), no Parquet without pyarrow (ISS-0158).
+
 ## 6. Synthetic data generation
 
 | Approach | Examples | Difficulty |
@@ -299,6 +356,36 @@ Decision: integrate an existing tool or build one.
 | Hybrid | Build only light in-grid labelling (class label, tag, accept/reject a pre-label) natively; integrate Label Studio for everything else | Two UIs |
 
 Recommendation: **hybrid**. Native quick labelling in the dataset grid (**Straightforward**), plus a `label` node that creates a Label Studio project from a dataset version, syncs tasks via its API, and imports completed annotations as a new version (**Substantial engineering**, mainly identity mapping, sync and webhooks). Offer CVAT as a second connector later for video/3D. Model-assisted pre-labelling uses a platform-registered model through Label Studio's ML backend. Label quality: compute inter-annotator agreement and run confident-learning style checks (e.g. cleanlab) to flag likely label errors (**Straightforward** to integrate).
+
+### 8.1 Built: native labeling tasks (2026-12-19)
+
+The first step of the hybrid is built in `core/labeling/` (routes `/labeling-tasks`, d21 "Labeling"; tables of D22
+§3.2, revision 0014). It is a native labeling queue, not the Label Studio integration; Label Studio is reached through
+the export.
+
+- **Tasks** sit on one version of a dataset of `core/datasets`. Images (an image folder or a folder of images) give one
+  item per file, whose id is the dataset explorer's sample id; CSV/Parquet tables give one item per row (`r_<n>`).
+  The items are read once, when the task is created (`labeling_items`, at most 100,000), with the image size.
+- **Queue:** per labeler, open items in position order, then the items they skipped (oldest skip first). Positions are
+  `sequential` (dataset order), `random` (a stable shuffle seeded by the task id) or `uncertainty`.
+- **Suggestions:** a task may name a trained Model Studio classifier for its kind of item (`suggestion_model`, a path
+  under `RUNTIME_PATH` or `INPUT_PATH_ROOTS`). It must load, or the task is refused. A background job scores every item;
+  the class probabilities are cached on the item, and `uncertainty` order puts the least confident items first (active
+  learning). Without a model, suggestions are null and `uncertainty` is refused.
+- **Annotations:** one per labeler and item (a new one replaces it), a class from the task and boxes in pixels (with
+  the box tool). Only the author can undo one.
+- **Agreement:** Cohen's kappa per pair of labelers over the items both labelled; with more labelers, the mean of the
+  pairs (Light's kappa). Pairs with undefined kappa (chance agreement 1) are left out. Rated on Cicchetti's scale.
+  Disagreements are the items given more than one distinct label.
+- **Export:** Label Studio JSON (choices plus `rectanglelabels` in percent), CSV (one row per annotation), COCO (only
+  with the box tool: COCO has no image-level labels).
+- **New dataset version:** a background job writes the labelled items, with disagreements resolved by `exclude`,
+  `majority` or `first`, as an image folder `<label>/<file>` (plus `boxes.jsonl`) or as the table with a label column.
+  It is stored with `DatasetStore.create` under the source dataset's name, so it becomes that dataset's next version,
+  with the task in its provenance (`produced_by_labeling`).
+
+Background jobs (`core/background_jobs.py`) record their progress in the run store's `jobs` table, so `GET /jobs/{id}`
+follows them; they are not orchestrator steps and cannot be paused (ISS-0151). Limits: ISS-0145 to ISS-0147, ISS-0154.
 
 ## 9. Splitting
 

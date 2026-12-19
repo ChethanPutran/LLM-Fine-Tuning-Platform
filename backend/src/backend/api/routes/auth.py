@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from backend.api.planned.admin import Invite, InviteRequest
+from backend.api.schemas.invites import Invite, InviteRequest
 from backend.core import auth, oidc
 from backend.core.audit.events import annotate
 from backend.core.config import settings

@@ -11,12 +11,14 @@ Plain module: no FastAPI imports. The API streams chunks into a ``DatasetWriter`
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import stat
 import time
 import uuid
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -201,6 +203,79 @@ class DatasetStore:
     def writer(self, filename: str, project_id: str = DEFAULT_PROJECT) -> DatasetWriter:
         return DatasetWriter(self, filename, project_id)
 
+    def create(
+        self, name: str, project_id: str, build: Callable[[Path], Path], extra: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Store data made by the platform (a Hub import, labels saved from a labeling task) as a dataset.
+
+        ``build`` writes into the empty folder it is given and returns the file or folder inside it that holds the
+        data. With a ``name`` the project already has, the result is the next version of that dataset. ``extra`` is
+        kept in the metadata (provenance). The size cap of uploads applies. Returns the metadata with ``version``.
+        """
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        try:
+            data = build(folder).resolve()
+            if not data.is_relative_to(folder.resolve()) or data == folder.resolve() or not data.exists():
+                raise DatasetError("The new dataset's data must be a file or folder inside its own folder")
+            size, files = _size(data)
+            if size > self.max_bytes:
+                raise DatasetTooLargeError(f"The data is larger than the {self.max_bytes // 2**20} MB limit")
+            if files == 0:
+                raise DatasetError("The new dataset has no files")
+            meta = {
+                "id": dataset_id,
+                "name": safe_filename(name),
+                "path": str(data),
+                "kind": _kind(data),
+                "size_bytes": size,
+                "files": files,
+                "created_at": time.time(),
+                "project_id": project_id,
+                **(extra or {}),
+            }
+            (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        version = next((m.get("version") for m in self.list(project_id) if m["id"] == dataset_id), None)
+        return {**meta, "version": version}
+
+    def adopt(self, name: str, source: Path, project_id: str) -> dict[str, Any]:
+        """Store an already unpacked and checked file or folder (a bundle import) as a new dataset named ``name``;
+        ``source`` is moved into the store. A name the project has makes the next version, as with uploads."""
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        safe = safe_filename(name)
+        base = os.path.realpath(folder)
+        target = os.path.realpath(os.path.join(base, safe if source.is_file() else Path(safe).stem or "dataset"))
+        if not target.startswith(base + os.sep):  # safe_filename already leaves one name; checked again at the sink
+            shutil.rmtree(folder, ignore_errors=True)
+            raise DatasetError("The dataset name does not make a file inside its own folder")
+        final = Path(target)
+        try:
+            shutil.move(str(source), final)
+            size, files = _size(final)
+            if size > self.max_bytes:
+                raise DatasetTooLargeError(f"The dataset is larger than the {self.max_bytes // 2**20} MB limit")
+            meta = {
+                "id": dataset_id,
+                "name": safe,
+                "path": str(final.resolve()),
+                "kind": _kind(final),
+                "size_bytes": size,
+                "files": files,
+                "created_at": time.time(),
+                "project_id": project_id,
+            }
+            (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return meta
+
     def _dir(self, dataset_id: str) -> Path:
         if not ID_RE.match(dataset_id) or not (self.root / dataset_id / META_FILE).is_file():
             raise DatasetError(f"Unknown dataset {dataset_id!r}")
@@ -246,3 +321,47 @@ class DatasetStore:
 
     def delete(self, dataset_id: str) -> None:
         shutil.rmtree(self._dir(dataset_id))
+
+    # --- datasets the platform writes (a data-pipeline build, core/data_pipelines) ------------------------------------
+
+    def new_folder(self) -> tuple[str, Path]:
+        """A new dataset id and its empty folder. It is not listed until ``register`` writes its metadata."""
+        dataset_id = uuid.uuid4().hex[:12]
+        folder = self.root / dataset_id
+        folder.mkdir(parents=True)
+        return dataset_id, folder
+
+    def register(
+        self, dataset_id: str, name: str, path: Path, project_id: str, produced_by: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Record content written under ``new_folder``; a dataset of the same name in the project gets a new version."""
+        folder = self.root / dataset_id
+        if not ID_RE.match(dataset_id) or not path.resolve().is_relative_to(folder.resolve()):
+            raise DatasetError(f"{path} is not inside the folder of dataset {dataset_id!r}")
+        size, files = _size(path)
+        meta = {
+            "id": dataset_id,
+            "name": name,
+            "path": str(path.resolve()),
+            "kind": _kind(path),
+            "size_bytes": size,
+            "files": files,
+            "created_at": time.time(),
+            "project_id": project_id,
+            "produced_by": produced_by,
+        }
+        (folder / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        return meta
+
+    def discard(self, dataset_id: str) -> None:
+        """Remove a folder from ``new_folder`` that was never registered (a stopped or failed build)."""
+        folder = self.root / dataset_id
+        if ID_RE.match(dataset_id) and not (folder / META_FILE).exists():
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def default_dataset_store() -> DatasetStore:
+    """The uploads store under ``DATA_STORAGE_PATH/uploads`` with the configured size cap."""
+    from backend.core.config import settings
+
+    return DatasetStore(Path(settings.DATA_STORAGE_PATH) / "uploads", settings.MAX_UPLOAD_MB * 2**20)

@@ -62,6 +62,35 @@ def from_runs(runs: list[dict[str, Any]], project_id: str, reads: dict[str, bool
     return out
 
 
+def from_automation_runs(runs: list[dict[str, Any]], project_id: str, reads: dict[str, bool]) -> list[dict[str, Any]]:
+    """Notifications for finished runs of automations with a ``notify`` action (``AutomationStore.notified_runs``)."""
+    out = []
+    for run in runs:
+        failed = run["result"] == "failed"
+        nid = f"{NOTIFICATION_PREFIX}{run['id']}"
+        target = (
+            {"kind": "run", "id": run["execution_id"], "label": run["automation_name"]}
+            if run.get("execution_id")
+            else {"kind": "automation", "id": run["automation_id"], "label": run["automation_name"]}
+        )
+        out.append(
+            {
+                "id": nid,
+                "kind": "automation_failed" if failed else "automation_finished",
+                "category": "alert" if failed else "info",
+                "severity": "error" if failed else "success",
+                "title": f"Automation {run['automation_name']}",
+                "text": run["result_text"][:ERROR_TEXT_CHARS],
+                "actor": None,
+                "target": target,
+                "project_id": project_id,
+                "read": reads.get(nid, False),
+                "created_at": run["started_at"],
+            }
+        )
+    return out
+
+
 def matching(notifications: list[dict[str, Any]], filter_name: str, unread_only: bool = False) -> list[dict[str, Any]]:
     wanted = {"all": None, "mentions": "mention", "alerts": "alert"}[filter_name]
     return [n for n in notifications if (wanted is None or n["category"] == wanted) and not (unread_only and n["read"])]

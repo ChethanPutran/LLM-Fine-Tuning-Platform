@@ -53,6 +53,7 @@ class RunHooks:
 
     report: Callable[[float | None, str, dict[str, Any]], None] = lambda p, m, metrics: None  # None = keep progress
     control: Callable[[], str | None] = lambda: None  # "paused" | "stopped" | None
+    checkpoint_saved: Callable[[], None] = lambda: None  # after each checkpoint is written (retention pruning)
 
 
 @dataclass
@@ -84,7 +85,8 @@ class LMTrainingParams:
     mixed_precision: str = "no"  # no | fp16 (GPU only) | bf16
     early_stopping_patience: int = 0  # evaluations without a lower eval loss (0 = off)
     checkpoint_steps: int = 0  # 0 = checkpoint only when stopped
-    save_total_limit: int = 2
+    save_total_limit: int | None = 2  # None = no rotation (a retention policy prunes instead)
+    keep_checkpoints: bool = False  # keep checkpoints/ after a completed run (a retention policy decides)
     resume_from: str | None = None  # an earlier output_dir: continue from its last checkpoint
     # lora
     lora_r: int = 8
@@ -356,6 +358,9 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
         def on_step_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
             self._wait_if_paused(control)
 
+        def on_save(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+            run_hooks.checkpoint_saved()
+
         def on_evaluate(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
             loss = (kwargs.get("metrics") or {}).get("eval_loss")
             if loss is None or not params.early_stopping_patience:
@@ -480,6 +485,7 @@ def train_language_model(params: LMTrainingParams, hooks: RunHooks | None = None
     (out_dir / "training_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     import shutil
 
-    if not run_state["stopped"]:  # a stopped run keeps its checkpoint so it can be resumed
+    # A stopped run keeps its checkpoint so it can be resumed; with a retention policy the caller prunes instead.
+    if not run_state["stopped"] and not params.keep_checkpoints:
         shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
     return summary

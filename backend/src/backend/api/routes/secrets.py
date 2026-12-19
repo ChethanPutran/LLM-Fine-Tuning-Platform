@@ -11,8 +11,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
-from backend.api.planned.admin import Secret, SecretCreate, SecretRotate, SecretUpdate, SecretUseEvent
-from backend.api.planned.base import Page
+from backend.api.schemas.base import Page
+from backend.api.schemas.secrets import Secret, SecretCreate, SecretRotate, SecretUpdate, SecretUseEvent
 from backend.core import auth
 from backend.core.audit.events import annotate
 from backend.core.identity import Principal

@@ -259,3 +259,7 @@ def test_roles_from_claims_and_action_mapping() -> None:
     assert auth.action_for("POST", "/pipelines/validate") == "read"
     assert auth.action_for("POST", "/pipelines/execute") == "write"
     assert auth.action_for("POST", "/settings/reset") == "admin"
+    assert auth.action_for("POST", "/recipes/rc_1/estimate") == "read"  # computes and stores nothing
+    assert auth.action_for("POST", "/recipes/rc_1/run") == "write"
+    assert auth.action_for("PUT", "/checkpoints/retention") == "deploy"
+    assert auth.action_for("POST", "/sweeps") == "write"

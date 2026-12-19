@@ -1,0 +1,100 @@
+"""Small generated datasets for the sample projects: deterministic (fixed seeds), labelled as generated, no network.
+
+Each generator returns ``(file name, bytes)`` that the dataset store takes like an upload, so the store's own checks
+and metadata apply.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import random
+import zipfile
+
+from PIL import Image, ImageDraw
+
+SHAPES = ("circle", "square")
+SHAPE_IMAGES_PER_CLASS = 60
+IMAGE_SIDE = 32
+HOUSE_ROWS = 600
+STORY_LINES = 1500
+
+
+def shapes_zip(seed: int = 7) -> tuple[str, bytes]:
+    """An image folder ``shapes/<circle|square>/<n>.png``: one bright shape on a dark background per image."""
+    rng = random.Random(seed)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for shape in SHAPES:
+            for i in range(SHAPE_IMAGES_PER_CLASS):
+                image = Image.new("RGB", (IMAGE_SIDE, IMAGE_SIDE), tuple(rng.randint(0, 60) for _ in range(3)))
+                draw = ImageDraw.Draw(image)
+                size = rng.randint(10, 22)
+                x, y = rng.randint(1, IMAGE_SIDE - size - 1), rng.randint(1, IMAGE_SIDE - size - 1)
+                colour = tuple(rng.randint(150, 255) for _ in range(3))
+                box = (x, y, x + size, y + size)
+                if shape == "circle":
+                    draw.ellipse(box, fill=colour)
+                else:
+                    draw.rectangle(box, fill=colour)
+                png = io.BytesIO()
+                image.save(png, format="PNG")
+                archive.writestr(f"shapes/{shape}/{i:03d}.png", png.getvalue())
+    return "shapes.zip", buffer.getvalue()
+
+
+HOUSE_FEATURES = ("area_m2", "rooms", "bathrooms", "age_years", "garage", "distance_km", "floor", "garden_m2")
+
+
+def house_prices_csv(seed: int = 11) -> tuple[str, bytes]:
+    """A table of generated houses: eight numeric features and a ``price`` (in thousands) with noise."""
+    rng = random.Random(seed)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([*HOUSE_FEATURES, "price"])
+    for _ in range(HOUSE_ROWS):
+        area = rng.uniform(35, 220)
+        rooms = max(1, round(area / 30 + rng.uniform(-1, 1)))
+        baths = max(1, round(rooms / 2.5 + rng.uniform(-0.5, 0.5)))
+        age = rng.uniform(0, 80)
+        garage = rng.choice((0, 1))
+        distance = rng.uniform(0.5, 30)
+        floor = rng.randint(0, 12)
+        garden = rng.choice((0.0, rng.uniform(10, 400)))
+        price = 40 + 2.1 * area + 9 * baths + 18 * garage - 0.6 * age - 3.2 * distance + 0.05 * garden
+        price += rng.gauss(0, 12)
+        row = [area, rooms, baths, age, garage, distance, floor, garden, max(price, 20.0)]
+        writer.writerow([round(v, 2) if isinstance(v, float) else v for v in row])
+    return "house_prices.csv", out.getvalue().encode()
+
+
+_NAMES = ("Mila", "Oskar", "Ravi", "Lena", "Tomas", "Ada", "Kofi", "Ines")
+_ANIMALS = ("fox", "owl", "rabbit", "turtle", "crow", "cat")
+_PLACES = ("the forest", "the river", "the old mill", "the hill", "the market", "the garden")
+_FEELINGS = ("happy", "curious", "tired", "brave", "quiet", "surprised")
+_TEMPLATES = (
+    "{name} walked to {place} and met a {feeling} {animal}.",
+    "The {animal} asked {name} the way to {place}.",
+    "One morning {name} found a {animal} near {place}, and it looked {feeling}.",
+    "At {place}, the {feeling} {animal} told {name} a long story.",
+    "{name} and the {animal} sat by {place} until the sun went down.",
+)
+
+
+def stories_jsonl(seed: int = 3) -> tuple[str, bytes]:
+    """Short generated stories, one ``{"text": ...}`` per line, from a small grammar (for a tiny language model)."""
+    rng = random.Random(seed)
+    lines = []
+    for _ in range(STORY_LINES):
+        sentences = [
+            rng.choice(_TEMPLATES).format(
+                name=rng.choice(_NAMES),
+                animal=rng.choice(_ANIMALS),
+                place=rng.choice(_PLACES),
+                feeling=rng.choice(_FEELINGS),
+            )
+            for _ in range(rng.randint(2, 5))
+        ]
+        lines.append(json.dumps({"text": " ".join(sentences)}))
+    return "stories.jsonl", ("\n".join(lines) + "\n").encode()
