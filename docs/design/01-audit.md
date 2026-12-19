@@ -47,10 +47,10 @@ A full API run of all 8 stages on the topic "volcanoes" completed in about 35 s.
 | Text and document datasets | Done | json, jsonl, csv, parquet, txt, directories |
 | Image, video, audio, tabular, time-series, graph, 3D datasets | Partial | Training a Model Studio graph reads tabular files (CSV, Parquet, JSONL) and image folders (`root/<class>/<image>`); preprocessing and the other stages are still text only |
 | Upload local datasets | Done | Datasets screen: upload by button or drop (files, or a ZIP such as an image folder), list, and a preview of the files and first records (`/datasets`, `GET /datasets/{id}/details`) |
-| Import from public repositories | Missing | No Hugging Face Hub, Kaggle or other importer |
-| Connect external storage | Missing | No S3, GCS or Azure Blob |
+| Import from public repositories | Partial | Hugging Face Hub: search, details and import of a dataset's Parquet files as a dataset version (`/data-sources`, `core/data_sources/`, d11 §4.3.1); Kaggle and Zenodo listed as coming soon (ISS-0149, ISS-0150, ISS-0152) |
+| Connect external storage | Partial | Storage connections (S3, local folder) per project with a live status check; no route to add one, no browsing or import from them; GCS and Azure missing (ISS-0148, ISS-0152) |
 | Synthetic data generation | Missing | |
-| Annotation and labeling | Missing | |
+| Annotation and labeling | Partial | Native labeling tasks on image folders and tables: per-labeler queues, class and box annotations, Cohen's kappa agreement, model suggestions with uncertainty order, Label Studio / CSV / COCO export, saving labels as a dataset version (`/labeling-tasks`, `core/labeling/`, d11 §8.1); no Label Studio sync, no text spans or audio (ISS-0145 to ISS-0147, ISS-0154) |
 | Cleaning and preprocessing | Done (text) | |
 | Augmentation | Missing | |
 | Train/validation/test split | Partial | Train and validation only |
