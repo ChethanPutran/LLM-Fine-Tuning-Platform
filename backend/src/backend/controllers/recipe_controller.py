@@ -10,7 +10,7 @@ from backend.common.enums import JobPriority
 from backend.core.config import settings as app_settings
 from backend.core.datasets.store import DatasetError
 from backend.core.model_studio.store import GraphNotFoundError
-from backend.core.training import recipes
+from backend.core.training import estimate, recipes
 from backend.core.training.recipes import RecipeError, RecipeStore
 
 logger = logging.getLogger(__name__)
@@ -198,6 +198,47 @@ class RecipeController:
         await asyncio.to_thread(self.store.add_run, recipe_id, project_id, execution_id)
         logger.info("Started run %s from recipe %s revision %s", execution_id, recipe_id, record["revision"])
         return execution_id
+
+    def _model_size(self, record: dict[str, Any], settings: dict[str, Any]) -> estimate.ModelSize | None:
+        """The bound graph's size from the validator, or the language model's from its config."""
+        if record.get("model_graph_id"):
+            from backend.core.model_studio.mgir import ModelPackage
+            from backend.core.model_studio.validator import analyze, report
+
+            graph = self._graph(record["model_graph_id"], record["project_id"])
+            package = graph["package"]
+            if record.get("graph_revision"):
+                from backend.api.routes.model_studio import get_model_studio_controller
+
+                store = get_model_studio_controller().store
+                try:
+                    package = store.revision(record["model_graph_id"], record["graph_revision"])
+                except GraphNotFoundError as exc:
+                    raise RecipeError(f"Graph revision {record['graph_revision']} no longer exists") from exc
+            return estimate.graph_size(report(analyze(ModelPackage.model_validate(package))))
+        return estimate.lm_size(settings, record.get("model_name"))
+
+    async def estimate(self, recipe_id: str, project_id: str, settings: dict[str, Any] | None) -> dict[str, Any]:
+        """Formula estimate of the recipe on the machines that run steps; ``settings`` (unsaved form values) are
+        laid over the saved revision's."""
+        from backend.core.compute.service import machines as compute_machines
+        from backend.core.training.config import TrainingConfig
+        from backend.dependencies import controller as controller_deps
+
+        machines = await compute_machines(controller_deps.get_orchestrator())
+
+        def work() -> dict[str, Any]:
+            record = self.store.get(recipe_id, project_id)
+            chosen = recipes.validate_settings({**(record.get("settings") or {}), **(settings or {})})
+            full = {**TrainingConfig.model_validate(chosen).model_dump(), **chosen}
+            if record.get("model_graph_id"):
+                full["model_type"] = estimate.GRAPH
+            dataset = self._dataset(record["dataset_id"], project_id)["path"] if record.get("dataset_id") else None
+            size = self._model_size(record, full)
+            samples = estimate.dataset_samples(dataset) if full.get("model_type") == estimate.GRAPH else None
+            return estimate.estimate(full, size, samples, machines)
+
+        return await asyncio.to_thread(work)
 
     async def origin_of(self, execution_id: str, project_id: str) -> dict[str, Any] | None:
         return await asyncio.to_thread(self.store.origin_of, execution_id, project_id)

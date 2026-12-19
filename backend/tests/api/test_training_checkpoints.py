@@ -1,0 +1,221 @@
+"""Checkpoint retention, promoting a checkpoint to a model version, and step resource samples (d21 "Checkpoints",
+"FailedRun") over real stores in a temporary database."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+
+from backend.api.routes import checkpoints as checkpoint_routes
+from backend.api.routes import pipeline as pipeline_routes
+from backend.api.routes import runs as run_routes
+from backend.core.checkpoints import RetentionPolicy
+from backend.core.checkpoints.apply import apply_retention
+from backend.core.checkpoints.service import CheckpointService
+from backend.core.checkpoints.store import ProjectSettingsStore
+from backend.core.config import settings
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.registry.store import RegistryStore
+from backend.core.step_resources import StepResourceStore
+from backend.dependencies import controller as controller_deps
+from backend.dependencies import ship, training
+
+RUN = "00000000-0000-0000-0000-0000000000d1"
+OTHER = {"X-Project-Id": "p_other"}
+SERIES = [
+    {"step": 10.0, "epoch": 1.0, "val_loss": 1.0, "val_accuracy": 0.6},
+    {"step": 20.0, "epoch": 2.0, "val_loss": 0.7, "val_accuracy": 0.8},
+    {"step": 30.0, "epoch": 3.0, "val_loss": 0.9, "val_accuracy": 0.7},
+]
+
+
+def _checkpoint(root: Path, step: int) -> None:
+    folder = root / "checkpoints" / f"checkpoint-{step}"
+    folder.mkdir(parents=True)
+    (folder / "model.safetensors").write_bytes(b"w" * 100)
+    (folder / "config.json").write_text("{}")
+    (folder / "optimizer.pt").write_bytes(b"o" * 50)
+    (folder / "rng_state.pth").write_bytes(b"r")
+    (folder / "trainer_state.json").write_text(json.dumps({"epoch": step / 10, "global_step": step}))
+
+
+def _step(out_dir: Path) -> dict[str, Any]:
+    return {
+        "node_id": "train",
+        "name": "Train",
+        "type": "training",
+        "status": "failed",
+        "outputs": {"model_path": str(out_dir)},
+        "settings": {},
+        "depends_on": [],
+        "metric_series": SERIES,
+    }
+
+
+class StoreOrchestrator:
+    def __init__(self, stores: dict[str, Any]) -> None:
+        self.stores = stores
+
+    @property
+    def run_store(self) -> RunStore:
+        store: RunStore = self.stores["runs"]
+        return store
+
+    async def execution_project(self, execution_id: Any) -> str | None:
+        stored = await self.run_store.get(str(execution_id))
+        return str(stored["project_id"]) if stored else None
+
+    async def execution_snapshot(self, execution_id: str) -> dict[str, Any] | None:
+        return await self.run_store.get(str(execution_id))
+
+
+@pytest.fixture
+def out_dir(tmp_path: Path) -> Path:
+    out = tmp_path / "out"
+    (out / "tokenizer.json").parent.mkdir(parents=True)
+    (out / "tokenizer.json").write_text("{}")
+    for step in (10, 20, 30):
+        _checkpoint(out, step)
+    return out
+
+
+@pytest.fixture
+def stores() -> dict[str, Any]:
+    return {}
+
+
+@pytest.fixture
+def client(
+    tmp_path: Path, out_dir: Path, stores: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    url = f"sqlite+aiosqlite:///{tmp_path / 'runs.db'}"
+    orchestrator = StoreOrchestrator(stores)
+    monkeypatch.setattr(controller_deps, "get_orchestrator", lambda: orchestrator)
+    monkeypatch.setattr(settings, "MODEL_STORAGE_PATH", tmp_path / "models")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        stores["runs"] = RunStore(url)
+        await stores["runs"].start()
+        await stores["runs"].save(
+            {
+                "execution_id": RUN,
+                "pipeline_name": "retina",
+                "project_id": "default",
+                "run_number": 1,
+                "status": "failed",
+                "started_at": "2026-12-18T10:00:00+00:00",
+                "steps": [_step(out_dir)],
+            }
+        )
+        stores["registry"] = RegistryStore(url)
+        stores["settings"] = ProjectSettingsStore(url)
+        stores["resources"] = StepResourceStore(url)
+        yield
+        for store in stores.values():
+            await store.close()
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.middleware("http")
+    async def project(request: Request, call_next: Any) -> Any:
+        request.state.project_id = request.headers.get("X-Project-Id") or "default"
+        return await call_next(request)
+
+    class Controller:
+        def __init__(self) -> None:
+            self.orchestrator = orchestrator
+
+    for module in (pipeline_routes, run_routes, checkpoint_routes):
+        app.include_router(module.router, prefix="/api/v1")
+    app.dependency_overrides[pipeline_routes.get_pipeline_controller] = Controller
+    app.dependency_overrides[ship.get_run_store] = lambda: stores["runs"]
+    app.dependency_overrides[ship.get_registry] = lambda: stores["registry"]
+    app.dependency_overrides[training.get_checkpoint_service] = lambda: CheckpointService(stores["settings"])
+    app.dependency_overrides[training.get_resource_store] = lambda: stores["resources"]
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_retention_policy_is_per_project_and_validated(client: TestClient) -> None:
+    default = client.get("/api/v1/checkpoints/retention").json()
+    assert default == {"keep_best": 0, "metric": "val_loss", "mode": "min", "keep_last": False, "quota_bytes": None}
+    policy = {"keep_best": 2, "metric": "val_accuracy", "mode": "max", "keep_last": True, "quota_bytes": 5}
+    saved = client.put("/api/v1/checkpoints/retention", json=policy)
+    assert saved.status_code == 200 and saved.json() == {**policy, "quota_bytes": None}
+    assert client.get("/api/v1/checkpoints/retention").json()["keep_best"] == 2
+    assert client.get("/api/v1/checkpoints/retention", headers=OTHER).json()["keep_best"] == 0
+    assert client.put("/api/v1/checkpoints/retention", json={**policy, "metric": "f9"}).status_code == 400
+    assert client.put("/api/v1/checkpoints/retention", json={**policy, "keep_best": 99}).status_code == 400
+
+
+def test_retention_prunes_beyond_the_best_and_the_last_and_the_list_shows_it(client: TestClient, out_dir: Path) -> None:
+    policy = RetentionPolicy(keep_best=1, metric="val_accuracy", mode="max", keep_last=True)
+    pruned = apply_retention(out_dir, SERIES, policy, keep_newest=False)
+    assert [p["id"] for p in pruned] == ["ck_10"]  # ck_20 is the best, ck_30 the last
+    assert sorted(p.name for p in (out_dir / "checkpoints").iterdir()) == [
+        "checkpoint-20",
+        "checkpoint-30",
+        "retention.json",
+    ]
+    client.put("/api/v1/checkpoints/retention", json={**policy.to_dict(), "quota_bytes": None})
+    listing = client.get(f"/api/v1/pipelines/executions/{RUN}/checkpoints").json()
+    assert [(c["id"], c["state"]) for c in listing["items"]] == [
+        ("ck_30", "kept"),
+        ("ck_20", "kept"),
+        ("ck_10", "pruned"),
+    ]
+    assert listing["best_checkpoint_id"] == "ck_20" and listing["metric"] == "val_accuracy"
+    retention = listing["retention"]
+    assert retention["pruned"] == 1 and retention["freed_bytes"] > 0 and retention["kept"] == 2
+    assert retention["policy_label"] == "best 1 by val_accuracy + last"
+    # While training, the newest checkpoint is kept even when the policy would not keep it.
+    only_best = RetentionPolicy(keep_best=1, metric="val_accuracy", mode="max", keep_last=False)
+    assert apply_retention(out_dir, SERIES, only_best, keep_newest=True) == []
+    assert [p["id"] for p in apply_retention(out_dir, SERIES, only_best, keep_newest=False)] == ["ck_30"]
+
+
+def test_promote_copies_the_weights_registers_a_version_and_records_lineage(
+    client: TestClient, stores: dict[str, Any], tmp_path: Path
+) -> None:
+    created = client.portal.call(stores["registry"].create_model, "default", "retina", "text_generation", None, "ada")
+    assert created["name"] == "retina"
+    url = f"/api/v1/pipelines/executions/{RUN}/checkpoints/ck_20/promote"
+    response = client.post(url, json={"model_name": "retina", "note": "best epoch"})
+    assert response.status_code == 201, response.text
+    version = response.json()
+    assert version["version"] == 1
+    copy = tmp_path / "models" / "promoted" / RUN / "train" / "ck_20"
+    assert sorted(p.name for p in copy.iterdir()) == ["config.json", "model.safetensors", "tokenizer.json"]
+    lineage = client.portal.call(stores["runs"].lineage, str(copy), "default", "up", 2)
+    assert any(e["relation"] == "promoted" for e in lineage["edges"])
+    # Saving the run again keeps the promotion edge.
+    run = client.portal.call(stores["runs"].get, RUN)
+    client.portal.call(stores["runs"].save, run)
+    assert client.portal.call(stores["runs"].lineage, str(copy), "default", "up", 2)["edges"]
+    assert client.post(url.replace("ck_20", "ck_99"), json={"model_name": "retina"}).status_code == 404
+    assert client.post(url, json={"model_name": "nope"}).status_code == 404
+    assert client.post(url, json={"model_name": "retina"}, headers=OTHER).status_code == 404
+
+
+def test_resources_serve_the_steps_samples_with_markers(client: TestClient, stores: dict[str, Any]) -> None:
+    start = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    for i, step in enumerate((None, 10.0, 20.0, 30.0)):
+        sample = {"step": step, "gpu_memory_gb": None, "gpu_util": None, "cpu_percent": 50.0, "ram_gb": 1.5 + i}
+        client.portal.call(stores["resources"].add, RUN, "train", start + timedelta(seconds=5 * i), sample)
+    usage = client.get(f"/api/v1/pipelines/executions/{RUN}/nodes/train/resources").json()
+    assert usage["node_id"] == "train" and len(usage["samples"]) == 4
+    assert usage["samples"][1]["step"] == 10 and usage["samples"][3]["ram_gb"] == 4.5
+    labels = [m["label"] for m in usage["markers"]]
+    assert labels == ["start", "epoch 1", "epoch 2", "epoch 3", "failed at step 30"]
+    assert usage["steps_total"] is None  # the step did not complete
+    assert client.get(f"/api/v1/pipelines/executions/{RUN}/nodes/nope/resources").status_code == 404
+    assert client.get(f"/api/v1/pipelines/executions/{RUN}/nodes/train/resources", headers=OTHER).status_code == 404

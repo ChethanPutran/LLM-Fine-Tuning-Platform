@@ -24,6 +24,10 @@ STRATEGIES = {"lora": "lora", "qlora": "lora", "full": "full", "full_finetune": 
 class FinetuningHandler(BaseHandler[FinetuningJob]):
     async def execute(self, job: FinetuningJob) -> dict[str, Any]:
         await self._mark_started(job)
+        async with self._resource_sampler(job):
+            return await self._execute(job)
+
+    async def _execute(self, job: FinetuningJob) -> dict[str, Any]:
         c = job.config
         try:
             dataset = job.dataset_config.dataset_path

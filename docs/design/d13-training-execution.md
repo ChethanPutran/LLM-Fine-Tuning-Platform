@@ -455,3 +455,71 @@ The manifest contains resolved graph code package digest, recipe, dataset bindin
 4. Add the metrics stream (`run:{id}:metrics`) and the live chart.
 5. Add the DDP strategy (single node, then multi-node via [d14](d14-distributed-orchestration.md)), then FSDP2.
 6. Add GAN/diffusion/flow built-ins and custom programs once sandboxed execution exists.
+
+## 14. Sweeps, checkpoint retention, recipe estimates and step resources (built 2026-12-19)
+
+Tables in Alembic revision `0013` (D22 §3.1): `sweeps`, `sweep_trials`, `step_resource_samples`, `project_settings`.
+`sweep_trials` has one column more than D22: `intermediate_values` (JSON, the objective per epoch), which the pruner
+compares across trials.
+
+### 14.1 Sweeps (`core/sweeps/`)
+
+- **Packages:** `models` (states, strategies, errors), `space` (search spaces and strategies), `pruner`, `store`,
+  `runner` (one sweep's loop), `views` (contracts), `service` (what `api/routes/sweeps.py` calls), `ports` (protocols
+  for the orchestrator and recipes; implemented in `controllers/sweep_adapters.py`, wired in `dependencies/training.py`).
+- **Trials are pipeline executions.** Each trial is a training pipeline of the recipe (no evaluation step) with the
+  trial's parameters laid over the recipe's settings, named `<sweep> · trial N`. They go through the scheduler and the
+  workers like any run, and honour run pause/stop.
+- **Runner:** one asyncio task per live sweep in the API process (started on create and resume, resumed at startup
+  for sweeps left running or paused). Every 5 s, under the sweep's lock (shared with pause/resume/stop), it reads each live
+  trial's run: the objective per epoch from the training step's `metric_series`, epochs done, and the run's status.
+  A completed run completes the trial with its last objective value; a failed, cancelled or vanished run fails it.
+  It then starts trials up to `parallel_trials` and `max_trials` (or the grid's end) and ends the sweep: `completed`
+  when every trial finished, `failed` when 3 trials failed before any completed.
+- **Strategies:** `grid` walks every combination (choice and int ranges only; at most 1000 points; `max_trials` is
+  capped at the grid size). `random` draws each parameter independently, seeded by sweep id and trial number.
+  `bayesian` is a Tree-structured Parzen Estimator with independent parameters (Optuna's default TPE, written in the
+  stdlib): after 4 random trials, finished trials are split into the best 25 % and the rest (pruned trials count as
+  bad); per parameter, 24 candidates are drawn from a Parzen density over the good values and the one with the best
+  good/bad density ratio is taken. Parameter interactions are not modelled (ISS-0135).
+- **Median pruner:** at epoch k ≥ `warmup_epochs`, a running trial whose objective is worse than the median of the
+  other trials' values at epoch k (at least 2 of them) is pruned: its run is stopped.
+- **Pause/resume/stop:** pause stops new trials and pauses running trials' runs; resume resumes them; stop stops the
+  runs, marks running trials `stopped` (a state the trial contract gained) and ends the sweep.
+- **Recipe revisions:** recipes keep only their newest settings, so a sweep is tied to the revision it was created on.
+  When the recipe is saved again or deleted, the sweep fails (its live trials are stopped) and train-best refuses with
+  409, instead of mixing settings.
+- **Train best:** runs the recipe with the best completed trial's parameters (all epochs, no pruning).
+
+### 14.2 Checkpoint retention and promotion (`core/checkpoints/`)
+
+- A project policy (`GET`/`PUT /checkpoints/retention`, one `project_settings` row per project) keeps the
+  `keep_best` checkpoints ranked by one charted metric and, with `keep_last`, the newest. Without a saved policy, the
+  old behaviour stays: nothing is kept after a completed step (a stopped step keeps its checkpoint to resume).
+  Writing the policy needs the maintainer role (`auth.action_for`).
+- The LM training handler reads the policy when a step starts. With an active policy, the trainer's
+  `save_total_limit` rotation and end-of-run cleanup are off; instead `RunHooks.checkpoint_saved` prunes after every
+  save (always keeping the newest, which a stopped run resumes from) and the handler prunes once more when the step
+  completes. Pruned checkpoints are deleted and listed in `checkpoints/retention.json`, so the Checkpoints screen
+  shows them as `pruned` with the freed bytes.
+- **Promote** copies a checkpoint's model files (not optimizer, scheduler or RNG state) and the step's tokenizer to
+  `<models>/promoted/<execution>/<node>/<checkpoint>/`, so later pruning cannot break the version. The copy becomes
+  the next version of a registry model, and a `promoted` lineage edge (checkpoint → model) is recorded; the run store
+  keeps recorded edges when it saves the run again. Graph checkpoints (`checkpoint.pt`, training state) are refused.
+
+### 14.3 Recipe estimate (`core/training/estimate.py`)
+
+Formula only (`basis: "formula"`): parameters from the model graph's validator or a language model's `config.json`
+(local folder or the Hugging Face cache, never a download; a scratch model from its layer sizes and tokenizer);
+memory = fp32 weights + optimizer state (AdamW 8, SGD 4, Adafactor ~0 bytes per parameter) + activations (the
+validator's per-sample activations doubled for backward, or the LM formula of `resource_estimate`) + gradients and
+0.7 GB runtime. Graph steps come from counting the dataset; LM steps depend on tokenizing, so they and the LR curve
+are null/empty. Fits are worked out per machine of the compute registry (largest GPU, else RAM), with a halved batch
+suggested when it does not fit. Time, throughput and cost are null: no dry-run batch is timed (ISS-0138).
+
+### 14.4 Step resource samples (`core/step_resources/`)
+
+Training and fine-tuning handlers wrap their work in `ResourceSampler`: every 5 s (and once at the end) it stores
+the process's RSS and CPU share, the GPUs' used memory and mean utilisation (NVML, null without a GPU) and the
+training step reached, in `step_resource_samples`. `GET .../nodes/{node}/resources` serves them (thinned to 600),
+with epoch and failure markers and this machine's limits in local mode (ISS-0139 for the limits of the figures).

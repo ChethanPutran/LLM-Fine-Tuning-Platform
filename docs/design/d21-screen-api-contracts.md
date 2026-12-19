@@ -897,7 +897,7 @@ Label images of an unlabelled dataset in an uncertainty-ordered queue, with mode
 
 Edit a saved training recipe (form or YAML) bound to a model graph revision and dataset version, see a resource/time estimate and run it.
 
-**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` stays planned (ISS-0096).
+**Implemented (2026-12-19):** `GET/POST /recipes`, `GET/PUT /recipes/{id}`, `GET /recipes/{id}/form` and `POST /recipes/{id}/run` are real (`api/routes/recipes.py`, `controllers/recipe_controller.py`, `core/training/recipes.py`: a file-backed store with revisions; the form comes from the training stage catalog; Run starts a train (+ evaluate) pipeline through the orchestrator). `POST /recipes/{id}/estimate` is real since 2026-12-19 as a formula estimate (`core/training/estimate.py`, d13 §14.3): time, throughput and cost are null and a language model's steps are null (ISS-0138). It is a read under `auth.action_for`.
 
 **Uses today**
 
@@ -957,7 +957,7 @@ Live view of one run: headline metrics vs the previous run, loss/accuracy/LR cha
 
 Monitor a hyperparameter sweep: best result and config, pruned trials, compute used, LR-vs-accuracy scatter, best-so-far curve, trial table; pause/stop and train the best config.
 
-**Still planned (2026-12-19):** no sweep subsystem (ISS-0097).
+**Implemented (2026-12-19):** all six sweep routes are real (`api/routes/sweeps.py`, `core/sweeps/`, d13 §14.1): trials are pipeline executions of the recipe; grid, random and a TPE `bayesian` strategy; median pruner; pause/resume/stop. `SweepTrial.status` gained `stopped`. `table_trials` is null (every trial by objective). Limits: ISS-0135.
 
 **Uses today**
 
@@ -986,7 +986,7 @@ Monitor a hyperparameter sweep: best result and config, pruned trials, compute u
 
 Browse a run's checkpoints by epoch with kept/pruned state and retention, resume from one, promote one to a model version, download weights.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. `GET`/`PUT /checkpoints/retention` and `POST .../promote` stay planned (ISS-0094).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/checkpoints` is real, including `latest` (the project's newest run with a training step); it lists checkpoint folders on disk. Since 2026-12-19 `GET`/`PUT /checkpoints/retention` (per project, applied to LM training steps that start afterwards; PUT needs the maintainer role) and `POST .../checkpoints/{id}/promote` (request `CheckpointPromoteRequest {model_name, note}`; copies the weights, adds a registry version and a `promoted` lineage edge) are real (`core/checkpoints/`, d13 §14.2); pruned checkpoints are listed from the step's retention ledger. Limits: ISS-0136, ISS-0137.
 
 **Uses today**
 
@@ -1053,7 +1053,7 @@ Chain from deployment back to raw data for a model version, the producing run's 
 
 Explain why a run failed (error, likely cause, log excerpt, GPU memory curve, machine state) and offer one-click fixes such as retrying with a smaller batch.
 
-**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` stays planned (ISS-0091).
+**Implemented (2026-12-19):** `GET /pipelines/executions/{id}/failure` and `/nodes/{node_id}/failure` are real (ISS-0092 for what they cannot show); `/nodes/{node_id}/resources` is real since 2026-12-19 (`core/step_resources/`, d13 §14.4): samples taken every 5 s while training and fine-tuning steps run; limits in ISS-0139.
 
 **Uses today**
 

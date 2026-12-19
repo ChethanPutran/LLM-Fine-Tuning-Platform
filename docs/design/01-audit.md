@@ -103,9 +103,9 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Local execution with a worker pool | Done |
 | Multiple processes or hosts coordinated through Redis | Partial: covered by tests, not run on real separate hosts |
 | Resource discovery (CPU, RAM) | Partial: psutil; the GPU discovery code (`core/execution/resource_manager.py`) has not been checked on a GPU |
-| Resource estimation | Partial: fixed memory figures per job type |
+| Resource estimation | Partial: memory estimated from the model and batch for scheduling (`resource_estimate.py`) and a formula recipe estimate with parameters, memory breakdown, steps, LR curve and per-machine fits (`core/training/estimate.py`); no timed dry run, so no time or cost (ISS-0138) |
 | Scheduling, allocation and release | Done (memory based) |
-| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 62 days) and a cross-project step queue on the Compute screen (`core/compute`); not tracked per run |
+| Utilisation monitoring | Partial: `/system/resources`; per-machine history (5-minute samples, 62 days) and a cross-project step queue on the Compute screen (`core/compute`); per step, GPU memory and utilisation, CPU and RAM sampled every 5 s while training and fine-tuning steps run (`core/step_resources`, ISS-0139) |
 | Failed or disconnected workers, checkpoint recovery | Missing |
 | Cloud GPUs, remote machines, edge devices, heterogeneous hardware | Missing (a remote machine can join the shared Redis queue with a one-time registration token, `core/compute/join.py`; no node agent, ISS-0186) |
 | Cost tracking | Partial: monthly GPU-hours and cost per project from step durations and GPU utilisation samples, one rate, a budget figure (`core/compute/costs.py`, `GET /compute/costs`); no per-machine rates, no usage records, no budget enforcement (ISS-0185) |
@@ -118,9 +118,9 @@ One-way MGIR → readable PyTorch (`model.py` with `build_model()`), determinist
 | Final metrics (loss, perplexity, samples) | Done |
 | Live loss graphs | Partial: loss and accuracy/R²/perplexity charts per training step in the Runs tab (live in local and shared-memory modes); no run comparison |
 | CPU and GPU monitoring per run | Missing |
-| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`); no retention service or promote (ISS-0094) |
-| Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/training/recipes.py`); no estimate (ISS-0096) |
-| Hyperparameter comparison | Missing |
+| Checkpoint management | Partial: checkpoints kept for stopped training steps, resume from the Runs tab, a checkpoint browser (`GET .../checkpoints`), a per-project retention policy (best-k by metric + last) applied to LM training checkpoints, and promote to a registry version with lineage (`core/checkpoints`); no quota, graph checkpoints are not promotable (ISS-0136, ISS-0137) |
+| Training recipes | Partial: saved training settings with revisions, YAML, a form from the stage catalog and Run through the orchestrator (`core/training/recipes.py`); a formula estimate (`POST /recipes/{id}/estimate`, ISS-0138) |
+| Hyperparameter comparison | Partial: sweeps over a recipe (`core/sweeps`): grid, random and an independent-parameter TPE, median pruning, pause/resume/stop, train best; trials are runs; the runner lives in the API process (ISS-0135) |
 | Reproducibility record (code version, environment, data hash, seed) | Partial: `GET /pipelines/executions/{id}/record` lists inputs by path and revision, the seed and checks (inputs still on disk); the model registry shows the seed and device graph training records; no code version, environment or data hash (ISS-0093, ISS-0111) |
 | Model and dataset versioning | Missing |
 | Project bundles (export and import) | Partial: signed `.mwbundle` export of graphs, dataset uploads and run records, and import with signature and hash checks, a preview against the project and keep / replace / rename per item (`core/bundles/`); only bundles signed by the same platform key import; no recipes, models or comments (ISS-0085, ISS-0187, ISS-0188) |

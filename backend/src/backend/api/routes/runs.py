@@ -18,16 +18,27 @@ from starlette.background import BackgroundTask
 
 from backend.api.routes.datasets import get_dataset_controller
 from backend.api.routes.pipeline import _execution_in_project
-from backend.api.schemas.checkpoints import CheckpointList
+from backend.api.schemas.checkpoints import CheckpointList, CheckpointPromoteRequest
+from backend.api.schemas.common import ModelVersionSummary
 from backend.api.schemas.run_failures import FailureAnalysis
 from backend.api.schemas.runs import RunComparison, RunDetail, RunRecord
+from backend.api.schemas.step_resources import StepResourceUsage
 from backend.controllers.pipeline_controller import PipelineController
 from backend.controllers.recipe_controller import get_recipe_controller
-from backend.core.auth import current_project
+from backend.core.auth import current_principal, current_project
+from backend.core.checkpoints.promote import CheckpointNotFoundError, CheckpointPromoteError, promote_checkpoint
+from backend.core.checkpoints.service import CheckpointService
+from backend.core.config import settings
 from backend.core.pipeline_engine import run_insights
 from backend.core.pipeline_engine.artifact_resolver import allowed_input_roots
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
+from backend.core.pipeline_engine.run_store import RunStore
+from backend.core.registry.service import ModelRegistry
+from backend.core.registry.store import RegistryNotFoundError
+from backend.core.step_resources import StepResourceStore, step_usage
 from backend.dependencies.controller import get_pipeline_controller
+from backend.dependencies.ship import get_model_registry, get_run_store
+from backend.dependencies.training import get_checkpoint_service, get_resource_store
 
 router = APIRouter(prefix="/pipelines", tags=["runs"], dependencies=[Depends(_execution_in_project)])
 
@@ -180,6 +191,7 @@ async def get_checkpoints(
     http_request: HttpRequest,
     node_id: str | None = Query(None, description="training step; default the run's last training step"),
     controller: PipelineController = Depends(get_pipeline_controller),
+    checkpoints: CheckpointService = Depends(get_checkpoint_service),
 ) -> dict[str, Any]:
     """Checkpoints of a run's training step; ``latest`` means the project's newest run with a training step."""
     project_id = current_project(http_request)
@@ -193,4 +205,62 @@ async def get_checkpoints(
     step = run_insights.training_step(snapshot, node_id)
     if step is None:
         raise HTTPException(status_code=404, detail="The run has no such training step")
-    return await asyncio.to_thread(run_insights.checkpoint_list, snapshot, step)
+    policy = await checkpoints.policy(project_id)
+    return await asyncio.to_thread(run_insights.checkpoint_list, snapshot, step, policy)
+
+
+@router.post(
+    "/executions/{execution_id}/checkpoints/{checkpoint_id}/promote", response_model=ModelVersionSummary, status_code=201
+)
+async def promote(
+    execution_id: str,
+    checkpoint_id: str,
+    body: CheckpointPromoteRequest,
+    http_request: HttpRequest,
+    node_id: str | None = Query(None, description="training step; default the run's last training step"),
+    controller: PipelineController = Depends(get_pipeline_controller),
+    registry: ModelRegistry = Depends(get_model_registry),
+    run_store: RunStore = Depends(get_run_store),
+) -> dict[str, Any]:
+    """Register a checkpoint (a copy of its weights) as the next version of a registry model, with the run as its
+    lineage."""
+    snapshot = await _run(execution_id, current_project(http_request), controller)
+    step = run_insights.training_step(snapshot, node_id)
+    if step is None:
+        raise HTTPException(status_code=404, detail="The run has no such training step")
+    try:
+        return await promote_checkpoint(
+            snapshot=snapshot,
+            step=step,
+            checkpoint_id=checkpoint_id,
+            model_name=body.model_name,
+            note=body.note,
+            user=current_principal(http_request).name,
+            models_root=settings.MODEL_STORAGE_PATH,
+            registry=registry,
+            run_store=run_store,
+        )
+    except CheckpointNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Checkpoint {checkpoint_id} is not on disk") from exc
+    except RegistryNotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail=f"No model named {body.model_name!r} is registered in this project"
+        ) from exc
+    except CheckpointPromoteError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/executions/{execution_id}/nodes/{node_id}/resources", response_model=StepResourceUsage)
+async def get_resources(
+    execution_id: str,
+    node_id: str,
+    http_request: HttpRequest,
+    controller: PipelineController = Depends(get_pipeline_controller),
+    store: StepResourceStore = Depends(get_resource_store),
+) -> dict[str, Any]:
+    """GPU memory and utilisation, CPU and RAM of a step over time, sampled while it ran."""
+    snapshot = await _run(execution_id, current_project(http_request), controller)
+    step = run_insights.find_step(snapshot, node_id)
+    if step is None:
+        raise HTTPException(status_code=404, detail=f"The run has no step {node_id}")
+    return await step_usage(store, str(snapshot["execution_id"]), step)

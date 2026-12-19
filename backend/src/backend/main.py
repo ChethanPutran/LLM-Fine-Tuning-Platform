@@ -3,6 +3,7 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 import asyncio
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
@@ -33,6 +34,8 @@ from backend.api.routes import bundles as bundles_routes
 from backend.api.routes import labeling as labeling_routes
 from backend.api.routes import data_sources as data_sources_routes
 from backend.api.routes import data_pipelines as data_pipelines_routes
+from backend.api.routes import checkpoints as checkpoints_routes
+from backend.api.routes import sweeps as sweeps_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -49,6 +52,10 @@ from backend.core.bundles.import_store import reset_import_store
 from backend.core.compute.join import run_redeemer
 from backend.core.compute.registration_store import reset_registration_store
 from backend.core.compute.samples import reset_sample_store, run_sampler
+from backend.core.checkpoints.store import reset_project_settings_store
+from backend.core.step_resources import reset_step_resource_store
+from backend.core.sweeps import reset_sweep_store
+from backend.dependencies.training import get_sweep_service, shutdown_sweep_service
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -84,6 +91,12 @@ async def lifespan(app: FastAPI):
     # Answers the join tokens of new worker machines (shared-memory mode only; returns at once otherwise).
     app.state.join_redeemer = asyncio.create_task(run_redeemer(orchestrator))
 
+    # Sweeps left running by a previous process continue (their lost trials are marked failed).
+    try:
+        await get_sweep_service().resume_unfinished()
+    except SQLAlchemyError as exc:
+        logger.error("Could not resume sweeps: %s", exc)
+
     # Initialize database connections
     # await initialize_database(app)
     
@@ -104,6 +117,8 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await background
 
+    await shutdown_sweep_service()
+
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
         await app.state.orchestrator.stop()
@@ -122,6 +137,9 @@ async def lifespan(app: FastAPI):
     await reset_labeling_store()
     await reset_data_source_store()
     await reset_sample_store()
+    await reset_sweep_store()
+    await reset_step_resource_store()
+    await reset_project_settings_store()
     logger.info("Application shutdown complete")
 
 
@@ -178,6 +196,8 @@ app.include_router(bundles_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(labeling_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_sources_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_pipelines_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(sweeps_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(checkpoints_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.

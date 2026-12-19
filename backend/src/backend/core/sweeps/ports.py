@@ -1,0 +1,43 @@
+"""What the sweep runner needs from the rest of the platform, as protocols: starting and watching pipeline
+executions (``TrialLauncher``) and reading recipes (``RecipeSource``). The implementations over the orchestrator and
+the recipe controller are wired in ``dependencies/training.py``; tests pass fakes."""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+
+class TrialLauncher(Protocol):
+    """Starts, watches and controls the pipeline execution of a trial."""
+
+    async def start(self, pipeline_json: dict[str, Any], project_id: str, user_id: str | None) -> str:
+        """Start the pipeline; returns the execution id."""
+        ...
+
+    async def snapshot(self, execution_id: str) -> dict[str, Any] | None:
+        """The run as ``/pipelines/executions`` lists it (status, steps with ``metric_series``); None if unknown."""
+        ...
+
+    async def control(self, execution_id: str, action: str) -> None:
+        """Pause, resume or stop the run (a finished run is left alone)."""
+        ...
+
+
+class RecipeSource(Protocol):
+    """Reads a recipe and turns settings into its training pipeline."""
+
+    def recipe(self, recipe_id: str, project_id: str) -> dict[str, Any]:
+        """The stored recipe; raises ``RecipeNotFoundError``."""
+        ...
+
+    def validate(self, settings: dict[str, Any]) -> dict[str, Any]:
+        """Settings checked against the training stage; raises ``RecipeError``."""
+        ...
+
+    def pipeline(self, recipe: dict[str, Any], settings: dict[str, Any], name: str) -> dict[str, Any]:
+        """A training pipeline (no evaluation) of the recipe's bindings with ``settings``."""
+        ...
+
+    def setting_label(self, key: str) -> str | None:
+        """The training catalog's label of a setting; None for an unknown key."""
+        ...

@@ -169,3 +169,9 @@ class CheckpointRetentionPolicy(Contract):
     mode: Literal["max", "min"]
     keep_last: bool
     quota_bytes: int | None = Field(None, description="read only in PUT")
+
+
+class CheckpointPromoteRequest(Contract):
+    EXAMPLE: ClassVar[dict[str, Any]] = {"model_name": "retina-classifier", "note": "epoch 17, best val_acc"}
+    model_name: str = Field(description="registry model to add a version to")
+    note: str | None = Field(None)
