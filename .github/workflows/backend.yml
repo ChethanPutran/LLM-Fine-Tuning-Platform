@@ -40,10 +40,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # torch from PyPI brings CUDA wheels (several GB); make room on the runner.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-
       - uses: actions/setup-python@v7
         with:
           python-version-file: backend/.python-version
@@ -64,7 +60,7 @@ jobs:
         env:
           REDIS_TEST_URL: redis://localhost:6379/15
           RUNTIME_PATH: ${{ runner.temp }}/var
-        run: uv run --frozen pytest tests -q -p no:cacheprovider
+        run: uv run --frozen --no-sync pytest tests -q -p no:cacheprovider  # --no-sync keeps the CPU torch installed above
 
       - name: Shrink the uv cache
         if: always()
