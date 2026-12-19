@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import secrets
 import shutil
 import uuid
@@ -60,6 +61,15 @@ class Upload(Protocol):
 
 def imports_root() -> Path:
     return Path(settings.RUNTIME_PATH) / "bundles" / "imports"
+
+
+def stored_bundle(record: dict[str, Any]) -> Path:
+    """The stored upload of an import; BundleImportError when its path is not inside the imports folder."""
+    root = os.path.realpath(imports_root())
+    real = os.path.realpath(str(record["file_path"]))
+    if not real.startswith(root + os.sep):
+        raise BundleImportError("The stored bundle is not inside the imports folder")
+    return Path(real)
 
 
 def max_bundle_bytes() -> int:
@@ -166,6 +176,10 @@ def check_applicable(record: dict[str, Any], resolutions: Mapping[str, str], ren
         raise ImportConflictError("The bundle's signature does not verify (another platform or a modified file)")
     if not record["hashes_valid"]:
         raise ImportConflictError("Some files of the bundle do not match their hashes (a damaged or modified file)")
+    try:
+        stored_bundle(record)
+    except BundleImportError as exc:
+        raise ImportConflictError(str(exc)) from exc
     keys = {item["key"] for item in record["items"]}
     unknown = sorted((set(resolutions) | set(rename_to)) - keys)
     if unknown:
@@ -207,7 +221,7 @@ class ImportJobs:
     ) -> None:
         url = default_url()
         run_store, store = RunStore(url), ImportStore(url)
-        bundle = Path(record["file_path"])
+        bundle = stored_bundle(record)
         job: dict[str, Any] = {
             "job_id": job_id,
             "job_type": JOB_TYPE,

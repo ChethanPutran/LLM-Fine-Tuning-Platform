@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -180,10 +181,17 @@ class DataPipelineService:
             raise PreviewNotFoundError(f"No preview {preview_id!r} of this pipeline (previews expire)")
         if file_name not in recorded_files(record["result"]):
             raise PreviewNotFoundError(f"Preview {preview_id} has no file {file_name!r}")
-        path = Path(record["files_dir"]) / file_name
-        if not path.is_file():
+        previews = os.path.realpath(self.files_root)
+        folder = os.path.realpath(str(record["files_dir"]))
+        target = os.path.realpath(os.path.join(folder, file_name))
+        # The name is one the preview recorded, but the path is checked anyway: it must stay in the preview's folder.
+        if (
+            not folder.startswith(previews + os.sep)
+            or not target.startswith(folder + os.sep)
+            or not os.path.isfile(target)
+        ):
             raise PreviewNotFoundError(f"The file {file_name!r} of preview {preview_id} is gone")
-        return path
+        return Path(target)
 
     async def _drop_files(self, folders: list[str]) -> None:
         root = self.files_root.resolve()

@@ -11,6 +11,7 @@ Plain module: no FastAPI imports. The API streams chunks into a ``DatasetWriter`
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import stat
@@ -248,7 +249,12 @@ class DatasetStore:
         folder = self.root / dataset_id
         folder.mkdir(parents=True)
         safe = safe_filename(name)
-        final = folder / (safe if source.is_file() else Path(safe).stem or "dataset")
+        base = os.path.realpath(folder)
+        target = os.path.realpath(os.path.join(base, safe if source.is_file() else Path(safe).stem or "dataset"))
+        if not target.startswith(base + os.sep):  # safe_filename already leaves one name; checked again at the sink
+            shutil.rmtree(folder, ignore_errors=True)
+            raise DatasetError("The dataset name does not make a file inside its own folder")
+        final = Path(target)
         try:
             shutil.move(str(source), final)
             size, files = _size(final)
