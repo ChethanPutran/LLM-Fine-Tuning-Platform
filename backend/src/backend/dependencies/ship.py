@@ -2,14 +2,32 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from fastapi import Depends, HTTPException, status
 
 from backend.core.deployment.deployments import Deployments
 from backend.core.evaluation.reports import EvaluationReports
 from backend.core.inference.jobs import BatchJobs
+from backend.core.monitoring import (
+    MetricsCollector,
+    MonitoringService,
+    MonitoringStore,
+    get_monitoring_store,
+    traffic_24h,
+)
 from backend.core.pipeline_engine.run_store import RunStore
 from backend.core.registry.service import ModelRegistry
 from backend.core.registry.store import RegistryStore, get_registry_store
+from backend.core.rollouts import (
+    DockerTraffic,
+    RolloutController,
+    RolloutEngine,
+    RolloutService,
+    RolloutStore,
+    TrafficControl,
+    get_rollout_store,
+)
 
 
 def get_run_store() -> RunStore:
@@ -42,10 +60,73 @@ def get_model_registry(
     return ModelRegistry(run_store, registry, reports)
 
 
+def get_monitoring_store_dep() -> MonitoringStore:
+    return get_monitoring_store()
+
+
+def get_rollout_store_dep() -> RolloutStore:
+    return get_rollout_store()
+
+
+async def _active_rollout(store: RolloutStore, deployment_id: str) -> str | None:
+    active = await store.active(deployment_id)
+    return active[0]["rollout_id"] if active else None
+
+
 def get_deployments(
-    run_store: RunStore = Depends(get_run_store), registry: RegistryStore = Depends(get_registry)
+    run_store: RunStore = Depends(get_run_store),
+    registry: RegistryStore = Depends(get_registry),
+    monitoring: MonitoringStore = Depends(get_monitoring_store_dep),
+    rollouts: RolloutStore = Depends(get_rollout_store_dep),
 ) -> Deployments:
-    return Deployments(run_store, registry)
+    """Deployments with their 24-hour traffic and active rollout filled in."""
+    return Deployments(
+        run_store, registry, traffic=partial(traffic_24h, monitoring), active_rollout=partial(_active_rollout, rollouts)
+    )
+
+
+def get_monitoring(
+    store: MonitoringStore = Depends(get_monitoring_store_dep),
+    deployments: Deployments = Depends(get_deployments),
+    reports: EvaluationReports = Depends(get_reports),
+) -> MonitoringService:
+    return MonitoringService(store, deployments, reports)
+
+
+def get_traffic(deployments: Deployments = Depends(get_deployments)) -> TrafficControl:
+    return DockerTraffic(deployments)
+
+
+def get_rollouts(
+    store: RolloutStore = Depends(get_rollout_store_dep),
+    deployments: Deployments = Depends(get_deployments),
+    registry: RegistryStore = Depends(get_registry),
+    monitoring: MonitoringStore = Depends(get_monitoring_store_dep),
+    traffic: TrafficControl = Depends(get_traffic),
+) -> RolloutService:
+    engine = RolloutEngine(store, deployments, registry, monitoring, traffic)
+    return RolloutService(store, engine, deployments, registry, monitoring, traffic)
+
+
+def build_collector() -> MetricsCollector | None:
+    """The metrics collector with the rollout controller as its hook (``main.py``); None without a run store."""
+    from backend.core.config import settings
+    from backend.dependencies.controller import get_orchestrator
+
+    run_store = get_orchestrator().run_store
+    if run_store is None:
+        return None
+    registry = get_registry_store()
+    monitoring = get_monitoring_store()
+    deployments = Deployments(run_store, registry)
+    engine = RolloutEngine(get_rollout_store(), deployments, registry, monitoring, DockerTraffic(deployments))
+    return MetricsCollector(
+        deployments,
+        EvaluationReports(run_store, registry),
+        monitoring,
+        interval_seconds=settings.MONITORING_INTERVAL_SECONDS,
+        after_tick=[RolloutController(engine).tick],
+    )
 
 
 def get_batch_jobs(

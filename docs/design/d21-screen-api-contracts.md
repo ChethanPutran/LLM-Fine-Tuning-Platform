@@ -1138,8 +1138,9 @@ PREVIEW: monitor a federated training job across sites (status, per-round global
 
 Contract module: `api/planned/ship.py`.
 
-**Implemented (2026-12-19):** 25 of this group's 36 planned routes are real; their models stay in `api/planned/ship.py`
-and the real routes import them.
+**Implemented (2026-12-19):** all 36 of this group's planned routes are real; their models live in `api/schemas/`
+(`models.py`, `model_cards.py`, `model_exports.py`, `evaluation.py`, `deployment.py`, `batch_inference.py`,
+`pipelines.py`, `monitoring.py`, `rollouts.py`) and `api/planned/ship.py` is an empty router.
 
 - Models, Model card, Export: `api/routes/models.py` over `core/registry/` (tables `registered_models` and
   `model_versions` in the run-store database, Alembic revision 0010, filtered by project). Registration is explicit and
@@ -1152,15 +1153,67 @@ and the real routes import them.
   in `<job id>.mistakes.jsonl` beside its report. No slices or leakage check yet (ISS-0112).
 - Deployments: `GET /deployment/deployments`, `/{id}`, `POST /{id}/restart` (new `Deployer.restart`, also on the deploy
   runner) and `POST /{id}/predict` (proxy with the stored API key, model-server routes only) in
-  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` is null: no request counters
-  (ISS-0114). Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
+  `api/routes/deployment.py` over `core/deployment/deployments.py`. `traffic_24h` comes from the monitoring buckets
+  (null before the first request is recorded); `active_rollout_id` from the rollout store. Status adds `unknown` (Docker unreachable, or an applied Kubernetes manifest; ISS-0118).
 - Batch inference: `GET /batch-inference/jobs`, `/{id}/summary`, `/{id}/predictions` over `core/inference/jobs.py`
   (counts read from `predictions.jsonl`; `total` may be null while running; ISS-0115).
 - Artifacts: `GET /pipelines/artifacts/summary`, `/entries`, `/overview`, `/preview` over
   `core/pipeline_engine/artifact_views.py`; `GET /pipelines/artifacts` rows gain `run_number` and `tag`.
 
-Still planned: the two PDF exports (no renderer, ISS-0113), Monitoring's metrics, alerts and alert rules (no telemetry,
-ISS-0114) and the five Rollout routes (no traffic router, ISS-0117).
+- Monitoring (`api/routes/monitoring.py` over `core/monitoring/`; tables `deployment_metric_buckets`, `drift_scores`,
+  `alert_rules`, `deployment_alerts`, Alembic revision 0016):
+  - *Telemetry.* Every model server image (LM and graph) gets `server_metrics.py` (`core/lm/serving_metrics.py`): a
+    middleware counts prediction requests (`POST /predict`, `/generate`, `/fill-mask`), server errors (status >= 500), a
+    latency histogram with fixed bounds, and predicted-class counts (graph classifiers), and `GET /metrics` returns them
+    as cumulative totals with a per-process `instance` id. The container holds no platform address or credential.
+  - *Collection (pull).* `MetricsCollector` (`core/monitoring/collector.py`) runs as a background task in the API
+    process (`main.py` lifespan, every `MONITORING_INTERVAL_SECONDS`, default 60, 0 = off). Each tick it lists the
+    model containers through the deployer (local Docker or the deploy runner), fetches each running container's
+    `/metrics` in a worker thread (5 s timeout, the deployment's API key), takes the difference to the previous
+    snapshot (`scrape.CounterTracker`; a new `instance` or smaller counts = restart, the totals are the increment) and
+    adds it to the minute bucket of (deployment, model version). Replicas file under the deployment's registered
+    version, rollout candidates under the version on their container label. Pull was chosen over push because a
+    missed scrape loses nothing (counters are cumulative), the containers need no route back to the platform, and no
+    queue is needed. Buckets older than 30 days are deleted hourly (ISS-0172); one collector per platform (ISS-0166).
+  - *Views.* `GET .../metrics?window=1h|24h|7d|30d` merges the buckets into tiles (requests and peak minute, error rate
+    and p95 against the enabled alert rule thresholds), p50/p95 series (1 min / 1 h / 6 h / 1 day points, null where no
+    request), class shares against the reference, the newest drift score per input, and a banner from the worst open
+    alert. `deployment_id` may be `latest`.
+  - *Drift.* Every 10 minutes, with at least 50 predictions in the last hour, the PSI of the predicted-class shares
+    against the per-class support of the model's newest evaluation report (the reference) is stored in `drift_scores`
+    (< 0.1 good, < 0.25 warning, else critical). Without a report there is no reference: nothing is measured and the
+    banner says to evaluate the model. Numeric input features and MMD are not measured (ISS-0167).
+  - *Alerts.* A deployment starts with four default rules (error rate > 1 % for 5 min, p95 > 200 ms for 10 min, drift
+    PSI > 0.2 for 30 min, a Docker restart), stored on first use so they have ids; `PUT alert-rules` replaces all rules
+    in one transaction (an empty list restores the defaults). Each tick the evaluator opens one alert per breached
+    rule and resolves it when the rule stops breaching, is disabled or removed; a restart is recorded as an event
+    already resolved. `GET .../alerts` lists open first, then newest.
+- Rollouts (`api/routes/rollouts.py` over `core/rollouts/`; tables `rollouts`, `rollout_stages`, revision 0016):
+  - *Traffic split.* Clients keep calling the deployment's replicas. Each replica's `server_metrics.py` takes
+    `PUT /_routing {"candidate_url", "percent"}` (header `X-Routing-Token`, a per-deployment token the deployment step
+    now writes beside the API key) and forwards exactly that share of prediction requests (evenly spread, per replica)
+    to the candidate container by name; if the candidate cannot be reached the request is served locally and booked
+    as a candidate error. The candidate (`core/lm/serving_candidates.py`, `Deployer.start_candidate`, also on the
+    deploy runner) is built from the candidate version's model and labelled with the deployment id, role `candidate`
+    and the version; it shares `DEPLOY_NETWORK` or a per-deployment Docker network with the replicas. Older
+    deployments without a routing token and Kubernetes deployments are refused (ISS-0165).
+  - *Lifecycle.* `POST .../rollouts` validates the plan (stages rising to 100 %, default stages per strategy: canary
+    10/25/50/100, ab 50/100, blue_green 100; guardrails `error_rate`, `latency_p95_ms`, `accuracy_on_feedback`),
+    records the rollout and builds the candidate in the background (202). When the candidate is healthy the first
+    stage becomes current and its share is sent. After every collector tick the controller re-sends the split (a
+    restarted replica forgets it), rolls back automatically when a measured guardrail fails over the trailing
+    `rollback_after_minutes` of the candidate's own buckets, and advances once the stage's soak time is over and every
+    measured guardrail passes with enough requests (default 20). Completing makes the candidate version `production`
+    in the registry (the previous one is archived). `promote` advances now, `pause` holds the split, `resume`
+    restarts the stage's soak, `rollback` sends all traffic back and removes the candidate. An automatic rollback is
+    recorded as a deployment alert (ISS-0171); a rollout whose candidate start was cut off by a platform restart
+    fails (ISS-0173). After completion the replicas keep forwarding everything to the candidate (ISS-0170).
+  - *Views.* Guardrails over the current stage's candidate buckets; error tiles per version since the start (no
+    agreement tile, ISS-0168); `GET /rollouts/{id}/metrics` gives per-version series of p95, p50 or error rate with
+    at most 60 points.
+- PDFs: `GET /evaluation/reports/{id}/pdf` and `GET /models/{name}/versions/{v}/card.pdf` render the screens' own
+  views with `core/reports/` (a small flowing A4 layout on `matplotlib.backends.backend_pdf`, no pyplot, run in a
+  worker thread); rendered on request, not stored (ISS-0174).
 
 ### Models
 

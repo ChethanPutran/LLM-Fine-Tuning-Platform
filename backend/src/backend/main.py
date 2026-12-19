@@ -36,6 +36,8 @@ from backend.api.routes import data_sources as data_sources_routes
 from backend.api.routes import data_pipelines as data_pipelines_routes
 from backend.api.routes import checkpoints as checkpoints_routes
 from backend.api.routes import sweeps as sweeps_routes
+from backend.api.routes import monitoring as monitoring_routes
+from backend.api.routes import rollouts as rollouts_routes
 from backend.api.planned import router as planned_routes
 from backend.api.project_scope import job_in_project
 from backend.core import auth
@@ -56,6 +58,9 @@ from backend.core.checkpoints.store import reset_project_settings_store
 from backend.core.step_resources import reset_step_resource_store
 from backend.core.sweeps import reset_sweep_store
 from backend.dependencies.training import get_sweep_service, shutdown_sweep_service
+from backend.core.monitoring import reset_monitoring_store, run_collector
+from backend.core.rollouts import reset_rollout_store
+from backend.dependencies.ship import build_collector
 from backend.api.websocket import manager as websocket_manager, router as websocket_router
 from backend.core.pipeline_engine.orchestrator import PipelineOrchestrator
 from backend.dependencies.controller import get_orchestrator
@@ -96,6 +101,9 @@ async def lifespan(app: FastAPI):
         await get_sweep_service().resume_unfinished()
     except SQLAlchemyError as exc:
         logger.error("Could not resume sweeps: %s", exc)
+    # Deployment metrics, drift, alerts and rollout steps (core/monitoring/collector.py); 0 seconds = off.
+    if settings.MONITORING_INTERVAL_SECONDS > 0:
+        app.state.metrics_collector = asyncio.create_task(run_collector(build_collector))
 
     # Initialize database connections
     # await initialize_database(app)
@@ -118,6 +126,12 @@ async def lifespan(app: FastAPI):
                 await background
 
     await shutdown_sweep_service()
+    for task_name in ("utilization_sampler", "metrics_collector"):
+        task = getattr(app.state, task_name, None)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     # Stop orchestrator
     if hasattr(app.state, 'orchestrator'):
@@ -140,6 +154,8 @@ async def lifespan(app: FastAPI):
     await reset_sweep_store()
     await reset_step_resource_store()
     await reset_project_settings_store()
+    await reset_monitoring_store()
+    await reset_rollout_store()
     logger.info("Application shutdown complete")
 
 
@@ -198,6 +214,8 @@ app.include_router(data_sources_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_pipelines_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sweeps_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(checkpoints_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(monitoring_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(rollouts_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.studio_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_studio_routes.graphs_router, prefix=settings.API_V1_PREFIX)
 # Planned contracts for the proposed screens (docs/design/d21): documented in /docs, answer 501. Last, so real routes win.
