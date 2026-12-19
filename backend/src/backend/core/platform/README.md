@@ -21,6 +21,7 @@ Single-file modules:
 - `environment.py`: The software and hardware a run executes on, captured once per run for its reproducibility record (ISS-0093).
 - `exceptions.py`: (no module docstring)
 - `logging_config.py`: (no module docstring)
+- `runtime_settings.py`: Settings an admin may change from the Settings screen while the platform runs (TODO.md "Editable runtime settings").
 - `settings_catalog.py`: The Settings screen's content (``GET /settings/catalog``): the platform configuration that takes effect.
 - `sql_store.py`: Shared base of the async SQL stores that live in the run-store database (``RUN_STORE_URL``).
 

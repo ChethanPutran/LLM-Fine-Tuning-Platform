@@ -63,6 +63,7 @@ None.
 
 ### Tests
 
+- `backend/tests/api/test_runtime_settings.py`
 - `backend/tests/execution/test_gpu_discovery.py`
 - `backend/tests/pipeline_engine/test_queued_job_count.py`
 

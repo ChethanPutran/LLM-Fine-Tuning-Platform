@@ -57,11 +57,12 @@ Network collection goes through `PoliteHttpClient` (rate limits, timeouts, no pr
 
 ### Settings read
 
-`DATA_STORAGE_PATH`, `SCRAPER_ALLOW_PRIVATE_NETWORKS`
+`DATA_STORAGE_PATH`, `SCRAPER_ALLOW_PRIVATE_NETWORKS`, `SCRAPER_MAX_REQUESTS_PER_SECOND`
 
 ### Tests
 
 - `backend/tests/api/test_data_sources.py`
+- `backend/tests/api/test_runtime_settings.py`
 - `backend/tests/data_collection/test_multi_source_collection.py`
 - `backend/tests/data_collection/test_progress_labels.py`
 - `backend/tests/data_uploads/test_data_stages.py`

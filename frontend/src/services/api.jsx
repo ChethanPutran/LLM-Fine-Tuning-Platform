@@ -818,6 +818,11 @@ class APIService {
     return this.request('/settings/catalog');
   }
 
+  // Change the settings the catalog marks editable ({ KEY: value }); answers with the updated catalog. Admins only.
+  updateRuntimeSettings(values) {
+    return this.request('/settings/runtime', { method: 'PATCH', data: values });
+  }
+
   getSettings() {
     return this.request('/settings/');
   }

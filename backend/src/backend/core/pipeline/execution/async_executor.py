@@ -1,6 +1,8 @@
 """Facade over the job queue and the pool of execution workers."""
 
 import asyncio
+import logging
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +14,8 @@ from .job_queue import JobQueue
 from .ports import EventEmitter
 from .resource_manager import ResourceManager
 from .worker import Worker
+
+logger = logging.getLogger(__name__)
 
 
 class AsyncExecutor:
@@ -28,20 +32,48 @@ class AsyncExecutor:
         self.resource_manager = resource_manager
         self.workers: list[Worker] = []
         self._worker_tasks: list[asyncio.Task[None]] = []
+        # Handlers by job type, kept so that workers added by resize() get them too.
+        self._handlers: dict[str, Callable[..., Any]] = {}
+        self._is_started = False
         
         # Create workers
         for i in range(num_workers):
             worker = Worker(f"worker-{i}", pipeline_executor, self.job_queue, self.resource_manager)
 
             self.workers.append(worker)
-            
+
+    def register_handler(self, job_type: str, handler: Callable[..., Any]) -> None:
+        """Register the handler of a job type on every worker, present and future."""
+        self._handlers[job_type] = handler
+        for worker in self.workers:
+            worker.register_handler(job_type, handler)
+
+    async def resize(self, num_workers: int) -> None:
+        """Grow or shrink the pool to ``num_workers`` (PIPELINE_WORKERS changed from the Settings screen).
+
+        A removed worker finishes its current job first (``Worker.stop``, graceful)."""
+        if num_workers < 1:
+            raise ValueError(f"The worker pool needs at least one worker, not {num_workers}")
+        while len(self.workers) < num_workers:
+            worker = Worker(f"worker-{len(self.workers)}", self.pipeline_executor, self.job_queue, self.resource_manager)
+            for job_type, handler in self._handlers.items():
+                worker.register_handler(job_type, handler)
+            self.workers.append(worker)
+            if self._is_started:
+                await worker.start()
+        while len(self.workers) > num_workers:
+            await self.workers.pop().stop()
+        logger.info("Worker pool resized to %d", num_workers)
+
     async def start(self) -> None:
         """Start all workers"""
+        self._is_started = True
         for worker in self.workers:
             await worker.start()
     
     async def stop(self) -> None:
         """Stop all workers"""
+        self._is_started = False
         for worker in self.workers:
             await worker.stop()
     

@@ -214,17 +214,20 @@ class PoliteHttpClient:
     ) -> None:
         # `gate` runs before every request: it waits while the scraper is
         # paused and raises ScraperStopped once it is stopped.
+        from backend.core.platform.config import settings
+
         self._gate = gate
         self._timeout = aiohttp.ClientTimeout(total=timeout)
-        self._min_interval = 1.0 / requests_per_second
+        # The operator's ceiling (Settings screen) wins over a faster rate asked for by a run; read per client, so a
+        # change applies from the next run.
+        self.requests_per_second = min(requests_per_second, settings.SCRAPER_MAX_REQUESTS_PER_SECOND)
+        self._min_interval = 1.0 / self.requests_per_second
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._rate_lock = asyncio.Lock()
         self._next_slot = 0.0
         self._retries = retries
         self._session: aiohttp.ClientSession | None = None
         if allow_private is None:
-            from backend.core.platform.config import settings
-
             allow_private = settings.SCRAPER_ALLOW_PRIVATE_NETWORKS
         self._allow_private = allow_private
 

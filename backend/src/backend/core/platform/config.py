@@ -6,6 +6,8 @@ from typing import ClassVar, List, Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.core.platform import runtime_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -117,6 +119,9 @@ class Settings(BaseSettings):
     # Scrapers refuse private, loopback, link-local (cloud metadata) and other non-public addresses (SSRF, ISS-0023).
     # Set true only to crawl an intranet you trust.
     SCRAPER_ALLOW_PRIVATE_NETWORKS: bool = False
+    # Ceiling on each scraper's request rate (requests per second, polite HTTP client): a run asking for more is held to
+    # it. Editable from the Settings screen (runtime_settings.py, which also holds its limits).
+    SCRAPER_MAX_REQUESTS_PER_SECOND: float = 20.0
 
     # Largest dataset upload (and the largest a zip may unpack to), in MB (ISS-0026).
     MAX_UPLOAD_MB: int = 1024
@@ -256,6 +261,8 @@ class Settings(BaseSettings):
 # -------------------------------------------------------------
 
 settings = Settings()
+# Values an admin saved from the Settings screen override backend/.env (runtime_settings.py).
+runtime_settings.apply_saved(settings)
 
 
 # -------------------------------------------------------------
